@@ -478,7 +478,26 @@ SHIORI が覚える物:
 
 ## 版の表と取り決めを変える手順
 
+| 取り決めの版 | それを満たす最初の areka の公開した版 |
+| ------------ | -------------------------------------- |
+| 1 | 未定 |
+
+命令・引数・イベントを足すか、既にある物の意味を変えたら、取り決めの版を 1 つ上げる。
+
+取り決めを変える手順は次のとおりである。
+
+1. 取り決めの章を直す。
+2. 版を上げる。
+3. 変えた節を写した追いの依頼書を足す。
+4. areka のセッションへ知らせる。
+5. 対応表を直す。
+
+依頼書は [`doc/areka-requests/`](https://github.com/ekicyou/pasta/tree/main/doc/areka-requests) に、対応表は [`mapping.md`](https://github.com/ekicyou/pasta/blob/main/doc/areka-requests/mapping.md) に置く。後続の spec の brief の「areka への依頼」の節が、この手順の入口である。
+
 ## pasta の側の注記
+
+- 日本語の名前（ト書き）は pasta の別名表が持つ。
+- pasta の DLL は GET に 5 秒以内に返す。超えたら 204 を返す。
 
 ---
 
