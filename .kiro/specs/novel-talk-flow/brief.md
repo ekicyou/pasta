@@ -492,3 +492,7 @@ areka へ返す形: `\![parallel,1]\p[0]\s[12]\_w[200]\s[10]\_w[200]\s[12]\![par
 - 見直しが要る論点: この spec がまとまりの切れ目・台詞の結合・トークンの種類を変える、または台詞の外に字を出すトークンを足すなら、行末の位置が変わるか（`find_line_ends` が閉じる所と読み飛ばす型）。
 - 参照: `.kiro/specs/completed/line-end-wait/design.md` の「LineEndFinder」「Revalidation Triggers」、マニュアル `book/src/internals/talk-output.md` の「行末の待ち」。
 - **クリック待ちとの順**: 行末の待ちは、自動の待ちと同じ `\_w[…]` として、行末の並びのすぐ後ろ（後ろのタグより前）に入る。この spec が組み立ての出力の末尾に `\x` を足すなら、行末の待ちはその前に来る（line-end-wait の要件 8.2）。line-end-wait は `\x` を足していないので、`\x` と並べたテストはこの spec で置く。
+
+## 申し送り（2026-11-28。`novel-areka-contract` の要件ディスカッション）
+
+命令とイベントの名前・引数は `novel-areka-contract/requirements.md` で確定した（続きの命令 `\![play,next,ミリ秒,イベント名,r0,…]`・並びのスコープごとの出し入れ `\![play,cast,set|clear,…]`・スポットは pasta だけが持つ・拡大率は 1 つ・切り抜き `crop`・仮想座標系は `\![play,stage,1,幅,高さ]`・文字の速さは `\![set,balloonwait]`）。この spec に効く所の細目は `novel-areka-output/brief.md` の同じ日付の申し送りにまとめてある。古い仮の名前（`xtimeout` ほか）は、そちらで読み替える。

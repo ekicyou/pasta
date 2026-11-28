@@ -405,3 +405,7 @@ ghost_dev の「ぱすた開発」セッションは、**外見として記録�
 - **変わった事実（変換）**: `talk_to_script` に 4 つ目の引数 `line_ends` がある。省くと最後の見える字が行末になる。行末のキー（`script_wait_*_eol`）を書いたアクターだけ、行末の待ちが変わる。
 - 見直しが要る論点: この spec がまとまりの切れ目・台詞の結合・トークンの種類を変える、または台詞の外に字を出すトークンを足すなら、行末の位置が変わるか（`find_line_ends` が閉じる所と読み飛ばす型）。
 - 参照: `.kiro/specs/completed/line-end-wait/design.md` の「LineEndFinder」「Revalidation Triggers」、マニュアル `book/src/internals/talk-output.md` の「行末の待ち」。
+
+## 申し送り（2026-11-28。`novel-areka-contract` の要件ディスカッション）
+
+命令とイベントの名前・引数は `novel-areka-contract/requirements.md` で確定した（続きの命令 `\![play,next,ミリ秒,イベント名,r0,…]`・並びのスコープごとの出し入れ `\![play,cast,set|clear,…]`・スポットは pasta だけが持つ・拡大率は 1 つ・切り抜き `crop`・仮想座標系は `\![play,stage,1,幅,高さ]`・文字の速さは `\![set,balloonwait]`）。この spec に効く所の細目は `novel-areka-output/brief.md` の同じ日付の申し送りにまとめてある。古い仮の名前（`xtimeout` ほか）は、そちらで読み替える。
