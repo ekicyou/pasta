@@ -536,6 +536,7 @@ H3 を 6 つ置く。
 
 （頭の表）
 | 項目 | 値 |
+| ---- | -- |
 | 取り決めの版 | 1 |
 | 見る章の節 | <節の見出しの名前と、公開マニュアルの節の URL を並べる> |
 | 章のファイル | book/src/reference/baseware-contract.md |
@@ -562,11 +563,11 @@ H3 を 6 つ置く。
 
 | ファイル | 束 | 見る章の節（共通の 3 節のほかに） | 0.7.0 | フェーズ | 依頼の種類と追記先 | 取りやめること |
 | -------- | -- | --------------------------------- | ----- | -------- | ------------------ | -------------- |
-| `01-playback-control.md` | 再生の制御 | さくらスクリプト 1 本の形・続き・早送り・高速再生・出し直し・待ちの間のクリックと入力（7.2・7.3・7.6）・残る命令の表・イベントの表・SSP と areka への出し分け | 要る | 3 の前半 | 追記: `talk-fast-forward`（`next`・`fastforward`・`fastmode`・`again`）・`sakura-time-directives`（`\_q`・`\![set,balloonwait,…]`・`fastmode,0` の置き場）・`sakura-raise-directive`（続きの命令のイベントを正典の `\![raise]` と同じ道で、許可の一覧に依らず送る） | `\![play,xtimeout]`（自動で進む時間は `next` の引数） |
+| `01-playback-control.md` | 再生の制御 | さくらスクリプト 1 本の形・続き・早送り・高速再生・出し直し・待ちの間のクリックと入力（7.2・7.3・7.6）・残る命令の表・イベントの表・SSP と areka への出し分け | 要る | 3 の前半 | 追記: `talk-fast-forward`（`next`・`fastforward`・`fastmode` と `fastmode,0` の置き場・`again`。areka が再生の制御の束を切り直してよい、と頭に 1 文）・`sakura-time-directives`（正典の `\_q`・`\![set,balloonwait,…]`）・`sakura-raise-directive`（続きの命令と目印のイベント名を、正典の `\![raise]` と同じ道で、許可の一覧に依らず送る） | `\![play,xtimeout]`（自動で進む時間は `next` の引数） |
 | `02-parallel.md` | 並走 | 並走・続き・早送り・高速再生（4.9） | 要る | 3 の前半 | 追記: `parallel-visual-script` | 引数なしの `\![parallel]` を効かせない前提 |
-| `03-mark-backlog.md` | 目印とバックログ | 目印とバックログ・さくらスクリプト 1 本の形（貯めない 1 本・字の無い 1 本）・イベントの表・ウィンドウモード（9.2 の目印を外す） | 要る | 3 の前半 | 新しい brief | — |
+| `03-mark-backlog.md` | 目印とバックログ | 目印とバックログ・さくらスクリプト 1 本の形（貯めない 1 本・字の無い 1 本）・出し直し（6.4 の貯めない）・イベントの表・ウィンドウモード（9.2 の目印を外す） | 要る | 3 の前半 | 新しい brief | — |
 | `04-sound.md` | 音 | 音・出し直し（6.1・6.3） | 要る | 1（正典）・出し直しは 3 の前半 | 追記: `sound-canon-tags` | — |
-| `05-stage.md` | 舞台 | ウィンドウモード・並び・立ち位置・字を受ける印・話者の名前・転換・揺れ・フラッシュ・残る命令の表・イベントの表（`OnClose`・マウス）・配布の形と利用者の設定 | 要る | 3 の前半 | 追記: `shell-multi-compose`（窓・並び・位置ほか・字を受ける印・話者の名前・転換・揺れ・フラッシュ・マウスの座標・役者の差し替え）・`fullscreen-consent`（全画面の指示・許可・断った時・ボーダーレス全画面・指示で入った全画面だけ戻す）・`ghost-material-metadata`（set のゴーストの探し方）・`play-package`（劇は始めからウィンドウモード・劇の中の `stage,0`・始めの黒） | `\![play,stage,window／fullscreen／borderless／close]`・位置を並びの順で決める `cast`・`z`・役と席の名前 |
+| `05-stage.md` | 舞台 | ウィンドウモード・並び・立ち位置・字を受ける印・話者の名前・転換・揺れ・フラッシュ・出し直し（6.2・6.5 の値を既定へ）・残る命令の表・イベントの表（`OnClose`・マウス）・配布の形と利用者の設定 | 要る | 3 の前半 | 追記: `shell-multi-compose`（窓・仮想座標系・並び・位置ほか・切り抜き・描き方・字を受ける印・話者の名前・転換・揺れ・フラッシュ・マウスの座標）・`fullscreen-consent`（全画面の指示・許可・断った時・ボーダーレス全画面・指示で入った全画面だけ戻す）・`ghost-material-metadata`（set のゴーストの探し方・アクター名を席の名前として読む・差し替えた時の大きさの補正）・`play-package`（劇は始めからウィンドウモード・劇の中の `stage,0`・始めの黒） | `\![play,stage,window／fullscreen／borderless／close]`・位置を並びの順で決める `cast`・`z`・役と席の名前 |
 | `06-canon-leftovers.md` | 正典の拾い残し | 待ちの間のクリックと入力（7.4・7.5）・ウィンドウモード（9.19 の例外のキー）・イベントの表・SSP と areka への出し分け（4.13） | 要る | 1（正典） | 追記: `sakura-raise-directive`（正典の `\![raise]`）・`key-press-event`（`OnKeyPress`・Alt+Enter も送る・例外のキー） | — |
 | `07-play-open.md` | 劇を開く | 配布の形と利用者の設定（劇を開く） | 後でよい | 3 の後半 | 追記: `play-open-directive` | `\![open,play,識別子]` |
 
@@ -579,7 +580,7 @@ H3 を 6 つ置く。
 ##### Batch / Job Contract
 - Trigger: この spec の最後のタスク（17.7）。以後は取り決めを変える手順（18.3）。
 - Input / validation: 依頼書の「見る章の節」の全部が章に在る。束の中身の表の追記先が areka の `.kiro/specs/` に在る（読んで確かめる）。
-- Output / destination: 開発者が areka のセッションへ渡す。渡す文面は、7 通のパス（`doc/areka-requests/NN-….md`）と、束ごとの依頼の種類の一覧だけを持つ。
+- Output / destination: 開発者が areka のセッションへ渡す。渡す文面は、7 通のパス（`doc/areka-requests/NN-….md`）と、束ごとの依頼の種類の一覧だけを持つ。ワークツリーの絶対パスを添える時は、「マージの後は main の同じパス」と書き添える。
 - Idempotency & recovery: 渡し直しても依頼書は変わらない。状態は対応表だけが持つ。
 
 #### C3 対応表
@@ -631,10 +632,10 @@ H3 を 6 つ置く。
 
 コードを書かないので、確かめ方は 4 つである。
 
-- **T1 マニュアルの検査（既存の道具だけ。1.8・1.9）**: `node book/tools/verify-content.mjs`（`D-voice:book/src/reference/baseware-contract.md`・`T-syntax`・`T-intro`・`T-outro`・目次との突き合わせ）、`node book/tools/gen-skill-refs.mjs --check`（生成物が変わらない＝`GENERATION_MAP` に載せていない）、`node book/tools/link-check.mjs`（章の中のアンカーと目次）、`mdbook build book` → `node book/tools/talk/talk-html.mjs book/book` → `node book/tools/bigram-index/build-index.mjs book/book` → `node book/tools/verify-static.mjs --no-build` → `node book/tools/verify-search.mjs --no-build`（吹き出しの変換と、最初の台詞の語での検索）、`node book/tools/tutorial-check.mjs`。全部 exit 0。
+- **T1 マニュアルの検査（既存の道具だけ。1.8・1.9）**: `.github/workflows/manual.yml` の build ジョブの検査の段を、同じ順で全部回す。`node book/tools/gen-skill-refs.mjs --check` → `book/` で `npm ci` → `mdbook build book` → `node book/tools/highlight/highlight-html.mjs book/book` → `node book/tools/talk/talk-html.mjs book/book` → `node book/tools/bigram-index/build-index.mjs book/book` → `node book/tools/link-check.mjs` → `node book/tools/tutorial-check.mjs` → `node book/tools/verify-static.mjs --no-build --self-test` → `node book/tools/verify-search.mjs --no-build --self-test` → `node book/tools/verify-content.mjs` → `book/tools/**/*-test.mjs` の全部（`node_modules` を除く）。自己テストは `CI=1` で回し、`link-check-test.mjs` の I-2（見出しの id を組み立てた HTML と突き合わせる）を CI と同じ厳しさにする。全部 exit 0。ワークツリーに `book/node_modules` が無ければ、先に `npm ci` を回す（無いまま着色の段と自己テストを飛ばさない）。
 - **T2 章が要件を覆う（1.7）**: この設計の「Requirements Traceability」と「節の構成」の表を点検表にして、2.1〜16.7 の受け入れ基準ごとに、章の節に当たる文か表の行が在ることを読んで確かめる。命令の表の行が 2.8 の表の行と同じ数・同じ順で、残る命令の表がすべての `play` の命令を持つことも確かめる。
 - **T3 言葉の決まり（2.2・2.6）**: `rg -nP "(?<!全)画面|演劇|シーン|台本" book/src/reference/baseware-contract.md`（`rg` が無ければ `git grep -nP` で同じ式）の当たりが、作例の説明の 1 文と節「pasta の側の注記」の中だけであること。`rg -n "pasta" book/src/reference/baseware-contract.md` の当たりが、命令・イベント・引数の名前の中に無いこと（節「pasta の側の注記」と、作例の説明の中は許す）。
-- **T4 依頼書が章を覆う（17.1・17.2・17.5）**: 束の中身の表のとおりに、7 通の頭の表がそろい、「見る章の節」の和が章の節 1〜18 を全部含むこと（節 19 は依頼に入れない）。各通の追記先の spec が areka の `.kiro/specs/` に在ること（読むだけ）。対応表が 7 行と済んだ事実の 1 行を持ち、areka の版の列を持たないこと（18.1）。
+- **T4 依頼書が章を覆う（17.1・17.2・17.5）**: 束の中身の表のとおりに、7 通の頭の表がそろい、「見る章の節」の和が章の節 1〜18 を全部含むこと（節 19 は依頼に入れない）。各通の追記先の spec が areka の `.kiro/specs/` に在ること（読むだけ）。対応表が 7 行と済んだ事実の 1 行を持ち、areka の版の列を持たないこと（18.1）。依頼書の節の URL の `#…` が、`link-check.mjs` の `headingSlugs` で章から出した id の中に全部在ること（依頼書の id は、その出力から写す）。
 
 ## Open Questions / Risks
 
