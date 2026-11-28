@@ -162,3 +162,101 @@
 
 - 設計の前に、6 章の 【areka】 の 5 つ（5・6・7・13・14）を、areka のセッションへまとめて聞くとよい（メモリの「areka に関わる決定は先に相談」）。
 - 設計の入口は `/kiro-design novel-areka-contract`。この spec の成果物は文書だけである。そのため、設計の「確かめ方」は、マニュアルの CI の検査を通ることと、依頼書の束が要件の節を漏れなく写していることの 2 つになる見込みである。
+
+---
+
+# 設計フェーズの調べと判断（2026-11-28）
+
+## Summary
+
+- **Feature**: `novel-areka-contract`
+- **Discovery Scope**: Extension（既にあるマニュアルの仕組みに章を 1 つ足し、`doc/` に依頼書を置く。コードは無い）。軽い discovery を行った。
+- **Key Findings**:
+  - 章の口調を規約どおり（導入と締めは掛け合い）にすれば、検査の道具も執筆規約も触らずに済む。`NO_TALK_CHAPTERS` と `GENERATION_MAP` は、どちらも自己テストが中身を固定している（`talk-test.mjs` の J-10、`gen-skill-refs-test.mjs` の A-5・A-6）。
+  - 正典の `\![sound,option,ファイル名,…]` は `--volume=0〜100` を取る（ukadoc `bang-sound-option.note`）。ループの曲の音量は `\![sound,loop]` の後に `option` を重ねる形で足りる。`\![sound,wait]` は `\_V` と同じ正典の待ちである。
+  - SSP のウインドウモード（`baseware.windowmode`・`OnWindowModeChange`）は利用者の切り替えだけで、切り替えるタグは無い。取り決めの「ウィンドウモード」とは別の物で、章で書き分ける必要がある。
+  - 正典の `\![set,zorder,…]` はスコープの並べ順の指定で（ukadoc `bang-set-zorder-ID-ID`）、数の重ね順とは形が違う。`\![move]` は `--X`・`--Y`・`--base`・`--base-offset`・`--move-offset` を取る（ukadoc `bang-moveasync.note`）。引数の選び方は SHIORI の側に置ける。
+
+## Research Log
+
+### マニュアルの仕組み
+- **Context**: 設計に残した決定 1〜3（口調・まだ動かない命令・禁止の言葉の確かめ方）。
+- **Sources Consulted**: `book/AUTHORING.md`（冒頭・第 2 節・第 4 節・第 7 節）、`book/tools/verify-content.mjs`（`VOICE_DIRS`・`D-voice`・`T-*`）、`book/tools/talk/talk.mjs`（`NO_TALK_CHAPTERS`）、`book/tools/talk/talk-test.mjs`（J-10）、`book/tools/gen-skill-refs.mjs`（`GENERATION_MAP`）、`book/tools/gen-skill-refs-test.mjs`（A-5・A-6）、`book/tools/link-check.mjs`（見るファイル）、`.github/workflows/manual.yml`、`book/src/reference/shell.md`（章の型の手本）。
+- **Findings**: リファレンスの章は導入と締めの掛け合いを持つ（`D-voice`・`T-intro`・`T-outro`）。`link-check.mjs` は `doc/` のうち `doc/SOUL.md` だけを見る。リファレンスの章は正典へ UKADOC の URL でリンクしている。
+- **Implications**: 章は規約どおりの型で書き、検査の道具を変えない。依頼書は検査に掛からないので、確かめ方は読み合わせ（設計の T4）にする。
+
+### 正典（ukadoc）
+- **Context**: 決定 10・11・16（ウィンドウモードの外の位置と重ね順・`\![sound,wait]`・曲のフェード）。
+- **Sources Consulted**: ukadoc の `bang-move`・`bang-moveasync.note`・`bang-set-zorder-ID-ID`・`bang-sound-loop`・`bang-sound-option`・`bang-sound-option.note`・`bang-sound-wait`・`baseware.windowmode`・`OnWindowModeChange`、SSP ヘルプ「ウインドウモード」、このフォルダの `research-ssp-capabilities.md`（A 表 8〜12・D 節）。
+- **Findings**: 上の Key Findings のとおり。フェードの専用オプションは無い（`research-ssp-capabilities.md` A 表 11）。
+- **Implications**: 出し分けの表には正典のタグの名前だけを書き、引数の選び方は `cue-command-runtime` に置く。フェードの命令は作らない。
+
+### areka の spec の在りか
+- **Context**: 依頼書の追記先（17.5）。
+- **Sources Consulted**: areka のリポジトリの `.kiro/specs/`（main `e415a8617`。読むだけ）。
+- **Findings**: `talk-fast-forward`・`sakura-time-directives`・`sakura-raise-directive`・`parallel-visual-script`・`sound-canon-tags`・`shell-multi-compose`・`fullscreen-consent`・`ghost-material-metadata`・`master-folder-resolve`・`play-package`・`play-open-directive`・`key-press-event` は、どれも在る。
+- **Implications**: 7 束のうち、新しい brief は「目印とバックログ」だけである。
+
+### 使った skill と手引き
+- `kiro-spec-design`（この段の手順・design-principles・design-discovery-light・design-synthesis・design-review-gate）。マニュアルの執筆は `book/AUTHORING.md` を手引きにした。ほかの skill は使っていない。
+
+## Architecture Pattern Evaluation
+
+| Option | Description | Strengths | Risks / Limitations | Notes |
+|--------|-------------|-----------|---------------------|-------|
+| 章を正にした 3 つの成果物 | 章（決まり）・依頼書（写し）・対応表（状態） | 決まりと動く状態が分かれる。章は公開マニュアルの検査に乗る | 依頼書の写しが古くなる | 要件（1.1・17.9・18.1）が置き場を決めている |
+| 章に全部を入れる | 対応表も章に置く | 置き場が 1 つ | 動く状態が公開マニュアルに載る。18.1 に反する | 採らない |
+
+## Design Decisions
+
+### Decision: 章の口調（決定 1）
+- **Context**: 1.9（執筆規約に沿う）と、ベースウェアの作者が読む硬い章であること。
+- **Alternatives Considered**: 1. 規約どおり、導入と締めだけ掛け合い 2. `NO_TALK_CHAPTERS` に足す（規約の第 7 節と `talk-test.mjs` の J-10 を改める）
+- **Selected Approach**: 1。
+- **Rationale**: 検査の道具も規約も変えずに済む。本体は普通の文体なので、読み手が困らない。
+- **Trade-offs**: 掛け合いはベースウェアの作者には要らない。短く（導入 2〜3・締め 2 の吹き出し）にする。
+- **Follow-up**: 掛け合いにも禁止の言葉を入れない。
+
+### Decision: まだ動かない命令の見せ方と `GENERATION_MAP`（決定 2）
+- **Context**: 章の命令の大半は、pasta も areka もまだ出さず、受けない。執筆規約の「今の動きだけを書く」。
+- **Alternatives Considered**: 1. 本体の頭の 2 文＋フェーズの欄＋版の表 2. 節ごとに断り書き 3. スキルへ生成する
+- **Selected Approach**: 1。`GENERATION_MAP` に載せない。
+- **Rationale**: 章は「取り決め」であると頭で言えば、各命令の動く所はフェーズと版の表で引ける。断り書きを足さない（マニュアルは短く）。スキルに載せると、作者がまだ書けない命令がスキルに混ざり、件数を固定した自己テストも改めることになる。
+- **Trade-offs**: スキルから取り決めを引けない（作者は日本語のト書きで書くので、困らない）。
+
+### Decision: 禁止の言葉の確かめ方（決定 3）
+- **Context**: 2.2。
+- **Alternatives Considered**: 1. 読むだけ 2. 1 行の `rg` で当たりを見る 3. `verify-content.mjs` に検査を足す
+- **Selected Approach**: 2。例外（作例の説明・pasta の側の注記）を決まった所に集め、当たりの場所で判定する。
+- **Rationale**: コードを書かない spec で、章は 1 つ、版の更新も少ない。検査の道具を変える値打ちが薄い。
+- **Trade-offs**: 版を上げる時にも、手で同じ 1 行を回す。
+
+### Decision: ウィンドウモードの外の位置と重ね順（決定 10）
+- **Selected Approach**: 出し分けの表に正典のタグの名前（`\![move,…]`・`\![set,scaling,…]`・`\![set,alpha,…]`・`\![set,zorder,…]`）だけを書く。引数の選び方と、数の重ね順から並べ順への直し方は SHIORI の側（`cue-command-runtime`）。重ね順の行は要件に無いので【仮定】として議論に出す。
+
+### Decision: `\![sound,wait]`（決定 11）
+- **Selected Approach**: 章に載せない。正典のまま使え、取り決めに足す決まりが無い。
+
+### Decision: 曲のフェード（決定 16）
+- **Alternatives Considered**: 1. 命令を作る（命令の表を変える＝要件の変更） 2. 命令を作らず、フェーズ 2 の行に置く。areka では並走の 1 本で `option` の音量を刻める
+- **Selected Approach**: 2。
+- **Rationale**: 正典を先に（2.3）。命令の表は要件で決まっている。
+- **Trade-offs**: 出し直しで並走が止まり、音量が途中で残る。書き直しは pasta の側の決まりに送る。
+
+## Synthesis
+
+- **Generalization**: 最初の依頼書と追いの依頼書を同じ形（頭の表＋出来てほしいこと＋追記先ごとの依頼＋返事のお願い）にした。追いは「追いの元」の欄が埋まるだけである。
+- **Build vs. Adopt**: 新しい検査を作らず、今あるマニュアルの CI に乗る。正典に在る物は正典のタグ（音量の `option`・待ちの `\![sound,wait]`・並べ順の `\![set,zorder]`）を引く。
+- **Simplification**: 依頼書の一覧（索引）を別に作らず、対応表がその役を兼ねる。章の節の文は表に寄せ、同じ決まりを 2 か所に書かない（命令ごとのフェーズは命令の表、効く範囲と既定は残る命令の表、Reference はイベントの表）。
+
+## Risks & Mitigations
+
+- 依頼書の写しが章とずれる — 依頼書の頭に「食い違えば章が正」を書き、変える時は追いの 1 通にする。
+- 章が長くなる — 表に寄せる。節の文は箇条書き。
+- 公開前に渡す依頼書のリンクが開けない — 頭の表に章のパスと見出しの名前も並べる。
+- 「ウィンドウモード」と「SSP のウインドウモード」の読み違い — 言葉の表で書き分ける。
+
+## References
+
+- ukadoc さくらスクリプト一覧 — https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html（`\![move]`・`\![set,zorder]`・`\![sound,…]`）
+- SSP ヘルプ「ウインドウモード」 — https://ukatech.shillest.net/ukadoc-ssp/functions/windowmode/
