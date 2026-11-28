@@ -95,6 +95,7 @@
 | 並走（1 本まるごと） | 1 本の先頭の `\![parallel]` | 3 の前半 |
 | 並走（区間） | `\![parallel,1]` 〜 `\![parallel,0]` | 3 の前半 |
 | 劇を開く（areka だけの命令） | `\![play,open,識別子]`（どのゴーストがどの劇を開いてよいかは areka が決める） | 3 の後半 |
+| 曲のフェード | `\![play,sound,fade,名前,ミリ秒,音量]`・`\![play,sound,fade,名前,ミリ秒,音量,stop]` | 3 の前半（SSP は 2） |
 | 色調・カメラ | 名前だけ予約し、形は決めない | 3 の後半 |
 
 ### Requirement 3: さくらスクリプト 1 本の形
@@ -126,7 +127,7 @@
 7. When 早送りの命令を持つ 1 本が並走で届く, the ベースウェア shall 今の行を替えずに、今の行を早送りする（字の途中なら残りを一度に出し、待っていれば解く）。
 8. While 高速再生が入っている, the ベースウェア shall 届いた 1 本を次々に早送りし、選択肢では止まる。
 9. While 高速再生が入っている, the ベースウェア shall 主の 1 本の中の並走の区間も、待ちを飛ばして一度に配り、先頭に並走の印の在る 1 本は速く進めない。
-10. The 取り決めの章 shall 早送りが中身を見ないと書く（音だけ鳴らさない、のような特別扱いを作らない）。
+10. The 取り決めの章 shall 早送りが中身を見ないと書く（音だけ鳴らさない、のような特別扱いを作らない）。早送りと高速再生は、字・待ち・絵と窓の値の変化に効き、音（鳴っている音と、音量の変化）は時間で進む。
 11. The 取り決めの章 shall 高速再生の入切とオートの時間を SHIORI が覚え、ベースウェアは受けた入切を当てるだけで設定としてしまわないと書く。ベースウェアは、ゴーストを降ろす時・SHIORI だけを読み直す時・ウィンドウモードを出る時に高速再生を切り、遊ぶ人の中断では切らない。
 12. The 取り決めの章 shall SSP と areka への出し分けの表を持ち、少なくとも次を載せる: 続きの命令 → SSP では `\x\![raise,イベント名,r0,…]`（時間つきは `\![timerraise,ミリ秒,1,イベント名,r0,…]\x\![timerraise,0,1,イベント名]\![raise,イベント名,r0,…]`。どちらの道でも同じ Reference が載る）。高速再生 → SSP では `\_q` を付け、`\x` と瞬間の命令と自動の待ち（句読点の後の待ち）を出さない。早送り → SSP では SHIORI がクリックを受けて次の 1 本を返す。ウィンドウモードの外の位置・大きさ・透明度・重ね順 → SSP でも areka でも正典の `\![move,…]`・`\![reset,zorder]`＋`\![set,zorder,…]` などのタグ。
 13. The 取り決めの章 shall 正典の `\x`・`\![raise]`・`\_q` の意味を変えないと書く。
@@ -289,10 +290,16 @@
 
 #### Acceptance Criteria
 
-1. The 取り決めの章 shall 音を正典の `\![sound,loop／play／stop,名前]` で出し、音の `play` の命令を作らないと書く。
+1. The 取り決めの章 shall 音を正典の `\![sound,loop／play／stop,名前]` で出し、鳴らす・止めるの独自の命令を作らないと書く（独自の命令は、正典に無いフェードだけ）。
 2. The 取り決めの章 shall 同じ曲を SHIORI が打ち直さず、止める時は名前を付けると書く。
 3. The 取り決めの章 shall 区分ごとの音量（曲・効果音・声）を SHIORI が掛け合わせて正典の音量の指定で書き、ベースウェアは区分を持たないと書く。ループの曲はオプションを取らないので、`\![sound,loop,名前]` の後に `\![sound,option,名前,--volume=値]` を重ねる。
 4. The 取り決めの章 shall 出し直しで止まる音を、鳴っている途中の単発の音と声だけと書く（Requirement 6）。
+5. When フェードの命令 `\![play,sound,fade,名前,ミリ秒,音量[,stop]]` を受ける, the ベースウェア shall 名前の合う最も新しい音の音量を、今の値から指定の音量へ、命令の時刻から数えて指定の時間で等速に動かし、`stop` が在れば終わりに正典の `\![sound,stop,名前]` と同じに止める。音量の数は正典の `--volume` と同じ範囲と意味である。
+6. The 取り決めの章 shall フェードが後ろを待たせないと書く（さくらスクリプトはすぐ次へ進む。待たせたい時は、SHIORI が正典の `\_w` を打つ）。
+7. The 取り決めの章 shall フェードが音に付くと書く。その音が終わる・止まる・同じ名前の鳴らし直しで替わると、走っているフェードも捨てる。同じ音に新しいフェードが届けば、今の値から始め直す。名前の合う音が無ければ何もせず記録する。フェードの間に音量を読めば、その時の動いている値を返す。
+8. The 取り決めの章 shall クロスフェードを独自の命令にせず、同じ時刻の命令の組（新しい曲の `loop` → `option` で音量 0 → 新しい曲を上げるフェード → 古い曲を下げて止めるフェード）で書くと書く。`loop` の直後の `option` は、最初の音から効く。
+9. The 取り決めの章 shall フェードが、早送りと高速再生では飛ばず時間で進み、出し直しの頭では終わりの値へ飛び（`stop` 付きなら止まり）、ウィンドウモードを出ても並走が止まっても続き、ゴーストを降ろすと音と一緒に消えると書く。並走の中でも書ける。
+10. Where ベースウェアが SSP, the 取り決めの章 shall フェードの代わりに正典の `\![sound,option,名前,--volume=音量]`（`stop` 付きなら `\![sound,stop,名前]`）を瞬時に出すと書く。
 
 ### Requirement 13: イベント
 
@@ -349,7 +356,7 @@
 
 #### Acceptance Criteria
 
-1. The 依頼書 shall 取り決めの章から起こし、areka の単位ごとの 7 束に分ける: 再生の制御（`talk-fast-forward` の `xtimeout` を `next` へ替える・`sakura-time-directives`・`sakura-raise-directive`）・並走（`parallel-visual-script`）・目印とバックログ（新しい brief）・音（`sound-canon-tags`）・舞台（`shell-multi-compose`・`fullscreen-consent`・`ghost-material-metadata`・`play-package`）・正典の拾い残し（`sakura-raise-directive`・`key-press-event`）・劇を開く（`play-open-directive`）。
+1. The 依頼書 shall 取り決めの章から起こし、areka の単位ごとの 7 束に分ける: 再生の制御（`talk-fast-forward` の `xtimeout` を `next` へ替える・`sakura-time-directives`・`sakura-raise-directive`）・並走（`parallel-visual-script`）・目印とバックログ（新しい brief）・音（`sound-canon-tags` への追記と、新しい brief「ノベルの音の拡張」（曲のフェード））・舞台（`shell-multi-compose`・`fullscreen-consent`・`ghost-material-metadata`・`play-package`）・正典の拾い残し（`sakura-raise-directive`・`key-press-event`）・劇を開く（`play-open-directive`）。
 2. The 依頼書 shall 束ごとに、取り決めの版・見る章の節・0.7.0 に要るか後でよいか・フェーズを頭に書く。
 3. The 依頼書 shall 何が出来てほしいかだけを書き、作り方を書かない。
 4. The 依頼書 shall areka の単位ごとに束ねるだけとし、束の中を spec やタスクの大きさに刻まない（20 タスクは areka の `/kiro-discovery` の分け方の目安で、spec の上限ではない。分け方は areka の discovery と棚卸が決める）。
