@@ -3,7 +3,7 @@
 | 項目 | 値 |
 | ---- | -- |
 | 取り決めの版 | 1 |
-| 見る章の節 | [言葉と名前の決まり](https://ekicyou.github.io/pasta/reference/baseware-contract.html#言葉と名前の決まり)・[命令の表](https://ekicyou.github.io/pasta/reference/baseware-contract.html#命令の表)・[フェーズ](https://ekicyou.github.io/pasta/reference/baseware-contract.html#フェーズ)・[版の表と取り決めを変える手順](https://ekicyou.github.io/pasta/reference/baseware-contract.html#版の表と取り決めを変える手順)・[音](https://ekicyou.github.io/pasta/reference/baseware-contract.html#音)・[出し直し](https://ekicyou.github.io/pasta/reference/baseware-contract.html#出し直し)（6.1・6.3）・[続き・早送り・高速再生](https://ekicyou.github.io/pasta/reference/baseware-contract.html#続き早送り高速再生)（4.10 の効く範囲） |
+| 見る章の節 | [言葉と名前の決まり](https://ekicyou.github.io/pasta/reference/baseware-contract.html#言葉と名前の決まり)・[命令の表](https://ekicyou.github.io/pasta/reference/baseware-contract.html#命令の表)・[フェーズ](https://ekicyou.github.io/pasta/reference/baseware-contract.html#フェーズ)・[版の表と取り決めを変える手順](https://ekicyou.github.io/pasta/reference/baseware-contract.html#版の表と取り決めを変える手順)・[音](https://ekicyou.github.io/pasta/reference/baseware-contract.html#音)・[出し直し](https://ekicyou.github.io/pasta/reference/baseware-contract.html#出し直し)（鳴っている途中の単発の音と声を止める）・[続き・早送り・高速再生](https://ekicyou.github.io/pasta/reference/baseware-contract.html#続き早送り高速再生)（音は時間で進む） |
 | 章のファイル | book/src/reference/baseware-contract.md |
 | 0.7.0 に要るか | 要る |
 | フェーズ | 1（正典）・出し直しとフェードは 3 の前半 |
@@ -43,7 +43,7 @@
 - フェードは音に付く。その音が終わる・止まる・同じ名前の鳴らし直しで替わると、走っているフェードも捨てる。同じ音に新しいフェードが届けば、今の値から始め直す。名前の合う音が無ければ、何もせず記録する。フェードの間に音量を読めば、その時の動いている値を返す。
 - フェードの効く範囲と、出し直しの頭とウィンドウモードを出る時の扱いは、[残る命令の表](https://ekicyou.github.io/pasta/reference/baseware-contract.html#残る命令の表)の `play,sound,fade` の行にある。
 - フェードは並走が止まっても続き、ゴーストを降ろすと音と一緒に消える。並走の中でも書ける。
-- SSP は、フェードの代わりに正典の `\![sound,option,名前,--volume=音量]`（`stop` 付きなら `\![sound,stop,名前]`）を瞬時に出す。
+- SSP へ出す形は、[SSP と areka への出し分け](https://ekicyou.github.io/pasta/reference/baseware-contract.html#ssp-と-areka-への出し分け)の節にある。
 
 クロスフェードは独自の命令にせず、同じ時刻の命令の組で書く。`loop` の直後の `option` は、最初の音から効く。
 

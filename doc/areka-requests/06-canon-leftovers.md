@@ -3,7 +3,7 @@
 | 項目 | 値 |
 | ---- | -- |
 | 取り決めの版 | 1 |
-| 見る章の節 | [言葉と名前の決まり](https://ekicyou.github.io/pasta/reference/baseware-contract.html#言葉と名前の決まり)・[命令の表](https://ekicyou.github.io/pasta/reference/baseware-contract.html#命令の表)・[フェーズ](https://ekicyou.github.io/pasta/reference/baseware-contract.html#フェーズ)・[版の表と取り決めを変える手順](https://ekicyou.github.io/pasta/reference/baseware-contract.html#版の表と取り決めを変える手順)・[待ちの間のクリックと入力](https://ekicyou.github.io/pasta/reference/baseware-contract.html#待ちの間のクリックと入力)（7.4・7.5）・[ウィンドウモード](https://ekicyou.github.io/pasta/reference/baseware-contract.html#ウィンドウモード)（9.19 の例外のキー）・[イベントの表](https://ekicyou.github.io/pasta/reference/baseware-contract.html#イベントの表)・[SSP と areka への出し分け](https://ekicyou.github.io/pasta/reference/baseware-contract.html#ssp-と-areka-への出し分け)（4.13） |
+| 見る章の節 | [言葉と名前の決まり](https://ekicyou.github.io/pasta/reference/baseware-contract.html#言葉と名前の決まり)・[命令の表](https://ekicyou.github.io/pasta/reference/baseware-contract.html#命令の表)・[フェーズ](https://ekicyou.github.io/pasta/reference/baseware-contract.html#フェーズ)・[版の表と取り決めを変える手順](https://ekicyou.github.io/pasta/reference/baseware-contract.html#版の表と取り決めを変える手順)・[待ちの間のクリックと入力](https://ekicyou.github.io/pasta/reference/baseware-contract.html#待ちの間のクリックと入力)（`OnKeyPress`・右クリックのメニュー）・[ウィンドウモード](https://ekicyou.github.io/pasta/reference/baseware-contract.html#ウィンドウモード)（全画面から窓へ戻るために自分で使うキー）・[イベントの表](https://ekicyou.github.io/pasta/reference/baseware-contract.html#イベントの表)・[SSP と areka への出し分け](https://ekicyou.github.io/pasta/reference/baseware-contract.html#ssp-と-areka-への出し分け)（正典の `\x`・`\![raise]`・`\_q` の意味） |
 | 章のファイル | book/src/reference/baseware-contract.md |
 | 0.7.0 に要るか | 要る |
 | フェーズ | 1（正典） |

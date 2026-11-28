@@ -464,6 +464,7 @@ H3 を 6 つ置く。
 | 続きの命令 `\![play,next,ミリ秒,イベント名,r0,…]` | `\![timerraise,ミリ秒,1,イベント名,r0,…]\x\![timerraise,0,1,イベント名]\![raise,イベント名,r0,…]`（どちらの道でも同じ Reference が載る） |
 | 高速再生 `\![play,fastmode,1]`・`0` | `\_q` を付け、`\x` と瞬間の命令と自動の待ち（句読点の後の待ち）を出さない |
 | 早送り `\![parallel]\![play,fastforward]` | SHIORI がクリックを受けて次の 1 本を返す |
+| 曲のフェード `\![play,sound,fade,名前,ミリ秒,音量]`・`…,stop]` | 正典の `\![sound,option,名前,--volume=音量]`（`stop` 付きなら `\![sound,stop,名前]`）を瞬時に出す。節 12 はこの行を指す |
 | ウィンドウモードの外の位置・大きさ・透明度・重ね順 | areka へも SSP へも正典の `\![move,…]`・`\![set,scaling,…]`・`\![set,alpha,…]`・`\![reset,zorder]`＋`\![set,zorder,…]` |
 | 目印・話者の名前 | フェーズ 2。SSP が対応したら、取り決めの版を上げて決める |
 | ほかの `play` の命令と `\![parallel…]` | 出さない |

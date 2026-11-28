@@ -3,7 +3,7 @@
 | 項目 | 値 |
 | ---- | -- |
 | 取り決めの版 | 1 |
-| 見る章の節 | [言葉と名前の決まり](https://ekicyou.github.io/pasta/reference/baseware-contract.html#言葉と名前の決まり)・[命令の表](https://ekicyou.github.io/pasta/reference/baseware-contract.html#命令の表)・[フェーズ](https://ekicyou.github.io/pasta/reference/baseware-contract.html#フェーズ)・[版の表と取り決めを変える手順](https://ekicyou.github.io/pasta/reference/baseware-contract.html#版の表と取り決めを変える手順)・[並走](https://ekicyou.github.io/pasta/reference/baseware-contract.html#並走)・[続き・早送り・高速再生](https://ekicyou.github.io/pasta/reference/baseware-contract.html#続き早送り高速再生)（4.9） |
+| 見る章の節 | [言葉と名前の決まり](https://ekicyou.github.io/pasta/reference/baseware-contract.html#言葉と名前の決まり)・[命令の表](https://ekicyou.github.io/pasta/reference/baseware-contract.html#命令の表)・[フェーズ](https://ekicyou.github.io/pasta/reference/baseware-contract.html#フェーズ)・[版の表と取り決めを変える手順](https://ekicyou.github.io/pasta/reference/baseware-contract.html#版の表と取り決めを変える手順)・[並走](https://ekicyou.github.io/pasta/reference/baseware-contract.html#並走)・[続き・早送り・高速再生](https://ekicyou.github.io/pasta/reference/baseware-contract.html#続き早送り高速再生)（高速再生の間の並走の区間） |
 | 章のファイル | book/src/reference/baseware-contract.md |
 | 0.7.0 に要るか | 要る |
 | フェーズ | 3 の前半 |
