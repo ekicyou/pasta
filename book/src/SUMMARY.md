@@ -71,6 +71,7 @@
 - [実行時の失敗の出力](reference/runtime-failures.md)
 - [外部リンク集](reference/external-links.md)
 - [シェルを自分の絵にする](reference/shell.md)
+- [ベースウェアとの取り決め](reference/baseware-contract.md)
 
 # 内部設計（コントリビュータ向け）
 
