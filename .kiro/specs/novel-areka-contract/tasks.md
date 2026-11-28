@@ -99,10 +99,10 @@
   - _Dispatch: standard — 章の全体を要件と突き合わせる_
   - _Requirements: 1.6, 1.7, 2.2, 2.6_
 
-- [ ] 3.2 マニュアルの検査を CI と同じ順で全部回して直す（T1）
+- [x] 3.2 マニュアルの検査を CI と同じ順で全部回して直す（T1）
   - `manual.yml` の build ジョブの段を、設計の T1 の順で全部回す（自己テストは `CI=1`）
   - 落ちた所は章を直す。掛け合いを台詞の無い章の一覧へ逃がさず、検査の道具を変えない
-  - 終わった時: T1 の全段が exit 0。ただし link-check の `doc/areka-requests` と `mapping.md` を指す 2 件は、5.1 で置き場が出来るまで落ちてよい（それ以外の落ちは 0）
+  - 終わった時: T1 の全段が exit 0。ただし `doc/areka-requests` と `mapping.md` を指す 2 件のせいで、link-check と、`link-check-test.mjs` の (A)・(B-13) は、5.1 で置き場が出来るまで落ちてよい（それ以外の落ちは 0）
   - _Dispatch: standard — 検査の失敗を読んで章を直す_
   - _Requirements: 1.8, 1.9_
 
@@ -153,7 +153,7 @@
   - 表（束｜依頼書｜取り決めの版｜areka の brief・spec の名前｜状態）に 7 行を「依頼済み」で書く。新しい brief の行は「（返事待ち）」。areka の版の列を持たない
   - 追いの依頼書の名前の付け方（`NN-<束の短い名前>-<追いの番号>.md`・前の依頼書を書き換えない）と、知らせが届いたら状態と章の版の表を同じコミットで直すことを書く
   - 表の下の「済んだ事実」に、areka の pasta-profile の作例が 2026-10-28 に `\_w[N]` へ直してある、と 1 行
-  - 終わった時: `doc/areka-requests/mapping.md` が 7 行と済んだ事実の 1 行を持ち、areka の版の列が無い。`link-check` が exit 0 に戻る（節 18 の GitHub のリンクの先が出来る）
+  - 終わった時: `doc/areka-requests/mapping.md` が 7 行と済んだ事実の 1 行を持ち、areka の版の列が無い。`link-check` と `link-check-test.mjs` が exit 0 に戻る（節 18 の GitHub のリンクの先が出来る）
   - _Depends: 4.1, 4.2, 4.3, 4.4_
   - _Dispatch: mechanical — 設計が表の形と行を与える_
   - _Requirements: 17.6, 17.9, 18.1, 18.2, 18.5_
