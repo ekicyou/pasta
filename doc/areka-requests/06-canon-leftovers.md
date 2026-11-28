@@ -52,7 +52,7 @@
 
 | areka の spec | 足してほしいこと | 取りやめること |
 | ------------- | ---------------- | -------------- |
-| `sakura-raise-directive` | 正典の `\![raise,…]` に書いた名前を正典のまま送ること・取り決めのイベントを GET で送ること・続きと目印のイベントを許可したイベントの一覧に依らず `\![raise,…]` と同じ道で書かれた名前のまま送ること・Reference の並びをイベントの表のとおりにすること・固定のイベント名を覚えさせないこと・正典の `basewareversion` で版を知らせること・正典の `\x`・`\![raise]`・`\_q` の意味を変えないこと | — |
+| `sakura-raise-directive` | 正典の `\![raise,…]` に書いた名前を正典のまま送ること・取り決めのイベントを GET で送ること・続きと目印のイベントの Reference の並びをイベントの表のとおりにすること・固定のイベント名を覚えさせないこと・正典の `basewareversion` で版を知らせること・正典の `\x`・`\![raise]` の意味を変えないこと。続きと目印のイベントを送る道と `\_q` は [依頼 01「再生の制御」](https://github.com/ekicyou/pasta/blob/main/doc/areka-requests/01-playback-control.md) で頼み、マウスのイベントの Reference は [依頼 05「舞台」](https://github.com/ekicyou/pasta/blob/main/doc/areka-requests/05-stage.md) で頼む | — |
 | `key-press-event` | キーが押された時に正典の `OnKeyPress` を送ること・Alt+Enter も自分で切り替えずに送ること・全画面から窓へ戻るために自分で使うキーは送る決まりの例外とすること・右クリックのメニューを差し替えずいつものメニューのままにすること | — |
 
 ## 返事のお願い

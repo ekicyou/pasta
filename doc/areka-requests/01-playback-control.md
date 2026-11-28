@@ -3,7 +3,7 @@
 | 項目 | 値 |
 | ---- | -- |
 | 取り決めの版 | 1 |
-| 見る章の節 | [言葉と名前の決まり](https://ekicyou.github.io/pasta/reference/baseware-contract.html#言葉と名前の決まり)・[命令の表](https://ekicyou.github.io/pasta/reference/baseware-contract.html#命令の表)・[フェーズ](https://ekicyou.github.io/pasta/reference/baseware-contract.html#フェーズ)・[版の表と取り決めを変える手順](https://ekicyou.github.io/pasta/reference/baseware-contract.html#版の表と取り決めを変える手順)・[さくらスクリプト 1 本の形](https://ekicyou.github.io/pasta/reference/baseware-contract.html#さくらスクリプト-1-本の形)・[続き・早送り・高速再生](https://ekicyou.github.io/pasta/reference/baseware-contract.html#続き早送り高速再生)・[出し直し](https://ekicyou.github.io/pasta/reference/baseware-contract.html#出し直し)・[待ちの間のクリックと入力](https://ekicyou.github.io/pasta/reference/baseware-contract.html#待ちの間のクリックと入力)（7.2・7.3・7.6）・[残る命令の表](https://ekicyou.github.io/pasta/reference/baseware-contract.html#残る命令の表)・[イベントの表](https://ekicyou.github.io/pasta/reference/baseware-contract.html#イベントの表)・[SSP と areka への出し分け](https://ekicyou.github.io/pasta/reference/baseware-contract.html#ssp-と-areka-への出し分け) |
+| 見る章の節 | [言葉と名前の決まり](https://ekicyou.github.io/pasta/reference/baseware-contract.html#言葉と名前の決まり)・[命令の表](https://ekicyou.github.io/pasta/reference/baseware-contract.html#命令の表)・[フェーズ](https://ekicyou.github.io/pasta/reference/baseware-contract.html#フェーズ)・[版の表と取り決めを変える手順](https://ekicyou.github.io/pasta/reference/baseware-contract.html#版の表と取り決めを変える手順)・[さくらスクリプト 1 本の形](https://ekicyou.github.io/pasta/reference/baseware-contract.html#さくらスクリプト-1-本の形)・[続き・早送り・高速再生](https://ekicyou.github.io/pasta/reference/baseware-contract.html#続き早送り高速再生)・[出し直し](https://ekicyou.github.io/pasta/reference/baseware-contract.html#出し直し)・[待ちの間のクリックと入力](https://ekicyou.github.io/pasta/reference/baseware-contract.html#待ちの間のクリックと入力)（7.2・7.3・7.6）・[残る命令の表](https://ekicyou.github.io/pasta/reference/baseware-contract.html#残る命令の表)・[イベントの表](https://ekicyou.github.io/pasta/reference/baseware-contract.html#イベントの表)・[SSP と areka への出し分け](https://ekicyou.github.io/pasta/reference/baseware-contract.html#ssp-と-areka-への出し分け)・[配布の形と利用者の設定](https://ekicyou.github.io/pasta/reference/baseware-contract.html#配布の形と利用者の設定)（文字の速さ） |
 | 章のファイル | book/src/reference/baseware-contract.md |
 | 0.7.0 に要るか | 要る |
 | フェーズ | 3 の前半 |
@@ -178,11 +178,15 @@ SHIORI が覚える物:
 \![reset,zorder]\![set,zorder,2,0,1]
 ```
 
+### 配布の形と利用者の設定
+
+- 文字の速さは、SHIORI が正典の `\![set,balloonwait,倍率]` で表す。新しい命令は作らない。
+
 ## 追記先ごとの依頼
 
 | areka の spec | 足してほしいこと | 取りやめること |
 | ------------- | ---------------- | -------------- |
-| `talk-fast-forward` | 続きの命令 `next`・早送り `fastforward`・高速再生の入切 `fastmode`（`fastmode,0` の置き場は「さくらスクリプト 1 本の形」）・出し直しの印 `again` | `\![play,xtimeout]`（自動で進む時間は `next` の引数） |
+| `talk-fast-forward` | 続きの命令 `next`・早送り `fastforward`・高速再生の入切 `fastmode`（`fastmode,0` の置き場は「さくらスクリプト 1 本の形」）・出し直しの印 `again`・高速再生の効く範囲と既定と、出し直しとウィンドウモードを出る時の扱いを、残る命令の表の `fastmode` の行のとおりにすること | `\![play,xtimeout]`（自動で進む時間は `next` の引数） |
 | `sakura-time-directives` | 正典の `\_q`、正典の `\![set,balloonwait,…]`（文字の速さ） | — |
 | `sakura-raise-directive` | 続きの命令と目印のイベント名を、正典の `\![raise]` と同じ道で、許可の一覧に依らず送る | — |
 
