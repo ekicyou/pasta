@@ -206,7 +206,7 @@ sequenceDiagram
 | Field | Detail |
 |-------|--------|
 | Intent | SHIORI とベースウェアの取り決めを、版つきの 1 章に持つ |
-| Requirements | 1.1〜1.9, 2.1〜2.8, 3.1〜3.7, 4.1〜4.14, 5.1〜5.11, 6.1〜6.7, 7.1〜7.6, 8.1〜8.11, 9.1〜9.26, 10.1〜10.30, 11.1〜11.8, 12.1〜12.10, 13.1〜13.6, 14.1〜14.3, 15.1〜15.5, 16.1〜16.7, 18.3, 18.4 |
+| Requirements | 1.1〜1.9, 2.1〜2.8, 3.1〜3.7, 4.1〜4.14, 5.1〜5.11, 6.1〜6.7, 7.1〜7.6, 8.1〜8.11, 9.1〜9.26, 10.1〜10.30, 11.1〜11.11, 12.1〜12.10, 13.1〜13.6, 14.1〜14.3, 15.1〜15.5, 16.1〜16.7, 18.3, 18.4 |
 
 **Responsibilities & Constraints**
 - ファイル `book/src/reference/baseware-contract.md`、題（H1）「ベースウェアとの取り決め」。目次は C4。フェーズ 1〜3 をこの 1 章で持ち、フェーズごとに章を分けない（1.2）。
@@ -561,11 +561,11 @@ H3 を 6 つ置く。
 - brief（か追記した spec）の名前と、入った areka の公開した版を、pasta のセッションへ知らせてほしい
 ```
 
-- 節の URL は `https://ekicyou.github.io/pasta/reference/baseware-contract.html#<見出しのアンカー>`。共通に、どの通も「言葉と名前の決まり」「命令の表」「フェーズ」を頭の表に入れる。
+- 節の URL は `https://ekicyou.github.io/pasta/reference/baseware-contract.html#<見出しのアンカー>`。共通に、どの通も「言葉と名前の決まり」「命令の表」「フェーズ」「版の表と取り決めを変える手順」を頭の表に入れる。
 
 **束の中身（7 通）**
 
-| ファイル | 束 | 見る章の節（共通の 3 節のほかに） | 0.7.0 | フェーズ | 依頼の種類と追記先 | 取りやめること |
+| ファイル | 束 | 見る章の節（共通の 4 節のほかに） | 0.7.0 | フェーズ | 依頼の種類と追記先 | 取りやめること |
 | -------- | -- | --------------------------------- | ----- | -------- | ------------------ | -------------- |
 | `01-playback-control.md` | 再生の制御 | さくらスクリプト 1 本の形・続き・早送り・高速再生・出し直し・待ちの間のクリックと入力（7.2・7.3・7.6）・残る命令の表・イベントの表・SSP と areka への出し分け | 要る | 3 の前半 | 追記: `talk-fast-forward`（`next`・`fastforward`・`fastmode` と `fastmode,0` の置き場・`again`。areka が再生の制御の束を切り直してよい、と頭に 1 文）・`sakura-time-directives`（正典の `\_q`・`\![set,balloonwait,…]`）・`sakura-raise-directive`（続きの命令と目印のイベント名を、正典の `\![raise]` と同じ道で、許可の一覧に依らず送る） | `\![play,xtimeout]`（自動で進む時間は `next` の引数） |
 | `02-parallel.md` | 並走 | 並走・続き・早送り・高速再生（4.9） | 要る | 3 の前半 | 追記: `parallel-visual-script` | 引数なしの `\![parallel]` を効かせない前提 |
@@ -637,7 +637,7 @@ H3 を 6 つ置く。
 コードを書かないので、確かめ方は 4 つである。
 
 - **T1 マニュアルの検査（既存の道具だけ。1.8・1.9）**: `.github/workflows/manual.yml` の build ジョブの検査の段を、同じ順で全部回す。`node book/tools/gen-skill-refs.mjs --check` → `book/` で `npm ci` → `mdbook build book` → `node book/tools/highlight/highlight-html.mjs book/book` → `node book/tools/talk/talk-html.mjs book/book` → `node book/tools/bigram-index/build-index.mjs book/book` → `node book/tools/link-check.mjs` → `node book/tools/tutorial-check.mjs` → `node book/tools/verify-static.mjs --no-build --self-test` → `node book/tools/verify-search.mjs --no-build --self-test` → `node book/tools/verify-content.mjs` → `book/tools/**/*-test.mjs` の全部（`node_modules` を除く）。自己テストは `CI=1` で回し、`link-check-test.mjs` の I-2（見出しの id を組み立てた HTML と突き合わせる）を CI と同じ厳しさにする。全部 exit 0。ワークツリーに `book/node_modules` が無ければ、先に `npm ci` を回す（無いまま着色の段と自己テストを飛ばさない）。
-- **T2 章が要件を覆う（1.7）**: この設計の「Requirements Traceability」と「節の構成」の表を点検表にして、2.1〜16.7 の受け入れ基準ごとに、章の節に当たる文か表の行が在ることを読んで確かめる。命令の表の行が 2.8 の表の行と同じ数・同じ順で、残る命令の表がすべての `play` の命令を持つことも確かめる。
+- **T2 章が要件を覆う（1.7）**: この設計の「Requirements Traceability」と「節の構成」の表を点検表にして、2.1〜16.7 の受け入れ基準ごとに、章の節に当たる文か表の行が在ることを読んで確かめる。命令の表の行が 2.8 の表の行と同じ数・同じ順で、残る命令の表が `play,open` と予約名（`tone`・`camera`）を除くすべての `play` の命令と `parallel` を持つことも確かめる。
 - **T3 言葉の決まり（2.2・2.6）**: `rg -nP "(?<!全)画面|演劇|シーン|台本" book/src/reference/baseware-contract.md`（`rg` が無ければ `git grep -nP` で同じ式）の当たりが、作例の説明の 1 文と節「pasta の側の注記」の中だけであること。`rg -n "pasta" book/src/reference/baseware-contract.md` の当たりが、命令・イベント・引数の名前の中に無いこと（節「pasta の側の注記」と、作例の説明の中は許す）。
 - **T4 依頼書が章を覆う（17.1・17.2・17.5）**: 束の中身の表のとおりに、7 通の頭の表がそろい、「見る章の節」の和が章の節 1〜18 を全部含むこと（節 19 は依頼に入れない）。各通の追記先の spec が areka の `.kiro/specs/` に在ること（読むだけ）。対応表が 7 行と済んだ事実の 1 行を持ち、areka の版の列を持たないこと（18.1）。依頼書の節の URL の `#…` が、`link-check.mjs` の `headingSlugs` で章から出した id の中に全部在ること（依頼書の id は、その出力から写す）。
 
