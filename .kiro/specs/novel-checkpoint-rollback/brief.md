@@ -64,7 +64,7 @@
 | バックログの一覧（顔・話者・文・声・直近の ID） | — | 持つ |
 | 目印を通り過ぎた時点の画面と音 | — | 持つ |
 
-採らなかった案: 1 行ごとに pasta へ「次」を求める形（Yarn Spinner の型）。pasta が位置を知れるが、場面の途中の状態はコルーチンで、控えられない。巻き戻しに「同じ入力で最初から走り直す」仕掛けが要り、調べた範囲では、全面的に採った実例が無い（`novel-areka-contract/research-western-engines.md` の 8 節）。
+採らなかった案: 1 行ごとに pasta へ「次」を求める形（Yarn Spinner の型）。pasta が位置を知れるが、場面の途中の状態はコルーチンで、控えられない。巻き戻しに「同じ入力で最初から走り直す」仕掛けが要り、調べた範囲では、全面的に採った実例が無い（`completed/novel-areka-contract/research-western-engines.md` の 8 節）。
 
 要件定義で決めること。
 
@@ -199,7 +199,7 @@
 
 ## 決定（2026-11-19 の discovery「ノベルゲームの深掘り」。最終形）
 
-**この節が正である。** 上の「Desired Outcome」「Approach」「2026-10-17 棚卸の分割」と、2026-11-19 より前の申し送りのうち、この節と食い違う所は、この節で読み替える。骨子の全体は `novel-areka-contract/final-model-2026-11-19.md`（以下「骨子」）、台本を書く人の目線のまとめは `novel-areka-contract/play-script-guide.md`、議論の経緯は `novel-areka-contract/discovery-2026-11-19.md` に在る。この節は、2026-11-19 の最後の洗い直しで、決まった順に書き足してきた節を 1 つにまとめ直した物である（前の形は git の履歴に在る）。名前は、どれも仮である。
+**この節が正である。** 上の「Desired Outcome」「Approach」「2026-10-17 棚卸の分割」と、2026-11-19 より前の申し送りのうち、この節と食い違う所は、この節で読み替える。骨子の全体は `completed/novel-areka-contract/final-model-2026-11-19.md`（以下「骨子」）、台本を書く人の目線のまとめは `completed/novel-areka-contract/play-script-guide.md`、議論の経緯は `completed/novel-areka-contract/discovery-2026-11-19.md` に在る。この節は、2026-11-19 の最後の洗い直しで、決まった順に書き足してきた節を 1 つにまとめ直した物である（前の形は git の履歴に在る）。名前は、どれも仮である。
 
 ### 上の節の読み替え
 
@@ -285,7 +285,7 @@
 
 ## 申し送り（2026-11-19 の暫定設計の照らし合わせより。持ち主の整理）
 
-8 本の暫定設計を別々の係が書いたら、同じ仕事を 2〜3 本が別々の形で持っていた。骨子 5 章の持ち分どおりに、持ち主を 1 つにする。くわしくは `novel-areka-contract/provisional-design-issues-2026-11-19.md` の 4 章と、`provisional-cross-check-interfaces.md`。この spec の暫定の設計と検証は、このフォルダの `provisional-design.md`・`provisional-design-validation.md`（正式な設計ではない。要件定義と設計の材料にする）。
+8 本の暫定設計を別々の係が書いたら、同じ仕事を 2〜3 本が別々の形で持っていた。骨子 5 章の持ち分どおりに、持ち主を 1 つにする。くわしくは `completed/novel-areka-contract/provisional-design-issues-2026-11-19.md` の 4 章と、`provisional-cross-check-interfaces.md`。この spec の暫定の設計と検証は、このフォルダの `provisional-design.md`・`provisional-design-validation.md`（正式な設計ではない。要件定義と設計の材料にする）。
 
 - 再生位置と ID を、自分で数えない。`novel-talk-flow` が持つ物を読んで、控えに写す。
 - 早回しの間かどうかの判定は、この spec が持つ。「早回しの間は何もしない物」（保存・読込・演劇再開・既読・柱の打ち手、など）の一覧を、この spec の要件に置く。
@@ -296,7 +296,7 @@
 
 ## 決定（2026-11-19 の暫定設計の議論。骨子 8 章より、この spec の分）
 
-骨子（`novel-areka-contract/final-model-2026-11-19.md`）の 8 章が正である。上の節と食い違う所は、この節が勝つ。
+骨子（`completed/novel-areka-contract/final-model-2026-11-19.md`）の 8 章が正である。上の節と食い違う所は、この節が勝つ。
 
 - 今のシーンは、登録名で覚える。台本を直した後のロードは、同じ所へ戻るとは約束しない（議題 1）。ロードした先のシーンが無い時・番号が行の数を超える時の扱いは、この spec の要件定義で決める。
 - **早回しは、抽選も引き直す。結果を覚える仕組みは、作らない**（議題 2。開発者: 「乱数だろうが早回し。ユーザーの選択です。」）。行がずれうる書き方は、作者の選択である。暫定設計が足した「着いた時の変数（head）」を控えに持つかは、決まっていない（要件定義で決める）。

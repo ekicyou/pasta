@@ -1,6 +1,6 @@
 # 暫定の設計: cue-command-runtime（ト書きと柱）
 
-2026-11-19。Phase 13 の 8 本を、設計の段まで通しで試す作業の 1 本である。requirements.md と spec.json はまだ無い。正は `novel-areka-contract/final-model-2026-11-19.md`（以下「骨子」）と、この spec の brief の「決定（2026-11-19。最終形）」の節と申し送りである。名前（命令・関数・表）は、どれも仮である。この文書は、正式の設計（`design.md`）ではない。
+2026-11-19。Phase 13 の 8 本を、設計の段まで通しで試す作業の 1 本である。requirements.md と spec.json はまだ無い。正は `completed/novel-areka-contract/final-model-2026-11-19.md`（以下「骨子」）と、この spec の brief の「決定（2026-11-19。最終形）」の節と申し送りである。名前（命令・関数・表）は、どれも仮である。この文書は、正式の設計（`design.md`）ではない。
 
 ---
 

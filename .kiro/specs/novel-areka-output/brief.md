@@ -16,7 +16,7 @@
 - 1 本の枠（頭・末尾）は、`novel-talk-flow` が作る（暫定設計の `pasta/play.lua`。未完了）。SSP へは、1 本の末尾に `\x\![raise,OnPlayNext]`、高速再生では `\_q` を付ける。
 - アクター指定行（`％教室、さくら`）は、今は立ち位置の番号を割り当てるだけである（`act:clear_spot()` と `act:set_spot(name, n)` を生成する。`crates/pasta_lua/src/code_gen/scope_gen.rs` 282〜292 行。グローバルシーンの頭の `__start__` だけ）。
 - アクターの立ち位置（スポット）は、`pasta.toml` の `[actor."名前"]` の `spot` で、スコープの番号になる。座標の置き場は無い。
-- 骨子は `novel-areka-contract/final-model-2026-11-19.md`（2.7・2.8・2.9 と 8 章の追記 1〜4）、areka の側の決定の写しは `novel-areka-contract/areka-developer-decisions-2026-11-20.md`。
+- 骨子は `completed/novel-areka-contract/final-model-2026-11-19.md`（2.7・2.8・2.9 と 8 章の追記 1〜4）、areka の側の決定の写しは `completed/novel-areka-contract/areka-developer-decisions-2026-11-20.md`。
 
 ## Desired Outcome
 
@@ -142,7 +142,7 @@ areka へ返す形: `\![parallel,1]\p[0]\s[12]\_w[200]\s[10]\_w[200]\s[12]\![par
 
 ## 申し送り（2026-11-28。`novel-areka-contract` の要件ディスカッション。開発者の決定）
 
-取り決めの正は `novel-areka-contract/requirements.md`。この spec の出力に効く物:
+取り決めの正は `completed/novel-areka-contract/requirements.md`。この spec の出力に効く物:
 
 - **並び**は 1 本で全部書く形をやめ、スコープごとの出し入れにした: `\![play,cast,set,スコープ,アクター名,ゴースト,シェル,側]`・`\![play,cast,clear[,スコープ]]`。入れ替えの命令は無い（転換の後に set と `pos` を打つ）。一時的に隠すのは `\s[-1]`。
 - **スポットは pasta だけが持つ**。areka はスポットを知らない。スポット → 座標の引き当ては pasta が行い、`pos` で送る。

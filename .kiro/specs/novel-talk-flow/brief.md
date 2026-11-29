@@ -219,7 +219,7 @@ pasta の出力は、デスクトップマスコットの喋り方に合わせ�
 
 ## 決定（2026-11-19 の discovery「ノベルゲームの深掘り」。最終形）
 
-**この節が正である。** 上の「Desired Outcome」「Approach」「Scope」と、2026-11-19 より前の申し送りのうち、この節と食い違う所は、この節で読み替える。骨子の全体は `novel-areka-contract/final-model-2026-11-19.md`（以下「骨子」）、台本を書く人の目線のまとめは `novel-areka-contract/play-script-guide.md`、議論の経緯は `novel-areka-contract/discovery-2026-11-19.md` に在る。この節は、2026-11-19 の最後の洗い直しで、決まった順に書き足してきた節を 1 つにまとめ直した物である（前の形は git の履歴に在る）。名前は、どれも仮である。
+**この節が正である。** 上の「Desired Outcome」「Approach」「Scope」と、2026-11-19 より前の申し送りのうち、この節と食い違う所は、この節で読み替える。骨子の全体は `completed/novel-areka-contract/final-model-2026-11-19.md`（以下「骨子」）、台本を書く人の目線のまとめは `completed/novel-areka-contract/play-script-guide.md`、議論の経緯は `completed/novel-areka-contract/discovery-2026-11-19.md` に在る。この節は、2026-11-19 の最後の洗い直しで、決まった順に書き足してきた節を 1 つにまとめ直した物である（前の形は git の履歴に在る）。名前は、どれも仮である。
 
 ### 上の節の読み替え
 
@@ -358,7 +358,7 @@ areka へ返す形: `\![parallel,1]\p[0]\s[12]\_w[200]\s[10]\_w[200]\s[12]\![par
 - **既読**（開発者の承認。骨子 4 章の D）: pasta は、読んだ行を、再生位置（今のシーンの名前と行の番号）で覚える。置き場は、スロット変数でないグローバル変数の側（全セーブ共通）。高速再生を「まだ読んでいない行で止める」のに使う。同名のシーンは、同じ名前として数える。
 - 字の前に間を置くト書き（`！待つ`）は、正典の `\_w` で出す。
 
-### SSP の実機で分かったこと（2.9.34。`novel-areka-contract/research-ssp-capabilities.md` の D 節）
+### SSP の実機で分かったこと（2.9.34。`completed/novel-areka-contract/research-ssp-capabilities.md` の D 節）
 
 - `\x` と `\![raise]` で 1 行ずつ渡す形は、今の SSP で動く。`\x` を解くのは、吹き出しのクリックだけである（シェルのクリック・Enter・スペースでは解けない）。
 - 待ちの間のクリックは `OnMouseClick` として届き、返したさくらスクリプトは、待っていた行を置き換える。元の行の `\x` の後ろは実行されない。
@@ -410,7 +410,7 @@ areka へ返す形: `\![parallel,1]\p[0]\s[12]\_w[200]\s[10]\_w[200]\s[12]\![par
 
 ## 申し送り（2026-11-19 の暫定設計の照らし合わせより。持ち主の整理）
 
-8 本の暫定設計を別々の係が書いたら、同じ仕事を 2〜3 本が別々の形で持っていた。骨子 5 章の持ち分どおりに、持ち主を 1 つにする。くわしくは `novel-areka-contract/provisional-design-issues-2026-11-19.md` の 4 章と、`provisional-cross-check-interfaces.md`。この spec の暫定の設計と検証は、このフォルダの `provisional-design.md`・`provisional-design-validation.md`（正式な設計ではない。要件定義と設計の材料にする）。
+8 本の暫定設計を別々の係が書いたら、同じ仕事を 2〜3 本が別々の形で持っていた。骨子 5 章の持ち分どおりに、持ち主を 1 つにする。くわしくは `completed/novel-areka-contract/provisional-design-issues-2026-11-19.md` の 4 章と、`provisional-cross-check-interfaces.md`。この spec の暫定の設計と検証は、このフォルダの `provisional-design.md`・`provisional-design-validation.md`（正式な設計ではない。要件定義と設計の材料にする）。
 
 - **1 本を区切る所は、この spec の 1 か所だけにする。** 早回しの間かどうかは `novel-checkpoint-rollback` に聞き、早回しなら、組み立ての前に捨てて、数だけ進める。
 - **今のシーン・区切りの通し番号・待っている 1 本の ID は、この spec がゴーストに 1 つ持つ。** `novel-checkpoint-rollback` は、読んで控えに写す。ID は 1 系列にする。
@@ -421,7 +421,7 @@ areka へ返す形: `\![parallel,1]\p[0]\s[12]\_w[200]\s[10]\_w[200]\s[12]\![par
 
 ## 決定（2026-11-19 の暫定設計の議論。骨子 8 章より、この spec の分）
 
-骨子（`novel-areka-contract/final-model-2026-11-19.md`）の 8 章が正である。上の節と食い違う所は、この節が勝つ。
+骨子（`completed/novel-areka-contract/final-model-2026-11-19.md`）の 8 章が正である。上の節と食い違う所は、この節が勝つ。
 
 - 今のシーンは、登録名（同名のシーンを順に数えた内部の名前）で覚える。台本を直した後のロードは、同じ所へ戻るとは約束しない（議題 1）。
 - areka では、拾わなかったクリックに何も返さない（areka が「進める」を扱う。字の途中なら、出し切るだけ）。SSP は、今のまま、pasta が受けて進める（議題 8）。
@@ -430,7 +430,7 @@ areka へ返す形: `\![parallel,1]\p[0]\s[12]\_w[200]\s[10]\_w[200]\s[12]\![par
 - 骨子に足した文: 設定の間、今のシーンは、設定のシーンである（物語の再生位置は、別に止めて持つ）。演劇と設定の間は、アクション行の 1 本を返したシーンが、選ばれたシーンである（字の有無に依らない）。途中の `＞` で呼んだ先の中の `＞` と残りは、呼んだ側の続きとして数える。
 - 記録の要らない反応は、設定のモードのローカルシーンで書き、`＞演劇再開` で戻る（決まりは足さない。議題 12）。前の字を残したまま続きを足す口は、作らない。
 
-## areka の側の決定（2026-11-20。areka のセッションで、開発者が決めた（2026-11-20。areka からの連絡。全文の写しは `novel-areka-contract/areka-developer-decisions-2026-11-20.md`））
+## areka の側の決定（2026-11-20。areka のセッションで、開発者が決めた（2026-11-20。areka からの連絡。全文の写しは `completed/novel-areka-contract/areka-developer-decisions-2026-11-20.md`））
 
 この spec に効く物（骨子 8 章の追記が正）。SSP へ出す形と、作者の書き方は、変わらない。命令の名前と引数は、どれも仮である。取り決めの要件定義で決める。
 
@@ -495,4 +495,4 @@ areka へ返す形: `\![parallel,1]\p[0]\s[12]\_w[200]\s[10]\_w[200]\s[12]\![par
 
 ## 申し送り（2026-11-28。`novel-areka-contract` の要件ディスカッション）
 
-命令とイベントの名前・引数は `novel-areka-contract/requirements.md` で確定した（続きの命令 `\![play,next,ミリ秒,イベント名,r0,…]`・並びのスコープごとの出し入れ `\![play,cast,set|clear,…]`・スポットは pasta だけが持つ・拡大率は 1 つ・切り抜き `crop`・仮想座標系は `\![play,stage,1,幅,高さ]`・文字の速さは `\![set,balloonwait]`）。この spec に効く所の細目は `novel-areka-output/brief.md` の同じ日付の申し送りにまとめてある。古い仮の名前（`xtimeout` ほか）は、そちらで読み替える。
+命令とイベントの名前・引数は `completed/novel-areka-contract/requirements.md` で確定した（続きの命令 `\![play,next,ミリ秒,イベント名,r0,…]`・並びのスコープごとの出し入れ `\![play,cast,set|clear,…]`・スポットは pasta だけが持つ・拡大率は 1 つ・切り抜き `crop`・仮想座標系は `\![play,stage,1,幅,高さ]`・文字の速さは `\![set,balloonwait]`）。この spec に効く所の細目は `novel-areka-output/brief.md` の同じ日付の申し送りにまとめてある。古い仮の名前（`xtimeout` ほか）は、そちらで読み替える。

@@ -1,6 +1,6 @@
 # 暫定の設計の検証: manual-novel-guide
 
-2026-11-19。`provisional-design.md`（以下「設計」）を、書いた人とは別の目で検証した記録である。手順は `kiro-validate-design` と `.kiro/settings/rules/design-review.md` に従った。ただし、今回の取り決めにより、問題の数に上限を置かず、設計は直さず、開発者には何も尋ねていない。正とするのは `novel-areka-contract/final-model-2026-11-19.md`（以下「骨子」）である。
+2026-11-19。`provisional-design.md`（以下「設計」）を、書いた人とは別の目で検証した記録である。手順は `kiro-validate-design` と `.kiro/settings/rules/design-review.md` に従った。ただし、今回の取り決めにより、問題の数に上限を置かず、設計は直さず、開発者には何も尋ねていない。正とするのは `completed/novel-areka-contract/final-model-2026-11-19.md`（以下「骨子」）である。
 
 ## 判定: GO_WITH_CONDITIONS
 

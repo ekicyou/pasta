@@ -1,7 +1,7 @@
 # 暫定設計の検証: novel-checkpoint-rollback
 
 - 対象: `provisional-design.md`（1 章「暫定の要件」を requirements.md の代わりに読んだ）
-- 正とした物: `novel-areka-contract/final-model-2026-11-19.md`（以下「骨子」）、この spec の `brief.md` の「決定（2026-11-19。最終形）」
+- 正とした物: `completed/novel-areka-contract/final-model-2026-11-19.md`（以下「骨子」）、この spec の `brief.md` の「決定（2026-11-19。最終形）」
 - やり方: `kiro-validate-design` を対話なしで走らせた。件数の上限は外し、重大と大きいものは全部挙げた。設計は直していない。コードの主張は、引かれたファイルを開いて確かめた。
 - 2026-11-19。机の上の検証で、実行はしていない。
 
