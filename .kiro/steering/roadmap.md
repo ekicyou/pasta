@@ -138,7 +138,7 @@ Phase 12（初心者向けの入門ガイド）は、2026-10-17 の入門ガイ�
 
 | 順 | spec | 要件定義 | 規模 | 始められる時期 |
 | -- | ---- | -------- | ---- | -------------- |
-| 1 | novel-areka-contract | Opus | 8〜10（文書だけ） | **ウェーブ 1**。先に要るものは無い。2026-11-28 の discovery で開発者が承認: 0.7.0 の範囲の承認を待たずに `/kiro-start` する（areka のノベルの層が依頼書を待っている。brief の「discovery（2026-11-28）」） |
+| 1 | novel-areka-contract | Opus | 8〜10（文書だけ） | **完了（2026-11-29）**。取り決めの章 `book/src/reference/baseware-contract.md`（取り決めの版 1）と、依頼書 7 通・対応表 `doc/areka-requests/`。依頼は areka#527 で受けられた。**ウェーブ 1**。先に要るものは無い。2026-11-28 の discovery で開発者が承認: 0.7.0 の範囲の承認を待たずに `/kiro-start` する（areka のノベルの層が依頼書を待っている。brief の「discovery（2026-11-28）」） |
 | 2 | cue-command-runtime | Opus | 14〜16（ト書き） | **ウェーブ 1**。2026-11-20 に柱を `scene-stage-attributes` へ分けた |
 | 3 | shiori-debug-toggle | Opus | 12〜15 | **ウェーブ 1**。ノベルの spec とファイルを共有しない |
 | 4 | scene-stage-attributes | Opus | 7〜9（柱） | ウェーブ 2 の見込み。`cue-command-runtime`（`act.lua`・`sakura_builder.lua` を共有する）と `novel-areka-contract`（既定の名前）の後 |
@@ -288,7 +288,7 @@ Opus
 ### 境界戦略
 
 - **分割理由**: 持ち場で分けた。areka との取り決め（文書だけ）、ト書きと柱を流す仕組み（2026-10-17 に 1 本にまとめた）、ノベル向けの出力、変数の保存の範囲（2026-10-17 に巻き戻しから分けた）、巻き戻しのための控え、セーブのスロット、エレメントのクリック、見本、入門の文章。pasta の中だけで作れてテストできる物（2〜9 番）と、areka の実装が無いと確かめられない物（10・11 番）を分けた。
-- **areka との接点**: 語彙・イベント・設定の値の名前は、`novel-areka-contract` の文書が 1 か所で持つ。後続の spec は、名前をそこから引く。依頼を足す・変えるときは、文書を直してから、areka のセッションへ知らせる。areka のリポジトリを、pasta のセッションから書き換えない。
+- **areka との接点**: 語彙・イベント・設定の値の名前は、取り決めの章 `book/src/reference/baseware-contract.md` が 1 か所で持つ（`novel-areka-contract` で作った）。後続の spec は、名前をそこから引く。依頼を足す・変えるときは、文書を直してから、areka のセッションへ知らせる。areka のリポジトリを、pasta のセッションから書き換えない。
 - **共有接点**:
   - `crates/pasta_lua/pasta_scripts/pasta/act.lua` は、1 つのウェーブに 1 つの spec だけが持つ。`cue-command-runtime`・`novel-talk-flow` が触る。Phase 11 の `scene-anchor-link`・`scene-exact-match` も触る。
   - 出力の組み立て（`pasta_scripts/pasta/shiori/sakura_builder.lua`）は、`cue-command-runtime`・`novel-talk-flow`・`novel-checkpoint-rollback` が触る。`scene-anchor-link` も触る。690 行あり（2026-11-12。`actor-line-newlines` が行の継ぎ目を足した）、3 本が足すと 870〜1,000 行になる。`BUILDER.build` は込み入っているので、クリック待ちや `\x` の処理は、`actor_style.lua` のように別のモジュールに分ける。
