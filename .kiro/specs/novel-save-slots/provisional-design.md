@@ -1,6 +1,6 @@
 # 暫定設計: novel-save-slots
 
-2026-11-19。Phase 13 の 8 本を、正式な spec の流れの前に、設計まで通して食い違いを洗い出すための下書きである。`requirements.md`・`spec.json` はまだ無い。正は `novel-areka-contract/final-model-2026-11-19.md`（以下「骨子」）と、この spec の brief の「決定（2026-11-19。最終形）」の節である。名前（関数・イベント・モジュール）は、どれも仮である。
+2026-11-19。Phase 13 の 8 本を、正式な spec の流れの前に、設計まで通して食い違いを洗い出すための下書きである。`requirements.md`・`spec.json` はまだ無い。正は `completed/novel-areka-contract/final-model-2026-11-19.md`（以下「骨子」）と、この spec の brief の「決定（2026-11-19。最終形）」の節である。名前（関数・イベント・モジュール）は、どれも仮である。
 
 - 読んだもの: 骨子（全文）・`play-script-guide.md`・この spec の brief（全文）・ほかの 7 本の brief の「決定」の節・steering 3 本・roadmap の「Phase 13」の節・スキル 2 本の references・下の「調査と判断の記録」に挙げたコード。
 - 書いたのはこのファイルだけである。ビルドもテストも走らせていない。

@@ -2,7 +2,7 @@
 
 2026-11-19。`provisional-design.md`（以下「設計」）を、書いた者とは別の者が検めた記録である。`kiro-validate-design` の手順（`.kiro/settings/rules/design-review.md`）を、対話なしで走らせた。手順からの違い: 議題の数を 3 つに絞らない（重大・大きいものは全部挙げる）。設計は直さない。開発者には何も聞かない。
 
-- 読んだもの: 設計（全文）・この spec の brief（全文）・骨子 `novel-areka-contract/final-model-2026-11-19.md`（全文）・`play-script-guide.md` のスロットの所・`novel-checkpoint-rollback`・`novel-talk-flow`・`novel-areka-contract` の brief の関わる所・設計が挙げたコード（下に行番号で示す）。
+- 読んだもの: 設計（全文）・この spec の brief（全文）・骨子 `completed/novel-areka-contract/final-model-2026-11-19.md`（全文）・`play-script-guide.md` のスロットの所・`novel-checkpoint-rollback`・`novel-talk-flow`・`novel-areka-contract` の brief の関わる所・設計が挙げたコード（下に行番号で示す）。
 - 書いたのはこのファイルだけである。ビルドもテストも走らせていない。
 - `novel-checkpoint-rollback` の暫定設計は、この検証の時点でまだ無かった。向こうの口は、設計が仮に置いた形（設計 9.1）で読んだ。
 

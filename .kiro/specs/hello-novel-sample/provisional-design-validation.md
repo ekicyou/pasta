@@ -1,7 +1,7 @@
 # 暫定設計の検証: hello-novel-sample
 
 - 対象: `.kiro/specs/hello-novel-sample/provisional-design.md`（以下「設計」。0 章の「暫定の要件」R1〜R20 を要件の代わりに読む）
-- 照らした物: この spec の `brief.md`、骨子 `novel-areka-contract/final-model-2026-11-19.md`（以下「骨子」）、`play-script-guide.md`、設計が引いたコードの行。ほかの spec の暫定設計（`novel-talk-flow`・`novel-checkpoint-rollback`）は、食い違いを見つけるためだけに読んだ。
+- 照らした物: この spec の `brief.md`、骨子 `completed/novel-areka-contract/final-model-2026-11-19.md`（以下「骨子」）、`play-script-guide.md`、設計が引いたコードの行。ほかの spec の暫定設計（`novel-talk-flow`・`novel-checkpoint-rollback`）は、食い違いを見つけるためだけに読んだ。
 - 進め方: `kiro-validate-design` と `design-review.md` の手順に沿って、対話なしで行った。指示に従い、課題の数は 3 つに絞らず、重大と大きい物は全部挙げた。設計は直していない。
 - 分類: **spec 内**＝この設計の中で直せる／**spec 間**＝ほかの Phase 13 の spec と取り決めが要る／**骨子**＝骨子が決めるか、直す必要がある。
 

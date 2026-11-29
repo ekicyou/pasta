@@ -2,7 +2,7 @@
 
 2026-11-19。`provisional-design.md`（以下「設計」）を、書いた人とは別の目で読んだ記録である。`.claude/skills/kiro-validate-design/SKILL.md` と `.kiro/settings/rules/design-review.md` の手順で行い、この実行の決まりに合わせて、次の所だけ変えた: 指摘の数を 3 つに絞らない（重大と大きい物は全部並べる）、設計は直さない、開発者には聞かない。
 
-正としたのは骨子 `novel-areka-contract/final-model-2026-11-19.md`（以下「骨子」）と、この spec の `brief.md`。コードは読むだけで、ビルドもテストも走らせていない。
+正としたのは骨子 `completed/novel-areka-contract/final-model-2026-11-19.md`（以下「骨子」）と、この spec の `brief.md`。コードは読むだけで、ビルドもテストも走らせていない。
 
 ## 判定
 

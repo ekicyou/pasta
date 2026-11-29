@@ -99,7 +99,7 @@
 
 ## 決定（2026-11-19 の discovery「ノベルゲームの深掘り」。最終形）
 
-**この節が正である。** 上の「Desired Outcome」「Approach」「Scope」と、2026-11-19 より前の申し送りのうち、この節と食い違う所は、この節で読み替える。骨子の全体は `novel-areka-contract/final-model-2026-11-19.md`（以下「骨子」）、議論の経緯は `novel-areka-contract/discovery-2026-11-19.md` に在る。この節は、2026-11-19 の最後の洗い直しで、決まった順に書き足してきた節を 1 つにまとめ直した物である（前の形は git の履歴に在る）。名前は、どれも仮である。
+**この節が正である。** 上の「Desired Outcome」「Approach」「Scope」と、2026-11-19 より前の申し送りのうち、この節と食い違う所は、この節で読み替える。骨子の全体は `completed/novel-areka-contract/final-model-2026-11-19.md`（以下「骨子」）、議論の経緯は `completed/novel-areka-contract/discovery-2026-11-19.md` に在る。この節は、2026-11-19 の最後の洗い直しで、決まった順に書き足してきた節を 1 つにまとめ直した物である（前の形は git の履歴に在る）。名前は、どれも仮である。
 
 ### スロット変数
 
@@ -181,7 +181,7 @@
 
 ## 申し送り（2026-11-19 の暫定設計の照らし合わせより。持ち主の整理）
 
-8 本の暫定設計を別々の係が書いたら、同じ仕事を 2〜3 本が別々の形で持っていた。骨子 5 章の持ち分どおりに、持ち主を 1 つにする。くわしくは `novel-areka-contract/provisional-design-issues-2026-11-19.md` の 4 章と、`provisional-cross-check-interfaces.md`。この spec の暫定の設計と検証は、このフォルダの `provisional-design.md`・`provisional-design-validation.md`（正式な設計ではない。要件定義と設計の材料にする）。
+8 本の暫定設計を別々の係が書いたら、同じ仕事を 2〜3 本が別々の形で持っていた。骨子 5 章の持ち分どおりに、持ち主を 1 つにする。くわしくは `completed/novel-areka-contract/provisional-design-issues-2026-11-19.md` の 4 章と、`provisional-cross-check-interfaces.md`。この spec の暫定の設計と検証は、このフォルダの `provisional-design.md`・`provisional-design-validation.md`（正式な設計ではない。要件定義と設計の材料にする）。
 
 - スロットのファイルの形は、この spec が決める。`novel-checkpoint-rollback` は、欄の名前を合わせる。
 - ロードの道は、`novel-checkpoint-rollback` と合わせて、設計で 1 つに決める。
@@ -189,7 +189,7 @@
 
 ## 決定（2026-11-19 の暫定設計の議論。骨子 8 章より、この spec の分）
 
-骨子（`novel-areka-contract/final-model-2026-11-19.md`）の 8 章が正である。上の節と食い違う所は、この節が勝つ。
+骨子（`completed/novel-areka-contract/final-model-2026-11-19.md`）の 8 章が正である。上の節と食い違う所は、この節が勝つ。
 
 - スロットに書く再生位置の「今のシーン」は、登録名である。台本を直した後のロードは、同じ所へ戻るとは約束しない（議題 1）。
 

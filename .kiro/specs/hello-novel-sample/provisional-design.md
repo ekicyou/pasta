@@ -1,6 +1,6 @@
 # 暫定設計: hello-novel-sample（見本のノベル）
 
-2026-11-19 の骨子（`.kiro/specs/novel-areka-contract/final-model-2026-11-19.md`、以下「骨子」）に対して、Phase 13 の全 spec の設計を先に通しておくための、**暫定の設計**である。requirements.md と spec.json は、まだ無い。下の「暫定の要件」は、brief と骨子から引いた仮の物で、正式の要件定義（`/kiro-start`）で作り直す。命令・イベント・関数の名前は、骨子と同じく、どれも仮である。
+2026-11-19 の骨子（`.kiro/specs/completed/novel-areka-contract/final-model-2026-11-19.md`、以下「骨子」）に対して、Phase 13 の全 spec の設計を先に通しておくための、**暫定の設計**である。requirements.md と spec.json は、まだ無い。下の「暫定の要件」は、brief と骨子から引いた仮の物で、正式の要件定義（`/kiro-start`）で作り直す。命令・イベント・関数の名前は、骨子と同じく、どれも仮である。
 
 この spec の中身は、見本のゴースト（辞書・シェル・音）と、それが壊れていないことを確かめるテストである。だから、ここでの「設計」は、見本の構成と中身の計画、確かめ方、そして見本が他の spec から何を受け取るかの一覧である。
 

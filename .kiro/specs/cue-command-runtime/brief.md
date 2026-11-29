@@ -259,7 +259,7 @@ ghost_dev の「ぱすた開発」セッションは、**外見として記録�
 
 ## 決定（2026-11-19 の discovery「ノベルゲームの深掘り」。最終形）
 
-**この節が正である。** 上の「Desired Outcome」「Approach」と、2026-11-19 より前の申し送りのうち、この節と食い違う所は、この節で読み替える。骨子の全体は `novel-areka-contract/final-model-2026-11-19.md`（以下「骨子」）、台本を書く人の目線のまとめと語彙の表は `novel-areka-contract/play-script-guide.md` の 3 章と 6 章、議論の経緯は `novel-areka-contract/discovery-2026-11-19.md` に在る。この節は、2026-11-19 の最後の洗い直しで、決まった順に書き足してきた節を 1 つにまとめ直した物である（前の形は git の履歴に在る）。名前は、どれも仮である。
+**この節が正である。** 上の「Desired Outcome」「Approach」と、2026-11-19 より前の申し送りのうち、この節と食い違う所は、この節で読み替える。骨子の全体は `completed/novel-areka-contract/final-model-2026-11-19.md`（以下「骨子」）、台本を書く人の目線のまとめと語彙の表は `completed/novel-areka-contract/play-script-guide.md` の 3 章と 6 章、議論の経緯は `completed/novel-areka-contract/discovery-2026-11-19.md` に在る。この節は、2026-11-19 の最後の洗い直しで、決まった順に書き足してきた節を 1 つにまとめ直した物である（前の形は git の履歴に在る）。名前は、どれも仮である。
 
 ### ト書き
 
@@ -339,7 +339,7 @@ ghost_dev の「ぱすた開発」セッションは、**外見として記録�
 
 ## 申し送り（2026-11-19 の暫定設計の照らし合わせより。持ち主の整理）
 
-8 本の暫定設計を別々の係が書いたら、同じ仕事を 2〜3 本が別々の形で持っていた。骨子 5 章の持ち分どおりに、持ち主を 1 つにする。くわしくは `novel-areka-contract/provisional-design-issues-2026-11-19.md` の 4 章と、`provisional-cross-check-interfaces.md`。この spec の暫定の設計と検証は、このフォルダの `provisional-design.md`・`provisional-design-validation.md`（正式な設計ではない。要件定義と設計の材料にする）。
+8 本の暫定設計を別々の係が書いたら、同じ仕事を 2〜3 本が別々の形で持っていた。骨子 5 章の持ち分どおりに、持ち主を 1 つにする。くわしくは `completed/novel-areka-contract/provisional-design-issues-2026-11-19.md` の 4 章と、`provisional-cross-check-interfaces.md`。この spec の暫定の設計と検証は、このフォルダの `provisional-design.md`・`provisional-design-validation.md`（正式な設計ではない。要件定義と設計の材料にする）。
 
 - **シーンに着いた時の知らせは、この spec が 1 つだけ持つ。** 形は 1 つにし（着いたシーンの名前・登録名・引数を渡す）、`novel-talk-flow`（走り方）と `novel-checkpoint-rollback`（控えの取り直し）は、登録して受ける。
 - ト書きを積む所の頭に、区切りの知らせの口を置く（区切るかどうかを決めるのは `novel-talk-flow`）。ト書きの頭で区切る役が居ないと、効果音が前の 1 本に入る。
@@ -350,7 +350,7 @@ ghost_dev の「ぱすた開発」セッションは、**外見として記録�
 
 ## 決定（2026-11-19 の暫定設計の議論。骨子 8 章より、この spec の分）
 
-骨子（`novel-areka-contract/final-model-2026-11-19.md`）の 8 章が正である。上の節と食い違う所は、この節が勝つ。
+骨子（`completed/novel-areka-contract/final-model-2026-11-19.md`）の 8 章が正である。上の節と食い違う所は、この節が勝つ。
 
 - ウィンドウモードでない間（舞台を開かず、デスクトップに浮いたまま進む演劇）は、位置・大きさ・透明度を、areka へも、SSP と同じ正典のタグ（`\![move,…]` など）で出す。`play` の命令は、ウィンドウモード（舞台）の中だけで使う（議題 5。開発者: 「舞台とはウィンドウモードのことですよね？」→ その読みで承認）。
 - 式（呼び出しの引数・代入の右辺）にも、「」なしの文字列を書けるようにする。空白・区切り・演算子の字を含む時だけ「」で囲む（議題 6。開発者: 「もともと「」は、空白を含んだ文字列を認識させるための文法。エスケープ文字を含まなければ文字列だけでも記載できるのでは？」）。今は、属性の値（`attr_string`）とト書きの引数（`cue_arg_id`）は書けて、式の項（`grammar.pest` の `term`）だけが書けない。`＞消えて現れる（さくら、窓際）`・`＄＊スロット今の席＝いちばん前` が書けるようになる。今の台本の読まれ方が変わらないかは、確かめていない。持ち主は、この spec（`grammar.pest` を触る）。
@@ -360,7 +360,7 @@ ghost_dev の「ぱすた開発」セッションは、**外見として記録�
 - 書き方は 1 つ。舞台を使う台本を、SSP で遊べるとは約束しない（議題 3）。
 - 待たない印は、作者が書くのは `\![parallel]` の 1 つ、ベースウェアへは `\![parallel,1]`・`\![parallel,0]` の対で出す。
 
-## areka の側の決定（2026-11-20。areka のセッションで、開発者が決めた（2026-11-20。areka からの連絡。全文の写しは `novel-areka-contract/areka-developer-decisions-2026-11-20.md`））
+## areka の側の決定（2026-11-20。areka のセッションで、開発者が決めた（2026-11-20。areka からの連絡。全文の写しは `completed/novel-areka-contract/areka-developer-decisions-2026-11-20.md`））
 
 - ベースウェアごとにタグを直す所が、3 か所増える（1 本の末尾・高速再生・「進める」の早送りの 1 本）。作るのは `novel-talk-flow`。この spec は、ベースウェアの判定を渡す。命令の名前と引数は、どれも仮である。取り決めの要件定義で決める。
 - **並走**: 開発者「勝ち負けとは？並走は並走。」areka は、届いた順に、そのまま当てる。取り決めの「後から始まった流れが、あるアクターの表情を置いたら、前から走っている並走は、そのアクターへはもう書かない」を外すかは、pasta の側で開発者に確かめる（まだ確かめていない）。
@@ -405,3 +405,7 @@ ghost_dev の「ぱすた開発」セッションは、**外見として記録�
 - **変わった事実（変換）**: `talk_to_script` に 4 つ目の引数 `line_ends` がある。省くと最後の見える字が行末になる。行末のキー（`script_wait_*_eol`）を書いたアクターだけ、行末の待ちが変わる。
 - 見直しが要る論点: この spec がまとまりの切れ目・台詞の結合・トークンの種類を変える、または台詞の外に字を出すトークンを足すなら、行末の位置が変わるか（`find_line_ends` が閉じる所と読み飛ばす型）。
 - 参照: `.kiro/specs/completed/line-end-wait/design.md` の「LineEndFinder」「Revalidation Triggers」、マニュアル `book/src/internals/talk-output.md` の「行末の待ち」。
+
+## 申し送り（2026-11-28。`novel-areka-contract` の要件ディスカッション）
+
+命令とイベントの名前・引数は `completed/novel-areka-contract/requirements.md` で確定した（続きの命令 `\![play,next,ミリ秒,イベント名,r0,…]`・並びのスコープごとの出し入れ `\![play,cast,set|clear,…]`・スポットは pasta だけが持つ・拡大率は 1 つ・切り抜き `crop`・仮想座標系は `\![play,stage,1,幅,高さ]`・文字の速さは `\![set,balloonwait]`）。この spec に効く所の細目は `novel-areka-output/brief.md` の同じ日付の申し送りにまとめてある。古い仮の名前（`xtimeout` ほか）は、そちらで読み替える。

@@ -1,6 +1,6 @@
 # 暫定の設計の検証: cue-command-runtime（ト書きと柱）
 
-2026-11-19。`provisional-design.md`（以下「設計」）を、書いた者とは別の者が検証した。正は `novel-areka-contract/final-model-2026-11-19.md`（以下「骨子」）と、この spec の brief の「決定（2026-11-19。最終形）」の節である。手順は `kiro-validate-design` と `design-review.md` に従い、次の点だけ変えた: 問題の数を 3 つに絞らない・設計を直さない・開発者に問わない。requirements.md と spec.json は無いので、設計の 1 章「暫定の要件」を要件として扱う。
+2026-11-19。`provisional-design.md`（以下「設計」）を、書いた者とは別の者が検証した。正は `completed/novel-areka-contract/final-model-2026-11-19.md`（以下「骨子」）と、この spec の brief の「決定（2026-11-19。最終形）」の節である。手順は `kiro-validate-design` と `design-review.md` に従い、次の点だけ変えた: 問題の数を 3 つに絞らない・設計を直さない・開発者に問わない。requirements.md と spec.json は無いので、設計の 1 章「暫定の要件」を要件として扱う。
 
 ## 判定
 
@@ -28,7 +28,7 @@
 | `STORE` はセッション常駐で、`STORE.reset` で全部消える | `pasta_scripts/pasta/store.lua:66, 89-106` |
 | 呼び出しの引数は式で、裸の名前は書けない | `crates/pasta_dsl/src/parser/grammar.pest:60-76, 112-116` |
 | `var_id = id | digit_id`。`＄１００円` は、`digit_id` の後に先読みが外れて、今までどおり `cue_arg_id` に落ちる | `grammar.pest:82, 106-108, 144, 230-231` |
-| SSP の `\![set,alpha,n,--time]`・`\![set,scaling,…,--time]` | `.kiro/specs/novel-areka-contract/research-ssp-capabilities.md:27-28, 108` |
+| SSP の `\![set,alpha,n,--time]`・`\![set,scaling,…,--time]` | `.kiro/specs/completed/novel-areka-contract/research-ssp-capabilities.md:27-28, 108` |
 
 ## 問題点
 
