@@ -14,6 +14,8 @@
 //! `PASTA_DEBUG` の中和は `common` の `#[ctor]` に従う。
 
 mod common;
+#[path = "common/traced.rs"]
+mod traced;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

@@ -5,6 +5,8 @@
 //! `mod common` の宣言により `PASTA_DEBUG` 中和ガード（`#[ctor]`）が適用される。
 
 mod common;
+#[path = "common/traced.rs"]
+mod traced;
 
 use common::{create_temp_with_pasta, value_as_str};
 use pasta_lua::PastaLuaRuntime;

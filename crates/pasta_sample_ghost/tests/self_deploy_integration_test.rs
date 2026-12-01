@@ -15,6 +15,8 @@
 //! 必ずフレッシュ状態から開始する。
 
 mod common;
+#[path = "../../pasta_lua/tests/common/traced.rs"]
+mod traced;
 
 use pasta_lua::loader::PastaLoader;
 use pasta_lua::mlua;

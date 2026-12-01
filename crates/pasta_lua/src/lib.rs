@@ -45,6 +45,10 @@ pub mod search;
 pub mod string_literalizer;
 pub mod transpiler;
 
+#[cfg(test)]
+#[path = "../tests/common/traced.rs"]
+mod traced;
+
 pub use code_gen::LuaCodeGenerator;
 pub use config::TranspilerConfig;
 pub use context::TranspileContext;
