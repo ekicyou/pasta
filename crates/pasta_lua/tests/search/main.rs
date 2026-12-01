@@ -3,6 +3,8 @@
 
 #[path = "../common/mod.rs"]
 mod common;
+#[path = "../common/traced.rs"]
+mod traced;
 
 mod module_test;
 mod scene_cond_search_test;

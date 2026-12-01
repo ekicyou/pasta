@@ -16,6 +16,9 @@
 //! 既存の `byte_invariant_test.rs`（ゴールデン 4/4）と `actor_marshaling_test.rs` が回帰ガード
 //! として担保する（本ファイルはシーム発火の存在証明、ゴールデンは挙動不変の存在証明）。
 
+#[path = "../../pasta_lua/tests/common/traced.rs"]
+mod traced;
+
 use std::thread;
 use std::time::Duration;
 

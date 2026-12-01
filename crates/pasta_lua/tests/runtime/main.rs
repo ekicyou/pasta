@@ -3,6 +3,8 @@
 
 #[path = "../common/mod.rs"]
 mod common;
+#[path = "../common/traced.rs"]
+mod traced;
 
 mod calendar_module_test;
 mod encoding_test;
