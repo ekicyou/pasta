@@ -924,6 +924,7 @@ get_log(log_type = "error", ghost_name = "<ルート>", since_id = <覚えた番
 
 - `reload` を呼ぶ前に、pasta のログ（既定は `ghost/master/profile/pasta/logs/pasta.log`。場所は [`[logging]`](../reference/pasta-toml.md#loggingログ出力) の `file_path` で変わる）の終わりの位置を覚える。
 - `reload` の後は、pasta のログに増えた行に `SHIORI load entry completed` の行が出るまで待つ。この行が読み込みの終わりの印である。`loaded=true` なら読み込めた。`loaded=false` なら読み込めていない。
+- 印の行の後も、ベースウェアは読み込み直しのスクリプトを流している。`get_status` から `talking`・`scriptbusy` が消えるまで待ってから `raise_event` を呼ぶ。
 - 印の行の前に、`Debug enabled` か `Debug disabled` の行が出る。デバッグが有効になったかは、この行で分かる。
 - 印の行が出ないときは、[読み込みの終わりを確かめられない](../debug/troubleshooting.md#読み込みの終わりを確かめられない)を見る。
 

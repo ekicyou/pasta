@@ -26,6 +26,7 @@ function serve(fio: FakeGhostIO, raise?: (a: RaiseArgs) => PostOutcome, refuseRe
     if (method === "initialize") return reply({});
     if (params.name === "get_property") return text("SSP");
     if (params.name === "get_log") return text("(no log entries)");
+    if (params.name === "get_status") return text("");
     if (params.name === "reload") {
       if (refuseReload()) return { kind: "unreachable", detail: "ECONNRESET" };
       const d = debugLine();

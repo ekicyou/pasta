@@ -98,10 +98,24 @@ async function main() {
     assert.deepStrictEqual(calls, [
       `get_log:${JSON.stringify({ log_type: 'error', ghost_name: g.root, max_count: 1 })}`,
       `reload:${JSON.stringify({ target: 'shiori', ghost_name: g.root })}`,
+      `get_status:${JSON.stringify({ ghost_name: g.root })}`,
       `get_log:${JSON.stringify({ log_type: 'error', ghost_name: g.root, since_id: server.state.logs.at(-1)!.id })}`,
     ]);
     assert.strictEqual(blocksPlayback(o), false);
     assert.deepStrictEqual(formatReload(o), { lines: ['読み込みは誤り無く終わりました'] });
+  });
+
+  await test('after the marker, polls get_status until talking and scriptbusy are gone', async () => {
+    const g = makeGhost();
+    server.state.statusAnswers = ['talking,scriptbusy', 'scriptbusy', 'balloon(0=0)'];
+    const before = server.state.calls.length;
+    const { waits, sleep } = scriptedSleep(defaultLog(g), { 1: [L.done(true)] });
+    const o = done(await run(server, g, sleep));
+    server.state.statusAnswers = [''];
+    assert.strictEqual(o.settled, true);
+    assert.deepStrictEqual(waits, [250, 250, 250]);
+    assert.strictEqual(server.state.calls.slice(before).filter((c) => c.name === 'get_status').length, 3);
+    assert.strictEqual(blocksPlayback(o), false);
   });
 
   await test('timeout after 20 s of 250 ms polls: blocks, hint on [logging] level/filter, summary so far', async () => {

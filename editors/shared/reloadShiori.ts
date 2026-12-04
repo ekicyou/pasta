@@ -1,4 +1,4 @@
-// ReloadShiori - SHIORI を読み込み直し、pasta.log の印で終わりを待ち、増えた誤りと警告を集める
+// ReloadShiori - SHIORI を読み込み直し、pasta.log の印と get_status で終わりを待ち、増えた誤りと警告を集める
 //
 // vscode に触らない純粋なモジュール。再生は頼まない。時計を持たず、待ちは ctx.sleep の回数で数える。
 
@@ -34,6 +34,8 @@ export type ReloadOutcome =
   | {
       kind: 'done';
       finished: boolean;              // 印を見たか（false＝時間切れ）
+      settled: boolean;               // 印の後、get_status から talking・scriptbusy が消えたか
+      lastStatus: string;             // get_status の最後の答え（落ち着かなかったときの添え書き）
       loaded: boolean | undefined;    // 印の loaded の値
       debug: boolean | undefined;     // 印より前の有効・無効の行のうち最後のもの（無ければ分からない）
       errors: readonly LoadIssue[];
@@ -64,29 +66,42 @@ export async function reloadAndWait(ctx: FlowContext, target: ReloadTarget = 'sh
   let loaded: boolean | undefined;
   let debug: boolean | undefined;
   let pastaLogReadable = false;
+  let settled = false;
+  let lastStatus = '';
   const maxSleeps = Math.ceil(timing.loadTimeoutMs / timing.pollIntervalMs);
   for (let slept = 0; ; slept++) {
-    const read = await readNewLines(io, cursor); // 無い間も引き直し、最後の結果で「読めない」を決める
-    pastaLogReadable = read !== undefined;
-    for (const line of read?.lines ?? []) {
-      const mark = loadCompletion(line);
-      debug = debugDecision(line) ?? debug;
-      const level = parsePastaLogLine(line).level;
-      if (level === 'ERROR' || mark?.loaded === false) {
-        errors.push({ source: 'pasta.log', text: line });
-      } else if (level === 'WARN') {
-        warnings.push({ source: 'pasta.log', text: line });
+    if (!finished) {
+      const read = await readNewLines(io, cursor); // 無い間も引き直し、最後の結果で「読めない」を決める
+      pastaLogReadable = read !== undefined;
+      for (const line of read?.lines ?? []) {
+        const mark = loadCompletion(line);
+        debug = debugDecision(line) ?? debug;
+        const level = parsePastaLogLine(line).level;
+        if (level === 'ERROR' || mark?.loaded === false) {
+          errors.push({ source: 'pasta.log', text: line });
+        } else if (level === 'WARN') {
+          warnings.push({ source: 'pasta.log', text: line });
+        }
+        if (mark) {
+          finished = true;
+          loaded = mark.loaded;
+          break; // 印より後の行は数えない
+        }
       }
-      if (mark) {
-        finished = true;
-        loaded = mark.loaded;
-        break; // 印より後の行は数えない
+      if (read) {
+        cursor = read.next;
       }
     }
-    if (read) {
-      cursor = read.next;
+    if (finished) {
+      // 印は SHIORI の load の中で出る。SSP の reload は非同期で、後処理の間は送ったイベントを空振りか抱え込みにする
+      const status = await callTool(io, port, 'get_status', { ghost_name: root }, timing.callTimeoutMs);
+      lastStatus = describeResult(status);
+      settled = status.kind === 'ok' && isQuiet(status.text);
+      if (settled) {
+        break;
+      }
     }
-    if (finished || slept >= maxSleeps) {
+    if (slept >= maxSleeps) {
       break;
     }
     await ctx.sleep(timing.pollIntervalMs);
@@ -101,25 +116,33 @@ export async function reloadAndWait(ctx: FlowContext, target: ReloadTarget = 'sh
     // 読めなければ誤りが無いとは言えないので、誤りに数えて再生を止める
     errors.push({ source: 'baseware', text: `誤りの記録を読めませんでした: ${describeResult(after)}` });
   }
-  return { kind: 'done', finished, loaded, debug, errors, warnings, pastaLogReadable, pastaLog };
+  return { kind: 'done', finished, settled, lastStatus, loaded, debug, errors, warnings, pastaLogReadable, pastaLog };
 }
 
-/** 再生してよくない（頼めなかった・時間切れ・loaded=false・誤りが 1 つ以上） */
+/** get_status の旗（カンマ区切り）に talking も scriptbusy も無い */
+function isQuiet(status: string): boolean {
+  return !status.split(',').some((f) => f.trim() === 'talking' || f.trim() === 'scriptbusy');
+}
+
+/** 再生してよくない（頼めなかった・時間切れ・落ち着かない・loaded=false・誤りが 1 つ以上） */
 export function blocksPlayback(outcome: ReloadOutcome): boolean {
-  return outcome.kind === 'refused' || !outcome.finished || outcome.loaded === false || outcome.errors.length > 0;
+  return outcome.kind === 'refused' || !outcome.finished || !outcome.settled || outcome.loaded === false || outcome.errors.length > 0;
 }
 
 const TIMEOUT_TEXT = '読み込みの終わりを確かめられませんでした';
+const UNSETTLED_TEXT = 'ゴーストが落ち着くのを確かめられませんでした';
 
 export function formatReload(outcome: ReloadOutcome, target: ReloadTarget = 'shiori'): { lines: string[]; notice?: string } {
   if (outcome.kind === 'refused') {
     const text = `${target === 'ghost' ? 'ゴーストの' : 'SHIORI の'}読み込み直しを頼めませんでした: ${describeResult(outcome.result)}`;
     return { lines: [text], notice: text };
   }
-  const { finished, errors, warnings } = outcome;
+  const { finished, settled, errors, warnings } = outcome;
   const lines: string[] = [];
   if (!finished) {
     lines.push(`${TIMEOUT_TEXT}（pasta.log に読み込みの終わりの行が出ませんでした。pasta.toml の [logging] の level・filter も確かめてください）`);
+  } else if (!settled) {
+    lines.push(`${UNSETTLED_TEXT}（get_status の talking・scriptbusy が消えませんでした。最後の答え: ${outcome.lastStatus}）`);
   }
   if (finished && errors.length === 0 && warnings.length === 0) {
     lines.push('読み込みは誤り無く終わりました');
@@ -140,6 +163,7 @@ export function formatReload(outcome: ReloadOutcome, target: ReloadTarget = 'shi
     lines.push(outcome.pastaLog.note);
   }
   const notice = !finished ? TIMEOUT_TEXT
+    : !settled ? UNSETTLED_TEXT
     : errors.length > 0 ? `読み込みの誤りが ${errors.length} 件あります`
     : undefined;
   return notice ? { lines, notice } : { lines };
