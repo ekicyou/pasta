@@ -62,7 +62,7 @@ function done(o: ReloadOutcome) {
 
 /** 読み込み直しが誤り無く終わる筋書き（get_log・reload・get_log の 3 回） */
 function queueCleanReload(io: FakeGhostIO) {
-  io.queuePost(ok(NO_LOG), okAfter('OK', () => io.appendFile(LOG, lines(L.done(true)))), ok(NO_LOG));
+  io.queuePost(ok(NO_LOG), okAfter('OK', () => io.appendFile(LOG, lines(L.done(true)))), ok(''), ok(NO_LOG));
 }
 
 // ---- 読み込み直し ----
@@ -72,7 +72,7 @@ test('読み込み直し: 印の行で終わり、前からある行と印より
   io.setFile(LOG, lines(L.error('前の回'), L.done(false)));
   io.queuePost(
     ok(entry(4, 'error', '前')),
-    okAfter('OK', () => io.appendFile(LOG, lines(L.warn('w1'), L.done(true), L.error('後の行')))),
+    okAfter('OK', () => io.appendFile(LOG, lines(L.warn('w1'), L.done(true), L.error('後の行')))), ok(''),
     ok(NO_LOG),
   );
   const o = done(await reloadAndWait(ctx));
@@ -84,7 +84,8 @@ test('読み込み直し: 印の行で終わり、前からある行と印より
   assert.deepEqual(waits, []);
   assert.equal(blocksPlayback(o), false);
   assert.deepEqual(call(1), { name: 'reload', args: { target: 'shiori', ghost_name: 'C:\\g' } });
-  assert.equal(call(2).args.since_id, 4, '前の番号より後の誤りだけを引く');
+  assert.deepEqual(call(2), { name: 'get_status', args: { ghost_name: 'C:\\g' } });
+  assert.equal(call(3).args.since_id, 4, '前の番号より後の誤りだけを引く');
 });
 
 test('読み込み直し: 有効・無効の欄は印より前の最後の行で決まり、印より後の行では変わらない', async () => {
@@ -92,7 +93,7 @@ test('読み込み直し: 有効・無効の欄は印より前の最後の行で
   io.setFile(LOG, lines(L.debug(false)));
   io.queuePost(
     ok(NO_LOG),
-    okAfter('OK', () => io.appendFile(LOG, lines(L.debug(false), L.debug(true), L.done(true), L.debug(false)))),
+    okAfter('OK', () => io.appendFile(LOG, lines(L.debug(false), L.debug(true), L.done(true), L.debug(false)))), ok(''),
     ok(NO_LOG),
   );
   const o = done(await reloadAndWait(ctx));
@@ -109,7 +110,7 @@ test('読み込み直し: 有効・無効の行が無ければ欄は分からな
 
 test('読み込み直し: loaded=false の印は誤りに数えて止める', async () => {
   const { io, ctx } = setup({ 1: (io) => io.appendFile(LOG, lines(L.done(false))) });
-  io.queuePost(ok(NO_LOG), ok('OK'), ok(NO_LOG));
+  io.queuePost(ok(NO_LOG), ok('OK'), ok(''), ok(NO_LOG));
   const o = done(await reloadAndWait(ctx));
   assert.equal(o.finished, true);
   assert.equal(o.loaded, false);
@@ -129,11 +130,46 @@ test('読み込み直し: 印が出なければ sleep の上限で時間切れ',
   assert.equal(formatReload(o).notice, '読み込みの終わりを確かめられませんでした');
 });
 
-test('読み込み直し: ベースウェアの誤りの記録を誤りと警告に分けて足す・読めなければ誤りに数える', async () => {
+test('読み込み直し: 印の後、get_status から talking・scriptbusy が消えるまで待つ（balloon は残ってよい）', async () => {
+  const { io, ctx, waits, call } = setup();
+  io.queuePost(
+    ok(NO_LOG),
+    okAfter('OK', () => io.appendFile(LOG, lines(L.done(true)))),
+    ok('talking,scriptbusy'),
+    ok('NG:busy', true),
+    ok('scriptbusy,balloon(0=0,1=0)'),
+    ok('balloon(0=0)'),
+    ok(NO_LOG),
+  );
+  const o = done(await reloadAndWait(ctx, 'ghost'));
+  assert.equal(o.settled, true);
+  assert.deepEqual(waits, [1, 1, 1]);
+  assert.deepEqual([2, 3, 4, 5].map((n) => call(n).name), ['get_status', 'get_status', 'get_status', 'get_status']);
+  assert.equal(blocksPlayback(o), false);
+});
+
+test('読み込み直し: 上限まで落ち着かなければ再生を止め、最後の答えを添える', async () => {
   const { io, ctx } = setup();
   io.queuePost(
     ok(NO_LOG),
     okAfter('OK', () => io.appendFile(LOG, lines(L.done(true)))),
+    ...Array.from({ length: 4 }, () => ok('talking,scriptbusy')),
+    ok(NO_LOG),
+  );
+  const o = done(await reloadAndWait(ctx));
+  assert.equal(o.finished, true);
+  assert.equal(o.settled, false);
+  assert.equal(blocksPlayback(o), true);
+  const f = formatReload(o);
+  assert.equal(f.notice, 'ゴーストが落ち着くのを確かめられませんでした');
+  assert.ok(f.lines.some((l) => l.includes('最後の答え: talking,scriptbusy')));
+});
+
+test('読み込み直し: ベースウェアの誤りの記録を誤りと警告に分けて足す・読めなければ誤りに数える', async () => {
+  const { io, ctx } = setup();
+  io.queuePost(
+    ok(NO_LOG),
+    okAfter('OK', () => io.appendFile(LOG, lines(L.done(true)))), ok(''),
     ok([entry(1, 'SHIORI error', 'boom'), entry(2, 'warning', 'careful')].join('\n')),
   );
   const o = done(await reloadAndWait(ctx));
@@ -142,7 +178,7 @@ test('読み込み直し: ベースウェアの誤りの記録を誤りと警告
   assert.ok(formatReload(o).lines.includes('  [ベースウェア] [SHIORI error] boom'));
 
   const b = setup();
-  b.io.queuePost(ok(NO_LOG), okAfter('OK', () => b.io.appendFile(LOG, lines(L.done(true)))), { kind: 'unreachable', detail: 'ECONNREFUSED' });
+  b.io.queuePost(ok(NO_LOG), okAfter('OK', () => b.io.appendFile(LOG, lines(L.done(true)))), ok(''), { kind: 'unreachable', detail: 'ECONNREFUSED' });
   const o2 = done(await reloadAndWait(b.ctx));
   assert.deepEqual(o2.errors, [{ source: 'baseware', text: '誤りの記録を読めませんでした: ECONNREFUSED' }]);
 });
@@ -160,7 +196,7 @@ test('読み込み直し: BOM 付きの pasta.toml の 1 行目の [logging] を
   const { io, ctx } = setup();
   const custom = 'C:\\g\\ghost\\master\\profile\\mine\\my.log';
   io.setFile('C:\\g\\ghost\\master\\pasta.toml', '\uFEFF[logging]\nfile_path = "profile/mine/my.log"\n');
-  io.queuePost(ok(NO_LOG), okAfter('OK', () => io.appendFile(custom, lines(L.done(true)))), ok(NO_LOG));
+  io.queuePost(ok(NO_LOG), okAfter('OK', () => io.appendFile(custom, lines(L.done(true)))), ok(''), ok(NO_LOG));
   const o = done(await reloadAndWait(ctx));
   assert.equal(o.pastaLog.path, custom);
   assert.equal(o.pastaLog.note, undefined);
@@ -177,8 +213,9 @@ test('再生: スクリプトを返す・Reference2 が無ければ references �
   assert.equal(o.kind, 'played');
   assert.equal(o.kind === 'played' && o.script, '\\0hello\\e');
   assert.equal(o.kind === 'played' && o.viaLog, false);
-  assert.deepEqual(call(3).args, { log_type: 'script', ghost_name: 'C:\\g', max_count: 1 });
-  assert.deepEqual(call(4), {
+  assert.equal(call(2).name, 'get_status', '落ち着くのを確かめてから送る');
+  assert.deepEqual(call(4).args, { log_type: 'script', ghost_name: 'C:\\g', max_count: 1 });
+  assert.deepEqual(call(5), {
     name: 'raise_event',
     args: { event: 'OnPastaSceneAt', references: ['C:\\g\\ghost\\master\\dic\\a.pasta', '12'], ghost_name: 'C:\\g' },
   });
@@ -190,7 +227,7 @@ test('再生: ローカル変数を付けると references は 3 つ', async () 
   queueCleanReload(io);
   io.queuePost(ok(NO_LOG), ok('Script: \\0x\\e'));
   await runScene(ctx, 'C:\\a.pasta', 3, '{ n = 1 }');
-  assert.deepEqual(call(4).args.references, ['C:\\a.pasta', '3', '{ n = 1 }']);
+  assert.deepEqual(call(5).args.references, ['C:\\a.pasta', '3', '{ n = 1 }']);
 });
 
 test('再生: 204 は案内と、この再生で増えた OnPastaSceneAt: の警告', async () => {
@@ -220,8 +257,8 @@ test('再生: 応答が無ければ、送る前の番号より後のスクリプ
   assert.equal(o.kind, 'played');
   assert.equal(o.kind === 'played' && o.script, '\\0new');
   assert.equal(o.kind === 'played' && o.viaLog, true);
-  assert.equal(call(5).args.since_id, 7);
-  assert.equal(io.posts.length, 7, 'raise_event は送り直さない');
+  assert.equal(call(6).args.since_id, 7);
+  assert.equal(io.posts.length, 8,'raise_event は送り直さない');
   assert.deepEqual(waits, [1]);
   assert.ok(formatScene(o).lines.includes('スクリプト（応答が無かったため、再生の記録から）:'));
 });

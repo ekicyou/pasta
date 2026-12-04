@@ -48,7 +48,7 @@ function setup() {
 
 /** 書き込みの 204 と、読み込み直し（get_log・reload で pasta.log に足す・get_log） */
 function queueSetAndReload(io: FakeGhostIO, logLines: string[]) {
-  io.queuePost(ok(NO_SCRIPT), ok(NO_LOG), okAfter('OK', () => io.appendFile(LOG, lines(...logLines))), ok(NO_LOG));
+  io.queuePost(ok(NO_SCRIPT), ok(NO_LOG), okAfter('OK', () => io.appendFile(LOG, lines(...logLines))), ok(''), ok(NO_LOG));
 }
 
 test('有効にする: デバッグ を boolean の true で書き、リロードして有効の行で有効と言う', async () => {
@@ -57,7 +57,8 @@ test('有効にする: デバッグ を boolean の true で書き、リロー�
   const o = await toggleDebug(ctx, true);
   assert.deepEqual(call(0).args, { event: 'OnPastaSetSaveVariable', references: ['デバッグ', 'true', 'boolean'], ghost_name: 'C:\\g' });
   assert.equal(call(2).name, 'reload');
-  assert.equal(io.posts.length, 4);
+  assert.equal(call(3).name, 'get_status');
+  assert.equal(io.posts.length, 5);
   assert.equal(o.kind, 'reloaded');
   assert.equal(o.kind === 'reloaded' && o.state, 'enabled');
   const r = formatToggle(true, o);
@@ -170,7 +171,7 @@ test('読み込みの警告の行が要約に出る', async () => {
 test('debugStateOf の表', () => {
   const pastaLog = { path: LOG };
   const d = (finished: boolean, loaded: boolean | undefined, debug: boolean | undefined): ReloadOutcome => ({
-    kind: 'done', finished, loaded, debug, errors: [], warnings: [], pastaLogReadable: true, pastaLog,
+    kind: 'done', finished, settled: true, lastStatus: '', loaded, debug, errors: [], warnings: [], pastaLogReadable: true, pastaLog,
   });
   const table: [ReloadOutcome, string][] = [
     [{ kind: 'refused', result: { kind: 'unreachable', detail: 'x' } }, 'unconfirmed'],

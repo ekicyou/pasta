@@ -104,7 +104,7 @@ async function main() {
     assert.strictEqual(o.viaLog, false);
     assert.ok(path.isAbsolute(file));
     const names = calls.map((c) => c.name);
-    assert.deepStrictEqual(names.slice(names.indexOf('reload')), ['reload', 'get_log', 'get_log', 'raise_event']);
+    assert.deepStrictEqual(names.slice(names.indexOf('reload')), ['reload', 'get_status', 'get_log', 'get_log', 'raise_event']);
     assert.deepStrictEqual(calls[calls.length - 2].arguments, { log_type: 'script', ghost_name: g.root, max_count: 1 });
     assert.deepStrictEqual(calls[calls.length - 1].arguments, { event: 'OnPastaSceneAt', references: [file, '42'], ghost_name: g.root });
     const f = formatScene(o);

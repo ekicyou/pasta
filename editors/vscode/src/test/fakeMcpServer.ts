@@ -26,6 +26,8 @@ export interface FakeState {
   reloadLog: ReloadLogLine[];
   /** Delay before the reload lines are written (reload itself answers at once, like SSP). */
   reloadDelayMs: number;
+  /** get_status answers, in order; the last one repeats. Default [''] (idle). */
+  statusAnswers: string[];
   /** pasta.log path; default <ghost_name>/ghost/master/profile/pasta/logs/pasta.log. */
   pastaLogPath?: string;
   /** raise_event answer. script/drop also record a script log under `Ghost:<event>`. empty = 200 with no body. */
@@ -83,6 +85,7 @@ export async function startFakeMcpServer(init: Partial<FakeState> = {}): Promise
     runningRoots: [],
     reloadLog: ['loadedTrue'],
     reloadDelayMs: 0,
+    statusAnswers: [''],
     raiseEvent: { mode: 'script', script: '\\0\\s[0]fake script\\e' },
     raiseEventLog: [],
     writeVariables: true,
@@ -138,6 +141,10 @@ export async function startFakeMcpServer(init: Partial<FakeState> = {}): Promise
         return {
           text: 'OK:reload requested. It runs asynchronously; errors while loading (dictionary errors etc.) will be recorded to the error log. Wait until get_status answers again, then check get_log tool (log_type=error, since_id=0)',
         };
+      }
+      case 'get_status': {
+        if (!isRunning(a.ghost_name)) return notRunning();
+        return { text: state.statusAnswers.length > 1 ? state.statusAnswers.shift()! : state.statusAnswers[0] ?? '' };
       }
       case 'raise_event': {
         if (!isRunning(a.ghost_name)) return notRunning();
