@@ -111,7 +111,7 @@
 - バックログの行が選ばれたら、その行の直近の ID を、GET のイベントで知らせる。
 - 「記録しない」の印。「ここより前へは戻れない」の印。
 
-2 つ目が、一番重い依頼である。要件が固まったら、取り決めの文書へ書き、areka のセッションへ知らせる。手順は `novel-areka-contract` の brief の「依頼の出し方」。この spec は、要件定義の途中で areka のセッションを立てて、同時に説明する値打ちがある。
+2 つ目が、一番重い依頼である。要件が固まったら、取り決めの文書へ書き、areka のセッションへ知らせる。手順は 取り決めの章（`book/src/reference/baseware-contract.md`）の「版の表と取り決めを変える手順」。この spec は、要件定義の途中で areka のセッションを立てて、同時に説明する値打ちがある。
 
 ## Constraints
 
@@ -303,19 +303,6 @@
 - ロードと巻き戻しで戻った先では、階層に書いていない残る物は、止まる（議題 11）。
 - 骨子に足した文: 控えへ戻った先の走り方は、いつも演劇である。出し直しは、待っている行のアクター状態を書く（変数と再生位置は、戻さない）。目印は、待つ 1 本には、どれも付ける（字が無くても）。
 
-## 2026-11-20 棚卸の再測定（main 58aba27c）
-
-- **前提の変化（決定）**: 2026-11-19 の決定で方式が替わった。さくらスクリプトは控えず、演劇の 1 本ごとに再生位置・変数（スロット変数とローカル変数）・アクター状態を控え、戻る時は今のシーンを頭から早回しして位置を合わせ、控えを置いて 2 本返す。`novel-variable-scope` は閉じ、スロット変数を写し取る・戻す 2 つの関数をこの spec が持つ。戻れない点の口は作らない。2026-11-20 の areka の決定は、この spec の作りを変えない（出し直しの印を 1 本の先頭に書く・バックログを空にする命令は、取り決めで決める）。
-- **前提の変化（ソース）**: `virtual_dispatcher.lua` 335 行（止まっている場面を返す所 234 行）・`init.lua` 352 行（`set_co_scene` 115 行・`RES.ok` 329・335 行）・`clock.lua` 274 行・`shiori/act.lua` 386 行（11 行下がった）が動いた。`entry.lua` の `STOP.response` 101 行・`callback.lua` の `RES.ok` 121・198 行・`store.lua` 124・`appearance.lua` 567・`sakura_builder.lua` 690 は動いていない。
-- **触るファイル**: 控えと再開＝新しい Lua のファイル 2 つ（控え・スロット変数の口）、`appearance.lua`（アクター状態の写しと「全部書く」）、`pasta/store.lua`、`virtual_dispatcher.lua`（`co_scene` を消す所）、`novel-talk-flow` の枠（`pasta/play.lua` の見込み）へ早回しの判定を登録する口。バックログの行へ戻る＝目印（`novel-talk-flow` の枠の頭の 1 か所）、巻き戻しの受け口（新しいファイルと `init.lua` の読み込みの 1 行）、控えの数の設定（`loader/config/`・`validate/config.rs`）。
-- **規模**: 14〜17（控えと再開 10〜12、バックログの行へ戻る 4〜6）。
-- **先に要るもの**: `novel-talk-flow`（今のシーン・区切りの番号・枠）、`cue-command-runtime`（着いた時の知らせ・柱を打つ口）、`novel-areka-contract`（目印・`again` の名前）。`novel-variable-scope` は閉じて外れた。ファイルの重なり（未完了）: `novel-talk-flow`（`sakura_builder.lua`・`appearance.lua`・`virtual_dispatcher.lua`・`init.lua`）、`cue-command-runtime`（`appearance.lua`・`sakura_builder.lua`）、`scene-exact-match`（`init.lua`・`virtual_dispatcher.lua`）、`shiori4-v4-host`・`shiori4-v4-lua-api`（`callback.lua`・`init.lua`）、`novel-save-slots`（スロット変数の口を使う。後に置く）。
-- **フェーズ**: 控えと再開（1 本ごとの控え・早回し・2 本返す・スロット変数の口・控えを全部捨てる時・着せ替えの 0）はフェーズ 1 で、ロード（`novel-save-slots`）の土台になる。バックログの行へ戻る（目印 `\![play,mark,…]`・控えの列と数・巻き戻しのイベント・後の控えを捨てる・バックログを空にする合図）はフェーズ 2（SSP の対応待ち。areka でも動く）。目印は `play` の命令なので、今の SSP では読み飛ばされ、実機で確かめられない。
-- **種別**: 機能（過去の時点の控えも、戻る仕組みも無い）。方式は開発者の案（2026-10-10・2026-11-19）。
-- **要件定義のモデル**: Opus（2026-11-19 の決定のまま。前回の Fable の理由だった区切りと時の流れの決まりは、1 本ごとの控えと早回しで決まった）。
-- **分割の案**: フェーズの線で分ける。(1) `novel-checkpoint-rollback`（控えと再開。フェーズ 1。10〜12）。ロードに要るのは、いちばん新しい控え 1 つで、控えの列は要らない。(2) 新しい spec（仮 `novel-backlog-rollback`。フェーズ 2。4〜6）: 目印・控えの列と数の設定・巻き戻しの受け口・後を捨てる・バックログを空にする合図・戻れない行を選ばれた時。まとめたままだと、フェーズ 1 の版に入れるには、確かめようの無い半分を抱えるか、ロードまで待たせることになる。(2) は小さいが、名前は取り決めの要件定義で決まり、ベースウェアの対応を待って確かめる物なので、別に持つ方がよい。(2) は (1) の後で、`init.lua` だけを `novel-talk-flow` と共有する。
-- **見つけた穴・古くなった記述**: 「Current State」「Approach」「2026-10-17 棚卸の分割」の方式（さくらスクリプトの切り出し・応答ごとの区切り・`novel-variable-scope` の口・戻れない点）は、決定の節で読み替え済み。前回から残る: 演劇の 1 本でない応答（プロパティの読み出し・時計の読み取り・止まるエラーの 200・届かなかった 5 秒超えの応答・`OnPastaSetSaveVariable`・`shiori4-v4-host` の応答の外のさくらスクリプト）が控えを動かさないことを、要件で決める。行の途中から切り出すと、装い・スコープ・立ち絵が落ちる（2 本目をふつうに再生する形なら当たらない）。「申し送り（onhour-talk-recount より）」の「上の『2026-11-12 棚卸の再測定』」は消した節を指す。今の行数は、この節の値で読む。
-
 ## 2026-11-20 棚卸の分割
 
 上の「2026-11-20 棚卸の再測定」の「分割の案」のとおり、フェーズの線で 2 つに分けた。規模は 14〜17 で上限の 20 を超えないが、まとめたままだと、フェーズ 1 の版に入れるには確かめようの無い半分（バックログの行へ戻る）を抱えるか、ロードまで待たせることになるためである。**この節が、この spec の今の範囲の正である**（上の「2026-10-17 棚卸の分割」の In・Out は、この節と食い違う所を、この節で読み替える）。上の節の決定は、そのまま正で、持ち主だけが下のとおりに移る。
@@ -336,3 +323,17 @@
 - **変わった事実（変換）**: `talk_to_script` に 4 つ目の引数 `line_ends` がある。省くと最後の見える字が行末になる。行末のキー（`script_wait_*_eol`）を書いたアクターだけ、行末の待ちが変わる。
 - 見直しが要る論点: この spec がまとまりの切れ目・台詞の結合・トークンの種類を変える、または台詞の外に字を出すトークンを足すなら、行末の位置が変わるか（`find_line_ends` が閉じる所と読み飛ばす型）。
 - 参照: `.kiro/specs/completed/line-end-wait/design.md` の「LineEndFinder」「Revalidation Triggers」、マニュアル `book/src/internals/talk-output.md` の「行末の待ち」。
+
+## 2026-12-05 棚卸の再測定（main 08ee9098）
+
+- **前提の変化（取り決め）**: 取り決めの章 `book/src/reference/baseware-contract.md`（版 1）で、出し直しの印は `\![play,again]`、戻る時の 1 本目は `\![play,again]`＋状態＋`\![raise,OnPlayNext,ID]`（字も続きの命令も無い）、2 本目はふつうの 1 本、と決まった。areka は出し直しの印で「残る命令の表」の「出し直しで」の列のとおりに値を既定へ戻し、単発の音と声を止める。目印 `\![play,mark,…]`・`\![play,clearlog]`・`\![play,unmark]` は `novel-backlog-rollback` の分。
+- **見つけた穴（SSP）**: areka でないベースウェアへは `play` の命令を出さないので、SSP のロードの 1 本目は印なしで、既定へ戻す働きも無い。「全部書く」を、変えていない値（表情の既定・位置・大きさ・透明度）まで正典のタグで書くか、戻り先と今の差を打つかを要件で決める（着せ替えの値 0 と同じ問題）。
+- **前提の変化（ソース）**: コメントの整理（a3e9bead）で行が詰まった: `virtual_dispatcher.lua` 314（止まっている場面を返す所 219）・`event/init.lua` 333（`set_co_scene` 111・`RES.ok` 313・318）・`shiori/act.lua` 357・`entry.lua` 118（`STOP.response` 99）・`callback.lua` の `RES.ok` 117・194・`store.lua` 122・`clock.lua` 273。`appearance.lua` 567 は動いていない。`sakura_builder.lua` は `line-end-wait` で 811 行になったが、この spec は触らない（早回しは組み立ての前に捨てるので、行末の待ちは効かない）。
+- **前提の変化（保存）**: `shiori-debug-toggle` で、読み込みの時に `save.toml` の頭の `デバッグ`／`debug` を読むようになった（`debug/config.rs`。場所は `persistence.rs` の `save_file_path` 101 行）。スロット変数でないので、控えにも戻しにも入らない。前提は動いていない。
+- **触るファイル**: 「2026-11-20 棚卸の分割」の一覧のまま（新しい Lua のファイル 2 つ・`appearance.lua`・`store.lua`・`virtual_dispatcher.lua`・枠へ登録する口）。`act.lua`・`element_gen.rs` は触らない。
+- **規模**: 10〜12 のまま。
+- **先に要るもの**: `novel-talk-flow`（今のシーン・区切りの番号・枠）・`scene-stage-attributes`（着いた時の知らせ・柱を打つ口）。`novel-areka-contract` は済んだ。ファイルの重なり（未完了）: `novel-talk-flow`（`store.lua`・`virtual_dispatcher.lua`・枠のファイル）、`cue-command-runtime`（`appearance.lua`）、`scene-stage-attributes`（`store.lua`）、`scene-exact-match`（`virtual_dispatcher.lua`）、`novel-backlog-rollback`（控えのファイル。後に置く）。演劇の 1 本でない応答を拾わない作りで `entry.lua`・`callback.lua`・`event/init.lua` を触るなら、`shiori4-v4-host`・`shiori4-v4-lua-api` とも重なる。
+- **種別**: 機能（過去の時点の控えも、戻る仕組みも無い）。
+- **要件定義のモデル**: Opus。
+- **分割の案**: 不要（2026-11-20 に分けた後）。
+- **見つけた穴・古くなった記述**: 「areka への依頼」（114 行）の手順の指し先は、棚卸で取り決めの章へ直した。「要件定義へ送ること」の areka の勧め（捨てる時を移す）とバックログを空にする合図は、取り決めが「選ばれた時に捨てる」と `clearlog`・`unmark` で閉じた（`novel-backlog-rollback` の分）。前回から残る: 演劇の 1 本でない応答（プロパティの読み出し・時計の読み取り・止まるエラーの 200・届かなかった 5 秒超えの応答・`OnPastaSetSaveVariable`・`shiori4-v4-host` の応答の外のさくらスクリプト）が控えを動かさないことを、要件で決める。「申し送り（onhour-talk-recount より）」の「上の『2026-11-12 棚卸の再測定』」は消した節を指す。

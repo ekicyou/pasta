@@ -144,7 +144,7 @@
 - 「この場面にいる人」を受け取って、席に並べる。
 - 出力の形（引数の並べ方・引用の決まり）が決まったら、取り決めの文書へ書き、areka のセッションへ知らせる。
 
-手順は `novel-areka-contract` の brief の「依頼の出し方」。
+手順は 取り決めの章（`book/src/reference/baseware-contract.md`）の「版の表と取り決めを変える手順」。
 
 ## Constraints
 
@@ -370,19 +370,6 @@ ghost_dev の「ぱすた開発」セッションは、**外見として記録�
 - **スポットごとの座標は、pasta の側に書き、pasta が、並びを打つ時に、位置の命令で渡す**（開発者の承認。2026-11-20。元の決定: 「ウィンドウモード時、立ち位置に関する情報が areka との取り決めで必要。スポットごとに座標情報が必要になると思う。」）。areka は、送られた位置に置くだけである。取り決めから、「位置を明示しないアクターを、並びと役（背景 → 役者 → トークの場所）から自動で置く」と「席の名前と位置の対応を、舞台の定義（`descript.txt` の areka の独自キー）に書く」を外す。「役」は、スポットごとの座標・重ね順・「字を受ける」印に置き換わり、取り決めにも areka にも要らなくなる。pasta の側の座標の置き場（`pasta.toml` のスポットの定義か、台本か）と、借りたシェルの「どの側か」の渡し方は、要件定義で決める。
 - この spec が持つ物: スポットごとの座標の置き場と、並びの命令に続けて位置の命令を打つ所。上の「要件定義で決めること」の「席の名前を、正典の移動の引数へ直す表」は、この決定に合わせて決める（席の名前を残すか、スポットの座標だけにするか）。
 
-## 2026-11-20 棚卸の再測定（main 58aba27c）
-
-- **前提の変化（決定）**: 2026-11-19 と 2026-11-20 の決定で、範囲が大きく増えた。別名表と「残る／瞬間」の印、pasta が意味を知る 10 個のト書き（ベースウェアに合わせて形を替える）、ト書きの対象と引数の変数（文法）、式の「」なしの文字列（文法の `term`）、柱はシーンに着いた時だけ・階層を引いて打つ・最初の 1 本まで待つ、着いた時の知らせの口（`novel-talk-flow`・`novel-checkpoint-rollback` が登録する）、並び（仮 `\![play,cast,…]`）、転換、スポットごとの座標、ベースウェアの判定（Lua の公開関数）。呼び出しから戻ったときの打ち直しは要らなくなった。
-- **前提の変化（ソース）**: 触るファイルは動いていない（`act.lua` 857・`sakura_builder.lua` 690・`grammar.pest` 285・`scope_gen.rs` 498・`loader/config/`・`validate/config.rs` 455）。`date-var-calendar` で `shiori/act.lua` は 386 行になり、`escape_tag_arg` は 260 行に動いた。中身の無い `pasta/areka/init.lua`（15 行）が、ベースウェアの判定の置き場の候補になる。
-- **触るファイル**: 前回の一覧（`grammar.pest`・`parse_scene.rs`・`ast/cue.rs`・`scope_gen.rs`・`scope_gen_tests.rs`・`transpiler.rs`・`context.rs`・`act.lua`・`shiori/sakura_builder.lua`・`shiori/act.lua`・`loader/config/`・`validate/config.rs`・`validate_parity_test.rs`・`choice_select.lua`・VSCode の文法定義）に、式の文法（`grammar.pest` 70 行の `term`・LSP の `visit_expr.rs`）、`pasta_core` の `scene_types.rs`（流さない名前）、`pasta/areka/init.lua` が加わる。足す分は新しい Lua のファイルに置き、`act.lua`・`sakura_builder.lua` には入口だけを足す。テストは `sakura_builder_test.lua`（3,638 行）に足さない。
-- **規模**: 24〜28（20 を超える）。
-- **先に要るもの**: 働きの上では無い（`scene-attribute-store` は入った。名前は `novel-areka-contract` から引く）。ファイルの重なり（未完了）: `scene-exact-match`（`act.lua`・`grammar.pest`・`loader/config/`・VSCode の文法定義。同じウェーブに置けない）、`novel-talk-flow`（`act.lua`・`sakura_builder.lua`・`scope_gen.rs`・`loader/config/`・`validate/config.rs`）、`novel-checkpoint-rollback`（`sakura_builder.lua`・`appearance.lua`）、`scene-anchor-link`（`grammar.pest`・`act.lua`・`sakura_builder.lua`・`choice_select.lua`・VSCode の文法定義）。`novel-variable-scope`・`shell-element-click` は閉じて外れた。
-- **フェーズ**: フェーズ 1（今の SSP）＝ト書きを流す・別名表・引数の変数・柱を打つ仕組み・曲と環境の音と効果音（`\![sound]`）・待つ（`\_w`）・時間で次へ・舞台を開かない間の位置と透明度と大きさ（`\![move]` など）・ベースウェアの判定。フェーズ 2（SSP の対応待ち）＝曲のフェード。フェーズ 3（areka）＝舞台・並び・転換・ウィンドウモードの中の位置と重ね順・スポットの座標。このままでは、areka だけの出力を実機で確かめられない（名前も、取り決めの要件定義まで仮）。
-- **種別**: 機能（`！select` 以外の `！` 行は捨てられ、柱は実行時にさくらスクリプトへ流れない）。開発者の目標と、2026-10-17 のまとめの決定から。
-- **要件定義のモデル**: Opus（2026-11-19 の決定のまま。前回の Fable の理由だった 4 つの問いは決まった。残る問いは表の形や置き場で、推奨を付けられる）。
-- **分割の案**: 3 つに分ける。(1) `cue-command-runtime`（ト書き。フェーズ 1。14〜16）: `！` 行を流す・別名表と設定と検査・残る／瞬間・10 個のうち SSP で出す形・引数の変数と式の「」なし（文法は全部こちら）・ベースウェアの判定。(2) `scene-stage-attributes`（柱。フェーズ 1。7〜9）: 着いた時の知らせの口・階層を引いて打つ・最初の 1 本まで待つ・「なし」と値の並び・ロードと巻き戻しで打つ口・流さない名前。(3) areka だけの出力（舞台・並び・転換・ウィンドウモードの位置・スポットの座標）は、`novel-talk-flow` の areka 向けの形と一緒に、フェーズ 3 の新しい spec（仮 `novel-areka-output`）へ送る。(1)→(2) の順で、どちらも `act.lua`・`sakura_builder.lua`・`loader/config/` を触るので 1 本ずつ入れる。
-- **見つけた穴・古くなった記述**: 「areka の側の決定（2026-11-20）」の並走の「まだ確かめていない」は古い。同じ日に「並走の 1 文を外す」と決まった（骨子 8 章の追記 3・`novel-areka-contract` の「立ち位置と並走」）。式の「」なしの文字列で今の台本の読まれ方が変わらないかは、要件定義の最初に確かめる。前回から残る: 「Current State」の行番号（`！` 行の生成 → `scope_gen.rs` 357・395〜408 行、`generate_local_scene` → 230 行、命令の名前と引数の規則 → `grammar.pest` 223・229 行、`choice_select.lua` の直に入るローカルシーン → 70 行）、`shiori/act.lua` の `escape_tag_arg` → 260 行。「決定（最終形）」の「要件定義へ送ること」の「継ぎ目の印の扱い（上の『2026-11-12 棚卸の再測定』の『行の頭』）」は、消した節を指す。中身は「申し送り（actor-line-newlines より）」の論点と同じで、`！` 行のトークンが継ぎ目の印を取るか（`raw_script` と同じく取らないか）を決める。
-
 ## 2026-11-20 棚卸の分割
 
 上の「2026-11-20 棚卸の再測定」で 24〜28 タスクになり、上限の 20 を超えたので、3 つに分けた。分け方は、再測定の「分割の案」のとおりである。**この節が、この spec の今の範囲の正である**（冒頭の「2026-10-17 に `scene-stage-attributes` をこの spec にまとめた」は、この節で、柱の分を切り出し直した）。上の節の決定は、そのまま正で、持ち主だけが下のとおりに移る。
@@ -409,3 +396,17 @@ ghost_dev の「ぱすた開発」セッションは、**外見として記録�
 ## 申し送り（2026-11-28。`novel-areka-contract` の要件ディスカッション）
 
 命令とイベントの名前・引数は `completed/novel-areka-contract/requirements.md` で確定した（続きの命令 `\![play,next,ミリ秒,イベント名,r0,…]`・並びのスコープごとの出し入れ `\![play,cast,set|clear,…]`・スポットは pasta だけが持つ・拡大率は 1 つ・切り抜き `crop`・仮想座標系は `\![play,stage,1,幅,高さ]`・文字の速さは `\![set,balloonwait]`）。この spec に効く所の細目は `novel-areka-output/brief.md` の同じ日付の申し送りにまとめてある。古い仮の名前（`xtimeout` ほか）は、そちらで読み替える。
+
+## 2026-12-05 棚卸の再測定（main 08ee9098）
+
+- **前提の変化（取り決め）**: `novel-areka-contract` が入った（2026-11-29）。取り決めの章 `book/src/reference/baseware-contract.md`（取り決めの版 1）は英字の命令の形だけを決め、日本語の名前を持たない（章の「pasta の側の注記」。その spec の要件 2.7）。既定の別名表の日本語の名前は、この spec が決める。ベースウェアの判定は正典の `basewareversion` で受け、章の版の表で引く（「最初の areka の版」は未定）。
+- **前提の変化（範囲が少し増える）**: 章の「SSP と areka への出し分け」で、ウィンドウモードの外の重ね順も、正典の `\![reset,zorder]`＋`\![set,zorder,…]` で出すと決まった。数の重ね順を並べ順へ直すのは、この spec（`completed/novel-areka-contract/design.md` の D6）。
+- **前提の変化（ソース）**: `line-end-wait` の申し送りは上に在る。`！` 行のトークンを `talk`・`sakura_script`・`choice` 以外の種類にすれば、行末を探す `find_line_ends`（`sakura_builder.lua` 428 行）は読み飛ばし、行末は動かない。コメントの整理で行がずれた: `act.lua` 830 行（`init_scene` 208・`restore_scene` 773）、`sakura_builder.lua` 811 行（`inner_token_to_string` 561・`choice_timeout` 581）、`scope_gen.rs` 467 行（`！` 行の生成 328〜332・`generate_choice_timeout` 364・`generate_local_scene` 213）、`shiori/act.lua` 357 行（`escape_tag_arg` 239）、`pasta/areka/init.lua` 9 行（中身なし）、`grammar.pest` の `term` 70・`cue_cmd_scope` 224・`cue_arg` 229、`choice_select.lua` 70 行（直に入るローカルシーンの検索 53〜56）。
+- **触るファイル**: 「2026-11-20 棚卸の分割」の一覧のまま。`act.lua` に要るのは、トークンを積むメソッド 1 つだけである（`ACT.IMPL` は公開されているので、新しいファイルから足せば `act.lua` に触らずに済む）。それでも、ほかの 3 本（`scene-exact-match`・`choice-condition-timeout`・`scene-stage-attributes`）とは `grammar.pest`・`scope_gen.rs`・`sakura_builder.lua`・`loader/config/`・VSCode の文法定義のどれかを共有するので、同じウェーブには置けない。`element_gen.rs` は触らない（`！` 行の生成は `scope_gen.rs`、式は文法と `expr_gen.rs`）。
+- **規模**: 15〜17（重ね順の SSP の形で 1 増える）。
+- **先に要るもの**: 働きの上では無い。ファイルの重なり（未完了）: `scene-exact-match`（`act.lua`・`grammar.pest`・`loader/config/sections.rs`・LSP・VSCode の文法定義）、`choice-condition-timeout`（`act.lua`・`grammar.pest`・`parse_scene.rs`・`scope_gen.rs` の同じ分岐・`sakura_builder.lua`・検査・LSP・VSCode の文法定義）、`scene-stage-attributes`（働きの上でもこの spec の後）、`novel-talk-flow`・`novel-checkpoint-rollback`・`scene-anchor-link`・`novel-areka-output`。
+- **種別**: 機能（`！select` 以外の `！` 行は捨てられる。`scope_gen.rs` 328〜332 行）。
+- **要件定義のモデル**: Opus（文法の足し方は 2026-11-19 に決まった。残る問いは表の形と置き場で、推奨を付けられる）。
+- **分割の案**: 要らない（2026-11-20 に分けた。20 を超えない）。
+- **見つけた穴・古くなった記述**: (1) 「2026-11-20 棚卸の分割」の「どこへも移していない物」の曲のフェード（SSP の対応待ち）は古い。取り決めで、SSP へは瞬時の `\![sound,option,…,--volume=]`／`\![sound,stop,…]` を出すと決まり、クロスフェードの組を出すのは `novel-areka-output` の 2026-11-28 の申し送りに在る。フェードは両方の形を `novel-areka-output` が持つのを推奨する。(2) 章の「音」の「区分ごとの音量（曲・効果音・声）は SHIORI が掛け合わせる」の持ち主が無い。音のタグを出すこの spec の要件定義で、作るか・音量の値をどこに置くかを決める（値を置かなければ出力は変わらない）。(3) 前回から残る: 「areka の側の決定（2026-11-20）」の並走の「まだ確かめていない」は古い（同じ日に外すと決まった）。式の「」なしの文字列で今の台本の読まれ方が変わらないかは、要件定義の最初に確かめる。「要件定義へ送ること」の「継ぎ目の印の扱い」が指す節は消えた。中身は「申し送り（actor-line-newlines より）」の論点である。(4) 「Current State」の行番号は、上の値に読み替える。`scope_gen.rs` 331 行のコメント「dola 側で処理」は、実装の無い道を指す（この spec で消える）。「2026-11-20 棚卸の分割」が指す前回の再測定は git の履歴に在る。
+- **棚卸から預けた直し**: `crates/pasta_lua/src/code_gen/scope_gen.rs` 332 行のコメント「他のキューコマンドは…（dola 側で処理）」は、誰も作っていない道を指す。この spec が `！` の腕を書き直すときに一緒に消す（棚卸ではコードに触らない）。
