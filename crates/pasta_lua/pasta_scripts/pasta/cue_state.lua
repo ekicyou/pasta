@@ -4,8 +4,13 @@
 --- 確定した値は STORE.cue_state（読み込みで空）、音量は pasta.save の予約名 pasta_volume_* に置く。
 --- 組み立てた 1 本の仮の値は stage で控え、要求の出口の commit_returned で返した物だけを確定する。
 
-local STORE = require("pasta.store")
-local SAVE = require("pasta.save")
+local function store()
+    return require("pasta.store")
+end
+
+local function save()
+    return require("pasta.save")
+end
 
 --- @class CueValue
 --- @field head string[]
@@ -53,7 +58,7 @@ end
 --- @param key string
 --- @return CueValue|nil
 function CUE_STATE.get(key)
-    return STORE.cue_state[key]
+    return store().cue_state[key]
 end
 
 --- 組み立てた 1 本の仮の値を、返す文字列と組で控える
@@ -67,11 +72,11 @@ end
 --- @param pending table<string, CueValue>
 function CUE_STATE.commit(pending)
     for key, value in pairs(pending) do
-        STORE.cue_state[key] = deep_copy(value)
+        store().cue_state[key] = deep_copy(value)
         local save_key = key:sub(1, #"音量@") == "音量@" and VOLUME_KEYS[value.args[1]]
         local n = save_key and tonumber(value.args[2])
         if valid_volume(n) then
-            SAVE[save_key] = n
+            save()[save_key] = n
         end
     end
 end
@@ -94,14 +99,14 @@ end
 --- 確定した値の深い写し
 --- @return table<string, CueValue>
 function CUE_STATE.values()
-    return deep_copy(STORE.cue_state)
+    return deep_copy(store().cue_state)
 end
 
 --- アクターに付く値だけの深い写し
 --- @return table<string, CueValue>
 function CUE_STATE.snapshot_actor()
     local t = {}
-    for key, value in pairs(STORE.cue_state) do
+    for key, value in pairs(store().cue_state) do
         if value.actor then
             t[key] = deep_copy(value)
         end
@@ -112,13 +117,13 @@ end
 --- アクターに付く値を消してから、渡された写しを置き直す
 --- @param tbl table<string, CueValue>
 function CUE_STATE.restore_actor(tbl)
-    for key, value in pairs(STORE.cue_state) do
+    for key, value in pairs(store().cue_state) do
         if value.actor then
-            STORE.cue_state[key] = nil
+            store().cue_state[key] = nil
         end
     end
     for key, value in pairs(tbl or {}) do
-        STORE.cue_state[key] = deep_copy(value)
+        store().cue_state[key] = deep_copy(value)
     end
 end
 
@@ -127,7 +132,7 @@ end
 --- @return number
 function CUE_STATE.volume(category)
     local key = VOLUME_KEYS[category]
-    local n = key and SAVE[key]
+    local n = key and save()[key]
     if valid_volume(n) then return n end
     return 100
 end

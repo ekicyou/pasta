@@ -5,6 +5,7 @@
 
 local FAILURE = require("pasta.failure")
 local TAG = require("pasta.shiori.tag")
+local CUE_STATE = require("pasta.cue_state")
 
 --- @class CueDef
 --- @field name string
@@ -323,24 +324,22 @@ function CUE.names()
     return { known = known, alias = alias }
 end
 
--- act が読み込み時にこのモジュールを引くので、状態のモジュールは呼ぶたびに引く（テストが一時的に差し替える STORE を掴まない）
-local function state() return require("pasta.cue_state") end
 local function store() return require("pasta.store") end
 
 --- 確定した値の深い写し
 --- @return table<string, CueValue>
-function CUE.values() return state().values() end
+function CUE.values() return CUE_STATE.values() end
 
 --- アクターに付く値だけの深い写し
 --- @return table<string, CueValue>
-function CUE.snapshot_actor() return state().snapshot_actor() end
+function CUE.snapshot_actor() return CUE_STATE.snapshot_actor() end
 
 --- アクターに付く値を消してから、渡された写しを置き直す
 --- @param tbl table<string, CueValue>
-function CUE.restore_actor(tbl) return state().restore_actor(tbl) end
+function CUE.restore_actor(tbl) return CUE_STATE.restore_actor(tbl) end
 
 local function remembered_args(name, actor)
-    local v = state().get(state().key_of(CUE.def(name), actor))
+    local v = CUE_STATE.get(CUE_STATE.key_of(CUE.def(name), actor))
     return v and copy_list(v.args) or {}
 end
 
@@ -354,9 +353,7 @@ local function default_actors()
         end
     end
     for name in pairs(spots) do add(name) end
-    for _, v in pairs(store().cue_state) do
-        if v.actor then add(v.target) end
-    end
+    for _, v in pairs(CUE_STATE.snapshot_actor()) do add(v.target) end
     table.sort(list, function(a, b)
         local sa, sb = spots[a] or INF, spots[b] or INF
         if sa ~= sb then return sa < sb end

@@ -109,7 +109,7 @@
   - _Requirements: 8.9, 8.10, 11.3, 11.4, 11.5_
 
 - [ ] 4. ト書きを SHIORI の出力へ組み立てる
-- [ ] 4.1 cue のトークンをタグへ直す既定の形を作る
+- [x] 4.1 cue のトークンをタグへ直す既定の形を作る
   - 1 回の組み立てごとの文脈（瞬間の命令を出すか・仮の値・字を出したか・cue だけか）を作る
   - 知らない名前と別名表の名前を `\![頭…,対象,引数…]` で出す（対象が無ければ欄を置かず、引数が無ければ頭と対象だけ）。`待つ` は今の待ちと同じ形にする。`舞台`・`転換` は登録が無ければ何も出さない
   - 残る命令は、この 1 本の仮の値か確定した値と比べ、同じで全部書きの印が無ければ出さない。引数なしは「無い」の値とする。瞬間の命令は毎回出し、瞬間の命令を出さない組み立てでは出さない
@@ -223,3 +223,6 @@
 - 8.2: SSP の実機試験に入る前に「idle-cpu-load」セッションへ声をかけ、作業の順を合わせる（開発者の指示 2026-12-05。予告は送った）。
 - 8.2（idle-cpu-load の返事）: 向こうが SSP を使うのは test,sole の机を持つ間だけ（`status` の `sole=` が none なら触っていない）。こちらの実機確認が終わったら SSP を落とし（`\-`）、ゴーストを替えたらえも？？に戻す。8.2 の前に声をかければ、向こうの走りの切れ目で順を合わせてくれる。
 - 3.5: `CUE.push_actor_state` の既定の並びは「割り当てのアクター（スコープ順）＋覚えた値だけのアクター（名前順）」（設計どおり）。割り当てに無いアクターの大きさ・透明度は 4.3 の Render で CUE_NO_SPOT の表記になりうる。4.3 で全部書き（force）の時の扱いを設計と照らす。cue.lua も pasta.cue_state・pasta.store を呼ぶたびに require する。
+- 4.1: cue_state.lua は pasta.store・pasta.save を呼ぶたびに引く（根本を直した）。cue.lua・cue_render.lua は頭で pasta.cue_state を普通に require する。テストで pasta.cue の控え（別名表・定義・形の登録）を戻すには、with_cue・with_render のように pasta.cue と pasta.shiori.cue_render を読み直す。
+- 4.1: 登録された形（format）の戻り値は 1 つに切られる。4.3 で CUE_NO_SPOT を登録された形でも扱うなら見直す。
+- spec の外（kiro-complete の棚卸へ）: pasta/word.lua が読み込み時に `local STORE = require("pasta.store")` で掴むので、pasta.store を読み直すテスト（baseware_test・callback_module_test など）を actor_word_test より前に置くと actor_word_test が落ちる。もとからある問題。

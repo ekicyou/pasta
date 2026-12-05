@@ -1,0 +1,113 @@
+--- @module pasta.shiori.cue_render
+--- 組み立ての中で cue のトークンをタグの文字列にする
+
+local TAG = require("pasta.shiori.tag")
+local CUE = require("pasta.cue")
+local BASEWARE = require("pasta.baseware")
+local CUE_STATE = require("pasta.cue_state")
+
+--- @class CueRenderCtx
+--- @field instant boolean
+--- @field pending table<string, CueValue>
+--- @field emitted boolean
+--- @field cue_only boolean
+
+local CUE_RENDER = {}
+
+local GATED_HEADS = { play = true, parallel = true }
+
+local function copy_list(t)
+    local out = {}
+    for i, v in ipairs(t) do out[i] = v end
+    return out
+end
+
+local function same_args(a, b)
+    if #a ~= #b then return false end
+    for i = 1, #a do
+        if a[i] ~= b[i] then return false end
+    end
+    return true
+end
+
+-- 頭・対象・引数の順に並べたタグ。対象が無ければ欄を置かない
+local function generic(c)
+    local token = c.token
+    local parts = copy_list(token.def.head)
+    if token.target ~= nil then parts[#parts + 1] = token.target end
+    for _, a in ipairs(token.args) do parts[#parts + 1] = a end
+    return TAG.bang(parts)
+end
+
+local function nothing() return "" end
+
+-- 意味を知る名前ごとの既定の形。返す 2 つ目が真なら仮の値を変えない。無い名前は generic
+local FORMS = {
+    ["待つ"] = function(c)
+        return string.format("\\_w[%d]", math.max(0, math.floor(tonumber(c.token.args[1]) or 0)))
+    end,
+    ["舞台"] = nothing,
+    ["転換"] = nothing,
+}
+
+--- 1 回の組み立ての文脈を作る
+--- @param opts { instant: boolean }|nil
+--- @return CueRenderCtx
+function CUE_RENDER.new(opts)
+    local instant = true
+    if opts and opts.instant == false then instant = false end
+    return { instant = instant, pending = {}, emitted = false, cue_only = true }
+end
+
+-- 登録された形が在ればそれに、無ければ既定の形にする。2 つ目が真なら仮の値を変えない
+local function shape(token, prev, spots, cur_spot)
+    local c = { token = token, prev = prev, spots = spots or {}, cur_spot = cur_spot }
+    local form = FORMS[token.def.known] or generic
+    local custom = token.def.known and CUE.format_of(token.def.known)
+    if not custom then return form(c) end
+    return (custom({
+        token = token,
+        prev = prev,
+        baseware = BASEWARE,
+        spots = c.spots,
+        cur_spot = cur_spot,
+        default = function() return (form(c)) end,
+    }))
+end
+
+local function value_of(token)
+    return {
+        head = copy_list(token.def.head),
+        target = token.target,
+        args = copy_list(token.args),
+        actor = token.def.target_rule == "actor" or nil,
+    }
+end
+
+--- cue のトークンをタグの文字列にする。出さない時は ""
+--- @param ctx CueRenderCtx
+--- @param token CueToken
+--- @param spots table<string, integer>|nil アクター名 → スコープ
+--- @param cur_spot integer|nil 今の吹き出し
+--- @return string
+function CUE_RENDER.render(ctx, token, spots, cur_spot)
+    local def = token.def
+    if not def.remain and not ctx.instant then return "" end
+
+    local key, prev
+    if def.remain then
+        key = CUE_STATE.key_of(def, token.target, token.args)
+        prev = ctx.pending[key] or CUE_STATE.get(key)
+        if prev and not token.force and same_args(prev.args, token.args) then return "" end
+    end
+
+    local out, keep_value = shape(token, prev, spots, cur_spot)
+    if key and not keep_value then ctx.pending[key] = value_of(token) end
+
+    if GATED_HEADS[def.head[1]] and not BASEWARE.is_areka() then return "" end
+    out = out or ""
+    if out ~= "" then ctx.emitted = true end
+    return out
+end
+
+return CUE_RENDER
