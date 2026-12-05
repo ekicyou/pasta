@@ -3,7 +3,9 @@
 //! This module provides configuration file parsing and default values
 //! for the pasta loader startup sequence.
 
-use pasta_core::{SceneAliasError, SceneAliasTable};
+use pasta_core::{
+    CueAliasError, CueAliasTable, SceneAliasError, SceneAliasTable, WrittenCueAlias, WrittenValue,
+};
 use serde::Deserialize;
 use std::fs;
 use std::path::Path;
@@ -78,6 +80,8 @@ impl PastaConfig {
         // [scene.alias] is read from the same content again for span info;
         // [scene] itself stays in custom_fields as written.
         let (scene_aliases, scene_alias_source) = Self::parse_scene_aliases(content)?;
+
+        Self::check_cue_aliases(content)?;
 
         let mut custom_fields = table;
 
@@ -165,6 +169,38 @@ impl PastaConfig {
             SceneAliasSource::PastaToml
         };
         Ok((table, source))
+    }
+
+    /// `[cue.alias]` を確かめる。表そのものは `custom_fields` に残って Lua へ渡る。
+    fn check_cue_aliases(content: &str) -> Result<(), toml::de::Error> {
+        let probe: CueProbe = toml::from_str(content)?;
+        let Some(rows) = probe.cue.and_then(|c| c.alias) else {
+            return Ok(());
+        };
+        let written = rows
+            .iter()
+            .map(|(name, v)| (name.as_str(), written_cue_row(v.get_ref())));
+        CueAliasTable::from_written(written, pasta_dsl::parser::is_id).map_err(|e| {
+            let bad = match &e {
+                CueAliasError::EmptyName => "",
+                CueAliasError::NotArrayOrTable { name, .. }
+                | CueAliasError::TagNotStringArray { name }
+                | CueAliasError::EmptyTag { name }
+                | CueAliasError::EmptyHead { name }
+                | CueAliasError::RemainNotBool { name }
+                | CueAliasError::MissingTag { name }
+                | CueAliasError::Reserved { name }
+                | CueAliasError::BadName { name } => name.as_str(),
+            };
+            match rows.get(bad) {
+                Some(v) => {
+                    let line = content[..v.span().start].matches('\n').count() + 1;
+                    serde::de::Error::custom(format!("{e}; at [cue.alias] {bad} (line {line})"))
+                }
+                None => serde::de::Error::custom(e),
+            }
+        })?;
+        Ok(())
     }
 
     /// Fill missing SHIORI-profile defaults into `custom_fields`.
@@ -309,6 +345,26 @@ impl Default for LoaderConfig {
             debug_mode: default_debug_mode(),
             ffi: false,
         }
+    }
+}
+
+fn written_cue_value(v: &toml::Value) -> WrittenValue {
+    match v {
+        toml::Value::String(s) => WrittenValue::Str(s.clone()),
+        toml::Value::Boolean(b) => WrittenValue::Bool(*b),
+        toml::Value::Array(a) => WrittenValue::Array(a.iter().map(written_cue_value).collect()),
+        other => WrittenValue::Other(other.type_str()),
+    }
+}
+
+fn written_cue_row(v: &toml::Value) -> WrittenCueAlias {
+    match v {
+        toml::Value::Array(a) => WrittenCueAlias::Array(a.iter().map(written_cue_value).collect()),
+        toml::Value::Table(t) => WrittenCueAlias::Table {
+            tag: t.get("tag").map(written_cue_value),
+            remain: t.get("remain").map(written_cue_value),
+        },
+        other => WrittenCueAlias::Other(other.type_str()),
     }
 }
 
