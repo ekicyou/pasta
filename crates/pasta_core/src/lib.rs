@@ -32,6 +32,10 @@ pub use error::{
 };
 pub use line_end_wait::LINE_END_WAIT_KEYS;
 pub use registry::{
+    ArgRule, CueAlias, CueAliasError, CueAliasTable, CueArgError, KNOWN_CUES, KnownCue, LiteralArg,
+    TargetRule, WrittenCueAlias, WrittenValue, check_literal,
+};
+pub use registry::{
     CmpOp, DefaultRandomSelector, MockRandomSelector, RandomSelector, SceneAliasTable, SceneAttr,
     SceneAttrValue, SceneEntry, SceneId, SceneInfo, SceneRegistry, SceneScope, SceneTable,
     WordDefRegistry, WordEntry, WordTable,
