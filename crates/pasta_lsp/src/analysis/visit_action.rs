@@ -176,6 +176,7 @@ impl super::AnalysisEngine {
                                 }
                             }
                         }
+                        CueArgToken::Var { .. } => {}
                     }
                     arg_cursor = arg_text_start + arg_end;
                 }

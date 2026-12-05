@@ -221,13 +221,15 @@ or_comment_eol  = _{ s ~ ( comment_marker ~ (!NEWLINE ~ ANY)* )? ~ eol }
 cue_cmd_marker   = _{ "!" | "\u{FF01}" }
 cue_cmd_line     =  { pad ~ cue_cmd_marker ~ cue_cmd_name ~ cue_cmd_scope? ~ cue_cmd_args? ~ or_comment_eol }
 cue_cmd_name     = @{ id }
-cue_cmd_scope    =  { at ~ cue_scoped_ident }
+cue_cmd_scope    =  { at ~ ( cue_scope_var | cue_scoped_ident ) }
+cue_scope_var    =  { dyn_name ~ &( lparen | space_chars | comment_marker | eol | EOI ) }
 cue_scoped_ident = @{ cue_ident_part ~ ( colon ~ cue_ident_part )? }
 cue_ident_part   = @{ (!(space_chars | "(" | ")" | "\u{FF08}" | "\u{FF09}" | "," | "\u{3001}" | "\u{FF0C}" | ":" | "\u{FF1A}" | "\r" | "\n" | "@" | "\u{FF20}") ~ ANY)+ }
 cue_cmd_args     =  { lparen ~ s ~ cue_arg_list? ~ s ~ rparen }
 cue_arg_list     = _{ cue_arg ~ ( comma_sep ~ cue_arg )* }
-cue_arg          = _{ cue_arg_at_ref | number_literal | string_literal | cue_arg_id }
+cue_arg          = _{ cue_arg_at_ref | cue_arg_var | number_literal | string_literal | cue_arg_id }
 cue_arg_at_ref   =  { at ~ id }
+cue_arg_var      =  { dyn_name ~ &( s ~ ( comma | rparen ) ) }
 cue_arg_id       = @{ (!(space_chars | "(" | ")" | "\u{FF08}" | "\u{FF09}" | "," | "\u{3001}" | "\u{FF0C}" | "\r" | "\n") ~ ANY)+ }
 
 // ################################################# choice
