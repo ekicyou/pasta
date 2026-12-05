@@ -78,7 +78,7 @@
   - _Dispatch: standard — 控えと確定の状態を新しく持つ_
   - _Requirements: 5.2, 5.6, 5.7, 5.8, 7.6, 7.8, 8.9, 11.4_
 
-- [ ] 3.3 ベースウェアの判定を公開モジュールとして足す
+- [x] 3.3 ベースウェアの判定を公開モジュールとして足す
   - `basewareversion` が届くたびに Reference0（版）と Reference1（名前）を覚えて予約グローバル変数にも書き、イベントの今の扱い（同じ名前のシーン・ハンドラ）は変えない。イベントの発火の頭で観測する 1 行を足す
   - 名前・版・areka か（大小を区別せず、版を見ない）・版が指定以上か（主・副・修正、欠けは 0、読めない版は偽）を返す。届いていない・名前が読めない時は areka でない
   - 読み込みの時は保存した値から始め、SHIORI を読み直しても同じ判定を返す
@@ -219,3 +219,4 @@
 - 2.3: マニュアル book/src/debug/validate.md の報告の表と pasta.toml の誤りの一覧に `config-cue-alias` を足すのはタスク 7.2。
 - 3.1: luacheck は手元で動く（同梱 scriptlibs/luacheck を lua 5.4 で、LUA_PATH/LUA_CPATH に $APPDATA/luarocks の share/lua/5.4・lib/lua/5.4 を足す）。Lua 側の新しい関数はこれで確かめる。
 - 3.2: `CUE_STATE.commit_returned` は応答に控えの文字列が plain で入っているかで確定する。`RES.build` は Value の CR/LF を空白に替えるので、改行を含む 1 本は確定しない。4.5 の配線で気にする。
+- 3.3: `pasta.save` は呼ぶたびに require で引く（external_control_event_test が一時的に差し替えるので、読み込み時に掴むと代役を掴む）。cue_state.lua は読み込み時に掴んでおり、テストの順が変わると表に出うる。

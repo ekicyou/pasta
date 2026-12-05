@@ -79,6 +79,7 @@ local STORE = require("pasta.store")
 local CALLBACK = require("pasta.shiori.event.callback")
 local STOP = require("pasta.shiori.stop")
 local CLOCK = require("pasta.shiori.clock")
+local BASEWARE = require("pasta.baseware")
 
 -- デフォルトイベントハンドラをロード
 require("pasta.shiori.event.boot")
@@ -269,12 +270,14 @@ function EVENT.drive(co, act, ...)
 end
 
 --- イベント振り分け
+--- 頭で basewareversion をベースウェアの判定に見せる（イベントの扱いは変えない）。
 --- 待機中のコールバックに一致すれば CALLBACK.try_route の応答を返す。
 --- 次に CLOCK.observe に合図と返事を見せ、返事（OnPastaClock）を受け取った回は 204 を返す。
 --- それ以外は鎖 → REG の値 → シーンの順にハンドラを実行し、戻り値をモジュール冒頭の規則で応答にする（thread は EVENT.drive で再開）
 --- @param req table リクエストテーブル（req.id にイベント名）
 --- @return string SHIORI レスポンス
 function EVENT.fire(req)
+    BASEWARE.observe(req)
     local cb_response = CALLBACK.try_route(req)
     if cb_response then
         return cb_response
