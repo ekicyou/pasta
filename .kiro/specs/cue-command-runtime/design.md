@@ -173,6 +173,7 @@ crates/
 - `crates/pasta_lua/pasta_scripts/pasta/shiori/act.lua` — `escape_tag_arg` を `tag.lua` へ移して使う。`build` で cue の組み立ての状態を作り、返す時に確定し、ト書きだけで何も出なかった時に nil を返す。
 - `crates/pasta_lua/pasta_scripts/pasta/shiori/sakura_builder.lua` — 組の中の `cue` の枝を 1 つ。
 - `crates/pasta_lua/pasta_scripts/pasta/shiori/event/init.lua` — `EVENT.fire` の頭で `BASEWARE.observe(req)` の 1 行。
+- `crates/pasta_lua/pasta_scripts/pasta/shiori/entry.lua` — `SHIORI.request` の出口で `CUE_STATE.commit_returned(req, response)` の 1 行。
 - `crates/pasta_lua/tests/lua_specs/init.lua` — 新しいテストのファイル 4 つ。
 - `crates/pasta_check/src/validate/config.rs` — `read_cue_aliases`。
 - `crates/pasta_check/src/validate/report.rs` — `ConfigCueAlias`（誤り・省く理由 Config）・`CueUnknownName`（注意）・`CueBadArgs`（誤り）と文言。
@@ -207,12 +208,13 @@ sequenceDiagram
     Render->>State: 仮の値と比べる 同じなら出さない
     Render-->>Builder: タグの文字列
     Builder-->>SAct: さくらスクリプト
-    SAct->>State: GET なら仮の値を確定する
+    SAct->>State: 仮の値を script と組で控える
+    Note over SAct,State: SHIORI.request の出口で 返した応答に入った script の分だけ確定する
 ```
 
 - 値の検査（型・値の無い変数・引数の決まり）は積む時に行い、合わなければトークンを積まずに失敗を報告する。対象のアクターがスコープの割り当てに無いことは、組み立ての中でしか分からないので、組み立てで報告する。
 - 同じ値の判定は組み立ての中で行う。比べる相手は「この 1 本で先に出した値（仮の値）」、無ければ「確定した値」である。割り込みで差し替えた列は `BUILDER.build` に届かないので、比べられも確定されもしない（要件 5.6）。
-- 確定は `SHIORI_ACT_IMPL.build` が `BUILDER.build` の後に行う。`req.method == "notify"` なら確定しない（要件 5.7）。
+- 確定は `SHIORI.request` の出口（`shiori/entry.lua`）の 1 か所で行う。`SHIORI_ACT_IMPL.build` は仮の値を `{ script, pending }` として `CUE_STATE.stage` に控えるだけである。出口では、要求が NOTIFY でなく、応答が 200 で、その本文に控えた `script` が入っている物だけを確定し、控えを空にする。NOTIFY（5.7）・エラーの応答・`CALLBACK.sweep` が捨てた 2 つ目以降の候補・組み立てた後で捨てた 1 本（5.6）は、確定されない。
 
 ### 残る命令の値の流れ
 
@@ -220,7 +222,7 @@ sequenceDiagram
 stateDiagram-v2
     [*] --> Empty: 読み込み
     Empty --> Pending: 組み立てで出す
-    Pending --> Committed: GET の返事
+    Pending --> Committed: 出口で返した応答に入っていた
     Pending --> Empty: NOTIFY または捨てた
     Committed --> Pending: 違う値を出す
     Committed --> Committed: 同じ値は出さない
@@ -446,7 +448,8 @@ act:cue(name, target, argv, refs)
 | `！揺れ＠さくら:強` | `act:cue("揺れ", "さくら:強", { n = 0 })` |
 | `！位置＠＄０（＄１、１００）` | `act:cue("位置", args[1], { n = 2, args[2], 100 }, { [0] = "args[1]", [1] = "args[2]" })` |
 | `！曲（＄＊今の曲）` | `act:cue("曲", nil, { n = 1, save.今の曲 }, { [1] = "save.今の曲" })` |
-| `！合図（＠名前）` | `act:cue("合図", nil, { n = 1, act:word("名前") }, { [1] = false })` |
+| `！合図（＠名前）` | `act:cue("合図", nil, { n = 1, { cue_word = "名前" } }, { [1] = false })` |
+| `！透明度＠うにゅう（＠薄さ）` | `act:cue("透明度", "うにゅう", { n = 1, { cue_word = "薄さ" } }, { [1] = false })` |
 | `！select（１０）` | 今のまま `act:choice_timeout(10)` |
 
 - 変数の道は `resolve_var_path`（`element_gen.rs` 32〜39 行）を使う。
@@ -601,7 +604,8 @@ CUE.push_actor_state(act, actors)           --> act   -- 8.10。actors を省け
 **`CUE.push` の手順**
 
 1. `def = CUE.def(name)`。別名表は `@pasta_config.cue.alias` を初めて引く時に 1 度だけ形を揃える（配列 → `{ tag, remain = false }`）。
-2. 対象と引数を、`refs` を見ながら値にする。
+2. 対象を値にしてから、引数を `refs` を見ながら値にする。
+   - `＠名前` の引数（`{ cue_word = 名前 }`）: 対象の値が登録されたアクターの名前なら `act:actor_proxy(対象):word(名前)`（アクターの辞書 → シーン → グローバル。アクション行の話し手と同じ順）、対象が無いかアクターでなければ `act:word(名前)`（シーン → グローバル）で引く（2.11。設計ディスカッション 2026-12-05）。
    - 値が `nil`: `refs[i]` が文字列なら `FAILURE.report(act, { label = UNDEFINED_VAR, subject = FAILURE.var(refs[i]) })`、`false`（`＠名前`）なら報告しない（単語の側が報告済み）。どちらも、トークンを積まずに返す（2.10・2.11）。
    - 値が文字列でも数でもない: `NOT_STRING` を報告し、積まない（2.9）。
    - 数は `TAG.num` で十進の文字列にする。文字列はそのまま。
@@ -635,7 +639,9 @@ CUE.push_actor_state(act, actors)           --> act   -- 8.10。actors を省け
 
 CUE_STATE.key_of(def, target, args)   --> string   -- 頭を "," でつなぎ、"@" と対象を足す。音量は区分も足す（"音量@曲"）
 CUE_STATE.get(key)                    --> CueValue|nil
-CUE_STATE.commit(pending)             --> nil      -- 仮の値をまとめて確定し、音量を ＄＊pasta_volume_* へ書く
+CUE_STATE.stage(script, pending)      --> nil      -- 組み立てた 1 本の仮の値を控える（1 回の要求の間）
+CUE_STATE.commit_returned(req, response) --> nil   -- 出口で呼ぶ。NOTIFY でなく 200 の本文に入った script の控えだけを確定し、音量を ＄＊pasta_volume_* へ書く。控えはいつも空にする
+CUE_STATE.commit(pending)             --> nil      -- 仮の値をまとめて確定する（commit_returned の中身）
 CUE_STATE.values()                    --> table    -- 深い写し
 CUE_STATE.snapshot_actor()            --> table    -- actor が真の物の深い写し
 CUE_STATE.restore_actor(tbl)          --> nil      -- actor が真の物を消してから写し入れる
@@ -669,7 +675,8 @@ BASEWARE.observe(req)       --> nil           -- EVENT.fire の頭で呼ぶ（�
 
 - `observe`: `req.id == "basewareversion"` の時、Reference0・Reference1 を覚え、`pasta.save` の予約名 `pasta_baseware_name`・`pasta_baseware_version` にも書く。イベントの扱いは変えない（同じ名前のシーン・ハンドラは今までどおり呼ばれる。10.6）。
 - 読み直し（10.8）: 読み込みの時は保存した値から始める。SHIORI を読み直してベースウェアが `basewareversion` を送り直さなくても、同じ判定を返す。
-- 古い保存を使わない守り: 要求の `Sender`（`req.sender`）が在り、覚えた名前と（大小を区別せずに）違う時は、覚えた名前と版を捨てて「届いていない」に戻す（10.5）。**仮定 D**: areka の `Sender` は `basewareversion` の Reference1 と同じ名前を送る（OPEN QUESTION 3）。
+- `Sender` とは照らさない。`basewareversion` が届くたびに名前と版を上書きする。`basewareversion` は起動のたびに最初の方で届く NOTIFY（正典）なので、保存した値を別のベースウェアで使い続けることは、話し出す前に上書きされて起きない。areka の `Sender` の綴りという決まっていない前提に頼らない（設計ディスカッション 2026-12-05）。
+- 実機の確認（実装のタスク）: SSP が SHIORI の読み直しの後に `basewareversion` を送り直すか。送り直さなくても保存した値で判定を保つ（10.8）。
 - 版の比べ方（10.4）: 頭から `数.数.数` を読み、欠けた所は 0。読めない版は `at_least` が偽。
 - 名前が読めない（空・文字列でない）時は「届いていない」と同じに扱う（10.5）。
 
@@ -771,12 +778,13 @@ if token == nil then return CUE.finish_built(self, nil, marks) end
 local cue_ctx = CUE_RENDER.new({ instant = self.cue_instant ~= false })
 local script = BUILDER.build(token, { ..., cue = cue_ctx }, STORE.actor_spots, STORE.appearance)
 if cue_ctx.cue_only and not cue_ctx.emitted then script = nil end   -- 5.9（204）
-local req = self._resume_req or self.req                       -- 今の要求（チェイントークの続き・コールバックの再開は _resume_req）
-if not (req and req.method == "notify") then CUE_STATE.commit(cue_ctx.pending) end  -- 5.6・5.7
-return CUE.finish_built(self, script, marks)                   -- on_built の受け手を順に通す
+script = CUE.finish_built(self, script, marks)                 -- on_built の受け手を順に通す
+if script then CUE_STATE.stage(script, cue_ctx.pending) end    -- 確定は出口で（5.6・5.7）
+return script
 ```
 
-- 確定の判定は、元の要求（`self.req`）でなく今の要求を見る。NOTIFY で始まって GET で続くシーン（チェイントーク）でも、GET で返した値を確定する（`get_property` の期限と同じ `self._resume_req or self.req` の流儀）。
+- `SHIORI.request`（`shiori/entry.lua`）の出口に `CUE_STATE.commit_returned(req, response)` の 1 行を足す。`req` は今の要求そのものなので、NOTIFY で始まって GET で続くシーン（チェイントーク）でも、GET で返した値だけが確定する。`CALLBACK.sweep` が捨てた候補の値は、本文に入らないので確定しない。
+- 本文に入っているかは、控えた `script` の文字列が応答の本文に含まれるかで見る（`on_built` の後の文字列を控えるので、出口の本文と同じ形である）。
 
   - 割り込みで差し替えた列は、差し替えの後に `BUILDER.build` へ渡るので、捨てた側の cue は比べられも確定されもしない（5.6）。
   - `act.cue_instant` は後続の spec が立てる（既定は nil で、瞬間の命令を出す）。
@@ -866,12 +874,12 @@ return CUE.finish_built(self, script, marks)                   -- on_built の�
 - `CueAliasTable`（`pasta_core`）: 2 つの形・`remain` を省く・既定の行が無い・誤りの 9 種と文言（4.1, 4.3〜4.6）。`check_literal` の 12 個の境目（12.6）。
 - `cue_test.lua`: 定義の引き方（別名・12 個・知らない名前）、値の無い変数・表の値・`＠名前` の引けない時の報告と積まないこと、引数の決まりの誤り、`時間で次へ` の印、`on_push` が積む直前に呼ばれること、`names`・`values`・写しと置き直し・全部書きのトークン（2.9〜2.11, 6.3, 7.12, 8.9, 8.10, 11.1〜11.4, 11.6）。
 - `cue_render_test.lua`: 既定の形の表の各行、エスケープと引用（`a,b`・`x]y`・`"q"`）、数の表記、同じ値の省略（仮の値・確定した値）、「無い」の形、音量 100 と 100 でない時、音量を変えた時の鳴っている音への `option`、重ね順の並べ方（同じ数・覚えていないアクター）、`\p` の往復と 1 本の頭、割り当てに無いアクター、areka と SSP での `play`・`parallel`、`define_format` の差し替えと `default`、瞬間の命令を出さない組み立て（1.2〜1.4, 2.1〜2.3, 5.3〜5.5, 6.4〜6.6, 7.1〜7.11, 8.1〜8.8, 11.5, 11.7）。
-- `baseware_test.lua`: `basewareversion` から名前と版、`areka` の大小、届く前と読めない名前、`at_least` の境目、保存からの復元（読み直し）、`Sender` が違う時に捨てること（10.1〜10.5, 10.8）。
+- `baseware_test.lua`: `basewareversion` から名前と版、`areka` の大小、届く前と読めない名前、`at_least` の境目、保存からの復元（読み直し）、`basewareversion` が届くたびの上書き（10.1〜10.5, 10.8）。
 
 ### Integration Tests
 
 - 生成（`cue_command_codegen_test.rs`）: CodeGen の表の各行と、`！select` が今のままであること・ローカルシーンとグローバルシーンの頭で同じ形であること（1.1, 1.7, 1.8, 2.3, 2.7, 2.11）。
-- 組み立て（`cue_builder_test.lua`）: 特性化（9.2 の一致。上の BuilderHook の節）、選択肢の前後（9.3）、外見の記録が変わらないこと（9.4）、単独の `\` の後（9.6）、ト書きだけで同じ値なら nil（5.9）、NOTIFY では確定しないこと（5.7）、割り込みで差し替えた列の値を覚えないこと（5.6）、ト書きだけの割り込みでチェインが残ること（9.5）。
+- 組み立て（`cue_builder_test.lua`）: 特性化（9.2 の一致。上の BuilderHook の節）、選択肢の前後（9.3）、外見の記録が変わらないこと（9.4）、単独の `\` の後（9.6）、ト書きだけで同じ値なら nil（5.9）、NOTIFY では確定しないこと・NOTIFY で始まり GET で続くチェイントークでは GET の分を確定すること（5.7）、割り込みで差し替えた列と `CALLBACK.sweep` が捨てた候補の値を覚えないこと（5.6）、ト書きだけの割り込みでチェインが残ること（9.5）。
 - 読み込み（`pasta_lua/tests/loader/`）: `[cue.alias]` の誤りで読み込みが止まり、文言に表・名前・行が入ること（4.4〜4.6）。読み込むたびに覚えた値が空であること（5.8）。
 - 検査（`validate_parity_test.rs`・新しい `validate_cues_test.rs`）: 別名表の誤りの一致、`config-cue-alias` が省く理由に入ること、名前の注意（日本語の知らない名前は注意・英字は出ない）、字面の引数の誤り、12 個の決まりの Rust と Lua の一致（4.7, 12.1〜12.6）。
 
@@ -899,21 +907,21 @@ return CUE.finish_built(self, script, marks)                   -- on_built の�
 - 透明度の対象のうにゅうはスコープ 1 で、今の吹き出しは 0 なので、`\p[1]` で移って `\p[0]` で戻る。
 - 次の 1 本で同じ `！透明度＠うにゅう（５０）` を書いても、覚えた値と同じなので出ない。
 
-## 仮定と、設計ディスカッションで決めること
+## 設計ディスカッションで決めたこと（2026-12-05。全議題を推奨案で確定）
 
-本文の **仮定 A〜G** は、要件と調べた事実から決まらなかった所に置いた仮の決め方である。番号は、設計ディスカッションの議題の番号（OPEN QUESTION）と合わせてある。
+本文の **仮定 A〜G** は、下のとおり確定した。
 
-| 番号 | 議題 | 仮定 |
+| 番号 | 議題 | 決定 |
 | ---- | ---- | ---- |
-| 1（A） | 式の中に入れ子で書いた `＠関数（…）` の引数で「」なしの文字列を読むか | 読まない。`＠関数（…）` の引数は、どこに書いても今の式のまま |
+| 1（A） | 式の中に入れ子で書いた `＠関数（…）` の引数 | 「」なしの文字列を読まない。`＠関数（…）` の引数は、どこに書いても今の式のまま |
 | 2（B） | act に足すメソッドの名前 | `cue`（`ACT_METHODS` が 29 個になり、`＞cue` は組み込みの飛び先に当たる） |
-| 3（D） | ベースウェアの判定を読み直しの後も保つ材料 | `＄＊pasta_baseware_name`・`_version` に保存し、`Sender` が覚えた名前と違えば捨てる。areka の `Sender` は Reference1 と同じ名前 |
-| 4（E） | `！位置` のタグ | `\![move,--X=,--Y=,--base=screen,--base-offset=left.top,--move-offset=left.top]`（`moveasync` でない。時間は付けない） |
-| 5（F） | スコープの往復の後に装いを出し直すか | 出し直さない（SSP は吹き出しごとに装いを保つ見込み。実機で確かめる） |
+| 3（D） | ベースウェアの判定を読み直しの後も保つ材料 | `＄＊pasta_baseware_name`・`_version` に保存し、`basewareversion` が届くたびに上書きする。`Sender` とは照らさない。SSP が読み直しの後に送り直すかは実機で確かめる |
+| 4（E） | `！位置` のタグ | `\![move,--X=,--Y=,--base=screen,--base-offset=left.top,--move-offset=left.top]`（`moveasync` でない。時間は付けない）。SSP の実機で確かめる |
+| 5（F） | スコープの往復の後に装いを出し直すか | 出し直さない。SSP の実機で確かめ、崩れれば出し直す |
 | 6 | 同じ値の比べと 204 の判定の場所 | 組み立ての中で比べ、cue だけの 1 本で何も出なければ nil |
 | 7 | 区分の音量の置き場 | 予約グローバル変数 `＄＊pasta_volume_music`・`_effect`・`_voice` |
 | 8（G） | VSCode で「」なしの文字列に付ける種類 | `cue-arg-string` と同じ種類。代入の右辺と `＞` の引数の固定のテストを書き直す |
 | 9（C） | `！音量（）`（引数なし） | 引数の誤り（`BAD_CUE_ARGS`） |
-| 10 | 新しい失敗のラベル | `BAD_CUE_ARGS`（ト書きの引数が合わない）・`CUE_NO_SPOT`（対象のアクターが舞台に居ない） |
-| 11 | ト書きの引数の `＠名前` を引く所 | シーンとグローバルの単語（`act:word`）。対象のアクターの単語は引かない |
-| 12 | 返さなかった応答の値 | `CALLBACK.sweep` の 2 つ目の候補のように、組み立てた後で捨てる道では値を覚えてしまう。まれなので受け入れる |
+| 10 | 新しい失敗のラベル | `BAD_CUE_ARGS`（ト書きの引数が合わない）・`CUE_NO_SPOT`（対象のアクターが割り当てに無い） |
+| 11 | ト書きの引数の `＠名前` を引く所 | 対象の値が登録されたアクターなら、そのアクターの辞書 → シーン → グローバル。対象が無いかアクターでなければ、シーン → グローバル |
+| 12 | 返さなかった応答の値 | 確定を `SHIORI.request` の出口の 1 か所へ移し、返した応答に入った 1 本の値だけを確定する。`CALLBACK.sweep` が捨てた候補・NOTIFY・エラーの応答は覚えない |

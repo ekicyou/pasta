@@ -283,3 +283,12 @@
 - `kiro-spec-design` の rules（`design-principles.md`・`design-discovery-light.md`・`design-synthesis.md`・`design-review-gate.md`）。
 - `pasta-lua-coding`（公開モジュールの並びと `require("pasta.xxx")` の流儀）を参照し、`pasta.baseware` を同じ形にした。
 - ukadoc（`basewareversion`・`\![move]`）。
+
+---
+
+## 10. 設計ディスカッションの決定（2026-12-05。全議題を推奨案で確定）
+
+- **確定の場所**: `SHIORI.request` の出口の 1 か所にした。組み立ての後で捨てる道（`CALLBACK.sweep` の 2 つ目以降の候補）でも値を覚えないため。今の要求を出口で見るので、NOTIFY で始まって GET で続くチェイントークも正しく扱える。
+- **ベースウェアの判定**: `Sender` とは照らさない。照らすと、areka の `Sender` が Reference1 と違う綴りだった時に、要求のたびに判定が捨てられ、areka 向けの出力が黙って止まる。`basewareversion` は起動のたびに届くので、保存した値を上書きすれば古い値は残らない。
+- **ト書きの引数の `＠名前`**: 対象がアクターなら、そのアクターの辞書から引く。ト書きの「話し手」に当たるのは対象であり、アクション行と同じ順になる。
+- 細目の仮定 9 件（入れ子の `＠関数（…）`・`cue` の名前・`\![move]` の形・装いの出し直し・204・音量の置き場・VSCode の色・`！音量（）`・失敗のラベル）は、design.md の末尾の表のとおり確定した。
