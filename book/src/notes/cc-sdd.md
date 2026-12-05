@@ -10,8 +10,6 @@
 
 ---
 
-[＜昨日](https://gist.github.com/Tatakinov/1434986b65fa68bb2b3ae974db43a50b)　[明日＞](https://note.com/kanade_lab/n/n5eae783a0a98)
-
 <iframe src="https://adventar.org/calendars/12821/embed" width="100%" height="362"></iframe>
 
 ## この記事について
