@@ -331,6 +331,7 @@ fn stops_loading(kind: FindingKind) -> bool {
             | ConfigSyntax
             | ConfigLoaderType
             | ConfigSceneAlias
+            | ConfigCueAlias
             | ConfigActorFont
             | ConfigLineEndWait
             | ConfigPatternInvalid
@@ -396,6 +397,70 @@ fn load_failure_matches_errors() {
                 ("dic/a.pasta", "＊雑談\n  さくら：はい。\n".as_bytes()),
             ],
             false,
+        ),
+        (
+            "[cue.alias] の正しい表",
+            &[
+                (
+                    "pasta.toml",
+                    "[cue.alias]\n\"着せ替え\" = [\"bind\"]\n\"拍手\" = { tag = [\"wait\"], remain = true }\n"
+                        .as_bytes(),
+                ),
+                ("dic/a.pasta", talk),
+            ],
+            false,
+        ),
+        (
+            "[cue.alias] の形の誤り",
+            &[
+                (
+                    "pasta.toml",
+                    "[cue.alias]\n\"着せ替え\" = \"bind\"\n".as_bytes(),
+                ),
+                ("dic/a.pasta", talk),
+            ],
+            true,
+        ),
+        (
+            "[cue.alias] の見出しの形の誤り",
+            &[
+                (
+                    "pasta.toml",
+                    "[cue.alias.\"着せ替え\"]\ntag = [\"bind\"]\nremain = 1\n".as_bytes(),
+                ),
+                ("dic/a.pasta", talk),
+            ],
+            true,
+        ),
+        (
+            "[cue.alias] の予約の名前",
+            &[
+                (
+                    "pasta.toml",
+                    "[cue.alias]\nselect = [\"bind\"]\n".as_bytes(),
+                ),
+                ("dic/a.pasta", talk),
+            ],
+            true,
+        ),
+        (
+            "[cue.alias] の書けない名前",
+            &[
+                (
+                    "pasta.toml",
+                    "[cue.alias]\n\"a b\" = [\"bind\"]\n".as_bytes(),
+                ),
+                ("dic/a.pasta", talk),
+            ],
+            true,
+        ),
+        (
+            "[cue.alias] の空の名前",
+            &[
+                ("pasta.toml", "[cue.alias]\n\"\" = [\"bind\"]\n".as_bytes()),
+                ("dic/a.pasta", talk),
+            ],
+            true,
         ),
         ("pasta.toml が無い", &[("dic/a.pasta", talk)], true),
         (
@@ -809,10 +874,21 @@ script_wait_normal_eol = \"1200\"
     ];
     for (name, files, dll_fails) in cases {
         let temp = ghost(files);
-        let load_failed = PastaLoader::load(temp.path()).is_err();
+        let loaded = PastaLoader::load(temp.path());
+        let load_failed = loaded.is_err();
         assert_eq!(load_failed, *dll_fails, "見本の前提が違う: {name}");
 
         let report = check(temp.path());
+        if let Err(e) = &loaded {
+            for f in report
+                .findings
+                .iter()
+                .filter(|f| f.code == FindingKind::ConfigCueAlias)
+            {
+                let dll = e.to_string();
+                assert!(dll.contains(&f.message), "{name}: {dll} / {}", f.message);
+            }
+        }
         let stopping: Vec<_> = report
             .findings
             .iter()

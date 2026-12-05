@@ -228,6 +228,7 @@ fn expected(kind: FindingKind) -> (Severity, &'static str) {
         ConfigSyntax => (Error, "config-syntax"),
         ConfigLoaderType => (Error, "config-loader-type"),
         ConfigSceneAlias => (Error, "config-scene-alias"),
+        ConfigCueAlias => (Error, "config-cue-alias"),
         ConfigActorFont => (Error, "config-actor-font"),
         ConfigLineEndWait => (Error, "config-line-end-wait"),
         CalendarInvalid => (Error, "calendar-invalid"),
@@ -274,6 +275,7 @@ fn every_kind_has_fixed_severity_and_code() {
         ConfigSyntax,
         ConfigLoaderType,
         ConfigSceneAlias,
+        ConfigCueAlias,
         ConfigActorFont,
         ConfigLineEndWait,
         CalendarInvalid,
@@ -312,7 +314,7 @@ fn every_kind_has_fixed_severity_and_code() {
     let mut codes: Vec<&str> = kinds.iter().map(|k| expected(*k).1).collect();
     codes.sort();
     codes.dedup();
-    assert_eq!(codes.len(), 38);
+    assert_eq!(codes.len(), 39);
     for kind in kinds {
         let (sev, code) = expected(kind);
         assert_eq!(kind.severity(), sev, "{code}");
@@ -369,6 +371,14 @@ fn messages_follow_wording_table() {
     assert_eq!(
         msg::config_scene_alias_type("x"),
         "[scene.alias] の型が違います: x"
+    );
+    assert_eq!(
+        msg::config_cue_alias("cue alias: 'a' is a reserved name", "a", 3),
+        "cue alias: 'a' is a reserved name; at [cue.alias] a (line 3)"
+    );
+    assert_eq!(
+        msg::config_cue_alias_type("x"),
+        "[cue.alias] の型が違います: x"
     );
     assert_eq!(
         msg::config_pattern_invalid("[", "x"),

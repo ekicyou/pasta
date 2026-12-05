@@ -773,6 +773,12 @@ fn unknown_dictionary_contents_skip_references_with_matching_reasons() {
             vec![Config],
         ),
         (
+            "[cue.alias] の誤り",
+            toml("[cue.alias]\nselect = [\"bind\"]\n"),
+            vec![a()],
+            vec![Config],
+        ),
+        (
             "構文エラー",
             toml(TOML),
             vec![a(), bad_syntax()],

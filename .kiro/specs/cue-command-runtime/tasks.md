@@ -50,7 +50,7 @@
   - _Dispatch: mechanical — `[scene.alias]` の読み込みの前例を写す_
   - _Requirements: 4.1, 4.4, 4.5, 4.6_
 
-- [ ] 2.3 pasta_check で別名表の誤りを同じ文言で報告する
+- [x] 2.3 pasta_check で別名表の誤りを同じ文言で報告する
   - `pasta_check validate` に別名表の読み手を足し、`config-cue-alias` の誤りとして報告し、設定の誤りと同じく辞書の中身に頼る後の検査を省く理由に入れる
   - 読み込みを止める種類の一覧に足し、読み込みの失敗と検査の報告の一致テストに、正しい表・形の誤り・予約の名前・書けない名前の材料を足す。報告の種類の全表のテストに足す
   - 完了時: 同じ材料で、pasta.dll の読み込みの失敗と `pasta_check` の誤りの文言が一致することを一致テストが確かめ、`config-cue-alias` の後で飛び先の検査が省かれる
@@ -215,3 +215,5 @@
 
 - 1.3: `pasta_core::registry::cue_alias::lua_number` は Lua の `tonumber` の簡略版（全角数字・nan・inf・16 桁超の 16 進・`0x1p4` は数にしない）。タスク 5 の Rust・Lua 一致テストに `inf`・`nan` の材料を入れて食い違いを確かめる。
 - 2.2: ローダーの `[cue.alias]` の誤りは `{e}; at [cue.alias] {名前} (line N)`。行は値の位置（`Spanned<Value>::span().start`）から数える。下の表の形 `[cue.alias."名前"]` ではヘッダーの行になる。2.3 の pasta_check は同じ数え方にし、一致テストに下の表の形も入れる。
+- 2.3: pasta_check の `read_cue_aliases` は `Vec<Finding>` だけを返す。タスク 5 の `cues::check` が表そのものを要るなら戻り値を広げる。`cue = 1` の型の誤りの文言（`[cue.alias] の型が違います`）は pasta.dll の toml エラーの文言と一致しない（`[scene.alias]` の前例と同じ）。一致テストは止まることだけ比べる。
+- 2.3: マニュアル book/src/debug/validate.md の報告の表と pasta.toml の誤りの一覧に `config-cue-alias` を足すのはタスク 7.2。

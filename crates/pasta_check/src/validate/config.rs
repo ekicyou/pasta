@@ -3,8 +3,9 @@
 use std::collections::BTreeMap;
 
 use pasta_core::{
-    ActorFont, ActorFontError, FontInput, FontValue, FontValueProblem, LINE_END_WAIT_KEYS,
-    SceneAliasError, SceneAliasTable,
+    ActorFont, ActorFontError, CueAliasError, CueAliasTable, FontInput, FontValue,
+    FontValueProblem, LINE_END_WAIT_KEYS, SceneAliasError, SceneAliasTable, WrittenCueAlias,
+    WrittenValue,
 };
 use serde::Deserialize;
 use toml::Spanned;
@@ -79,6 +80,7 @@ pub(crate) fn read_config(src: &TomlSource) -> (GhostConfig, Vec<Finding>) {
         Ok(None) => {}
         Err(found) => findings.extend(found),
     }
+    findings.extend(read_cue_aliases(text));
     // 装いはシーンの集まりに関わらないので GhostConfig は変えない
     findings.extend(read_actor_fonts(text));
     findings.extend(read_line_end_waits(text));
@@ -235,6 +237,87 @@ fn read_aliases(text: &str) -> Result<Option<SceneAliasTable>, Vec<Finding>> {
         ));
     }
     Err(findings)
+}
+
+/// pasta.dll の CueProbe と同じ形（`[cue]` の alias 以外のキーは無視する）
+#[derive(Deserialize)]
+struct CueProbe {
+    cue: Option<CueSection>,
+}
+
+#[derive(Deserialize)]
+struct CueSection {
+    alias: Option<BTreeMap<String, Spanned<toml::Value>>>,
+}
+
+fn written_cue_value(v: &toml::Value) -> WrittenValue {
+    match v {
+        toml::Value::String(s) => WrittenValue::Str(s.clone()),
+        toml::Value::Boolean(b) => WrittenValue::Bool(*b),
+        toml::Value::Array(a) => WrittenValue::Array(a.iter().map(written_cue_value).collect()),
+        other => WrittenValue::Other(other.type_str()),
+    }
+}
+
+fn written_cue_row(v: &toml::Value) -> WrittenCueAlias {
+    match v {
+        toml::Value::Array(a) => WrittenCueAlias::Array(a.iter().map(written_cue_value).collect()),
+        toml::Value::Table(t) => WrittenCueAlias::Table {
+            tag: t.get("tag").map(written_cue_value),
+            remain: t.get("remain").map(written_cue_value),
+        },
+        other => WrittenCueAlias::Other(other.type_str()),
+    }
+}
+
+/// pasta.dll と同じ取り出し方で `[cue.alias]` を読み、最初の誤りを返す。
+/// 文言は pasta.dll の読み込みの失敗と同じ。行は値の行（`[cue.alias."名前"]` の形は見出しの行）
+fn read_cue_aliases(text: &str) -> Vec<Finding> {
+    let found = |line, message| {
+        vec![Finding::new(
+            FindingKind::ConfigCueAlias,
+            PATH,
+            line,
+            None,
+            message,
+        )]
+    };
+    let probe = match toml::from_str::<CueProbe>(text) {
+        Ok(probe) => probe,
+        Err(e) => {
+            return found(
+                position(text, &e).0,
+                msg::config_cue_alias_type(e.message()),
+            );
+        }
+    };
+    let Some(rows) = probe.cue.and_then(|c| c.alias) else {
+        return Vec::new();
+    };
+    let written = rows
+        .iter()
+        .map(|(name, v)| (name.as_str(), written_cue_row(v.get_ref())));
+    let Err(e) = CueAliasTable::from_written(written, pasta_dsl::parser::is_id) else {
+        return Vec::new();
+    };
+    let bad = match &e {
+        CueAliasError::EmptyName => "",
+        CueAliasError::NotArrayOrTable { name, .. }
+        | CueAliasError::TagNotStringArray { name }
+        | CueAliasError::EmptyTag { name }
+        | CueAliasError::EmptyHead { name }
+        | CueAliasError::RemainNotBool { name }
+        | CueAliasError::MissingTag { name }
+        | CueAliasError::Reserved { name }
+        | CueAliasError::BadName { name } => name.as_str(),
+    };
+    match rows.get(bad) {
+        Some(v) => {
+            let line = line_of(text, v.span().start);
+            found(Some(line), msg::config_cue_alias(&e.to_string(), bad, line))
+        }
+        None => found(None, e.to_string()),
+    }
 }
 
 /// pasta.dll（loader/config/actor_font.rs）と同じ取り出し方で `[actor.*.font]` を読み、

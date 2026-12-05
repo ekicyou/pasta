@@ -29,6 +29,7 @@ pub enum FindingKind {
     ConfigSyntax,
     ConfigLoaderType,
     ConfigSceneAlias,
+    ConfigCueAlias,
     ConfigActorFont,
     ConfigLineEndWait,
     CalendarInvalid,
@@ -165,9 +166,8 @@ pub(crate) fn skip_reasons(findings: &[Finding]) -> Vec<SkipReason> {
             // pasta.toml を読めないのは設定の誤り。ほかのパス（渡し忘れを含む）は読めない辞書ファイル
             FileUnreadable if f.path == super::input::PASTA_TOML => Some(SkipReason::Config),
             FileNotUtf8 | FileUnreadable => Some(SkipReason::UnreadableFile),
-            ConfigSyntax | ConfigLoaderType | ConfigPatternInvalid | ConfigSceneAlias => {
-                Some(SkipReason::Config)
-            }
+            ConfigSyntax | ConfigLoaderType | ConfigPatternInvalid | ConfigSceneAlias
+            | ConfigCueAlias => Some(SkipReason::Config),
             _ => None,
         })
         .collect();
@@ -337,6 +337,14 @@ pub mod msg {
     /// `[scene]`・`[scene.alias]` が表でない、値が文字列の配列でない
     pub fn config_scene_alias_type(toml_desc: &str) -> String {
         format!("[scene.alias] の型が違います: {toml_desc}")
+    }
+    /// `reason` は pasta.dll の読み込みの失敗と同じ `CueAliasError` の文言
+    pub fn config_cue_alias(reason: &str, name: &str, line: u32) -> String {
+        format!("{reason}; at [cue.alias] {name} (line {line})")
+    }
+    /// `[cue]`・`[cue.alias]` が表でない
+    pub fn config_cue_alias_type(toml_desc: &str) -> String {
+        format!("[cue.alias] の型が違います: {toml_desc}")
     }
     pub fn config_actor_font_unknown(actor: &str, attribute: &str) -> String {
         format!(
