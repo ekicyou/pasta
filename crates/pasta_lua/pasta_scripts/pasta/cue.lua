@@ -58,6 +58,8 @@ CUE.KNOWN = {
 local aliases
 local defs = {}
 local push_hooks = {}
+local built_hooks = {}
+local formats = {}
 
 local function copy_list(t)
     local out = {}
@@ -273,6 +275,120 @@ end
 --- @param fn function
 function CUE.on_push(fn)
     push_hooks[#push_hooks + 1] = fn
+end
+
+--- 組み立てた 1 本の受け手を足す。fn(act, script, marks) --> script を登録した順に呼ぶ
+--- @param fn function
+function CUE.on_built(fn)
+    built_hooks[#built_hooks + 1] = fn
+end
+
+--- 組み立てた 1 本を on_built の受け手へ順に通す。受け手が無ければそのまま返す
+--- @param act table
+--- @param script string|nil
+--- @param marks table|nil
+--- @return string|nil
+function CUE.finish_built(act, script, marks)
+    for _, fn in ipairs(built_hooks) do
+        script = fn(act, script, marks)
+    end
+    return script
+end
+
+--- 意味を知る名前の出力の形を登録する。同じ名前の 2 度目は置き換えて警告する
+--- @param name string
+--- @param fn function
+function CUE.define_format(name, fn)
+    if formats[name] ~= nil then
+        require("@pasta_log").warn(string.format("CUE.define_format - replaced: name='%s'", name))
+    end
+    formats[name] = fn
+end
+
+--- 登録した出力の形を引く
+--- @param name string
+--- @return function|nil
+function CUE.format_of(name)
+    return formats[name]
+end
+
+--- 意味を知る名前と別名表の名前の一覧（それぞれ並べ替え済み）
+--- @return { known: string[], alias: string[] }
+function CUE.names()
+    local known, alias = {}, {}
+    for name in pairs(CUE.KNOWN) do known[#known + 1] = name end
+    for name in pairs(alias_table()) do alias[#alias + 1] = name end
+    table.sort(known)
+    table.sort(alias)
+    return { known = known, alias = alias }
+end
+
+-- act が読み込み時にこのモジュールを引くので、状態のモジュールは呼ぶたびに引く（テストが一時的に差し替える STORE を掴まない）
+local function state() return require("pasta.cue_state") end
+local function store() return require("pasta.store") end
+
+--- 確定した値の深い写し
+--- @return table<string, CueValue>
+function CUE.values() return state().values() end
+
+--- アクターに付く値だけの深い写し
+--- @return table<string, CueValue>
+function CUE.snapshot_actor() return state().snapshot_actor() end
+
+--- アクターに付く値を消してから、渡された写しを置き直す
+--- @param tbl table<string, CueValue>
+function CUE.restore_actor(tbl) return state().restore_actor(tbl) end
+
+local function remembered_args(name, actor)
+    local v = state().get(state().key_of(CUE.def(name), actor))
+    return v and copy_list(v.args) or {}
+end
+
+-- 割り当てのアクターをスコープ順に、続けて覚えた値だけのアクターを名前順に
+local function default_actors()
+    local spots, seen, list = store().actor_spots, {}, {}
+    local function add(name)
+        if name ~= nil and not seen[name] then
+            seen[name] = true
+            list[#list + 1] = name
+        end
+    end
+    for name in pairs(spots) do add(name) end
+    for _, v in pairs(store().cue_state) do
+        if v.actor then add(v.target) end
+    end
+    table.sort(list, function(a, b)
+        local sa, sb = spots[a] or INF, spots[b] or INF
+        if sa ~= sb then return sa < sb end
+        return a < b
+    end)
+    return list
+end
+
+local function push_forced(act, name, target, args)
+    table.insert(act.token, { type = "cue", def = CUE.def(name), target = target, args = args, force = true })
+end
+
+--- 覚えた値から、アクターに付く値をすべて書くトークンを同じ値でも出す印付きで積む
+--- @param act table
+--- @param actors string[]|nil 省けば割り当てのアクターと覚えた値のアクター
+--- @return table act
+function CUE.push_actor_state(act, actors)
+    actors = actors or default_actors()
+    local zorder_target
+    for _, actor in ipairs(actors) do
+        local pos = remembered_args("位置", actor)
+        if #pos > 0 then push_forced(act, "位置", actor, pos) end
+        push_forced(act, "大きさ", actor, remembered_args("大きさ", actor))
+        push_forced(act, "透明度", actor, remembered_args("透明度", actor))
+        if zorder_target == nil and store().actor_spots[actor] ~= nil then zorder_target = actor end
+    end
+    -- 重ね順の形は割り当ての全員を並べるので、割り当てに在る 1 人へ 1 度だけ積めば足りる
+    zorder_target = zorder_target or actors[1]
+    if zorder_target ~= nil then
+        push_forced(act, "重ね順", zorder_target, remembered_args("重ね順", zorder_target))
+    end
+    return act
 end
 
 return CUE

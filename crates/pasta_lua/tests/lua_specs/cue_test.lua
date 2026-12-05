@@ -372,3 +372,115 @@ describe("pasta.cue - 積む直前の受け手", function()
         end)
     end)
 end)
+
+describe("pasta.cue - 後続の spec の口", function()
+    test("names は意味を知る名前と別名表の名前を並べて返す", function()
+        with_cue({ bind = { tag = { "bind" } }, ["揺れ"] = { "shake" } }, function(CUE)
+            local names = CUE.names()
+            expect(#names.known):toBe(12)
+            expect(names.known[1] < names.known[2]):toBe(true)
+            expect(names.alias):toEqual({ "bind", "揺れ" })
+        end)
+    end)
+
+    test("values・snapshot_actor・restore_actor は覚えた値の口をそのまま公開する", function()
+        fresh()
+        local CUE = require("pasta.cue")
+        CUE_STATE.commit({
+            ["曲@"] = { head = { "曲" }, args = { "a.ogg" } },
+            ["透明度@さくら"] = { head = { "透明度" }, target = "さくら", args = { "50" }, actor = true },
+        })
+        local v = CUE.values()
+        v["曲@"].args[1] = "z.ogg"
+        expect(CUE_STATE.get("曲@").args):toEqual({ "a.ogg" })
+
+        local snap = CUE.snapshot_actor()
+        CUE_STATE.commit({ ["透明度@さくら"] = { head = { "透明度" }, target = "さくら", args = { "80" }, actor = true } })
+        CUE.restore_actor(snap)
+        expect(CUE_STATE.get("透明度@さくら").args):toEqual({ "50" })
+        expect(snap["透明度@さくら"].args):toEqual({ "50" })
+        fresh()
+    end)
+
+    test("define_format で形を登録し、同じ名前の 2 度目は置き換えて警告を 1 行出す", function()
+        local saved_log = package.loaded["@pasta_log"]
+        local warns = {}
+        local noop = function() end
+        package.loaded["@pasta_log"] = {
+            trace = noop, debug = noop, info = noop, error = noop,
+            warn = function(msg) warns[#warns + 1] = msg end,
+        }
+        local ok, err = pcall(with_cue, nil, function(CUE)
+            local f1 = function() return "1" end
+            local f2 = function() return "2" end
+            expect(CUE.format_of("舞台")):toBeNil()
+            CUE.define_format("舞台", f1)
+            expect(CUE.format_of("舞台")):toBe(f1)
+            expect(#warns):toBe(0)
+            CUE.define_format("舞台", f2)
+            expect(CUE.format_of("舞台")):toBe(f2)
+            expect(#warns):toBe(1)
+        end)
+        package.loaded["@pasta_log"] = saved_log
+        if not ok then error(err, 0) end
+    end)
+
+    test("finish_built は on_built の受け手へ登録した順に通し、無ければそのまま返す", function()
+        with_cue(nil, function(CUE)
+            local act = new_act()
+            expect(CUE.finish_built(act, "s", nil)):toBe("s")
+            expect(CUE.finish_built(act, nil, nil)):toBeNil()
+            local seen = {}
+            CUE.on_built(function(a, script, marks)
+                seen[#seen + 1] = { a == act, script, marks and marks.next_ms }
+                return script .. "a"
+            end)
+            CUE.on_built(function(_, script) return script .. "b" end)
+            expect(CUE.finish_built(act, "s", { next_ms = 3000 })):toBe("sab")
+            expect(seen):toEqual({ { true, "s", 3000 } })
+        end)
+    end)
+
+    test("push_actor_state は覚えた値から全部書きのトークンを force 付きで積む", function()
+        fresh()
+        STORE.actor_spots["さくら"] = 0
+        STORE.actor_spots["うにゅう"] = 1
+        CUE_STATE.commit({
+            ["曲@"] = { head = { "曲" }, args = { "a.ogg" } },
+            ["位置@うにゅう"] = { head = { "位置" }, target = "うにゅう", args = { "10", "20" }, actor = true },
+            ["透明度@さくら"] = { head = { "透明度" }, target = "さくら", args = { "50" }, actor = true },
+            ["大きさ@まゆら"] = { head = { "大きさ" }, target = "まゆら", args = { "80" }, actor = true },
+            ["重ね順@うにゅう"] = { head = { "重ね順" }, target = "うにゅう", args = { "5" }, actor = true },
+        })
+        local CUE = require("pasta.cue")
+        local act = new_act()
+        expect(CUE.push_actor_state(act)):toBe(act)
+        local got = {}
+        for _, t in ipairs(cues(act)) do
+            expect(t.force):toBe(true)
+            got[#got + 1] = { t.def.name, t.target, t.args }
+        end
+        expect(got):toEqual({
+            { "大きさ", "さくら", {} },
+            { "透明度", "さくら", { "50" } },
+            { "位置", "うにゅう", { "10", "20" } },
+            { "大きさ", "うにゅう", {} },
+            { "透明度", "うにゅう", {} },
+            { "大きさ", "まゆら", { "80" } },
+            { "透明度", "まゆら", {} },
+            { "重ね順", "さくら", {} },
+        })
+
+        local act2 = new_act()
+        CUE.push_actor_state(act2, { "うにゅう" })
+        got = {}
+        for _, t in ipairs(cues(act2)) do got[#got + 1] = { t.def.name, t.target, t.args } end
+        expect(got):toEqual({
+            { "位置", "うにゅう", { "10", "20" } },
+            { "大きさ", "うにゅう", {} },
+            { "透明度", "うにゅう", {} },
+            { "重ね順", "うにゅう", { "5" } },
+        })
+        fresh()
+    end)
+end)
