@@ -824,6 +824,8 @@ function ACT_IMPL.clear_spot(self)
     table.insert(self.token, { type = "clear_spot" })
 end
 
+ACT_IMPL.cue = require("pasta.cue").push
+
 --- 継承用に実装メタテーブルを公開
 ACT.IMPL = ACT_IMPL
 
