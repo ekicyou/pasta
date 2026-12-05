@@ -121,7 +121,7 @@
   - _Dispatch: standard — 比べと差し替えの分岐を新しく書く_
   - _Requirements: 1.2, 1.3, 1.4, 4.2, 5.3, 5.4, 5.5, 5.10, 6.2, 6.4, 6.5, 6.6, 11.5, 11.7_
 
-- [ ] 4.2 音のト書きの形を作る
+- [x] 4.2 音のト書きの形を作る
   - `曲` は前の曲を止めてから新しい曲をループで鳴らし、引数なしは止めるだけにする。`環境音` は順を見ない集まりで比べ、減った名前を止め、増えた名前を鳴らす。`効果音` は 1 回鳴らす
   - `音量` は区分の音量を仮の値にし、曲なら鳴っている曲、効果音なら鳴っている環境音へ新しい音量を出す。声は値を持つだけ
   - 区分の音量が 100 でなければ、鳴らすタグの直後に音量の指定を出し、100 なら何も足さない。同じ 1 本で先に変えた音量を先に見る
@@ -226,3 +226,4 @@
 - 4.1: cue_state.lua は pasta.store・pasta.save を呼ぶたびに引く（根本を直した）。cue.lua・cue_render.lua は頭で pasta.cue_state を普通に require する。テストで pasta.cue の控え（別名表・定義・形の登録）を戻すには、with_cue・with_render のように pasta.cue と pasta.shiori.cue_render を読み直す。
 - 4.1: 登録された形（format）の戻り値は 1 つに切られる。4.3 で CUE_NO_SPOT を登録された形でも扱うなら見直す。
 - spec の外（kiro-complete の棚卸へ）: pasta/word.lua が読み込み時に `local STORE = require("pasta.store")` で掴むので、pasta.store を読み直すテスト（baseware_test・callback_module_test など）を actor_word_test より前に置くと actor_word_test が落ちる。もとからある問題。
+- 4.2: 音のトークンに force が付く経路は無い（push_forced はアクターに付く値だけ）。全部書きで `環境音` は差分が空なら何も出さず、`曲` は鳴らし直す。後続の spec が音を書き直すなら形の登録で決める。登録された形の ctx2 に pending は無い。

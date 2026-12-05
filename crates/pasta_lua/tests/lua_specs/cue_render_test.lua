@@ -59,7 +59,11 @@ local function with_render(alias, fn)
         render = package.loaded["pasta.shiori.cue_render"],
         bw_name = SAVE.pasta_baseware_name,
         bw_version = SAVE.pasta_baseware_version,
+        music = SAVE.pasta_volume_music,
+        effect = SAVE.pasta_volume_effect,
+        voice = SAVE.pasta_volume_voice,
     }
+    SAVE.pasta_volume_music, SAVE.pasta_volume_effect, SAVE.pasta_volume_voice = nil, nil, nil
     package.loaded["pasta.config"] = {
         get = function(section, key, default)
             if section == "cue" and key == "alias" then return alias end
@@ -79,6 +83,7 @@ local function with_render(alias, fn)
     package.loaded["pasta.shiori.cue_render"] = saved.render
     SAVE.pasta_baseware_name = saved.bw_name
     SAVE.pasta_baseware_version = saved.bw_version
+    SAVE.pasta_volume_music, SAVE.pasta_volume_effect, SAVE.pasta_volume_voice = saved.music, saved.effect, saved.voice
     STORE.reset()
     if not ok then error(err, 0) end
 end
@@ -291,6 +296,117 @@ describe("CUE_RENDER - 形の差し替え", function()
         with_render(nil, function(R, CUE)
             CUE.define_format("合図", function() return "x" end)
             expect(R.render(R.new(), cue(CUE, "合図"))):toBe("\\![合図]")
+        end)
+    end)
+end)
+
+describe("CUE_RENDER - 音", function()
+    test("曲は前の曲を止めてから新しい曲をループで鳴らし、引数なしは止めるだけ", function()
+        with_render(nil, function(R, CUE)
+            local ctx = R.new()
+            expect(R.render(ctx, cue(CUE, "曲", nil, { "a.ogg" }))):toBe("\\![sound,loop,a.ogg]")
+            expect(R.render(ctx, cue(CUE, "曲", nil, { "b,c.ogg" })))
+                :toBe('\\![sound,stop,a.ogg]\\![sound,loop,"b,c.ogg"]')
+            expect(R.render(ctx, cue(CUE, "曲"))):toBe('\\![sound,stop,"b,c.ogg"]')
+            expect(R.render(ctx, cue(CUE, "曲"))):toBe("")
+        end)
+    end)
+
+    test("曲は確定した値の曲を止める。覚えていなければ引数なしは何も出さない", function()
+        with_render(nil, function(R, CUE)
+            expect(R.render(R.new(), cue(CUE, "曲"))):toBe("")
+            STORE.cue_state["曲@"] = { head = { "曲" }, args = { "x.ogg" } }
+            expect(R.render(R.new(), cue(CUE, "曲", nil, { "y.ogg" })))
+                :toBe("\\![sound,stop,x.ogg]\\![sound,loop,y.ogg]")
+        end)
+    end)
+
+    test("環境音は減った名前を止め、増えた名前を鳴らし、両方に在る名前には何も出さない", function()
+        with_render(nil, function(R, CUE)
+            local ctx = R.new()
+            expect(R.render(ctx, cue(CUE, "環境音", nil, { "雨", "風" })))
+                :toBe("\\![sound,loop,雨]\\![sound,loop,風]")
+            expect(R.render(ctx, cue(CUE, "環境音", nil, { "風", "虫" })))
+                :toBe("\\![sound,stop,雨]\\![sound,loop,虫]")
+            expect(R.render(ctx, cue(CUE, "環境音"))):toBe("\\![sound,stop,風]\\![sound,stop,虫]")
+        end)
+    end)
+
+    test("環境音は順を見ない集まりで比べる", function()
+        with_render(nil, function(R, CUE)
+            STORE.cue_state["環境音@"] = { head = { "環境音" }, args = { "雨", "風" } }
+            local ctx = R.new()
+            expect(R.render(ctx, cue(CUE, "環境音", nil, { "風", "雨" }))):toBe("")
+            expect(ctx.pending):toEqual({})
+            expect(R.render(ctx, cue(CUE, "環境音", nil, { "風" }))):toBe("\\![sound,stop,雨]")
+        end)
+    end)
+
+    test("効果音は 1 回鳴らし、同じ名前でも毎回出す", function()
+        with_render(nil, function(R, CUE)
+            local ctx = R.new()
+            expect(R.render(ctx, cue(CUE, "効果音", nil, { "雷.wav" }))):toBe("\\![sound,play,雷.wav]")
+            expect(R.render(ctx, cue(CUE, "効果音", nil, { "雷.wav" }))):toBe("\\![sound,play,雷.wav]")
+        end)
+    end)
+
+    test("区分の音量が 100 でなければ鳴らすタグの直後に音量を出す", function()
+        with_render(nil, function(R, CUE)
+            SAVE.pasta_volume_music = 50
+            SAVE.pasta_volume_effect = 30
+            local ctx = R.new()
+            expect(R.render(ctx, cue(CUE, "曲", nil, { "a" })))
+                :toBe("\\![sound,loop,a]\\![sound,option,a,--volume=50]")
+            expect(R.render(ctx, cue(CUE, "曲", nil, { "b" })))
+                :toBe("\\![sound,stop,a]\\![sound,loop,b]\\![sound,option,b,--volume=50]")
+            expect(R.render(ctx, cue(CUE, "効果音", nil, { "e" })))
+                :toBe("\\![sound,play,e]\\![sound,option,e,--volume=30]")
+            expect(R.render(ctx, cue(CUE, "環境音", nil, { "x" })))
+                :toBe("\\![sound,loop,x]\\![sound,option,x,--volume=30]")
+            expect(R.render(ctx, cue(CUE, "環境音"))):toBe("\\![sound,stop,x]")
+            expect(R.render(ctx, cue(CUE, "曲"))):toBe("\\![sound,stop,b]")
+        end)
+    end)
+
+    test("音量を変えると鳴っている曲・環境音へ新しい音量を出し、声は値を持つだけ", function()
+        with_render(nil, function(R, CUE)
+            STORE.cue_state["曲@"] = { head = { "曲" }, args = { "m" } }
+            local ctx = R.new()
+            R.render(ctx, cue(CUE, "環境音", nil, { "x", "y" }))
+            expect(R.render(ctx, cue(CUE, "音量", nil, { "曲", "40" })))
+                :toBe("\\![sound,option,m,--volume=40]")
+            expect(R.render(ctx, cue(CUE, "音量", nil, { "効果音", "20" })))
+                :toBe("\\![sound,option,x,--volume=20]\\![sound,option,y,--volume=20]")
+            expect(R.render(ctx, cue(CUE, "音量", nil, { "曲", "100" })))
+                :toBe("\\![sound,option,m,--volume=100]")
+            expect(R.render(ctx, cue(CUE, "音量", nil, { "声", "10" }))):toBe("")
+            expect(ctx.pending["音量@声"].args):toEqual({ "声", "10" })
+            expect(ctx.pending["音量@曲"].args):toEqual({ "曲", "100" })
+        end)
+    end)
+
+    test("鳴っている音が無ければ音量は何も出さず、仮の値だけ変える", function()
+        with_render(nil, function(R, CUE)
+            local ctx = R.new()
+            R.render(ctx, cue(CUE, "曲", nil, { "a" }))
+            R.render(ctx, cue(CUE, "曲"))
+            expect(R.render(ctx, cue(CUE, "音量", nil, { "曲", "40" }))):toBe("")
+            expect(R.render(ctx, cue(CUE, "音量", nil, { "効果音", "40" }))):toBe("")
+            expect(ctx.emitted):toBe(true)
+            expect(ctx.pending["音量@曲"].args):toEqual({ "曲", "40" })
+        end)
+    end)
+
+    test("同じ 1 本で先に変えた音量を、保存した音量より先に見る", function()
+        with_render(nil, function(R, CUE)
+            SAVE.pasta_volume_music = 50
+            local ctx = R.new()
+            R.render(ctx, cue(CUE, "音量", nil, { "曲", "70" }))
+            expect(R.render(ctx, cue(CUE, "曲", nil, { "a" })))
+                :toBe("\\![sound,loop,a]\\![sound,option,a,--volume=70]")
+            R.render(ctx, cue(CUE, "音量", nil, { "曲", "100" }))
+            expect(R.render(ctx, cue(CUE, "曲", nil, { "b" }))):toBe("\\![sound,stop,a]\\![sound,loop,b]")
+            expect(SAVE.pasta_volume_music):toBe(50)
         end)
     end)
 end)
