@@ -2,7 +2,7 @@
 //!
 //! Verifies that `!select(秒数)` is transpiled to `act:choice_timeout(秒数)`,
 //! `!select()` / `!select` is transpiled to `act:choice_timeout(nil)`,
-//! and other cue commands remain silently skipped.
+//! and other cue commands become `act:cue(...)`.
 
 use pasta_dsl::parse_str;
 use pasta_lua::LuaTranspiler;
@@ -79,9 +79,9 @@ fn test_select_no_parens() {
     );
 }
 
-/// Non-select cue commands (e.g. `!clear`) are still silently skipped (regression).
+/// Non-select cue commands (e.g. `!clear`) become `act:cue(...)`, not `choice_timeout`.
 #[test]
-fn test_non_select_cue_commands_still_skipped() {
+fn test_non_select_cue_commands_become_act_cue() {
     let source = "＊テスト\n    !clear\n    !bgm(morning.ogg)\n";
     let file = parse_str(source, "test.pasta").unwrap();
     let transpiler = LuaTranspiler::default();
@@ -91,13 +91,13 @@ fn test_non_select_cue_commands_still_skipped() {
     let lua_code = String::from_utf8(output).unwrap();
 
     assert!(
-        !lua_code.contains("!clear"),
-        "Non-select cue commands should not appear in output.\nGenerated Lua:\n{}",
+        lua_code.contains(r#"act:cue("clear", nil, { n = 0 })"#),
+        "Generated Lua:\n{}",
         lua_code
     );
     assert!(
-        !lua_code.contains("!bgm"),
-        "Non-select cue commands should not appear in output.\nGenerated Lua:\n{}",
+        lua_code.contains(r#"act:cue("bgm", nil, { n = 1, "morning.ogg" })"#),
+        "Generated Lua:\n{}",
         lua_code
     );
     assert!(
