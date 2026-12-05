@@ -77,6 +77,7 @@ local specs = {
     "scene_attrs_test",                   -- SCENE.attrs・set_attrs・STORE.scene_attrs のテスト
     "scene_condition_test",               -- イベントの act の自動転記・条件漏れの扱いのテスト
     "sys_resume_event_test",              -- OnSysResume スリープ明けのおしゃべり
+    "cue_test",                           -- pasta.cue_state 覚えた値・音量・写しと置き直しのテスト
     -- 将来のテストスイートをここに追加
     -- "code_generator_test",
     -- "context_test",

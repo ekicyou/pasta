@@ -68,7 +68,7 @@
   - _Dispatch: mechanical — 今の関数を移し、設計が規則を与える_
   - _Requirements: 2.1, 2.2, 2.3_
 
-- [ ] 3.2 残る命令の覚えた値と区分の音量を持つ
+- [x] 3.2 残る命令の覚えた値と区分の音量を持つ
   - 頭と対象（音量は区分）から鍵を作り、確定した値をランタイムの状態に持つ。ゴーストを読み込むたびに空から始める
   - 組み立てた 1 本の仮の値を、返す文字列と組で控え、要求の出口で「NOTIFY でなく、200 の本文にその文字列が入っている」物だけを確定し、控えはいつも空にする関数を置く。確定の時に音量を予約グローバル変数へ書く
   - 区分（曲・効果音・声）の音量を予約グローバル変数から読み、無い・数でない・範囲の外は 100 とする
@@ -218,3 +218,4 @@
 - 2.3: pasta_check の `read_cue_aliases` は `Vec<Finding>` だけを返す。タスク 5 の `cues::check` が表そのものを要るなら戻り値を広げる。`cue = 1` の型の誤りの文言（`[cue.alias] の型が違います`）は pasta.dll の toml エラーの文言と一致しない（`[scene.alias]` の前例と同じ）。一致テストは止まることだけ比べる。
 - 2.3: マニュアル book/src/debug/validate.md の報告の表と pasta.toml の誤りの一覧に `config-cue-alias` を足すのはタスク 7.2。
 - 3.1: luacheck は手元で動く（同梱 scriptlibs/luacheck を lua 5.4 で、LUA_PATH/LUA_CPATH に $APPDATA/luarocks の share/lua/5.4・lib/lua/5.4 を足す）。Lua 側の新しい関数はこれで確かめる。
+- 3.2: `CUE_STATE.commit_returned` は応答に控えの文字列が plain で入っているかで確定する。`RES.build` は Value の CR/LF を空白に替えるので、改行を含む 1 本は確定しない。4.5 の配線で気にする。
