@@ -116,3 +116,15 @@
 ## 申し送り（2026-11-28。`novel-areka-contract` の要件ディスカッション）
 
 命令とイベントの名前・引数は `completed/novel-areka-contract/requirements.md` で確定した（続きの命令 `\![play,next,ミリ秒,イベント名,r0,…]`・並びのスコープごとの出し入れ `\![play,cast,set|clear,…]`・スポットは pasta だけが持つ・拡大率は 1 つ・切り抜き `crop`・仮想座標系は `\![play,stage,1,幅,高さ]`・文字の速さは `\![set,balloonwait]`）。この spec に効く所の細目は `novel-areka-output/brief.md` の同じ日付の申し送りにまとめてある。古い仮の名前（`xtimeout` ほか）は、そちらで読み替える。
+
+## 2026-12-05 棚卸の再測定（main 08ee9098）
+
+- **前提の変化（取り決め）**: `novel-areka-contract` が入った（2026-11-29）。取り決めの章 `book/src/reference/baseware-contract.md` は英字の命令の形だけを決め、日本語の名前を持たない。柱として打つ名前（10 個・別名表の名前）は、`cue-command-runtime` の別名表から引く。範囲は動いていない。章の「音」の「同じ曲を SHIORI が打ち直さない」と「出し直しで曲・環境の音を止めない」は、今の決定と同じである。
+- **前提の変化（ソース）**: `line-end-wait`（2026-11-26）の申し送りは、この brief に来ていない（その brief は `cue-command-runtime` ほか 3 本だけを挙げた）。柱のトークンを `talk`・`sakura_script`・`choice` 以外の種類にすれば、行末を探す `find_line_ends`（`sakura_builder.lua` 428 行）は読み飛ばし、行末は動かない。コメントの整理で行がずれた: `act.lua` 830 行（`init_scene` 208・`ACT_IMPL.call` 700・`restore_scene` 773・`call_restore` 794）、`scope_gen.rs` 467 行（`init_scene` の行 252）、`sakura_builder.lua` 811 行、`scene.lua` 298 行（`SCENE.set_attrs` 112・`SCENE.attrs` 126 は同じ）、`store.lua` 122 行、`choice_select.lua` 70 行（直に入るローカルシーンは `SCENE.search` 53〜56 から `SCENE.wrap` 67）。
+- **触るファイル**: 「測定（2026-11-20）」のまま。`act.lua` は避けられない（着いた時は `init_scene`、途中の行の `＞` と `＠` の呼び出しは、どれも `restore_scene` を通るので、その深さで見分ける）。`element_gen.rs`・`grammar.pest` は触らない。`scope_gen.rs` は、ローカルの登録名を `init_scene` で渡す時だけ触る。「最初の 1 本まで待つ」入口は、今ある `BUILDER.speaks`（`sakura_builder.lua` 667 行）と、その結果の `_spoke`（`shiori/act.lua` 64〜69 行。`chain-talk-interrupt` が入れた）に載せれば、`sakura_builder.lua` でなく `shiori/act.lua` の `build` に置ける。ただし `BUILDER.speaks` は選択肢も台詞と数える。
+- **規模**: 7〜9 のまま。
+- **先に要るもの**: `cue-command-runtime`（働きの上で要る）。ファイルの重なり（未完了）: `cue-command-runtime`（`act.lua`・`sakura_builder.lua`・`shiori/act.lua`・`scope_gen.rs`）、`scene-exact-match`（`act.lua` だけ。関数は別で、こちらは `init_scene`・`restore_scene`、あちらは `search_dictionary`・`find_act_handler`・`ACT_IMPL.call`。`scene.lua` に登録名を置く作りにすれば `scene.lua` も重なる）、`choice-condition-timeout`（`act.lua`。入口を `sakura_builder.lua` に置くならそれも、登録名を `init_scene` で渡すなら `scope_gen.rs` も）、`novel-talk-flow`（`act.lua`・`sakura_builder.lua`）、`scene-anchor-link`（`act.lua`）。
+- **種別**: 機能（柱の属性は、実行時にさくらスクリプトへ流れない）。
+- **要件定義のモデル**: Opus（決まりは 2026-11-19 に決まった。残る問いは口の形と持ち方で、推奨を付けられる）。
+- **分割の案**: 要らない。
+- **見つけた穴・古くなった記述**: 「Current State」の `act.lua` の行（221・800）と `scope_gen.rs` の行（273〜277）、「測定（2026-11-20）」の行数（`act.lua` 857・`sakura_builder.lua` 690・`store.lua` 124・`scope_gen.rs` 498）は、上の値に読み替える。「最初の 1 本まで待つ」の議題 3 で、`BUILDER.speaks` が選択肢を数える事を、骨子の「アクション行を 1 つも返さなかったシーン」と合わせるか決める。

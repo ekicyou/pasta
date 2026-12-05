@@ -109,3 +109,16 @@
   4. `pasta_check validate` に足す物（時間切れの飛び先を、今の飛び先の検査に載せるか・条件の書き間違いを誤りにするか注意にするか）。
   5. 条件を満たす選択肢が 1 つも無い時の動き。
   6. リリースノートの文面を、どこに残して `/release` へ渡すか（見どころのファイルは `/release` の手順で書く）。
+
+## 2026-12-05 棚卸の再測定（main 08ee9098）
+
+- **前提の変化（取り決め）**: `novel-areka-contract` が入った（2026-11-29）。取り決めの章 `book/src/reference/baseware-contract.md` のフェーズの表は、「選択肢の条件と時間切れ」を、今の SSP で動くフェーズ 1 に置いた。正典の `\![set,choicetimeout,…]` と `OnChoiceTimeout` だけを使う今の範囲と食い違わない。範囲は動いていない。
+- **前提の変化（ソース）**: `line-end-wait`（2026-11-26）の申し送りは、この brief に来ていない（その brief は `cue-command-runtime` ほか 3 本だけを挙げた）。行末を探す `find_line_ends`（`sakura_builder.lua` 428 行）は `choice` のトークンで行を閉じ、`BUILDER.speaks`（667 行）は `choice` を台詞と数える（チェイントークの中断の `_spoke` に効く）。条件を満たさない選択肢は、トークンを積まない所（`act:choice` か、その前）で落とす。組み立てで落とすと、行末と台詞の判定がずれる。`choice_timeout` のトークンは、どちらにも数えられない。
+- コメントの整理で行がずれた: `act.lua` 830 行（`choice` 323・`choice_timeout` 334）、`sakura_builder.lua` 811 行（秒を 1000 倍する所 581〜583）、`scope_gen.rs` 467 行（`！` 行の分岐 328〜332・`generate_choice` 347・`generate_choice_timeout` 364）、`parse_scene.rs` 439 行（`parse_choice_line` 306）、`ast/scene.rs` 230 行（`ChoiceNode` 195）、`choice_select.lua` 70 行（振り分け 49〜67）、`grammar.pest` の `choice_line` 236 は同じ。`OnChoiceTimeout` の既定の受け口は、今も無い。
+- **触るファイル**: 「測定（2026-11-20）」のまま。`act.lua` は避けられない（Lua の `act:choice_timeout` の引数がミリ秒と飛び先に変わり、条件で落とす所も `act:choice` が近い）。`element_gen.rs` は触らない（選択肢と `！select` の生成は `scope_gen.rs`）。見本ゴースト hello-pasta の辞書は、根の `.gitattributes` で CRLF のまま保つ（変えると `updates.txt` のハッシュが変わる。出るのはリリースの時だけ）。
+- **規模**: 6〜8 のまま。
+- **先に要るもの**: 働きの上では無い。ファイルの重なり（未完了）: `cue-command-runtime`（`act.lua`・`grammar.pest`・`parse_scene.rs`・`scope_gen.rs` の同じ `！` 行の分岐・`sakura_builder.lua`・`report.rs`・`validate_parity_test.rs`・LSP・VSCode の文法定義）、`scene-exact-match`（`act.lua`・`grammar.pest`・`choice_select.lua`・`references.rs`・`visit_action.rs`・VSCode の文法定義）、`scene-stage-attributes`（`act.lua`。入口の置き方しだいで `sakura_builder.lua`・`scope_gen.rs`）、`novel-talk-flow`・`scene-anchor-link`（前回のとおり）。
+- **種別**: 機能（選択肢の条件と、時間切れの飛び先が無い）。ミリ秒化は開発者の指示（2026-11-19）。
+- **要件定義のモデル**: Opus（決まりは決まった。残るのは形の選び方で、推奨を付けられる）。
+- **分割の案**: 要らない。
+- **見つけた穴・古くなった記述**: 「Current State」と「測定（2026-11-20）」の行番号と行数（`act.lua` 857・339・350、`sakura_builder.lua` 690・456〜458、`scope_gen.rs` 498・376・395、`parse_scene.rs` 444・311、`ast/scene.rs` 235、`choice_select.lua` 73・51〜70）は、上の値に読み替える。
