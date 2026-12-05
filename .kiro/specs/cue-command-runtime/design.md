@@ -32,7 +32,7 @@
 - 意味を知るト書き 12 個の定義（名前・区分・対象の要否・引数の決まり）。Rust と Lua の両方に持ち、一致テストで同じに保つ。
 - 残る命令の覚えた値（`STORE.cue_state`）と、区分ごとの音量（予約グローバル変数 `＄＊pasta_volume_*`）。
 - ベースウェアの判定（公開モジュール `pasta.baseware`）。
-- 後続の spec の口（`CUE.on_push`・`CUE.define_format`・`CUE.names`・`CUE.values`・`CUE.snapshot_actor`・`CUE.restore_actor`・`CUE.push_actor_state`・`act.cue_marks`・`act.cue_instant`）。
+- 後続の spec の口（`CUE.on_push`・`CUE.on_built`・`CUE.define_format`・`CUE.names`・`CUE.values`・`CUE.snapshot_actor`・`CUE.restore_actor`・`CUE.push_actor_state`・`act.cue_marks`・`act.cue_instant`）。
 - タグの引数を守る関数（`pasta/shiori/tag.lua`。`shiori/act.lua` から移す）。
 
 ### Out of Boundary
@@ -179,6 +179,7 @@ crates/
 - `crates/pasta_check/src/validate/builtins.rs` — `ACT_METHODS` に `cue`（29 個）。
 - `crates/pasta_check/src/validate/mod.rs` — `cues::check` の段。
 - `crates/pasta_check/tests/validate_parity_test.rs`・`validate_scenes_test.rs` — 別名表の一致・`stops_loading`・意味を知るト書きの名前の一致・`ACT_METHODS` の数。
+- `crates/pasta_check/tests/validate_report_test.rs` — `FindingKind` の全種類の表に 3 つ足す。
 - `crates/pasta_lsp/src/analysis/visit_action.rs` — 変数の対象と引数に変数の色。
 - `editors/vscode/syntaxes/pasta.tmLanguage.json`・`editors/vscode/src/test/tmGrammar.test.ts` — `cue-arg-var`・対象の変数・式の「」なしの文字列。
 - `book/src/grammar/block-structure.md`（キューコマンド行）・`book/src/grammar/variables.md`（式・予約グローバル変数）・`book/src/reference/pasta-toml.md`（`[cue]`）・`book/src/internals/talk-output.md`・`book/src/lua/modules/pasta-baseware.md`（新）と `book/src/SUMMARY.md`・`book/src/debug/validate.md`・`book/src/reference/runtime-failures.md` — 要件 13。
@@ -609,7 +610,8 @@ CUE.push_actor_state(act, actors)           --> act   -- 8.10。actors を省け
 5. `on_push` の受け手を順に呼ぶ（11.2）。受け手は act に手を入れてよい（1 本を区切るなど）。
 6. `{ type = "cue", def, target, args }` を `act.token` に積む。継ぎ目の印（`_seam_next`）は取らない。
 
-- `act.cue_marks` は act を作る時は無く、`CUE.push` が初めて書く時に作る。`SHIORI_ACT_IMPL.build` の終わりで消す。
+- `act.cue_marks` は act を作る時は無く、`CUE.push` が初めて書く時に作る。`SHIORI_ACT_IMPL.build` が頭で取り出して消し、`CUE.on_built` の受け手へ渡す（BuilderHook の節）。トークンが空の 1 本（`！時間で次へ` だけの区切り）でも、印は次の 1 本へ漏れない。
+- `CUE.on_built(fn)`: `fn(act, script, marks) --> script`。`SHIORI_ACT_IMPL.build` の終わりに、登録した順に呼び、返った文字列を次の受け手へ渡す。`marks` は取り出した `act.cue_marks`（無ければ nil）。`novel-talk-flow` が、`時間で次へ` の値を 1 本の末尾の形にする口である（11.6）。受け手が無ければ `script` をそのまま返す。
 - `CUE.push_actor_state`: 渡されたアクターごとに、位置（覚えている時だけ）・大きさ・透明度（覚えていなければ既定）と、最後に 1 度だけ重ね順のトークンを、`force = true` を付けて積む。ベースウェアで分けない（8.10）。
 
 #### CueState（`pasta/cue_state.lua`）
@@ -710,7 +712,7 @@ CUE_RENDER.render(ctx, token, spots, cur_spot)          --> string
 **`render` の手順**
 
 1. 瞬間の命令で `ctx.instant` が偽なら `""`（`待つ` を含む。11.7）。
-2. 残る命令なら、鍵（`CUE_STATE.key_of`）で `ctx.pending[key]` か `CUE_STATE.get(key)` と比べる。同じ値で `token.force` が無ければ `""`（5.3）。違えば `prev` を持って次へ進み、`ctx.pending[key]` を新しい値にする。
+2. 残る命令なら、鍵（`CUE_STATE.key_of`）で `ctx.pending[key]` か `CUE_STATE.get(key)` と比べる。同じ値で `token.force` が無ければ `""`（5.3）。違えば `prev` を持って次へ進む。`ctx.pending[key]` を新しい値にするのは、出す形が決まった後（対象のスコープが引けた後）である。`CUE_NO_SPOT` で出さない時は、仮の値を変えない（8.6）。
 3. 意味を知る名前で `CUE.format_of(name)` に登録が在れば、その関数に `ctx2 = { token, prev, baseware = BASEWARE, spots, cur_spot, default = function() return 既定の形 end }` を渡し、返った文字列を使う（11.5）。
 4. 既定の形（下の表）を作る。
 5. 頭が `play` か `parallel` で、`BASEWARE.is_areka()` が偽なら `""`（6.4。値は 2 で仮の値になっている）。
@@ -759,14 +761,22 @@ elseif inner.type == "cue" then
   - `BUILDER.build` の複雑度は 28 から 29 になる。`-- luacheck: ignore 561` のままにする（分割は特性化テストの後の別の仕事で、この spec では入れない）。
 - `SHIORI_ACT_IMPL.build`:
 
+手順は「印を取り出す → 空なら nil → 組み立て → 5.9 → 確定 → `on_built`」の順に固める。
+
 ```lua
+local marks = self.cue_marks; self.cue_marks = nil            -- 頭で取り出す（11.6）
+local token = ACT.IMPL.build(self)
+if token == nil then return CUE.finish_built(self, nil, marks) end
+-- （今の割り込みの差し替え）
 local cue_ctx = CUE_RENDER.new({ instant = self.cue_instant ~= false })
 local script = BUILDER.build(token, { ..., cue = cue_ctx }, STORE.actor_spots, STORE.appearance)
-self.cue_marks = nil
-if cue_ctx.cue_only and not cue_ctx.emitted then return nil end   -- 5.9（204）
-if not (self.req and self.req.method == "notify") then CUE_STATE.commit(cue_ctx.pending) end  -- 5.6・5.7
-return script
+if cue_ctx.cue_only and not cue_ctx.emitted then script = nil end   -- 5.9（204）
+local req = self._resume_req or self.req                       -- 今の要求（チェイントークの続き・コールバックの再開は _resume_req）
+if not (req and req.method == "notify") then CUE_STATE.commit(cue_ctx.pending) end  -- 5.6・5.7
+return CUE.finish_built(self, script, marks)                   -- on_built の受け手を順に通す
 ```
+
+- 確定の判定は、元の要求（`self.req`）でなく今の要求を見る。NOTIFY で始まって GET で続くシーン（チェイントーク）でも、GET で返した値を確定する（`get_property` の期限と同じ `self._resume_req or self.req` の流儀）。
 
   - 割り込みで差し替えた列は、差し替えの後に `BUILDER.build` へ渡るので、捨てた側の cue は比べられも確定されもしない（5.6）。
   - `act.cue_instant` は後続の spec が立てる（既定は nil で、瞬間の命令を出す）。
