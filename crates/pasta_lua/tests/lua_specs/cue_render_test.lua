@@ -410,3 +410,99 @@ describe("CUE_RENDER - 音", function()
         end)
     end)
 end)
+
+describe("CUE_RENDER - アクターに付く値", function()
+    local SPOTS = { ["さくら"] = 0, ["うにゅう"] = 1 }
+    local MOVE_TAIL = ",--base=screen,--base-offset=left.top,--move-offset=left.top]"
+
+    test("位置は画面の座標のまま move、大きさは scaling、透明度は alpha で出す", function()
+        with_render(nil, function(R, CUE)
+            local ctx = R.new()
+            expect(R.render(ctx, cue(CUE, "位置", "さくら", { "1200", "-8" }), SPOTS, 0))
+                :toBe("\\![move,--X=1200,--Y=-8" .. MOVE_TAIL)
+            expect(R.render(ctx, cue(CUE, "大きさ", "さくら", { "150" }), SPOTS, 0)):toBe("\\![set,scaling,150]")
+            expect(R.render(ctx, cue(CUE, "透明度", "さくら", { "50" }), SPOTS, 0)):toBe("\\![set,alpha,50]")
+            expect(ctx.pending["位置@さくら"])
+                :toEqual({ head = { "位置" }, target = "さくら", args = { "1200", "-8" }, actor = true })
+        end)
+    end)
+
+    test("引数なしは大きさと透明度を 100 に戻し、位置はタグを出さずに「無い」にする", function()
+        with_render(nil, function(R, CUE)
+            local ctx = R.new()
+            R.render(ctx, cue(CUE, "位置", "さくら", { "1", "2" }), SPOTS, 0)
+            expect(R.render(ctx, cue(CUE, "位置", "さくら"), SPOTS, 0)):toBe("")
+            expect(ctx.pending["位置@さくら"].args):toEqual({})
+            STORE.cue_state["大きさ@さくら"] = { head = { "大きさ" }, target = "さくら", args = { "50" } }
+            expect(R.render(ctx, cue(CUE, "大きさ", "さくら"), SPOTS, 0)):toBe("\\![set,scaling,100]")
+            expect(R.render(ctx, cue(CUE, "透明度", "さくら"), SPOTS, 0)):toBe("\\![set,alpha,100]")
+        end)
+    end)
+
+    test("今の吹き出しと違うスコープへは \\p で移って戻り、1 本の頭では戻さない", function()
+        with_render(nil, function(R, CUE)
+            local ctx = R.new()
+            expect(R.render(ctx, cue(CUE, "透明度", "うにゅう", { "50" }), SPOTS, 0))
+                :toBe("\\p[1]\\![set,alpha,50]\\p[0]")
+            expect(R.render(ctx, cue(CUE, "大きさ", "うにゅう", { "80" }), SPOTS, nil))
+                :toBe("\\p[1]\\![set,scaling,80]")
+            expect(R.render(ctx, cue(CUE, "位置", "さくら", { "0", "0" }), SPOTS, 1))
+                :toBe("\\p[0]\\![move,--X=0,--Y=0" .. MOVE_TAIL .. "\\p[1]")
+        end)
+    end)
+
+    test("割り当てに無いアクターは失敗の表記を出し、タグを出さず、仮の値も変えない", function()
+        with_render(nil, function(R, CUE)
+            local FAILURE = require("pasta.failure")
+            local expected = FAILURE.format(FAILURE.LABEL.CUE_NO_SPOT, "ちび")
+            local ctx = R.new()
+            for _, name in ipairs({ "位置", "大きさ", "透明度", "重ね順" }) do
+                local args = name == "位置" and { "1", "2" } or { "50" }
+                expect(R.render(ctx, cue(CUE, name, "ちび", args), SPOTS, 0)):toBe(expected)
+            end
+            expect(ctx.pending):toEqual({})
+        end)
+    end)
+
+    test("全部書きで割り当てに無いアクターは黙って飛ばし、仮の値も変えない", function()
+        with_render(nil, function(R, CUE)
+            local ctx = R.new()
+            for _, name in ipairs({ "位置", "大きさ", "透明度", "重ね順" }) do
+                local args = name == "位置" and { "1", "2" } or { "50" }
+                expect(R.render(ctx, cue(CUE, name, "ちび", args, true), SPOTS, 0)):toBe("")
+            end
+            expect(ctx.pending):toEqual({})
+            expect(ctx.emitted):toBe(false)
+        end)
+    end)
+
+    test("push_actor_state で割り当てに無いアクターだけなら何も出さない", function()
+        with_render(nil, function(R, CUE)
+            STORE.cue_state["大きさ@ちび"] = { head = { "大きさ" }, target = "ちび", args = { "50" } }
+            local act = { token = {} }
+            CUE.push_actor_state(act, { "ちび" })
+            expect(#act.token > 0):toBe(true)
+            local ctx = R.new()
+            for _, token in ipairs(act.token) do
+                expect(R.render(ctx, token, SPOTS, 0)):toBe("")
+            end
+            expect(ctx.pending):toEqual({})
+        end)
+    end)
+
+    test("重ね順は覚えた数の大きい順、同じならスコープの小さい順に並べ、\\p を要らない", function()
+        with_render(nil, function(R, CUE)
+            local spots = { ["さくら"] = 0, ["うにゅう"] = 1, ["ちび"] = 2, ["まろ"] = 3 }
+            STORE.cue_state["重ね順@ちび"] = { head = { "重ね順" }, target = "ちび", args = { "-5" } }
+            STORE.cue_state["重ね順@さくら"] = { head = { "重ね順" }, target = "さくら", args = { "3" } }
+            local ctx = R.new()
+            ctx.pending["重ね順@うにゅう"] = { head = { "重ね順" }, target = "うにゅう", args = { "3" } }
+            expect(R.render(ctx, cue(CUE, "重ね順", "まろ", { "10" }), spots, 1))
+                :toBe("\\![reset,zorder]\\![set,zorder,3,0,1,2]")
+            expect(ctx.pending["重ね順@まろ"].args):toEqual({ "10" })
+            expect(R.render(ctx, cue(CUE, "重ね順", "まろ"), spots, 1))
+                :toBe("\\![reset,zorder]\\![set,zorder,0,1,3,2]")
+            expect(ctx.pending["重ね順@まろ"].args):toEqual({})
+        end)
+    end)
+end)
