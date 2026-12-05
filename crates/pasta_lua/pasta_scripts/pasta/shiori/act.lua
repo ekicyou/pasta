@@ -10,6 +10,7 @@ local CALLBACK = require("pasta.shiori.event.callback")
 local CLOCK = require("pasta.shiori.clock")
 local CONFIG = require("pasta.config")
 local STORE = require("pasta.store")
+local TAG = require("pasta.shiori.tag")
 
 --- @class ShioriAct : Act SHIORI専用アクションオブジェクト
 --- @field _spot_newlines number スポット切り替え時の改行数（デフォルト1.5）
@@ -231,22 +232,6 @@ end
 -- SSPプロパティ書き込み
 -- ============================================================================
 
---- SSPタグ引数をエスケープする（SHIORI専用）
---- Step 1: \, %, ] をバックスラッシュでエスケープ
---- Step 2: , または " を含む場合は "" で全体をクォートし、内部の " を "" に二重化
---- @param s string エスケープ対象の文字列
---- @return string エスケープ済み文字列
-local function escape_tag_arg(s)
-    s = s:gsub("\\", "\\\\")
-    s = s:gsub("%%", "\\%%")
-    s = s:gsub("]", "\\]")
-    if s:find('[,"]') then
-        s = s:gsub('"', '""')
-        s = '"' .. s .. '"'
-    end
-    return s
-end
-
 --- SSPプロパティ書き込みタグ（\![set,property,name,value]）を蓄積
 --- @param self ShioriAct アクションオブジェクト
 --- @param name string プロパティ名（nil・空文字列は不可）
@@ -261,8 +246,8 @@ function SHIORI_ACT_IMPL.set_property(self, name, value)
     else
         value = tostring(value)
     end
-    local escaped_name = escape_tag_arg(name)
-    local escaped_value = escape_tag_arg(value)
+    local escaped_name = TAG.arg(name)
+    local escaped_value = TAG.arg(value)
     local tag = "\\![set,property," .. escaped_name .. "," .. escaped_value .. "]"
     table.insert(self.token, { type = "raw_script", text = tag })
     return self
@@ -327,7 +312,7 @@ function SHIORI_ACT_IMPL.get_property(self, name_or_names, timeout, timeout_mess
 
     local parts = { "\\![get,property," .. event_id }
     for i = 1, n do
-        parts[#parts + 1] = escape_tag_arg(names[i])
+        parts[#parts + 1] = TAG.arg(names[i])
     end
     local tag = table.concat(parts, ",") .. "]"
     table.insert(self.token, { type = "raw_script", text = tag })

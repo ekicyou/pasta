@@ -60,7 +60,7 @@
   - _Requirements: 4.7, 12.1, 12.2, 12.3_
 
 - [ ] 3. 宿主に依らない Lua の層とベースウェアの判定
-- [ ] 3.1 タグの引数を守る関数を独立させる
+- [x] 3.1 タグの引数を守る関数を独立させる
   - 今の SHIORI の act にあるタグの引数のエスケープを新しいタグのモジュールへ移し、`\`・`%`・`]` のエスケープの後に `,` か `"` が在れば `"` で囲む規則と、数の十進の表記と、タグ全体を組む関数を置く
   - プロパティの取得・設定のタグは新しい関数を使い、出力は変わらない
   - 単体テストは新しい `cue_render_test` に置き、Lua のテスト一覧（`lua_specs/init.lua`）の `mocks_test` より前に足す
@@ -217,3 +217,4 @@
 - 2.2: ローダーの `[cue.alias]` の誤りは `{e}; at [cue.alias] {名前} (line N)`。行は値の位置（`Spanned<Value>::span().start`）から数える。下の表の形 `[cue.alias."名前"]` ではヘッダーの行になる。2.3 の pasta_check は同じ数え方にし、一致テストに下の表の形も入れる。
 - 2.3: pasta_check の `read_cue_aliases` は `Vec<Finding>` だけを返す。タスク 5 の `cues::check` が表そのものを要るなら戻り値を広げる。`cue = 1` の型の誤りの文言（`[cue.alias] の型が違います`）は pasta.dll の toml エラーの文言と一致しない（`[scene.alias]` の前例と同じ）。一致テストは止まることだけ比べる。
 - 2.3: マニュアル book/src/debug/validate.md の報告の表と pasta.toml の誤りの一覧に `config-cue-alias` を足すのはタスク 7.2。
+- 3.1: luacheck は手元で動く（同梱 scriptlibs/luacheck を lua 5.4 で、LUA_PATH/LUA_CPATH に $APPDATA/luarocks の share/lua/5.4・lib/lua/5.4 を足す）。Lua 側の新しい関数はこれで確かめる。
