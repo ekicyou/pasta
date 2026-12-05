@@ -187,3 +187,99 @@
 6. 対象付きのト書きの `\p` の往復・1 本の頭で戻る先が無い時・装いの出し直し（7 章の 12、要件 8.7）。
 7. ト書きで talk のまとめが切れた時に台詞の出力が同じか（3 章の 1、要件 9.2）と、ト書きのトークンが継ぎ目の印を取らないこと。特性化テストを先に置く。
 8. 実行時の数の十進の表記（6 章の Research Needed 4、要件 2.3）。
+
+---
+
+## 9. 設計フェーズの記録（2026-12-05。`/kiro-design`）
+
+### Summary
+
+- **Feature**: `cue-command-runtime`
+- **Discovery Scope**: Extension（今の生成・組み立て・設定・検査を広げる。新しい外部の依存は無い）。手順は light discovery（`design-discovery-light.md`）。外部の仕様は ukadoc（`basewareversion`・`\![move]`）だけを引いた。
+- **Key Findings**:
+  - NOTIFY の返事は Rust が捨てる（`pasta_shiori/src/actor/thread.rs` 136〜140 行）。`basewareversion` も NOTIFY で、組み立てた値を覚えてはいけない（要件 5.7）。`req.method` は `SHIORI_ACT_IMPL.build` から読める。
+  - `STORE` はランタイムごとに作り直され、読み直しと再起動をまたぐのは `pasta.save` だけである（ランタイムを捨てる時に自動で保存。`runtime/lifecycle.rs` 12〜55 行）。`＄＊pasta_` で始まる名前は予約で、前例は `pasta_talk_interval_min`（`virtual_dispatcher.lua` 85 行・マニュアル `variables.md` 441 行）。音量（要件 7.8）とベースウェアの判定（要件 10.8）の置き場にする。
+  - アクション行の `＠関数（…）` と `＞` の呼び出しは、同じ `args` 規則から `term` に届く（`grammar.pest` 100〜116・183 行）。`term` に「」なしの文字列を足すと要件 3.6 に反するので、`＞` の引数・名前付きの引数・代入の右辺だけが使う式の組（`expr_bare`）を別に作る。
+  - `pasta_core` は `pasta_dsl` に依らない。名前の決まり（要件 4.6）は `pasta_dsl::parser::is_id`（`parser/mod.rs` 190 行。`cue_cmd_name = @{ id }` と同じ）を呼び出し側が渡す。
+  - `BUILDER.build` は知らない種類を空文字列にし、`find_line_ends` は読み飛ばす。組の中の cue の枝を 1 つ足せば、列・行末・`spot_tail`・`speaks` を動かさずに済む。
+
+### Research Log
+
+#### `basewareversion` と `\![move]`（ukadoc）
+
+- **Sources**: ukadoc `list/shiori-event/notify/basewareversion`（Reference0＝版・Reference1＝本体の識別。NOTIFY）、`list/sakura-script/surface/bang-move`・`bang-moveasync.note`（`--X`・`--Y`・`--time`・`--base`・`--base-offset`・`--move-offset`。時間を省けば瞬時。座標を省けば保持）。
+- **Implications**: 送られる時（読み込みの後か・読み直しで送り直すか）は ukadoc に書かれていない。要件 10.8 を送り直しに頼らずに満たすため、保存に置く。`！位置` は時間を付けないので `move` と `moveasync` に差は出ない。取り決めの章の書き方どおり `move` にし、基準を明示する（設計の仮定 E）。
+
+#### 返す所と確定の時
+
+- `SHIORI_ACT_IMPL.build`（`shiori/act.lua` 64〜96 行）は、組み分け → 台詞の判定 → 割り込みの差し替え → `BUILDER.build` の順である。差し替えた列は `BUILDER.build` に届かないので、組み立ての中で比べて、`BUILDER.build` の後に確定すれば、捨てた列の値は自然に覚えない（要件 5.6）。
+- 「積む時に比べる」案は、同じ act を何度も組み立てるチェイントークと割り込みの差し替えで、act ごとの仮の値の寿命を扱う必要がある。退けた。
+- 204（要件 5.9）は、`BUILDER.build` がいつも `\e` を付けるため、組み立ての中で全部省くと `\e` だけの 200 になる。組み立ての状態に「cue だけか」「何か出したか」を持たせ、`SHIORI_ACT_IMPL.build` が nil を返す。
+- `CALLBACK.sweep` の 2 つ目の候補は、組み立てた後で捨てられる（`callback.lua` 205〜219 行）。この道の値は覚えてしまう。まれなので受け入れ、設計の議題 12 に置いた。
+
+#### 単語の参照と値の無い変数
+
+- アクション行の `＄x` は `talk(var.x, "var.x")` で、値が無ければ `ACT_IMPL.talk` が `UNDEFINED_VAR` を報告する（`act.lua` 247〜261 行）。ト書きも同じく変数の道を渡す（`refs`）。
+- `ACT_IMPL.word(name)` は引けなければ自分で `WORD_NOT_FOUND` を報告して nil を返す（`act.lua` 431〜454 行）。ト書きの `＠名前` はこれを使い、`refs` に `false` を置いて二重に報告しない。
+- 引数の表の穴（`{ nil, "a" }`）を避けるため、引数の表に `n` を持たせる。
+
+### Architecture Pattern Evaluation
+
+| Option | Description | Strengths | Risks / Limitations | Notes |
+|--------|-------------|-----------|---------------------|-------|
+| A 今のファイルを広げる | `act.lua`・`sakura_builder.lua` に本体 | ファイルが増えない | 2 つのファイルが膨らみ、後続 3 本と競合する | 退けた |
+| B 新しい部品 | 実行時をすべて新しいファイルに | 口を 1 か所にまとめられる | 入口を足さずには動かない | C に含む |
+| C ハイブリッド | Rust は広げ、Lua の本体は新しいファイル、入口だけ足す | 後続の spec の登録の向きに合う | 入口の約束を先に固める | **採った** |
+
+### Design Decisions
+
+#### Decision: 同じ値の比べは組み立ての中、確定は返す時
+
+- **Alternatives**: (1) 積む時に比べる（provisional-design の案）、(2) 組み立ての中で比べる。
+- **Selected**: (2)。仮の値は組み立てごとの状態に持ち、`SHIORI_ACT_IMPL.build` が GET の時だけ確定する。
+- **Rationale**: 割り込みの差し替え・チェイントーク・NOTIFY を、どれも「`BUILDER.build` に届いたか」「返すか」の 2 点で扱える。
+- **Trade-offs**: 204 の判定を組み立ての状態から読む口が要る。
+
+#### Decision: 別名表は実行時に引く
+
+- **Alternatives**: 生成の時に頭を埋める（キャッシュの指紋が要る）／実行時に `@pasta_config` から引く。
+- **Selected**: 実行時。Rust（`pasta_core::CueAliasTable`）は形を確かめて読み込みを止めるだけにする。
+- **Rationale**: 既定の行が無いので重ね方の規則が要らない。生成のキャッシュに触らない。`pasta_check` と同じ規則は `pasta_core` の 1 か所で守れる。
+
+#### Decision: 意味を知る 12 個の決まりを Rust と Lua の両方に持つ
+
+- **Context**: `pasta_check` の字面の検査（要件 12.6）と、実行時の検査（要件 6.3）。
+- **Selected**: `pasta_core::KNOWN_CUES` と `pasta.cue` の `CUE.KNOWN`。一致テストで同じ材料を両方に通す。
+- **Trade-offs**: 2 か所に書く。Lua へ Rust の表を渡す口を作るより小さい。
+
+#### Decision: 「」なしの文字列は式の組を分けて足す
+
+- **Context**: 要件 3.2 と 3.6（アクション行の `＠関数（…）` では読まない）。
+- **Selected**: `expr_bare`・`call_args`・`key_arg_bare`・`positional_arg_bare` を足し、`call_scene` の引数と `set` の右辺をそちらへ。`fn_call` の `args` は今のまま。AST は `Expr::String` を使い回す。
+- **Trade-offs**: 規則が 7 つ増える。入れ子の `＠関数（…）` の中でも読まない（議題 1）。
+
+#### Decision: ベースウェアの判定と音量は `pasta.save` の予約名に置く
+
+- **Context**: 要件 7.8（再起動の後も同じ音量）・10.8（読み直しの後も同じ判定）。
+- **Selected**: `＄＊pasta_volume_music`・`_effect`・`_voice`、`＄＊pasta_baseware_name`・`_version`。古い判定は `Sender` との照合で捨てる。
+- **Rationale**: 読み直しと再起動をまたぐ置き場は `pasta.save` しか無く、予約名の前例がある。
+
+### Synthesis
+
+- **Generalization**: 「ト書きを積む」「Lua から積む」「全部書きの 1 本」は、どれも `CUE.push` の 1 つの道に乗せた（全部書きは `force` の印だけ）。後続の spec の出力の形は、12 個の既定の形の差し替え（`define_format`）として 1 つの口にした。
+- **Build vs Adopt**: 新しいライブラリは要らない。タグの引数の守りは `escape_tag_arg` を移し、失敗は `FAILURE`、保存は `pasta.save`、名前の決まりは `pasta_dsl::parser::is_id`、別名表の誤りの形は `[scene.alias]` に倣う。
+- **Simplification**: provisional-design の柱・着いた時の判定・並び・転換のまとめ・呼び出しの深さは、範囲の外なので入れない。既定の別名表と、その重ね方の規則も要らない。積む時の比べ（act ごとの仮の値）をやめ、組み立ての中だけにした。版を取る `get_property` の口は作らない（`basewareversion` だけで足りる）。
+
+### Risks & Mitigations
+
+- ト書きで `talk` のまとめが切れた時の台詞の出力の同一性（要件 9.2）— 特性化テストを最初のタスクに置く。違えば `merge_consecutive_talks` を直す。
+- SSP の実機の振る舞い（`\![sound,option]`・`\![move]` の基準・`\p` の往復の後の装い・`\![reset,zorder]`）— 実機の確認をタスクに含める。装いが崩れれば、戻る時に装いを出し直す。
+- `basewareversion` を送らないベースウェアで古い保存が残る — `Sender` との照合で捨てる。
+- `BUILDER.build` の複雑度が 29 になる — 今の `-- luacheck: ignore 561` の範囲。分割は別の仕事。
+- 規模: 16〜17 タスク（上限 20 の内）。
+
+### 使ったスキルとガイド
+
+- `kiro-spec-design` の rules（`design-principles.md`・`design-discovery-light.md`・`design-synthesis.md`・`design-review-gate.md`）。
+- `pasta-lua-coding`（公開モジュールの並びと `require("pasta.xxx")` の流儀）を参照し、`pasta.baseware` を同じ形にした。
+- ukadoc（`basewareversion`・`\![move]`）。

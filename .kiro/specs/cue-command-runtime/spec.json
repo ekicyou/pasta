@@ -1,16 +1,16 @@
 {
   "feature_name": "cue-command-runtime",
   "created_at": "2026-12-05T08:09:10Z",
-  "updated_at": "2026-12-05T08:11:30Z",
+  "updated_at": "2026-12-05T09:01:16Z",
   "language": "ja",
-  "phase": "requirements-generated",
+  "phase": "design-generated",
   "approvals": {
     "requirements": {
       "generated": true,
-      "approved": false
+      "approved": true
     },
     "design": {
-      "generated": false,
+      "generated": true,
       "approved": false
     },
     "tasks": {
