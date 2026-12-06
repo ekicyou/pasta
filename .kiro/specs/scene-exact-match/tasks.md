@@ -74,7 +74,7 @@
   - _Requirements: 3.5_
 
 - [ ] 4. Lua の検索の道で呼び方の種類を運ぶ
-- [ ] 4.1 `act` の検索と Call に種類を通す
+- [x] 4.1 `act` の検索と Call に種類を通す
   - 辞書を探す内部の関数・`find_act_handler`（と別名の `find_handler`）・アクターの代理の `find_handler` に末尾の引数 `how` を足し、2・5 段目のシーンの検索へそのまま渡す。1・3・4 段目と段の順、2 段目の `unmet` で先へ進むことは変えない。`＠関数（）` の道は `how` を渡さない
   - `act:call` が `attrs.exact` なら `"exact"` を渡し、失敗表記（見つからない・条件漏れ）の主語を `＞＞名前` にする。完全一致のモードの `＞名前` は `＞名前` のまま。`act:call_restore` は `attrs` をそのまま渡す。`act:find_scene` は変えない
   - 新しい Lua のテスト: `act:call(nil, k, {exact = true})` が `"exact"` を渡す、`{}` は `nil` を渡す、主語が `＞＞k`、アクターの代理が `how` を渡す、`act:find_scene` が `how` を渡さない

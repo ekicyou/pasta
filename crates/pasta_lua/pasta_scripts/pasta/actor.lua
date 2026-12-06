@@ -127,13 +127,14 @@ end
 --- @param mode string "word" | "scene" | "expr"
 --- @param key string 検索キー
 --- @param skip_methods boolean|nil find_actor_handler・act:find_act_handler の両方へ渡す
+--- @param how nil|"exact"|"event" act:find_act_handler へ渡す呼び方の種類
 --- @return any|nil
-function PROXY_IMPL.find_handler(self, mode, key, skip_methods)
+function PROXY_IMPL.find_handler(self, mode, key, skip_methods, how)
     local handler = self:find_actor_handler(mode, key, skip_methods)
     if handler ~= nil then
         return handler
     end
-    return self.act:find_act_handler(mode, key, skip_methods)
+    return self.act:find_act_handler(mode, key, skip_methods, how)
 end
 
 --- 関数の戻り値の正規化（ACT の段・プロキシの段の word・expr 共通）
