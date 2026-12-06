@@ -375,3 +375,41 @@ fn file_attr_lines_separated_by_global_scene_are_ok() {
 fn several_attrs_on_one_file_attr_line_are_ok() {
     assert!(parse_str("＆a：1＆b：2\n＊会話\n　Alice：やあ\n", "test.pasta").is_ok());
 }
+
+#[test]
+fn digit_leading_values_read_as_unquoted_strings() {
+    for (written, expected) in [
+        ("＆環境音：1、2", "1、2"),
+        ("＆転換：500、待つ", "500、待つ"),
+        ("＆見出し：1話", "1話"),
+    ] {
+        let a = init_attr(written);
+        assert_eq!(
+            a.value(),
+            Some(&AttrValue::AttrString(expected.into())),
+            "{written}"
+        );
+    }
+    let a = init_attr("＆＄見出し＝1話");
+    assert_eq!(
+        a.value(),
+        Some(&AttrValue::AttrString("1話".into())),
+        "condition"
+    );
+}
+
+#[test]
+fn plain_numbers_stay_numbers() {
+    assert_eq!(
+        init_attr("＆待つ：500").value(),
+        Some(&AttrValue::Integer(500))
+    );
+    assert_eq!(init_attr("＆重み：2").value(), Some(&AttrValue::Integer(2)));
+    assert_eq!(
+        init_attr("＆重み：1.5").value(),
+        Some(&AttrValue::Float(1.5))
+    );
+    assert_eq!(init_attr("＆＄x≧5").value(), Some(&AttrValue::Integer(5)));
+    let attrs = scene_attrs("＊会話\n　＆a：1＆b：2\n　Alice：やあ\n");
+    assert_eq!(attrs.len(), 2);
+}
