@@ -320,3 +320,33 @@ fn test_var_set_in_actor_scope() {
     );
     assert_eq!(vt[3], (1, 6, 1, token_type::NUMBER, 0), "数値: {:?}", vt);
 }
+
+#[test]
+fn test_var_set_bare_string_rhs_keeps_string_color() {
+    let quoted = "＊挨拶\n　＄名前＝「さくら」\n";
+    let bare = "＊挨拶\n　＄名前＝さくら\n";
+    let q = tokens_on_line(&decode_tokens(&AnalysisEngine::analyze(quoted)), 1);
+    let result = AnalysisEngine::analyze(bare);
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    let b = tokens_on_line(&decode_tokens(&result), 1);
+
+    assert_eq!(q[3].3, token_type::TALK, "{q:?}");
+    assert_eq!(b[3], (1, 5, 3, token_type::TALK, 0), "{b:?}");
+}
+
+#[test]
+fn test_call_scene_bare_string_arg_keeps_call_color() {
+    for source in [
+        "＊挨拶\n　＞会話（「さくら」）\n",
+        "＊挨拶\n　＞会話（さくら、名前：うにゅう）\n",
+    ] {
+        let result = AnalysisEngine::analyze(source);
+        assert!(
+            result.diagnostics.is_empty(),
+            "{source}: {:?}",
+            result.diagnostics
+        );
+        let t = tokens_on_line(&decode_tokens(&result), 1);
+        assert!(t.iter().all(|t| t.3 == token_type::CALL), "{source}: {t:?}");
+    }
+}
