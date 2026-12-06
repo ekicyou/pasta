@@ -26,7 +26,7 @@ ACT（`act`）は、シーン関数とイベントハンドラが第 1 引数で
 
 ```lua
 local save, var = act:init_scene(SCENE)
-act:init_scene(scene, scene_name?, local_scene_name?, line_map?) -> save, var
+act:init_scene(scene, scene_name?, local_scene_name?, local_key?, args?, line_map?) -> save, var
 ```
 
 - Lua ブロックで定義するシーン関数（`function SCENE.名前(act, ...)`）の先頭で呼ぶ。`SCENE` は、その Lua ブロックが属するグローバルシーンのシーンテーブルである。
@@ -37,9 +37,12 @@ act:init_scene(scene, scene_name?, local_scene_name?, line_map?) -> save, var
 | `scene` | table | シーンテーブル |
 | `scene_name` | string または nil | グローバルシーンの、辞書に書いた名前（別名で置き換える前の名前） |
 | `local_scene_name` | string または nil | ローカルシーンの、辞書に書いた名前。暗黙の開始ブロックでは `nil` |
+| `local_key` | string または nil | ローカルシーンの登録名（グローバルシーン自身は `"__start__"`）。渡すとシーンに着き、[柱](https://ekicyou.github.io/pasta/grammar/block-structure.html#柱)を打つ |
+| `args` | table または nil | シーンに渡された引数 |
 | `line_map` | string または nil | 生成コードの行と `.pasta` の行の対応（[生成される Lua コードの形](https://ekicyou.github.io/pasta/internals/transpiler.html#生成される-lua-コードの形)） |
 
 - 渡した名前と対応は、`act.scene_name`・`act.local_scene_name`・`act.line_map` に控えるだけで、止まるエラーの表記にだけ使う。出力・名前の検索には使わない。
+- `local_key`・`args` は生成コードだけが渡す。作者が Lua で書くシーン関数では省く。省くとシーンに着かず、柱を打たない。
 - 戻り値の `save`・`var` は `act.save`・`act.var` と同じ表である。
 - 呼ぶと、そのシーンが実行中のシーンになる。名前の検索（[検索と呼び出し](#検索と呼び出し)）の 1・2 段目と、選択肢が記録する「選択肢を出したグローバルシーン」（[choice](#choicetarget-display)）は、実行中のシーンを基準にする。
 - 実行中のシーンは、次に `init_scene` が呼ばれるまで変わらない。ただし、`call_restore`・`word`・`expr_fn`・`expr_fn_var`・`global_fn` で呼んだ関数から戻ると、呼ぶ前のシーンに戻る（[検索と呼び出し](#検索と呼び出し)）。

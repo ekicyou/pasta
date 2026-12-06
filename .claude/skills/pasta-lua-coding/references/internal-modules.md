@@ -82,7 +82,7 @@ ACT は、シーン関数が第 1 引数で受け取るオブジェクトであ�
 | `current_scene` | 実行中のシーンテーブル。初期値は `nil` で、`init_scene` が設定し、`call_restore`・`restore_scene` が呼ぶ前の値に戻す（[シーン文脈の復元](#シーン文脈の復元call_restorerestore_scene)） |
 | `scene_name` | 実行中のグローバルシーンの、辞書に書いた名前（`string\|nil`）。初期値は `nil` で、`init_scene` の第 2 引数を控える |
 | `local_scene_name` | 実行中のローカルシーンの、辞書に書いた名前（`string\|nil`）。初期値は `nil` で、`init_scene` の第 3 引数を控える |
-| `line_map` | 実行中のシーンの、生成コードの行と `.pasta` の行の対応（`string\|nil`）。初期値は `nil` で、`init_scene` の第 4 引数を読み解かずに控える |
+| `line_map` | 実行中のシーンの、生成コードの行と `.pasta` の行の対応（`string\|nil`）。初期値は `nil` で、`init_scene` の第 6 引数を読み解かずに控える |
 
 `SHIORI_ACT.new(actors, req)` は `ACT.new(actors)` で作った表に、`_spot_newlines`・`_choice_newlines`・`_after_choice_newlines`・`_line_newlines`（`pasta.config` から読む `[ghost]` の `spot_newlines`・`choice_newlines`・`after_choice_newlines`・`line_newlines`。既定は 1.5・1.5・1.0・0.0）と `req`（SHIORI のリクエストの表）を足し、メタテーブルを `SHIORI_ACT_IMPL` に付け替える。`act.req` のフィールドは [act.req](shiori-events.md#actreq) が正である。
 
@@ -115,35 +115,38 @@ act[key]（ACT のフィールドに無いとき）
 
 ### init_scene
 
-`ACT_IMPL.init_scene(self, scene, scene_name, local_scene_name, line_map)` は、シーン関数の実行を始めるときに ACT を初期化し、永続化データの表とローカル変数の表を返す。
+`ACT_IMPL.init_scene(self, scene, scene_name, local_scene_name, local_key, args, line_map)` は、シーン関数の実行を始めるときに ACT を初期化し、着いたシーンなら柱を控え、永続化データの表とローカル変数の表を返す。
 
 ```lua
 --- @param scene SceneTable シーンテーブル（生成コードの SCENE）
 --- @param scene_name string|nil グローバルシーンの書いた名前（無ければ nil）
 --- @param local_scene_name string|nil ローカルシーンの書いた名前（無ければ nil）
+--- @param local_key string|nil ローカルの登録名（グローバル自身は "__start__"。生成コードだけが渡す）
+--- @param args table|nil シーン関数の引数
 --- @param line_map string|nil 行の対応（読み解かずに控えるだけ）
 --- @return table save 永続化データの表（act.save）
 --- @return table var ローカル変数の表（act.var）
-function ACT_IMPL.init_scene(self, scene, scene_name, local_scene_name, line_map) end
+function ACT_IMPL.init_scene(self, scene, scene_name, local_scene_name, local_key, args, line_map) end
 ```
 
 ```lua
 function SCENE.__start__(act, ...)
     local args = { ... }
-    local save, var = act:init_scene(SCENE, "天気", nil, [[dic\天気.pasta|12:3,16:4]])
+    local save, var = act:init_scene(SCENE, "天気", nil, "__start__", args, [[dic\天気.pasta|7:2,11:2,12:2]])
     -- 以降のアクション
 end
 ```
 
-処理は次の 5 つだけである。
+処理は次の 6 つだけである。
 
 1. `scene.__global_name__` があれば、`STORE.last_global_scene` に記録する。`pasta.scene` が作るシーンテーブルはすべて `__global_name__` を持つため、生成コードからの呼び出しでは常に記録される。
 2. `self.current_scene = scene` とする。
 3. `scene_name`・`local_scene_name`・`line_map` を同名のフィールドに書く（省略した引数は `nil`）。
 4. `FAILURE.bind(self)` で、実行中のスレッドにこの ACT を対応させる（[失敗の報告](#失敗の報告pastafailure)）。
-5. `self.save, self.var` を返す。新しい表は作らない。
+5. `local_key` があり、`self._call_depth` が `0` か `nil` なら、`PILLAR.arrive(self, scene, scene_name, local_scene_name, local_key, args)` で着いたことを控える（[柱](https://ekicyou.github.io/pasta/internals/talk-output.html#柱)）。`local_key`・`args` はフィールドに控えない。
+6. `self.save, self.var` を返す。新しい表は作らない。
 
-- トランスパイラは、すべてのシーン関数の先頭に `local save, var = act:init_scene(SCENE, 書いた名前…, 行の対応)` を生成する（[生成される Lua コードの形](https://ekicyou.github.io/pasta/internals/transpiler.html#生成される-lua-コードの形)）。作者が Lua で書いたシーン関数のように引数を省いた呼び出しでは、3 つのフィールドは `nil` になる。
+- トランスパイラは、すべてのシーン関数の先頭に `local save, var = act:init_scene(SCENE, 書いた名前 2 つ, 登録名, args, 行の対応)` を生成する（[init_scene の引数](https://ekicyou.github.io/pasta/internals/transpiler.html#init_scene-の引数)）。作者が Lua で書いたシーン関数のように引数を省いた呼び出しでは、3 つのフィールドは `nil` になり、着かない。
 - `scene_name`・`local_scene_name`・`line_map` は、[止まるエラーの表記](https://ekicyou.github.io/pasta/reference/runtime-failures.html#止まるエラーの表記)にだけ使う。出力・名前の検索には使わない。止まったときに `pasta.shiori.stop` が、名前から止まった場所（`＊天気・雨の日`）を作り、行の対応で変換した Lua の行を `.pasta` の行に直す（[止まるエラーの控えと応答](https://ekicyou.github.io/pasta/internals/shiori.html#止まるエラーの控えと応答)・[止まるエラーの場所](https://ekicyou.github.io/pasta/internals/debug.html#止まるエラーの場所)）。名前が `nil` のときは、`current_scene.__global_name__` から通し番号を落とした名前を使う。
 - `current_scene` は、単語参照・Call・式関数の名前の解決のうち、L1（`current_scene[key]` の完全一致）と L2（`current_scene.__global_name__` をスコープとするローカル辞書の前方一致）が使う（[ローカル優先の検索順](https://ekicyou.github.io/pasta/internals/registry-search.html#ローカル優先の検索順)）。`init_scene` を呼ばない関数の中では、`current_scene` は直前に `init_scene` したシーンのままである。
 - `init_scene` は `current_scene`・書いた名前と行の対応・`last_global_scene` を上書きするだけで、自分では元へ戻さない。呼び出し元へ戻ったときに `current_scene` などを戻すのは呼ぶ側である（次節）。`last_global_scene` は戻さない。
@@ -335,8 +338,8 @@ STORE.scenes = {
 | `get(global_name, local_name)` | シーン関数を返す。無ければ `nil` |
 | `get_start(global_name)` | `get(global_name, "__start__")` |
 | `get_all_scenes()` | `STORE.scenes` そのもの（複製しない）を返す |
-| `set_attrs(scene_table, local_name, items)` | `STORE.scene_attrs[scene_table.__global_name__][local_name] = items` とする。`pasta` の `set_scene_attrs` はこの関数そのもので、生成コードが `create_scene` の行に続けて呼ぶ（[属性の文](https://ekicyou.github.io/pasta/internals/transpiler.html#属性の文)） |
-| `attrs(global_name, local_name)` | `STORE.scene_attrs` の項目を、新しい配列と新しい項目の表に写して返す。登録の無いシーンは `nil`、属性の無いシーンは `{}`（[SCENE.attrs](script-api.md#sceneattrsglobal_name-local_name)） |
+| `set_attrs(scene_table, local_name, items)` | `STORE.scene_attrs[scene_table.__global_name__][local_name] = items` とする。項目の欄は `key`、条件だけの `op`、宣言と条件の `value`、値を「」で囲んだ宣言だけ `true` の `quoted` である。`pasta` の `set_scene_attrs` はこの関数そのもので、生成コードが `create_scene` の行に続けて呼ぶ（[属性の文](https://ekicyou.github.io/pasta/internals/transpiler.html#属性の文)） |
+| `attrs(global_name, local_name)` | `STORE.scene_attrs` の項目を、新しい配列と新しい項目の表に写して返す。`quoted` は写さない。登録の無いシーンは `nil`、属性の無いシーンは `{}`（[SCENE.attrs](script-api.md#sceneattrsglobal_name-local_name)） |
 | `search(name, global_scene_name, act)` | 前方一致の検索でシーンを探し、結果オブジェクトを返す。`act` を渡せば条件で絞る（後述） |
 | `wrap(fn)` | シーン関数をコルーチンに包んで返す（後述） |
 | `co_exec(act, name, global_scene_name, attrs)` | `act:find_scene` で探したシーン関数をコルーチンに包んで返す（後述） |
