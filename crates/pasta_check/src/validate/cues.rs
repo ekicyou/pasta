@@ -2,7 +2,9 @@
 
 use pasta_core::{CueAliasTable, KNOWN_CUES, LiteralArg, check_literal};
 use pasta_dsl::PastaFile;
-use pasta_dsl::parser::{CueArgToken, CueCommandNode, FileItem, LocalSceneItem};
+use pasta_dsl::parser::{
+    Attr, AttrBody, AttrValue, CueArgToken, CueCommandNode, FileItem, LocalSceneItem,
+};
 
 use super::{FileText, Finding, FindingKind, col_after_indent, msg};
 
@@ -68,4 +70,59 @@ fn literal_args(cmd: &CueCommandNode) -> Option<Vec<LiteralArg>> {
             CueArgToken::AtRef(_) | CueArgToken::Var { .. } => None,
         })
         .collect()
+}
+
+/// 柱として打つ名前（意味を知るト書き）の属性の値を、同じ名前のト書きの字面の引数と同じ検査で照らす。
+pub(crate) fn check_pillars(
+    parsed: &[(String, PastaFile)],
+    texts: &[(String, FileText)],
+) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    for (path, file) in parsed {
+        let attrs = file.items.iter().flat_map(|item| -> Vec<&Attr> {
+            match item {
+                FileItem::FileAttr(attr) => vec![attr],
+                FileItem::GlobalSceneScope(scene) => scene
+                    .attrs
+                    .iter()
+                    .chain(scene.local_scenes.iter().flat_map(|l| &l.attrs))
+                    .collect(),
+                _ => vec![],
+            }
+        });
+        for attr in attrs {
+            let AttrBody::Decl(value) = &attr.body else {
+                continue;
+            };
+            let Some(known) = KNOWN_CUES.iter().find(|c| c.name == attr.key) else {
+                continue;
+            };
+            if let Some(e) = check_literal(known, false, &pillar_args(value)) {
+                findings.push(Finding::new(
+                    FindingKind::CueBadArgs,
+                    path,
+                    Some(attr.span.start_line as u32),
+                    Some(col_after_indent(texts, path, attr.span) as u32),
+                    msg::pillar_bad_args(&attr.key, &e),
+                ));
+            }
+        }
+    }
+    findings
+}
+
+/// ランタイムの柱の値の読み方と同じ
+fn pillar_args(value: &AttrValue) -> Vec<LiteralArg> {
+    match value {
+        AttrValue::Integer(n) => vec![LiteralArg::Num(*n as f64)],
+        AttrValue::Float(f) => vec![LiteralArg::Num(*f)],
+        AttrValue::String(s) if s.is_empty() => vec![],
+        AttrValue::String(s) => vec![LiteralArg::Str(s.clone())],
+        AttrValue::AttrString(s) if s == "なし" => vec![],
+        AttrValue::AttrString(s) => s
+            .split(['、', '，', ','])
+            .filter(|p| !p.is_empty())
+            .map(|p| LiteralArg::Str(p.to_string()))
+            .collect(),
+    }
 }

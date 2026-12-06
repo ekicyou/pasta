@@ -48,10 +48,10 @@ describe("act:restore_scene", function()
         with_captured_act(function(ACT)
             local act = ACT.new({})
             local A = {}
-            act:init_scene(A, "天気", "雨の日", "m1")
+            act:init_scene(A, "天気", "雨の日", nil, nil, "m1")
             local n, a, b, c = (function(...) return select("#", ...), ... end)(
                 act:restore_scene(function(x)
-                    act:init_scene({}, "散歩", "公園", "m2")
+                    act:init_scene({}, "散歩", "公園", nil, nil, "m2")
                     return x, nil, "x"
                 end, 1))
             expect(act.current_scene):toBe(A)
@@ -76,9 +76,9 @@ describe("act:restore_scene", function()
         with_captured_act(function(ACT)
             local act = ACT.new({})
             local B = {}
-            act:init_scene({}, "天気", "雨の日", "m1")
+            act:init_scene({}, "天気", "雨の日", nil, nil, "m1")
             local ok = pcall(act.restore_scene, act, function()
-                act:init_scene(B, "散歩", "公園", "m2")
+                act:init_scene(B, "散歩", "公園", nil, nil, "m2")
                 error("boom")
             end)
             expect(ok):toBe(false)
@@ -641,7 +641,7 @@ describe("act が書いた名前と行の対応を控える (runtime-error-ballo
         with_captured_act(function(ACT)
             local act = ACT.new({})
             local A = { __global_name__ = "天気1" }
-            local save, var = act:init_scene(A, "天気", "雨の日", "dic/a.pasta|3:2")
+            local save, var = act:init_scene(A, "天気", "雨の日", nil, nil, "dic/a.pasta|3:2")
             expect(save):toBe(act.save)
             expect(var):toBe(act.var)
             expect(act.current_scene):toBe(A)
@@ -654,7 +654,7 @@ describe("act が書いた名前と行の対応を控える (runtime-error-ballo
     test("引数が無い init_scene は名前と行の対応を空にする", function()
         with_captured_act(function(ACT)
             local act = ACT.new({})
-            act:init_scene({}, "天気", "雨の日", "m")
+            act:init_scene({}, "天気", "雨の日", nil, nil, "m")
             act:init_scene({})
             expect(act.scene_name):toBe(nil)
             expect(act.local_scene_name):toBe(nil)
@@ -667,9 +667,9 @@ describe("act が書いた名前と行の対応を控える (runtime-error-ballo
             local act = ACT.new({})
             local B = {}
             local A = { callee = function(a)
-                a:init_scene(B, "散歩", "公園", "m2")
+                a:init_scene(B, "散歩", "公園", nil, nil, "m2")
             end }
-            act:init_scene(A, "天気", "雨の日", "m1")
+            act:init_scene(A, "天気", "雨の日", nil, nil, "m1")
             act:call_restore(nil, "callee", nil)
             expect(act.scene_name):toBe("天気")
             expect(act.local_scene_name):toBe("雨の日")
@@ -683,12 +683,12 @@ describe("act が書いた名前と行の対応を控える (runtime-error-ballo
             local A = {
                 __global_name__ = "A",
                 starts = function(a)
-                    a:init_scene({ __global_name__ = "B" }, "散歩", "公園", "m2")
+                    a:init_scene({ __global_name__ = "B" }, "散歩", "公園", nil, nil, "m2")
                     return "始める"
                 end,
                 plain = function() return "始めない" end,
             }
-            act:init_scene(A, "天気", "雨の日", "m1")
+            act:init_scene(A, "天気", "雨の日", nil, nil, "m1")
             expect(act:word("starts")):toBe("始める")
             expect(act.current_scene):toBe(A)
             expect(act.scene_name):toBe("天気")
@@ -709,7 +709,7 @@ describe("act が書いた名前と行の対応を控える (runtime-error-ballo
             local ACTOR = require("pasta.actor")
             local CHUNK = "pasta\\scene\\天気.lua"
             local starts = function(a)
-                a:init_scene({ __global_name__ = "散歩1" }, "散歩", "公園", "dic\\散歩.pasta|30:2")
+                a:init_scene({ __global_name__ = "散歩1" }, "散歩", "公園", nil, nil, "dic\\散歩.pasta|30:2")
                 return "x"
             end
             local actor = ACTOR.get_or_create("復元テスト俳優_stop")
@@ -725,7 +725,7 @@ describe("act が書いた名前と行の対応を控える (runtime-error-ballo
                 function() return proxy:word("f") end,                         -- アクターの行の単語
             }
             for _, path in ipairs(paths) do
-                act:init_scene(A, "天気", "雨の日", "dic\\天気.pasta|30:15")
+                act:init_scene(A, "天気", "雨の日", nil, nil, "dic\\天気.pasta|30:15")
                 path()
                 expect(STOP.subject(act)):toBe("＊天気・雨の日")
                 expect(STOP.detail(CHUNK .. ":30: boom", { [CHUNK] = { pasta = "dic\\天気.pasta" } }, act.line_map))

@@ -12,6 +12,7 @@ local RES = require "pasta.shiori.res"
 local STOP = require "pasta.shiori.stop"
 local FAILURE = require "pasta.failure"
 local CUE_STATE = require "pasta.cue_state"
+local PILLAR = require "pasta.pillar"
 
 local GLOBAL = require "pasta.global"
 
@@ -107,6 +108,7 @@ function SHIORI.request(req)
         }) or RES.err(reason)
     end
     CUE_STATE.commit_returned(req, response)
+    PILLAR.commit_returned(req, response)
     return response
 end
 

@@ -204,16 +204,18 @@ do
 
     function SCENE.__start__(act, ...)
         local args = { ... }
-        local save, var = act:init_scene(SCENE, "メイン", nil, [[dic\メイン.pasta|7:2,11:2,12:3]])
+        local save, var = act:init_scene(SCENE, "メイン", nil, "__start__", args, [[dic\メイン.pasta|7:2,11:2,12:2,13:3]])
 
+        act:line()
         act:actor_proxy("ぱすた"):talk("こんにちは")
         return act:call(SCENE.__global_name__, "サブ", {}, table.unpack(args))
     end
 
     function SCENE.サブ_1(act, ...)
         local args = { ... }
-        local save, var = act:init_scene(SCENE, "メイン", "サブ", [[dic\メイン.pasta|15:5,19:6]])
+        local save, var = act:init_scene(SCENE, "メイン", "サブ", "サブ_1", args, [[dic\メイン.pasta|16:5,20:6,21:6]])
 
+        act:line()
         act:actor_proxy("ぱすた"):talk("サブです")
     end
 end
@@ -299,7 +301,7 @@ end
 ```
 
 - 文は、グローバルシーン自身（`"__start__"`。受け継いだ並び）のぶんと、属性のある名前付きローカルシーン（生成した関数名。宣言行の属性だけ）のぶんを、この順に並べる。属性の無いシーンのぶんは出さない。
-- 項目は、宣言が `{ key = 名前, value = 値 }`、条件が `{ key = "＄…", op = "正規形の演算子", value = 値 }`、フラグが `{ key = "＄…" }` である。数は式の数値と同じ表記、文字列は `StringLiteralizer` のリテラルで書く。
+- 項目は、宣言が `{ key = 名前, value = 値 }`（値を「」で囲んだ宣言は `{ key = 名前, value = 値, quoted = true }`）、条件が `{ key = "＄…", op = "正規形の演算子", value = 値 }`、フラグが `{ key = "＄…" }` である。数は式の数値と同じ表記、文字列は `StringLiteralizer` のリテラルで書く。
 - 行を足さずに同じ行へ続けるため、生成コードの行の数と `init_scene` に渡す行の対応は、属性の有無で変わらない。
 - 文を作る前に、`優先`・`priority` の宣言の値を確かめる。値が整数（倉の規則で整数になる小数を含む。`pasta_core` の `priority_value`）でなければ、属性の位置の `TranspileError::InvalidPriority` で変換を止める（`「1」` の引用は文字列なので誤り）。
 - 同じく、`重み`・`weight` の宣言の値が 1 以上の整数（`weight_value`）でなければ `TranspileError::InvalidWeight`、`順番`・`index` の宣言の値が整数（`priority_value` と同じ規則）でなければ `TranspileError::InvalidOrder` で止める。受け継いで畳んだ後の並びに重みと順番の宣言が両方あれば、順番の属性の位置の `TranspileError::WeightWithOrder` で止める。番号の重なりは、全ファイルの登録がそろう辞書確定で調べる（[辞書確定](registry-search.md#辞書確定)）。
@@ -307,19 +309,21 @@ end
 
 #### init_scene の引数
 
-シーン関数の先頭の `act:init_scene` には、`SCENE` に続けて 3 つの定数を渡す。どれも [止まるエラーの表記](../reference/runtime-failures.md#止まるエラーの表記)で止まった場所を示すためだけのもので、出力・名前の検索には使わない。止まるエラーが起きない要求では、定数を渡して act に控える以外の仕事は増えない。受け取った側の控え方は [init_scene](internal-modules.md#init_scene) で扱う。
+シーン関数の先頭の `act:init_scene` には、`SCENE` に続けて 5 つの引数を渡す。書いた名前 2 つと行の対応は [止まるエラーの表記](../reference/runtime-failures.md#止まるエラーの表記)で止まった場所を示すためだけのもので、出力・名前の検索には使わない。登録名と `args` は、着いた時の柱と知らせに使う（[柱](talk-output.md#柱)）。受け取った側の控え方は [init_scene](internal-modules.md#init_scene) で扱う。
 
 | 引数 | 値 |
 | ---- | -- |
 | 2 つ目 | グローバルシーンの、辞書に書いた名前。別名で置き換える前・サニタイズする前の名前で、単独の `＊` 行では受け継いだ名前（`＊会話` なら `"会話"`。`PASTA.create_scene` に渡す名前とは別） |
 | 3 つ目 | ローカルシーンの、辞書に書いた名前（`・挨拶・1` なら `"挨拶・1"`）。`__start__` では `nil` |
-| 4 つ目 | 行の対応。`"<.pasta のファイル>\|<.lua の行>:<.pasta の行>,..."` の 1 行の文字列 |
+| 4 つ目 | ローカルシーンの登録名。生成した関数名と同じ（`・挨拶・1` の 1 つ目なら `"挨拶_1_1"`、暗黙の開始ブロックは `"__start__"`） |
+| 5 つ目 | シーン関数の引数の表 `args` |
+| 6 つ目 | 行の対応。`"<.pasta のファイル>\|<.lua の行>:<.pasta の行>,..."` の 1 行の文字列 |
 
 - 名前は `StringLiteralizer` で Lua の文字列にする（[文字列リテラルの表記選択](#文字列リテラルの表記選択)）。同じ名前のシーンが複数あっても、書いた名前だけを渡し、どれかを区別しない。
 - 行の対応に入れる `.lua` の行は、そのシーン関数の行（`function` の行から `end` まで）と、同じグローバルシーンのすべての Lua ブロックの行である。Lua ブロックはシーン関数の外（グローバルシーンの末尾）に出力されるため、ブロックの行は同じグローバルシーンのどのシーン関数の対応にも載る。`.lua` の行は整形した後の最終的な行番号、`.pasta` の行は記録した構文要素の始まりの行である。`function` の行は、そのローカルシーンの始まり（暗黙の開始ブロックでは最初の項目、名前付きローカルシーンでは `・` の行）に対応する。
 - 記録はソースマップと同じ（[ソースマップ生成の出入口](#ソースマップ生成の出入口)）。`LuaTranspiler::transpile_with_source_map` は、トランスパイルの間だけ小さな表（`LineRecorder`）に記録し、整形の後に `fill_line_maps` が各 `init_scene` の行の `)` の前へ文字列を埋める。行を足さないため、`.lua` の行番号は埋める前と変わらない。
 - `.pasta` のファイルは、ローダが渡すゴーストのフォルダーから見たパス（`dic\メイン.pasta`）である。メモリ上でトランスパイルする場合（テストなど）は、パースに渡した名前のまま入る。ファイルに `\` があると、文字列はロングブラケット（`[[…]]`）になる。読み解く側は最後の `|` で切る。
-- 引数を省いた `act:init_scene(SCENE)`（作者が Lua ブロックで書くシーン関数）も動く。そのときの止まるエラーの表記は、登録名から通し番号を落とした名前で場所を示し、`.pasta` の行は示さない。
+- 引数を省いた `act:init_scene(SCENE)`（作者が Lua ブロックで書くシーン関数）も動く。そのときの止まるエラーの表記は、登録名から通し番号を落とした名前で場所を示し、`.pasta` の行は示さない。登録名を渡さないので、着かず、柱を打たない。
 
 #### 動的コールのキー
 

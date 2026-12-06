@@ -122,3 +122,7 @@
 - **要件定義のモデル**: Opus（決まりは決まった。残るのは形の選び方で、推奨を付けられる）。
 - **分割の案**: 要らない。
 - **見つけた穴・古くなった記述**: 「Current State」と「測定（2026-11-20）」の行番号と行数（`act.lua` 857・339・350、`sakura_builder.lua` 690・456〜458、`scope_gen.rs` 498・376・395、`parse_scene.rs` 444・311、`ast/scene.rs` 235、`choice_select.lua` 73・51〜70）は、上の値に読み替える。
+
+## 申し送り（scene-stage-attributes より、2026-12-06 の設計ディスカッション）
+
+- `scene-stage-attributes` が触る所が増えた: `grammar.pest` の `attr_value` 1 か所（数字で始まる属性の値を囲まない文字列として読む）と、`act.lua` の `ACT_IMPL.line`（アクション行の頭の位置を控える 1 行）。ほかに `act.lua` の `init_scene`（引数に登録名と `args` を足す。行の対応は最後のまま）・`restore_scene`（深さ）・`ACT_IMPL.build`（頭で柱を差し込む）、`shiori/act.lua`・`shiori/entry.lua` の入口、`scope_gen.rs` の `init_scene` の行と属性の `quoted` の欄。同じウェーブに置かない。

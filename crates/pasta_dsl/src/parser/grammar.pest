@@ -183,7 +183,7 @@ actors_item  =  { id ~ ( s ~ set_marker ~ s ~ digit_id )? }
 attr  =  { attr_marker ~ ( attr_cond | attr_flag | key_attr ) ~ s }
 attrs = _{ attr+ }
 key_attr = { id ~ s ~ kv_marker ~ s ~ attr_value }
-attr_value = _{ number_literal | string_literal | attr_string }
+attr_value = _{ (number_literal ~ !(!( kv_marker | attr_marker | comment_marker ) ~ no_ws)) | string_literal | attr_string }
 attr_string = @ { !("「" | "\"") ~ ( !( kv_marker | attr_marker | comment_marker ) ~ no_ws )+ }
 // 条件とフラグ。属性の中でだけ ＞・＝ を比較として読む。右辺に変数は書けない
 attr_var_global = { var_marker ~ global_marker ~ id }

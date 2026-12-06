@@ -126,6 +126,7 @@ pub fn validate_ghost(input: &GhostInput, files: &BTreeMap<String, FileText>) ->
 
     findings.extend(transpile_rules::check(&parsed, &texts));
     findings.extend(cues::check(&parsed, &texts, config.cue_aliases.as_ref()));
+    findings.extend(cues::check_pillars(&parsed, &texts));
     let (scenes, found) = scenes::check(&parsed, &config.aliases);
     findings.extend(found);
 

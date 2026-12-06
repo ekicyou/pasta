@@ -77,6 +77,7 @@ pasta.shiori.sakura_builder  BUILDER.build(グループ化トークン, { spot_n
 | `pasta.shiori.appearance`（`crates/pasta_lua/pasta_scripts/pasta/shiori/appearance.lua`） | 外見状態の生成（`APPEARANCE.new`）・観測（`APPEARANCE.observe`）・復旧（`APPEARANCE.restore`）と、さくらスクリプトの単位の読み取り（`APPEARANCE.tag_at`。ビルダーが字の判定と `\c` の読み取りに使う）。状態を持たず、渡された状態の表をその場で更新する。`STORE` や `@pasta_*` を `require` しない |
 | `pasta.shiori.actor_style`（`crates/pasta_lua/pasta_scripts/pasta/shiori/actor_style.lua`） | 装いの状態の生成（`STYLE.new`）、話者の切り替えで出す戻すタグと装いのタグ（`STYLE.switch`）、内側のトークンの `\c`・`\x` の後の出し直し（`STYLE.through`）。状態を持たず、渡された状態の表をその場で更新する。タグの読み取りは `APPEARANCE.tag_at` だけを使い、`STORE` や `@pasta_*` を `require` しない |
 | `string.buffer` | 組立に使う文字列バッファ。LuaJIT の String Buffer Library を代わりの実装なしで直接使う（`crates/pasta_lua/tests/string_buffer_availability_test.rs` が在ることを確かめる） |
+| `pasta.pillar`（`crates/pasta_lua/pasta_scripts/pasta/pillar.lua`） | 着いたシーンの柱を控え、アクション行の在る 1 本へ差し込み、要求の出口で確定か取り消しにする。柱の登録・着いた時の知らせ・ロードの 3 つの口を持つ（[柱](#柱)） |
 | `pasta.failure`（`crates/pasta_lua/pasta_scripts/pasta/failure.lua`） | 失敗表記の `raw_script` トークンを積む報告の出口。`sakura_builder` は未登録の印を読む（[失敗の報告（pasta.failure）](internal-modules.md#失敗の報告pastafailure)） |
 | `pasta.store`（`crates/pasta_lua/pasta_scripts/pasta/store.lua`） | ビルドをまたいで保持する `STORE.actor_spots`（アクター名 → スポット）と `STORE.appearance`（外見状態）を持つ |
 
@@ -378,6 +379,44 @@ actor_spots   さくら = 0、うにゅう = 1        config.spot_newlines = 1.5
 - チェイントークの割り込みで差し替えた側の列は組み立てないので、そのト書きは比べも確定もされない。
 - 確定した値は `STORE.cue_state` に入り、ゴーストを読み込み直すと空になる。音量は `pasta.save` の `pasta_volume_*` にも書く。
 
+### 柱
+
+着いたシーンの柱は `pasta.pillar`（`PILLAR`）が打つ。作者から見た規則は [柱](../grammar/block-structure.md#柱) が正である。柱のトークンは `CUE.push` が積む `cue` で、組み立ては [ト書きの出力](#ト書きの出力) と同じである。
+
+**着いた時の判定**: `ACT_IMPL.init_scene` は、生成コードが登録名（`local_key`）を渡し、`act._call_depth` が `0` か `nil` のときだけ `PILLAR.arrive` を呼ぶ（[init_scene](internal-modules.md#init_scene)）。
+
+- `_call_depth` は、`restore_scene` が `fn` を呼ぶ間だけ 1 増える。途中の行の `＞`・`＠単語`・`＠関数`・`＠＊関数` はどれも `restore_scene` を通るので、その先と、その先の最後の行の `＞` では着かない。最後の行の `＞`（`act:call`）は深さを変えないので着く。
+- 再開は `init_scene` を呼ばないので着かない。手書きの `act:init_scene(SCENE)` は登録名を渡さないので着かない。
+- `arrive` は、NOTIFY の要求では何もしない。`PILLAR.collect` で、倉（`STORE.scene_attrs`）からグローバルシーン自身の並びにローカルシーンの並びを重ね、打つ名前（意味を知るト書き・別名表・登録された柱）の宣言だけに絞る。値は `quoted` を見て読む。柱が 0 個で知らせの受け手も 0 なら控えない。
+- 控えた着地は `act._pillar` に着いた順に並び、着いた時の `act.token` とその末尾の位置を持つ。
+
+**最初の 1 本まで待つ**: `ACT_IMPL.build` の頭の `PILLAR.settle` が、控えた着地をアクション行の在る 1 本へ差し込む。
+
+- 1 本の最後のアクション行の位置は、`act:line()` が控えた行の頭と、`talk`・`sakura_script`・`choice`・`actor` 付きの `raw_script` のトークンの位置の大きい方である。字の有無は見ない。
+- その位置より前に着いた着地と、前の 1 本から持ち越した着地（位置は先頭）を差し込む。アクション行が無い 1 本では差し込まず、着地を持ち越す。
+- 間にアクション行を挟まない続きの着地の中では、同じ名前の柱は最後に着いた着地の物だけを残す。
+- トークンは、`act.token` を一時の表に差し替えて `CUE.push`（登録された柱は受け手）で作り、着いた位置へ差し込む。受け手を呼ぶ間は `_call_depth` を 1 増やすので、受け手がシーンを呼んでも着かない。
+- `SHIORI_ACT_IMPL.build` は `cue_marks` を `ACT_IMPL.build` の後で読むので、柱の `時間で次へ` も同じ 1 本に効く。
+
+**確定と取り消し**: `SHIORI_ACT_IMPL.build` は、頭で `PILLAR.mark()` を取り、返す文字列が決まった後に `PILLAR.stage(self, script, mark)` で、この組み立てで差し込んだ着地にその文字列を結ぶ。空の文字列と `nil` は結ばない。チェイントークの割り込みが差し替えた時の、その act 自身の着地も結ばない。要求の出口の `PILLAR.commit_returned(req, response)`（`CUE_STATE.commit_returned` の次）が、着地を次のとおり決める。
+
+| 着地 | 決まり方 |
+| ---- | -------- |
+| 文字列に結んだ着地 | `CUE_STATE.returned` が真（返した応答に文字列が入った）なら確定、偽なら取り消し |
+| 差し込んだが結ばなかった着地 | 取り消し |
+| まだ差し込んでいない着地 | 流れ（`STORE.co_scene` か `pasta.shiori.event.callback` の `pending` のコルーチン）が残っていれば持ち越し、残っていなければ取り消し |
+
+**3 つの口**: 柱の働きを外から足すモジュールは、次の 3 つの口を使う。
+
+| 口 | 働き |
+| -- | ---- |
+| `PILLAR.register(name, fn)` | 柱を名前で登録する。`＄` で始まる名前・選び方の予約の 6 つ（`PILLAR.SELECT_KEYS`）・意味を知るト書きの名前・別名表の名前は拒み、誤りをログに出して偽を返す。同じ名前の 2 度目は置き換え、警告を出す。`fn(act, args, ctx)` は柱の位置で呼ばれ、積んだ物が柱の位置に入る。`args` は読んだ引数の並び、`ctx` は `load`・`global`・`local_key`・`scene_name`・`local_scene_name` |
+| `PILLAR.on_arrive(fn)` | 着いた時の知らせの受け手を足す。`fn(notice)` は登録した順に呼ばれる。`notice` の欄は `phase`（`"仮"`・`"確定"`・`"取り消し"`）・`id`・`global`・`local_key`・`scene_name`・`local_scene_name`・`args`・`act`。仮は `init_scene` の中で出し、確定と取り消しは要求の出口で着いた順に、仮と同じ `id` で出す。確定と取り消しの受け手の誤りはログに出し、応答を変えない |
+| `PILLAR.apply(act, global, local_key)` | ロードと巻き戻しで、シーンの階層の柱を今の 1 本の末尾へ打つ。待たず、知らせない。打つのは残る命令と登録された柱だけで、受け手の `ctx` は `load`（真）・`global`・`local_key` だけを持つ。階層に無い残る命令のうち、覚えた値の在る物（対象を持つ物と `音量` を除く）を引数なしで打って止め、階層に無い登録された柱は `args` を `nil` で呼ぶ。シーンが登録に無ければ何も打たずに偽を返す |
+
+- 知らせの受け手が 0 でも、柱と出力は変わらない。
+- 受け手は複数の流れの知らせを混ぜて受けるので、`id` で仮と確定・取り消しを対にする。
+
 ### さくらスクリプトの後処理
 
 `talk_to_script(actor, talk, column, line_ends)` は、`talk` が `nil` か空文字列なら空文字列を返す（`column` は書き換えない）。それ以外は次の順に処理する。
@@ -638,6 +677,7 @@ SSP 2.9.18 は、引数の無い `\c` の後の字を既定の表示で出す（
 - [choice-line-layout](https://github.com/ekicyou/pasta/tree/main/.kiro/specs/completed/choice-line-layout) — 選択肢を 1 行に 1 つずつ出す改行の配置と `choice_newlines`、台詞に書いた `\c` を吹き出しの消去に数える変更
 - [vertical-balloon-lines](https://github.com/ekicyou/pasta/tree/main/.kiro/specs/completed/vertical-balloon-lines) — 列を動かすタグでの budoux の数え直しと、1 回の出力の中の吹き出しごとの列の持ち越し（`put_break`）、`budoux_newlines`・`budoux_jump`・`after_choice_newlines`、単独の `\` の守り
 - [actor-display-style](https://github.com/ekicyou/pasta/tree/main/.kiro/specs/completed/actor-display-style) — アクターごとの装い（`font`）の出し入れと、1 つのスポットを複数のアクターで共有する出力
+- [scene-stage-attributes](https://github.com/ekicyou/pasta/tree/main/.kiro/specs/completed/scene-stage-attributes) — 柱（シーンに着いたときに出すト書き）の差し込みと、応答の出口での確定・取り消し
 
 ---
 

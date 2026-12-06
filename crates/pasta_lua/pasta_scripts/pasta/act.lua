@@ -10,6 +10,7 @@ local GLOBAL = require("pasta.global")
 local STORE = require("pasta.store")
 local WORD = require("pasta.word")
 local FAILURE = require("pasta.failure")
+local PILLAR = require("pasta.pillar")
 
 -- ============================================================================
 -- グループ化ローカル関数
@@ -202,10 +203,12 @@ end
 --- @param scene SceneTable SCENEテーブル
 --- @param scene_name string|nil グローバルシーンの書いた名前（無ければ nil）
 --- @param local_scene_name string|nil ローカルシーンの書いた名前（無ければ nil）
+--- @param local_key string|nil ローカルの登録名（グローバル自身は "__start__"。生成コードだけが渡す）
+--- @param args table|nil シーン関数の引数
 --- @param line_map string|nil 行の対応（読み解かずに控えるだけ）
 --- @return table save 永続変数テーブル
 --- @return table var アクションローカル変数テーブル
-function ACT_IMPL.init_scene(self, scene, scene_name, local_scene_name, line_map)
+function ACT_IMPL.init_scene(self, scene, scene_name, local_scene_name, local_key, args, line_map)
     if scene.__global_name__ then
         STORE.last_global_scene = scene.__global_name__
     end
@@ -216,6 +219,9 @@ function ACT_IMPL.init_scene(self, scene, scene_name, local_scene_name, line_map
     self.line_map = line_map
     -- 実行中のスレッドにこの act を対応させる（act を受け取らない ACT.num・ACT.str が引く）
     FAILURE.bind(self)
+    if local_key ~= nil and (self._call_depth or 0) == 0 then
+        PILLAR.arrive(self, scene, scene_name, local_scene_name, local_key, args)
+    end
     return self.save, self.var
 end
 
@@ -234,6 +240,10 @@ end
 --- @return Act self メソッドチェーン用
 function ACT_IMPL.line(self)
     self._seam_next = true
+    if self._line_buf ~= self.token then self._line_heads = {} end
+    self._line_buf = self.token
+    self._line_at = #self.token + 1
+    self._line_heads[#self._line_heads + 1] = self._line_at
     return self
 end
 
@@ -635,6 +645,7 @@ end
 --- @param self Act アクションオブジェクト
 --- @return table[]|nil グループ化されたトークン配列、またはnil（トークン0件時・すべて空の raw_script の時）
 function ACT_IMPL.build(self)
+    PILLAR.settle(self)
     local tokens = self.token
     self.token = {}
 
@@ -773,7 +784,9 @@ end
 function ACT_IMPL.restore_scene(self, fn, ...)
     local scene, scene_name, local_scene_name, line_map =
         self.current_scene, self.scene_name, self.local_scene_name, self.line_map
+    self._call_depth = (self._call_depth or 0) + 1
     return (function(...)
+        self._call_depth = self._call_depth - 1
         self.current_scene = scene
         self.scene_name, self.local_scene_name, self.line_map = scene_name, local_scene_name, line_map
         return ...

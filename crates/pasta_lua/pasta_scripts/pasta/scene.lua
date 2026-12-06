@@ -103,6 +103,7 @@ end
 --- @field key string 宣言は名前、条件・フラグは "＄名前" / "＄＊名前"
 --- @field op string|nil 条件だけ: ">=" "<=" ">" "<" "=" "!="
 --- @field value number|string|nil 宣言と条件だけ
+--- @field quoted boolean|nil 「」で囲んだ宣言の値だけ true（SCENE.attrs は写さない）
 
 --- シーンの属性を倉に書く（生成コードが PASTA.set_scene_attrs として呼ぶ）
 --- @param scene_table SceneTable PASTA.create_scene の戻り

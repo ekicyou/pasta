@@ -429,6 +429,7 @@ pasta.shiori.entry
   │           └→ pasta.scene・pasta.shiori.event.virtual_dispatcher
   ├→ pasta.shiori.res
   ├→ pasta.cue_state                       出口の CUE_STATE.commit_returned
+  ├→ pasta.pillar                          出口の PILLAR.commit_returned
   └→ pasta.global                            close_ghost・ゴースト終了・pause_auto_talk・自動トーク停止・resume_auto_talk・自動トーク再開 を追加
 ```
 
@@ -439,7 +440,7 @@ pasta.shiori.entry
 | 関数 | 動作 |
 | ---- | ---- |
 | `SHIORI.load(hinst, load_dir)` | 何もせず `true` を返す |
-| `SHIORI.request(req)` | `STOP.clear()` で前の要求の控えを空にしてから、`xpcall` の中で `EVENT.fire(req)` を呼ぶ。エラーは、文字列なら最初の 1 行を、そうでなければ `nil` を理由にし、控え（`STOP.take()`・`STOP.take_handler()`）と一緒に `STOP.response` に渡す。表記の応答が返ればそれを、`nil` なら `RES.err` で 500 応答を返す（`nil` の理由は `"Unknown error"` になる。[止まるエラーの控えと応答](#止まるエラーの控えと応答)）。どの応答も 1 つの出口を通り、返す前に `CUE_STATE.commit_returned(req, 応答)` が、その要求で控えた残る命令の値のうち、NOTIFY でない要求の 200 の本文に入ったもの（タグを出さない値だけの控えは 200・204）だけを確定し、控えを空にする（[ト書きの出力](talk-output.md#ト書きの出力)） |
+| `SHIORI.request(req)` | `STOP.clear()` で前の要求の控えを空にしてから、`xpcall` の中で `EVENT.fire(req)` を呼ぶ。エラーは、文字列なら最初の 1 行を、そうでなければ `nil` を理由にし、控え（`STOP.take()`・`STOP.take_handler()`）と一緒に `STOP.response` に渡す。表記の応答が返ればそれを、`nil` なら `RES.err` で 500 応答を返す（`nil` の理由は `"Unknown error"` になる。[止まるエラーの控えと応答](#止まるエラーの控えと応答)）。どの応答も 1 つの出口を通り、返す前に `CUE_STATE.commit_returned(req, 応答)` が、その要求で控えた残る命令の値のうち、NOTIFY でない要求の 200 の本文に入ったもの（タグを出さない値だけの控えは 200・204）だけを確定し、控えを空にする（[ト書きの出力](talk-output.md#ト書きの出力)）。続けて `PILLAR.commit_returned(req, 応答)` が、着いたシーンの柱を確定か取り消しにする（[柱](talk-output.md#柱)） |
 | `SHIORI.unload()` | 何もしない |
 
 `EVENT.fire(req)` は、振り分けの前に `BASEWARE.observe(req)` を呼ぶ。これは `basewareversion` のときだけ、その Reference0（版）・Reference1（名前）を `pasta.save` の `pasta_baseware_version`・`pasta_baseware_name` に書く。振り分けは変えない（判定の関数は [pasta.baseware](../lua/modules/pasta-baseware.md)）。振り分けは次の順である。

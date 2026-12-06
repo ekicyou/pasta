@@ -66,7 +66,7 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
     ///
     ///     function SCENE.__start__(act, ...)
     ///         local args = { ... }
-    ///         local save, var = act:init_scene(SCENE, "シーン名", nil, "行の対応")
+    ///         local save, var = act:init_scene(SCENE, "シーン名", nil, "__start__", args, "行の対応")
     ///         -- ...
     ///     end
     ///
@@ -192,7 +192,7 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
     /// ```lua
     /// function SCENE.シーン名_N(act, ...)
     ///     local args = { ... }
-    ///     local save, var = act:init_scene(SCENE, "書いたグローバル名", "書いたローカル名", "行の対応")
+    ///     local save, var = act:init_scene(SCENE, "書いたグローバル名", "書いたローカル名", "シーン名_N", args, "行の対応")
     ///     -- items...
     /// end
     /// ```
@@ -209,7 +209,7 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
     /// `generate_global_scene`'s JOIN-KEY ENCODING doc).
     ///
     /// `written_global_name` は作者が書いたグローバルシーン名（別名で置き換える前・記号を直す前。
-    /// 単独の `＊` 行は受け継いだ名前）。ローカル名とともに `init_scene` へ文字列で渡す。
+    /// 単独の `＊` 行は受け継いだ名前）。ローカル名・登録名とともに `init_scene` へ文字列で渡す。
     pub fn generate_local_scene(
         &mut self,
         scene: &LocalSceneScope,
@@ -243,15 +243,16 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
         // Session initialization: args and init_scene come first
         self.writeln("local args = { ... }")?;
         // 作者が書いた名前（別名・記号を直す前）を渡す。__start__ はローカル名の代わりに nil。
-        // 4 つ目の行の対応は、整形の後にトランスパイラがこの行の `)` の前へ埋める。
+        // 最後の行の対応は、整形の後にトランスパイラがこの行の `)` の前へ埋める。
         let local_name = match scene.name {
             Some(ref name) => StringLiteralizer::literalize(name)?,
             None => "nil".to_string(),
         };
         self.writeln(&format!(
-            "local save, var = act:init_scene(SCENE, {}, {})",
+            "local save, var = act:init_scene(SCENE, {}, {}, {}, args)",
             StringLiteralizer::literalize(written_global_name)?,
-            local_name
+            local_name,
+            StringLiteralizer::literalize(&fn_name)?
         ))?;
         let init_line = self.out_line;
 
@@ -484,6 +485,11 @@ fn append_set_scene_attrs(
             {
                 return Err(TranspileError::invalid_order(&a.span, &attr_value_text(v)));
             }
+            AttrBody::Decl(v @ AttrValue::String(_)) => format!(
+                "{{ key = {}, value = {}, quoted = true }}",
+                key,
+                attr_value_literal(v)?
+            ),
             AttrBody::Decl(v) => format!("{{ key = {}, value = {} }}", key, attr_value_literal(v)?),
             AttrBody::Cond { op, value } => format!(
                 "{{ key = {}, op = \"{}\", value = {} }}",

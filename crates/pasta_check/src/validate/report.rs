@@ -351,6 +351,14 @@ pub mod msg {
         )
     }
     pub fn cue_bad_args(e: &pasta_core::CueArgError) -> String {
+        let (name, why) = cue_arg_why(e);
+        format!("ト書き「！{name}」の引数が決まりに合いません: {why}")
+    }
+    pub fn pillar_bad_args(name: &str, e: &pasta_core::CueArgError) -> String {
+        let (_, why) = cue_arg_why(e);
+        format!("柱「＆{name}」の値が決まりに合いません: {why}")
+    }
+    fn cue_arg_why(e: &pasta_core::CueArgError) -> (&'static str, String) {
         use pasta_core::CueArgError::*;
         let (name, why) = match e {
             TargetNotAllowed { name } => (name, "対象は書けません".to_string()),
@@ -376,7 +384,7 @@ pub mod msg {
                 ),
             ),
         };
-        format!("ト書き「！{name}」の引数が決まりに合いません: {why}")
+        (name, why)
     }
     pub fn config_actor_font_unknown(actor: &str, attribute: &str) -> String {
         format!(

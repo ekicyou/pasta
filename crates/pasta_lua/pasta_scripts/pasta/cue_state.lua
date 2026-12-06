@@ -81,6 +81,25 @@ function CUE_STATE.commit(pending)
     end
 end
 
+local function is_notify(req)
+    return type(req) ~= "table" or type(req.method) ~= "string" or req.method:lower() == "notify"
+end
+
+local function status_of(response)
+    return type(response) == "string" and response:match("^SHIORI/%S+ (%d+) ")
+end
+
+--- NOTIFY でない 200 の応答に、組み立てた文字列が入ったか（CR・LF は空白として比べる）
+--- @param req table
+--- @param response string|nil
+--- @param script string
+--- @return boolean
+function CUE_STATE.returned(req, response, script)
+    if is_notify(req) or status_of(response) ~= "200" or type(script) ~= "string" then return false end
+    -- RES.build は Value の CR・LF を空白にする
+    return response:find((script:gsub("[\r\n]", " ")), 1, true) ~= nil
+end
+
 --- 要求の出口で、NOTIFY でなく 200 の本文に入った控えだけを確定する。控えはいつも空にする
 --- 空の文字列の控え（タグを出さない値だけの 1 本）は、NOTIFY でない 200・204 の応答の時に確定する
 --- @param req table
@@ -88,14 +107,12 @@ end
 function CUE_STATE.commit_returned(req, response)
     local list = staged
     staged = {}
-    if type(req) ~= "table" or type(req.method) ~= "string" or req.method:lower() == "notify" then return end
-    local status = type(response) == "string" and response:match("^SHIORI/%S+ (%d+) ")
+    if is_notify(req) then return end
+    local status = status_of(response)
     for _, s in ipairs(list) do
-        -- RES.build は Value の CR・LF を空白にする
-        local script = type(s.script) == "string" and s.script:gsub("[\r\n]", " ")
-        if script == "" then
+        if s.script == "" then
             if status == "200" or status == "204" then CUE_STATE.commit(s.pending) end
-        elseif script and status == "200" and response:find(script, 1, true) then
+        elseif CUE_STATE.returned(req, response, s.script) then
             CUE_STATE.commit(s.pending)
         end
     end

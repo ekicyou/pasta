@@ -120,6 +120,22 @@ describe("pasta.cue_state - 控えと確定", function()
     end)
 end)
 
+describe("pasta.cue_state - 返した応答に入ったか", function()
+    test("NOTIFY でない 200 の本文に入っていれば真（CR・LF は空白として比べる）", function()
+        expect(CUE_STATE.returned({ method = "get" }, ok_response("a b"), "a\nb")):toBe(true)
+    end)
+
+    test("入っていない・200 でない・応答なしは偽", function()
+        expect(CUE_STATE.returned({ method = "get" }, ok_response("x"), "s1")):toBe(false)
+        expect(CUE_STATE.returned({ method = "get" }, "SHIORI/3.0 204 No Content\r\n\r\n", "s1")):toBe(false)
+        expect(CUE_STATE.returned({ method = "get" }, nil, "s1")):toBe(false)
+    end)
+
+    test("NOTIFY は偽", function()
+        expect(CUE_STATE.returned({ method = "notify" }, ok_response("s1"), "s1")):toBe(false)
+    end)
+end)
+
 describe("pasta.cue_state - 区分の音量", function()
     test("無い・数でない・範囲の外は 100", function()
         fresh()

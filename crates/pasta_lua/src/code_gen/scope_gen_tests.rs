@@ -216,7 +216,7 @@ fn named_scene_uses_counter_suffix_and_skips_spot_init() {
     // Session initialization is always present.
     assert!(text.contains("local args = { ... }"), "{}", text);
     assert!(
-        text.contains(r#"local save, var = act:init_scene(SCENE, "会話", "会話")"#),
+        text.contains(r#"local save, var = act:init_scene(SCENE, "会話", "会話", "会話_2", args)"#),
         "{}",
         text
     );
@@ -539,18 +539,18 @@ fn local_scenes_with_same_sanitized_name_get_distinct_counters() {
     assert!(text.contains("function SCENE.挨拶_1_2(act, ...)"), "{text}");
     // init_scene には記号を直す前の書いた名前を渡す
     assert!(
-        text.contains(r#"act:init_scene(SCENE, "会話", "挨拶・1")"#),
+        text.contains(r#"act:init_scene(SCENE, "会話", "挨拶・1", "挨拶_1_1", args)"#),
         "{text}"
     );
     assert!(
-        text.contains(r#"act:init_scene(SCENE, "会話", "挨拶_1")"#),
+        text.contains(r#"act:init_scene(SCENE, "会話", "挨拶_1", "挨拶_1_2", args)"#),
         "{text}"
     );
 }
 
 /// 別名で置き換えた宣言名（`OnTalk`）は登録に使い、`init_scene` には書いた名前（`会話`）を
-/// 渡す。`__start__` はローカルシーン名の代わりに `nil` を渡す。
-/// 4 つ目の行の対応はトランスパイラが整形の後に埋めるので、生成器だけでは出ない。
+/// 渡す。`__start__` はローカルシーン名の代わりに `nil` を渡し、登録名と `args` を続ける。
+/// 最後の行の対応はトランスパイラが整形の後に埋めるので、生成器だけでは出ない。
 #[test]
 fn init_scene_receives_written_global_name_not_alias() {
     let attrs = Vec::<pasta_dsl::parser::Attr>::new();
@@ -578,8 +578,8 @@ fn init_scene_receives_written_global_name_not_alias() {
     assert_eq!(
         inits,
         vec![
-            r#"local save, var = act:init_scene(SCENE, "会話", nil)"#,
-            r#"local save, var = act:init_scene(SCENE, "会話", "挨拶")"#,
+            r#"local save, var = act:init_scene(SCENE, "会話", nil, "__start__", args)"#,
+            r#"local save, var = act:init_scene(SCENE, "会話", "挨拶", "挨拶_1", args)"#,
         ],
         "{text}"
     );
@@ -598,6 +598,7 @@ fn attr(key: &str, body: pasta_dsl::parser::AttrBody) -> pasta_dsl::parser::Attr
 
 /// 属性のあるグローバルと名前のあるローカルにだけ、同じ行の後ろへ `; ` で文が続く。
 /// 項目は宣言・条件・フラグの 3 形で、文字列は文字列化、整数・小数は数の字句のまま。
+/// 「」で囲んだ宣言の値にだけ `quoted = true` が付き、条件には付かない。
 #[test]
 fn attrs_follow_create_scene_on_the_same_line() {
     use pasta_dsl::parser::{AttrBody, AttrValue, CmpOp};
@@ -631,6 +632,13 @@ fn attrs_follow_create_scene_on_the_same_line() {
         attr("率", AttrBody::Decl(AttrValue::Float(1.5))),
         attr("零", AttrBody::Decl(AttrValue::Float(-0.0))),
         attr("＄済み", AttrBody::Flag),
+        attr(
+            "＄天気",
+            AttrBody::Cond {
+                op: CmpOp::Eq,
+                value: AttrValue::String("晴れ".into()),
+            },
+        ),
     ];
     let text = gen_to_string(|cg| cg.generate_global_scene(&scene, &scene.name, 1, &attrs));
     let line = text
@@ -643,8 +651,9 @@ fn attrs_follow_create_scene_on_the_same_line() {
         concat!(
             r#"local SCENE = PASTA.create_scene("会話"); "#,
             r#"PASTA.set_scene_attrs(SCENE, "__start__", { { key = "背景", value = "教室" }, "#,
-            r#"{ key = "題", value = "" }, { key = "＄＊経験値", op = ">=", value = 500 }, "#,
-            r#"{ key = "率", value = 1.5 }, { key = "零", value = 0 }, { key = "＄済み" } }); "#,
+            r#"{ key = "題", value = "", quoted = true }, { key = "＄＊経験値", op = ">=", value = 500 }, "#,
+            r#"{ key = "率", value = 1.5 }, { key = "零", value = 0 }, { key = "＄済み" }, "#,
+            r#"{ key = "＄天気", op = "=", value = "晴れ" } }); "#,
             r#"PASTA.set_scene_attrs(SCENE, "選択肢_1", { { key = "優先", value = 3 } })"#,
         ),
         "{text}"
