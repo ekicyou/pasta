@@ -11,7 +11,7 @@
 //! use pasta_lua::search;
 //!
 //! let lua = mlua::Lua::new();
-//! search::register(&lua, scene_registry, word_registry, SceneAliasTable::empty())?;
+//! search::register(&lua, scene_registry, word_registry, SceneAliasTable::empty(), SceneMatchMode::default())?;
 //!
 //! // Now Lua scripts can use:
 //! // local SEARCH = require "@pasta_search"
@@ -26,7 +26,7 @@ pub use context::{LocalSceneMatch, SceneLookup, SearchContext};
 pub use error::SearchError;
 
 use mlua::{Lua, Result as LuaResult, Table};
-use pasta_core::registry::{SceneAliasTable, SceneRegistry, WordDefRegistry};
+use pasta_core::registry::{SceneAliasTable, SceneMatchMode, SceneRegistry, WordDefRegistry};
 
 /// Create the `@pasta_search` module table.
 ///
@@ -38,6 +38,7 @@ use pasta_core::registry::{SceneAliasTable, SceneRegistry, WordDefRegistry};
 /// * `scene_registry` - SceneRegistry (from transpilation, or rebuilt by `finalize_scene`)
 /// * `word_registry` - WordDefRegistry (from transpilation, or rebuilt by `finalize_scene`)
 /// * `aliases` - Global scene name alias table (empty = no aliases)
+/// * `mode` - `[scene] match` mode
 ///
 /// # Returns
 /// A Lua UserData representing the `@pasta_search` module
@@ -46,9 +47,11 @@ pub fn loader(
     scene_registry: SceneRegistry,
     word_registry: WordDefRegistry,
     aliases: SceneAliasTable,
+    mode: SceneMatchMode,
 ) -> LuaResult<mlua::AnyUserData> {
     // Create SearchContext from registries
-    let context = SearchContext::with_aliases(scene_registry, word_registry, aliases);
+    let context =
+        SearchContext::with_aliases(scene_registry, word_registry, aliases).with_match_mode(mode);
 
     // Return the SearchContext directly as UserData
     // This allows SEARCH:method() calls to work correctly
@@ -65,6 +68,7 @@ pub fn loader(
 /// * `scene_registry` - SceneRegistry (from transpilation, or rebuilt by `finalize_scene`)
 /// * `word_registry` - WordDefRegistry (from transpilation, or rebuilt by `finalize_scene`)
 /// * `aliases` - Global scene name alias table (empty = no aliases)
+/// * `mode` - `[scene] match` mode
 ///
 /// # Returns
 /// The registered module (UserData)
@@ -73,8 +77,9 @@ pub fn register(
     scene_registry: SceneRegistry,
     word_registry: WordDefRegistry,
     aliases: SceneAliasTable,
+    mode: SceneMatchMode,
 ) -> LuaResult<mlua::AnyUserData> {
-    let module = loader(lua, scene_registry, word_registry, aliases)?;
+    let module = loader(lua, scene_registry, word_registry, aliases, mode)?;
 
     // Register in package.loaded for require "@pasta_search"
     let package: Table = lua.globals().get("package")?;

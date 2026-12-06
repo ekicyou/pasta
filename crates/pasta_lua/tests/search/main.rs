@@ -8,5 +8,6 @@ mod traced;
 
 mod module_test;
 mod scene_cond_search_test;
+mod scene_match_search_test;
 mod scene_pick_search_test;
 mod scene_search_test;

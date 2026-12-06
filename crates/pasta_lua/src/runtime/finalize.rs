@@ -308,7 +308,13 @@ pub fn finalize_scene_impl(lua: &Lua, aliases: &SceneAliasTable) -> LuaResult<bo
     let scene_registry = build_scene_registry(&scenes, &scene_attrs);
     let word_registry = build_word_registry(&word_entries);
 
-    let search = crate::search::register(lua, scene_registry, word_registry, aliases.clone())?;
+    let search = crate::search::register(
+        lua,
+        scene_registry,
+        word_registry,
+        aliases.clone(),
+        pasta_core::registry::SceneMatchMode::default(),
+    )?;
     // 番号の重なりは読み込みエラー。トランスパイル時の部品の生成では見ない
     search
         .borrow::<crate::search::SearchContext>()?
