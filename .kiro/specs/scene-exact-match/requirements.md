@@ -86,8 +86,8 @@ match = "exact"   # 既定は "prefix"。＞・イベントの受け口・OnTalk
 4. When 完全一致の候補が複数あるとき, the pasta shall 今の `＞` と同じく、シャッフル＆順次消費で 1 つを選び、`＆重み`・`＆順番` を効かせ、選び方が戻ったときの注意のログも出す。
 5. The pasta shall 完全一致の候補の順送りを、同じ名前の前方一致の順送りと別に持つ（`＞＞雑談` を呼んでも、`＞雑談` の次に選ばれるシーンは変わらない）。
 6. The pasta shall 完全一致の候補にも、場面の側の条件と `＆優先` の絞り込みを効かせる。
-7. If 名前の一致するシーンはあるが、条件を満たす候補が 1 つも無いとき, the pasta shall `＞` の条件漏れと同じく、止まるエラー「条件に合うシーンが無い」として扱う（2 段目で漏れたときは、今の `＞` と同じく 3〜5 段目へ進んでから決める）。
-8. If どの段にも名前の一致するものが無いとき, the pasta shall `＞` の見つからないときと同じく、トークを止めずに失敗表記とログの警告を出す（表記の飛び先は `＞＞名前` の形で示す）。
+7. If 名前の一致するシーンはあるが、条件を満たす候補が 1 つも無いとき, the pasta shall `＞` の条件漏れと同じく、止まるエラー「条件に合うシーンが無い」として扱う（2 段目で漏れたときは、今の `＞` と同じく 3〜5 段目へ進んでから決める。表記の飛び先は `＞＞名前` の形で示す）。
+8. If どの段にも名前の一致するものが無いとき, the pasta shall `＞` の見つからないときと同じく、トークを止めずに失敗表記とログの警告を出す（表記の飛び先は `＞＞名前` の形で示す。モードが完全一致のときの `＞名前` の表記は `＞名前` のまま）。
 9. The pasta shall `＞＞` を、シーンの探し方のモードに関係なく、いつも完全一致で探す。
 
 ### Requirement 3: シーンの探し方のモードの設定
@@ -107,7 +107,7 @@ match = "exact"   # 既定は "prefix"。＞・イベントの受け口・OnTalk
 1. While モードが完全一致のとき, when `＞名前` の Call を実行したとき, the pasta shall `＞＞名前` と同じく完全一致で探す（Requirement 2 の 1〜8 をそのまま当てる。動的な Call・引数つき・シーンの途中と末尾のすべて）。
 2. While モードが完全一致のとき, the pasta shall 外から `＞名前` と同じ探し方で呼ぶ `OnPastaCallFunction` も、完全一致で探す。
 3. While モードが完全一致のとき, the pasta shall SHIORI イベントの受け口のすべてで、イベント ID と完全一致するシーンだけを候補にする。受け口は次のとおり: `REG` にハンドラが無いイベントの探し方（シーン関数フォールバック）、`OnBoot`・`OnSysResume` の既定のハンドラ、撫で・つつきの 9 段目（`OnMouseDoubleClick`・`OnMouseMove` など）、`OnChoiceSelectEx` の既定のハンドラが最初に探す `＊OnChoiceSelectEx`、おすすめメニューのイベントの探し方（`＊OnBoot朝` は `OnBoot` の候補にならない）。
-4. While モードが完全一致のとき, the pasta shall ランダムトーク（OnTalk）と時報（OnHour）のシーンを、`OnTalk`・`OnHour` と完全一致するシーン（別名表で置き換わる `＊会話` を含む）だけから選ぶ（`＊OnTalk朝`・`＊OnHour12` は候補にならない）。
+4. While モードが完全一致のとき, the pasta shall ランダムトーク（OnTalk）のシーンを `OnTalk` と完全一致するシーン（別名表で置き換わる `＊会話` を含む）だけから選び、時報のシーンを今と同じ順に探す 4 つの名前（`時報HH`・`OnHourHH`・`時報その他`・`OnHourOther`。`HH` は 2 桁の時）のそれぞれと完全一致するシーンだけから選ぶ（`＊OnTalk朝`・`＊時報12朝`・`＊OnHour12朝` は候補にならない）。
 5. While モードが完全一致のとき, when 選択肢が選ばれたとき, the pasta shall 選択 ID と完全一致するシーンを、今と同じ順（選択肢を出したグローバルシーンの配下のローカルシーン、次にグローバルシーン）で探す。
 6. While モードが完全一致のとき, the pasta shall `＠シーン数（名前）`（`scene_count`）を、`＞名前` に合わせて完全一致の候補の数にする（「`＞名前` が選ぶ候補の数」の約束を保つ）。`＠シーン数完全一致（名前）` は、モードに関係なく完全一致の数のままにする。
 7. The pasta shall モードによって、単語 `＠` の探し方を変えない。
@@ -118,8 +118,8 @@ match = "exact"   # 既定は "prefix"。＞・イベントの受け口・OnTalk
 **Objective:** ゴースト作者として、前方一致のままでも、`OnInstallComplete` が `＊OnInstallCompleteAll` を、`OnMouseClick` が `＊OnMouseClickEx` を拾わないでほしい。名前の続く別のイベントのシーンを書いても、元のイベントの反応が壊れないようにするためである。
 
 #### Acceptance Criteria
-1. While モードが前方一致のとき, when SHIORI イベントの受け口（4.3 の受け口と、OnTalk・時報）がイベント ID でシーンを探すとき, the pasta shall 英大文字の続きのシーンを候補から外す（`OnInstallComplete` で `＊OnInstallCompleteAll` が、`OnMouseClick` で `＊OnMouseClickEx` が、`OnMouseEnter` で `＊OnMouseEnterAll` が、`OnTalk` で `＊OnTalkMorning` が外れる）。
-2. While モードが前方一致のとき, the pasta shall イベント ID のすぐ後ろが英大文字でない候補は、今までどおり候補に残す（`OnBoot` の `＊OnBoot朝`、`OnTalk` の `＊OnTalk_ギャル`・`＊OnTalk・Morning`、`OnHour` の `＊OnHour12`、イベント ID と等しい `＊OnInstallComplete` が残る）。
+1. While モードが前方一致のとき, when SHIORI イベントの受け口（4.3 の受け口と、OnTalk・時報）がイベント ID でシーンを探すとき, the pasta shall 英大文字の続きのシーンを候補から外す（`OnInstallComplete` で `＊OnInstallCompleteAll` が、`OnMouseClick` で `＊OnMouseClickEx` が、`OnMouseEnter` で `＊OnMouseEnterAll` が、`OnTalk` で `＊OnTalkMorning` が、時報の `OnHour12` で `＊OnHour12Am` が、`OnChoiceSelect` で `＊OnChoiceSelectEx` が外れる）。
+2. While モードが前方一致のとき, the pasta shall イベント ID のすぐ後ろが英大文字でない候補は、今までどおり候補に残す（`OnBoot` の `＊OnBoot朝`、`OnTalk` の `＊OnTalk_ギャル`・`＊OnTalk・Morning`、`OnHour12` の `＊OnHour12_朝`、イベント ID と等しい `＊OnInstallComplete` が残る）。
 3. The pasta shall 英大文字の続きかどうかを、照合用の名前で、イベント ID のすぐ後ろの 1 文字で決める。
 4. When 英大文字の規則で外した後に候補が 1 つも残らないとき, the pasta shall その受け口で名前の一致するシーンが無いときと同じ扱いにし、条件漏れ（止まるエラー）にしない（`＊OnInstallCompleteAll` しか無い辞書では、`OnInstallComplete` は今の「シーンが無い」と同じく何も返さない）。
 5. The pasta shall 英大文字の規則で外したシーンを、イベントの受け口の順送りのどの回でも選ばない（同じ名前の `＞` の前方一致の呼び出しと交互に起きても、外したシーンがイベントで選ばれることはない）。
@@ -152,7 +152,7 @@ match = "exact"   # 既定は "prefix"。＞・イベントの受け口・OnTalk
 #### Acceptance Criteria
 1. The pasta shall マニュアルの Call とジャンプの章（`grammar/call-jump.md`）に、`＞＞` の書き方と探し方（5 段の検索で比べ方だけが変わること、別名・条件・選び方の扱い、`＞` との違いの例）を載せる。
 2. The pasta shall マニュアルの `pasta.toml` の章（`reference/pasta-toml.md`）に、`[scene] match` の値・既定・完全一致になる範囲・誤りの扱いを載せる。
-3. The pasta shall マニュアルの SHIORI イベントの章（`lua/shiori-events.md`）の「イベント名で始まる名前のシーンも候補になる」の記述を、英大文字の規則（外れる例と残る例）と、完全一致のモードでの扱いに書き直す。
+3. The pasta shall マニュアルの SHIORI イベントの章（`lua/shiori-events.md`）の「イベント名で始まる名前のシーンも候補になる」の記述を、英大文字の規則（外れる例と残る例。SSP が `OnChoiceSelectEx` に応答の無いときに送る `OnChoiceSelect` が `＊OnChoiceSelectEx` を拾わなくなることも含む）と、完全一致のモードでの扱いに書き直す。
 4. The pasta shall 生成のスキルの references を、書き直したマニュアルの章から作り直す。
 5. The pasta shall 英大文字の規則による既定のモードの挙動の変化を、破壊的変更として扱い、次の版のリリースノートの「動きが変わる変更」に載るように記録する（`＊OnTalkMorning` のように英大文字を続けて書いた変化のシーンは、イベントで選ばれなくなること。直し方は `＊OnTalk_Morning` のように英大文字以外で続けるか、`＞＞` やモードを使うこと）。
 
@@ -172,10 +172,10 @@ match = "exact"   # 既定は "prefix"。＞・イベントの受け口・OnTalk
 
 1. **`pasta_check validate` が英大文字の規則で外れるシーンを知らせるか**（brief の Approach 5）: 仮定＝知らせない。`＊OnMouseClickEx` のように別のイベントとして書いたシーン（規則で正しく分かれた例）と、`＊OnTalkMorning` のように変化として書いたシーン（挙動が変わる例）を、名前から見分けられないため。知らせると、直った辞書にも注意が出る。破壊的変更はマニュアルとリリースノートで知らせる（8.3・8.5）。`＞＞` の行き先が無いときは、今の `＞` の注意を完全一致で出す（6.1）。
 2. **完全一致のモードで撫で・つつきの 9 段目をどう扱うか**（brief の Approach 5）: 仮定＝SHIORI イベントの受け口の 1 つとしてモードに従い、完全一致にする（4.3）。既定のモードでは英大文字の規則を当てる（5.1）。
-3. **`[scene.alias]` の置き換えとの順番**（brief の Approach 5）: 仮定＝別名の置き換えが先で、置き換えた名前をモードの比べ方で探す（2.3・4.4）。今の完全一致の部品と同じ順で、別名の規則（書いた名前が別名と完全に等しいときだけ置き換える）は変えない。
+3. **`[scene.alias]` の置き換えとの順番**（brief の Approach 5）: 確定（今の完全一致の部品の順で、別名の規則を変えない約束から自明）＝別名の置き換えが先で、置き換えた名前をモードの比べ方で探す（2.3・4.4）。今の完全一致の部品と同じ順で、別名の規則（書いた名前が別名と完全に等しいときだけ置き換える）は変えない。
 4. **完全一致のモードの `＠シーン数`**（`scene-count` の申し送り）: 仮定＝`＞` に合わせて完全一致の数にする（4.6）。
 5. **英大文字の範囲**: 仮定＝半角の `A`〜`Z` だけ。全角の英大文字（`＊OnTalkＭｏｒｎｉｎｇ`）は外さない。SHIORI のイベント ID は半角の英字で、全角は `朝` と同じ日本語の変化として書かれると読んだ。
 6. **英大文字の規則を当てる受け口の範囲**: 仮定＝4.3 の受け口に OnTalk と時報を足したもの（5.1）。brief の「`＊OnTalkMorning` の挙動が変わる」から、OnTalk も受け口に含むと読んだ。`OnPastaCallFunction`・選択 ID での選択肢の飛び先は `＞` の側として当てない（5.6）。
 7. **`OnPastaCallFunction` のモード**: 仮定＝マニュアルが「`＞名前` と同じ探し方」と約束しているので、完全一致のモードでは完全一致にする（4.2）。brief のモードの範囲の一覧には無い。
-8. **`match` の誤った値**: 仮定＝読み込みのエラーで止める（3.3）。小文字の `"prefix"`・`"exact"` だけを受ける。別名表の誤りと同じ扱いで、壊れた設定を警告で続けない方針に合わせた。
-9. **破壊的変更の記録の仕方**: 仮定＝完了の PR の件名に動きが変わる印（`!`）を付け、リリースノートの「動きが変わる変更」に載るようにする（8.5）。版は開発者が決める。
+8. **`match` の誤った値**: 確定（別名表の誤りと同じく、壊れた設定は止める原則から自明）＝読み込みのエラーで止める（3.3）。小文字の `"prefix"`・`"exact"` だけを受ける。別名表の誤りと同じ扱いで、壊れた設定を警告で続けない方針に合わせた。
+9. **破壊的変更の記録の仕方**: 確定（件名の `!` をリリースノートが振り分ける仕組みがもうある）＝完了の PR の件名に動きが変わる印（`!`）を付け、リリースノートの「動きが変わる変更」に載るようにする（8.5）。版は開発者が決める。
