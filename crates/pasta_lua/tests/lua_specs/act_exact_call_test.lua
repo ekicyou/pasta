@@ -138,3 +138,35 @@ describe("種類を運ぶ道・運ばない道", function()
         end)
     end)
 end)
+
+describe("SCENE.co_exec - 受け口の探し方", function()
+    test("L2・L5 に \"event\" を渡す", function()
+        with_search({}, function(calls)
+            expect(SCENE.co_exec(act_in_scene(), "OnBoot")):toBeNil()
+            expect(#calls):toBe(2)
+            expect(calls[1].how):toBe("event")
+            expect(calls[2].how):toBe("event")
+        end)
+    end)
+
+    test("条件漏れは見つからないと同じく nil", function()
+        with_search({ global = { nil, "unmet" } }, function()
+            expect(SCENE.co_exec(act_in_scene(), "OnBoot")):toBeNil()
+        end)
+    end)
+
+    test("SCENE.search は how を search_scene の 5 つ目へ渡す", function()
+        local saved = package.loaded["@pasta_search"]
+        local seen
+        package.loaded["@pasta_search"] = {
+            search_scene = function(_, _name, _scope, _var, _save, how)
+                seen = how
+                return nil
+            end,
+        }
+        local ok, err = pcall(SCENE.search, "OnBoot", nil, nil, "event")
+        package.loaded["@pasta_search"] = saved
+        if not ok then error(err, 0) end
+        expect(seen):toBe("event")
+    end)
+end)

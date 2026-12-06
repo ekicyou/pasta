@@ -177,9 +177,10 @@ end
 --- @param name string 検索するシーン名
 --- @param global_scene_name string|nil ローカル検索の場合のグローバルシーン名
 --- @param act Act|nil 渡せば act.var・act.save で条件を評価する。nil なら条件を見ない
+--- @param how nil|"exact"|"event" 呼び方の種類（nil はモードどおり、"event" は受け口の探し方）
 --- @return SceneSearchResult|nil 検索結果、またはnil
 --- @return "unmet"|nil miss 結果が nil で、名前に合うシーンはあるが条件を満たす候補が無いとき "unmet"
-function SCENE.search(name, global_scene_name, act)
+function SCENE.search(name, global_scene_name, act, how)
     if type(name) ~= "string" then
         return nil
     end
@@ -187,7 +188,7 @@ function SCENE.search(name, global_scene_name, act)
     -- @pasta_search を遅延ロード（初期化タイミング問題を回避）
     local SEARCH = require("@pasta_search")
 
-    local global_name, local_name = SEARCH:search_scene(name, global_scene_name, act and act.var, act and act.save)
+    local global_name, local_name = SEARCH:search_scene(name, global_scene_name, act and act.var, act and act.save, how)
 
     if not global_name then
         return nil, local_name
@@ -221,16 +222,16 @@ end
 
 --- シーン実行コルーチンを作成してコルーチンを返す。
 ---
---- act:find_scene() を使用してシーンを検索し、見つかった場合はシーン関数を
---- コルーチンでラップして返す。見つからない場合はnilを返す。
+--- イベントの受け口の探し方（act:find_handler の how = "event"）でシーンを検索し、
+--- 見つかった場合はシーン関数をコルーチンでラップして返す。見つからない・条件漏れのときは nil を返す。
 ---
---- @param act Act アクションオブジェクト（find_scene による名前解決に使用）
+--- @param act Act アクションオブジェクト（find_handler による名前解決に使用）
 --- @param name string 検索するシーン名
---- @param global_scene_name string|nil ローカル検索の場合のグローバルシーン名
---- @param attrs table|nil 属性テーブル（将来拡張用、現在は未使用）
+--- @param global_scene_name string|nil 未使用（互換性のため残す）
+--- @param attrs table|nil 未使用（互換性のため残す）
 --- @return thread|nil シーンコルーチン、またはnil
 function SCENE.co_exec(act, name, global_scene_name, attrs)
-    local fn = act:find_scene(name, global_scene_name, attrs)
+    local fn = act:find_handler("scene", name, nil, "event")
     if type(fn) ~= "function" then
         return nil
     end

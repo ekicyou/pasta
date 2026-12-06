@@ -178,20 +178,20 @@ describe("SCENE.search", function()
 end)
 
 describe("SCENE.co_exec", function()
-    --- find_scene / build を備えた最小 act スタブを生成
+    --- find_handler / build を備えた最小 act スタブを生成
     local function make_act(find_result, build_result)
         return {
-            find_scene = function(_self, _name, _scope, _attrs) return find_result end,
+            find_handler = function(_self, _mode, _name, _skip, _how) return find_result end,
             build = function(_self) return build_result end,
         }
     end
 
-    test("find_scene が nil を返すとき nil を返す", function()
+    test("find_handler が nil を返すとき nil を返す", function()
         local act = make_act(nil, nil)
         expect(SCENE.co_exec(act, "missing")):toBeNil()
     end)
 
-    test("find_scene が非関数を返すとき nil を返す", function()
+    test("find_handler が非関数を返すとき nil を返す", function()
         local act = make_act("not a function", nil)
         expect(SCENE.co_exec(act, "bad")):toBeNil()
     end)

@@ -83,7 +83,7 @@
   - _Dispatch: standard — 5 段の検索へ引数を通し失敗表記を分ける_
   - _Requirements: 1.4, 2.1, 2.2, 2.7, 2.8, 9.4_
 
-- [ ] 4.2 `SCENE.co_exec` を受け口の探し方にする
+- [x] 4.2 `SCENE.co_exec` を受け口の探し方にする
   - `SCENE.search` に末尾の `how` を足して検索へ渡す。`SCENE.co_exec` は `act:find_handler("scene", name, nil, "event")` で探し、関数ならコルーチンに包む（`unmet` は今どおり捨てる）
   - 受け口 7 か所・OnTalk・時報の呼ぶ側は変えない。REG のハンドラの呼ばれ方は変えない
   - `SCENE.co_exec` を差し替える既存の Lua のテストの act を `find_handler` を持つ形に直し、4.1 の Lua のテストに `SCENE.co_exec` が `"event"` を渡すことを足す
