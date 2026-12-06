@@ -20,7 +20,7 @@
 
 - ト書きの出力の形・別名表・残る命令の覚え方（`cue-command-runtime`）。
 - 走り方の意味・1 本の区切り方（`novel-talk-flow`）、控えと戻る仕組み（`novel-checkpoint-rollback`）、シーンの頭の `！転換` が柱を包む並べ替え（`novel-areka-output`）。
-- 文法とパーサーの変更（数で始まる値の並びは今の文法で書けない。未決事項 3）。
+- 文法とパーサーの、属性の値の数の読み方（`attr_value` の 1 か所。要件 14）のほかの変更。
 - 柱に対象（アクター）を書く構文。
 
 ## Boundary Commitments
@@ -42,7 +42,7 @@
 - 別名表の読み込みと検査、意味を知る 12 個の決まり（`CUE.KNOWN`・`KNOWN_CUES`）。
 - `＆再生モード` の値と意味、「今のシーン」の持ち方（`novel-talk-flow`）。控えの中身と戻し方（`novel-checkpoint-rollback`）。
 - シーンを選ぶ属性の働き（条件・優先・重み・順番）と、`SCENE.attrs` が返す形。
-- 文法（`grammar.pest`）とパーサー、`element_gen.rs`。
+- 文法（`grammar.pest`）の `attr_value` のほかの規則、パーサーのほかの所、`element_gen.rs`。
 - `sakura_builder.lua` と `cue.lua`（触らない）。
 
 ### Allowed Dependencies
@@ -125,7 +125,8 @@ crates/pasta_lua/
 
 ### Modified Files
 
-- `crates/pasta_lua/pasta_scripts/pasta/act.lua` — `init_scene` に `local_key`・`args` を足し（`line_map` は最後のまま）、深さ 0 なら `PILLAR.arrive` を呼ぶ 1 行。`restore_scene` で `self._call_depth` を増やして戻す。`ACT_IMPL.build` の頭で `PILLAR.settle(self)` を呼ぶ 1 行。`local PILLAR = require("pasta.pillar")`。
+- `crates/pasta_dsl/src/parser/grammar.pest` — `attr_value` の数の選択肢を「数の後に囲まない値の字が続かない時だけ」にする 1 か所（要件 14。例 `number_literal ~ !attr_string_char`）。パーサーのテストに `＆環境音：1、2`・`＆見出し：1話`・`＆待つ：500`・条件の属性の場合を足す。
+- `crates/pasta_lua/pasta_scripts/pasta/act.lua` — `ACT_IMPL.line` で、アクション行の頭の位置（`self._line_buf = self.token`・`self._line_at = #self.token + 1`）を控える 1 行。`init_scene` に `local_key`・`args` を足し（`line_map` は最後のまま）、深さ 0 なら `PILLAR.arrive` を呼ぶ 1 行。`restore_scene` で `self._call_depth` を増やして戻す。`ACT_IMPL.build` の頭で `PILLAR.settle(self)` を呼ぶ 1 行。`local PILLAR = require("pasta.pillar")`。
 - `crates/pasta_lua/pasta_scripts/pasta/shiori/act.lua` — `build` の頭で `PILLAR.mark()` を取り、返す前に `PILLAR.stage(self, script, mark)`。`cue_marks` を読む行を `ACT.IMPL.build` の後へ移す（柱の `時間で次へ` を同じ 1 本で読むため）。
 - `crates/pasta_lua/pasta_scripts/pasta/shiori/entry.lua` — `CUE_STATE.commit_returned` の隣に `PILLAR.commit_returned(req, response)` の 1 行。
 - `crates/pasta_lua/pasta_scripts/pasta/cue_state.lua` — 「返した応答に入ったか」の判定を `CUE_STATE.returned(req, response, script)` として外へ出し、`commit_returned` もそれを使う（判定を 2 か所に書かない）。
@@ -217,6 +218,7 @@ stateDiagram-v2
 | 11.1, 11.2, 11.3, 11.4 | 互換とテスト | 全体 | — | — |
 | 12.1, 12.2, 12.3, 12.4, 12.5 | マニュアルとスキル references | Manual | — | — |
 | 13.1, 13.2, 13.3, 13.4 | `pasta_check` の検査 | PillarCheck | `check_pillars` | — |
+| 14.1, 14.2, 14.3, 14.4, 14.5, 14.6 | 数字で始まる属性の値 | Grammar, Manual | `attr_value` | — |
 
 ## Components and Interfaces
 
@@ -228,6 +230,7 @@ stateDiagram-v2
 | EntryHook（`shiori/entry.lua`）・`CUE_STATE.returned` | SHIORI 層 | 要求の出口での確定と取り消し | 2.1, 2.5, 2.7, 9.4 | Pillar (P0) | Service |
 | Generator（`scope_gen.rs`） | 生成 | 登録名・引数・「」の印 | 4.4, 4.5, 4.8, 6.3, 6.6, 9.2 | — | — |
 | PillarCheck（`pasta_check` の `cues.rs`） | 検査 | 柱の値の静的な検査 | 13.1〜13.4 | `check_literal` (P0) | Service |
+| Grammar（`grammar.pest` の `attr_value`） | パーサー | 数字で始まる属性の値を囲まない文字列として読む | 14.1〜14.5 | — | — |
 | Manual | 文書 | 属性の節・内部設計 | 12.1〜12.5 | gen-skill-refs (P1) | — |
 
 ### Lua ランタイム
@@ -337,7 +340,7 @@ function PILLAR.collect(global, local_key) end
   4. 位置の大きい方から `act.token` へ差し込む（位置がずれないように）。
   5. 済んだ着地を `act._pillar` から外し（3.3）、`settled` の末尾へ移す。
   - 階層に無い名前には触らない（止めない。7.1・10.4）。戻す仕組みも持たない（7.3）。
-- **アクション行**（`is_action_line`）: `talk`・`sakura_script`・`choice`、アクター付きの `raw_script`（未登録のアクターの行の目印）。字の有無を見ない（2.4）。`cue` のトークン・アクター無しの `raw_script`（失敗の表記・`get_property` のタグ）・`surface`・`wait` などは数えない（2.3）。
+- **アクション行**: 生成コードがアクション行（と継続行）の頭に必ず出す `act:line()` が控えた位置（`act._line_buf`・`act._line_at`）を正とし、Lua から直に積んだ物のために、トークンの種類（`talk`・`sakura_script`・`choice`、アクター付きの `raw_script`）も併せて見る（`is_action_line`）。`L` は、`act._line_buf == act.token` の時の `act._line_at` と、種類で見た最後の位置の大きい方。字の有無を見ない（`さくら：＠表情（）` のように台詞のトークンを積まない行も数える。2.4）。`cue` のトークン・アクター無しの `raw_script`（失敗の表記・`get_property` のタグ）・`surface`・`wait` などは数えない（2.3）。
 - **stage**: `mark` より後の `settled` を取り出す。`act._interrupted`（割り込みが中断のトークン列に差し替えた）なら、その中の `act` 自身の着地は文字列に結ばない（応答に出ないので、出口で取り消す）。残りに `script` を結んで `staged` へ移す。
 - **commit_returned**: `staged` の着地は、`CUE_STATE.returned(req, response, script)` が真なら確定、偽なら取り消し。`settled` に残った着地（文字列に結ばれなかった物＝メニュー・素の組み立てだけの流れ）は取り消し。`act._pillar` に残った着地は、流れが残っていれば持ち越し、残っていなければ取り消す（2.1）。知らせは着いた順（`id` の順）に出す。最後に `settled`・`staged` を空にする。
 - **register**（8.1・8.4・8.5）: 名前が `＄` で始まる・選び方の予約の 6 つ（`PILLAR.SELECT_KEYS`）・`CUE.KNOWN` の名前・別名表の名前なら、`@pasta_log` に誤りを出して偽を返す。同じ名前の 2 度目は置き換え、警告を出して真を返す。
@@ -460,7 +463,7 @@ fn pillar_args(value: &AttrValue) -> Vec<LiteralArg>;
 
 - 見る属性: `FileItem::FileAttr`、`GlobalSceneScope::attrs`、各 `LocalSceneScope::attrs` の宣言のうち、名前が `KNOWN_CUES` に在る物。書いた位置ごとに 1 回（受け継ぎ後の並びは使わない。ファイル属性を重ねて報告しない）。
 - 照らし方: `check_literal(known, false, &pillar_args(value))`。対象は書けないので `has_target = false`（位置・重ね順・大きさ・透明度は `TargetRequired` になる）。
-- 報告: `FindingKind::CueBadArgs`・`msg::cue_bad_args(&e)`（ト書きと同じ重さと形）、行は属性の `span.start_line`、列はト書きと同じ `col_after_indent`。
+- 報告: `FindingKind::CueBadArgs`（ト書きと同じ重さと種類）、文言は柱向けの `msg::pillar_bad_args(name, &e)`（「柱「＆位置」の値が…」）、行は属性の `span.start_line`、列はト書きと同じ `col_after_indent`。
 - 見ない物: 別名表の名前（決まりが無い。ト書きでも引数を検査しない）・登録された柱（実行時に決まる）・ほかの名前の属性（13.3）。柱の名前を書いていない辞書の結果は変わらない（13.4）。
 - `mod.rs` の `cues::check` の隣で `findings.extend(cues::check_pillars(&parsed, &texts))`。
 
@@ -513,10 +516,11 @@ fn pillar_args(value: &AttrValue) -> Vec<LiteralArg>;
 | 「」で囲んだ空 | `＆曲：「」` | `{}`（6.5） |
 | 囲まない「なし」 | `＆曲：なし` | `{}`（6.1） |
 | 囲まない文字列 | `＆環境音：空調、遠い街` | `{ "空調", "遠い街" }`（6.2。区切りは `、`・`，`・`,`。空の要素は捨てる） |
-| 囲まない文字列（区切りなし） | `＆音量：曲、50` | `{ "曲", "50" }`（数の字は文字列のまま。決まりの検査は `tonumber` で読む） |
+| 囲まない文字列（区切りあり・数の字を含む） | `＆音量：曲、50` | `{ "曲", "50" }`（数の字は文字列のまま。決まりの検査は `tonumber` で読む） |
+| 数字で始まる囲まない文字列 | `＆環境音：1、2`・`＆転換：500、待つ` | `{ "1", "2" }`・`{ "500", "待つ" }`（要件 14 の文法の直しで読める） |
 
-- 数で始まる並び（`＆環境音：1、2`・`＆転換：500、待つ`）は、今の文法では構文の誤りになる（確かめ済み。未決事項 3）。
-- 囲まない並びの中の「」（`＆環境音：空調、「遠い、街」`）は字として扱う（未決事項 4）。
+- 数で始まる並び（`＆環境音：1、2`・`＆転換：500、待つ`）は、今の文法では構文の誤りになる（確かめ済み）。`attr_value` の 1 か所を直して読めるようにする（要件 14）。
+- 囲まない並びの中の「」（`＆環境音：空調、「遠い、街」`）は字のまま扱う（並びを分ける時に特別扱いしない）。区切りの字を含む値は、値全体を「」で囲んで 1 つの引数にする。
 
 ## Error Handling
 
@@ -565,22 +569,22 @@ fn pillar_args(value: &AttrValue) -> Vec<LiteralArg>;
 2. `＆曲：なし`・`＆曲：「なし」`・`＆環境音：空調、遠い街`・`＆待つ：500` は報告しない。別名表の名前・`＆見出し` は検査しない（13.3）。
 3. 柱の名前の無い辞書の検査結果が変わらない（13.4）。ランタイムと同じ値の例の表を使う。
 
-## 未決事項（設計ディスカッションへ）
+## 決まったこと（2026-12-06 の設計ディスカッション。全議題を推奨案で確定）
 
-各項目は、仮定を置いて設計に織り込み済みである。
-
-1. **要求の出口の入口（`shiori/entry.lua`）と、確定の時**: 確定を `CUE_STATE` と同じ「返した応答に入った時」にし、`entry.lua` に 1 行足す（brief が入口を足す先として挙げたのは `act.lua`・`sakura_builder.lua` で、`entry.lua` は挙げていない）。代わりの案は、組み立ての時に確定し、捨てた act の仮を取り消さない（9.4 に届かない）。
-2. **2.7 の「チェイントークに割り込んだシーン」の読み**: 今の仕組みでは、割り込んだシーンが台詞を出すと、その出力は中断のシーンのトークン列に差し替わって返らない。仮定: 出力が返る中断のシーン（`チェイントーク中断`）を着いたと数え、差し替えられた割り込んだシーンは取り消す（2.7 の「返った時だけ数える」に従う）。
-3. **数で始まる値の並び**: `＆環境音：1、2`・`＆転換：500、待つ`・`＆環境音：１２３abc` は、今の文法では構文の誤り（パーサーで確かめた）。文法は変えない範囲なので、仮定: マニュアルに「数で始まる並びは柱に書けない。ト書きで書く」と書く。文法を変えるなら別の spec。
-4. **囲まない並びの中の「」**: `＆環境音：空調、「遠い、街」` は 1 つの囲まない文字列として倉に入る。仮定: 中の「」は字のまま（ト書きのようには読まない）。先頭の要素を「」で囲むと構文の誤りになるので、要素ごとに囲む書き方は揃わない。
-5. **並びの空の要素**: `空調、、遠い街` や末尾の `、` の空の要素は捨てる（仮定）。
-6. **`init_scene` の引数の並び**: 登録名と `args` を `line_map` の前に足し、`line_map` を最後に保つ（`fill_line_maps` を変えずに済む）。4 つ目に行の対応を渡している手書きのテストは直す。代わりの案は、`line_map` を 4 つ目に残して `fill_line_maps` の差し込み位置を変える。
-7. **メニュー・捨てた act の仮**: 仮は着いた時に出し、出口で取り消す（出さない作りにはしない）。受け手は `id` で対にする。
-8. **登録された柱の受け手を呼ぶ時**: 差し込みの時（組み立ての中）に呼ぶので、後で捨てられる 1 本（メニュー・差し替えた割り込み）でも呼ばれる。仮定: 受け手は呼ばれた値を「この 1 本の仮の値」として扱い、残す状態は確定の知らせで改める（`CUE_STATE` の仮と確定と同じ考え）。
-9. **ロードの口で止める物**: 確定した値（`CUE_STATE.get`）だけを見る。同じ 1 本で先に積んだ仮の値は見ない（仮定）。
-10. **`pasta_check` の文言**: 柱の誤りも「ト書き「！曲」の引数が…」の文言のまま、属性の行を指す（13.2 の「同じ形」）。柱向けの文言（「柱「＆曲」…」）に分けるかは決める。
-11. **変更点の置き場（12.4）**: マニュアルに変更履歴のページが無いので、属性の節の「柱」の小節に 1 文で書き、リリースの見どころにも載せる（仮定）。
-12. **確定・取り消しの受け手の誤り**: `pcall` で受けてログに出し、応答を変えない（仮定）。
+1. **アクション行の見分け方**: `act:line()` が控えた位置を正とし、トークンの種類と併せて見る（「Pillar」の settle）。
+2. **確定の入口**: 要求の出口（`shiori/entry.lua`）に `PILLAR.commit_returned` の 1 行を足す。確定は `CUE_STATE` と同じ「返した応答に入った時」。
+3. **割り込み**: 実際に返った方（`チェイントーク中断` のシーン）を着いたと数え、出力を差し替えられた割り込みのシーンは取り消す（要件 2.7 の文言も直した）。
+4. **数字で始まる値**: 文法の `attr_value` を 1 か所直して読めるようにする（要件 14 を足した）。マニュアルに回避の書き方は載せない。
+5. **囲まない並びの中の「」**: 字のまま扱う。区切りの字を含む値は、値全体を「」で囲む。
+6. **登録された柱の受け手を呼ぶ時**: 差し込みの時に呼ぶ。受け手は渡された値を「この 1 本の仮の値」として扱い、残す状態は「確定」の知らせで改める。
+7. **`pasta_check` の文言**: 重さと種類はト書きと同じ（`CueBadArgs`）、文言は柱向け（`msg::pillar_bad_args`）（要件 13.2 の文言も直した）。
+8. **細かい仮定**: すべて設計のまま採る。
+   - 並びの空の要素は捨てる。
+   - `init_scene` は登録名と `args` を行の対応の前に足す（`fill_line_maps` は変えない）。
+   - メニューと捨てた act の「仮」は出してから取り消し、受け手は `id` で対にする。
+   - ロードの口は確定した値だけを見る。
+   - 変更点は属性の節の 1 文とリリースの見どころに書く。
+   - 「確定」「取り消し」の受け手の誤りは `pcall` で受けてログに出す。
 
 ## Performance & Scalability
 
