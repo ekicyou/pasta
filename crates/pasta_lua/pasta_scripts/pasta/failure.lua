@@ -23,6 +23,8 @@ FAILURE.LABEL = {
     NOT_ASSIGNABLE     = "代入できない値",
     SCENE_UNMET        = "条件に合うシーンが無い",
     NOT_TABLE          = "表にできない値",
+    BAD_CUE_ARGS       = "ト書きの引数が合わない",
+    CUE_NO_SPOT        = "対象のアクターが割り当てに無い",
 }
 
 local ESCAPE = { ["\\"] = "\\\\", ["%"] = "\\%", ["\r"] = " ", ["\n"] = " " }

@@ -319,6 +319,18 @@ pub(crate) struct SceneProbe {
     pub scene: Option<SceneSection>,
 }
 
+/// `[cue]` の読み取り専用プローブ。行は位置つきで受け、誤りの文言に行番号を入れる。
+#[derive(Debug, Deserialize)]
+pub(crate) struct CueSection {
+    pub alias: Option<std::collections::BTreeMap<String, toml::Spanned<toml::Value>>>,
+}
+
+/// pasta.toml 全体から `[cue]` だけを読むプローブ。
+#[derive(Debug, Deserialize)]
+pub(crate) struct CueProbe {
+    pub cue: Option<CueSection>,
+}
+
 /// 有効な別名表の出どころ（読み込み時のログ用）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SceneAliasSource {

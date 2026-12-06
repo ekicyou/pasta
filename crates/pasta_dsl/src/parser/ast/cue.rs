@@ -3,7 +3,7 @@
 //! `!id[@scoped_ident][(args)]` 形式のキューコマンド行を構造的に表現する AST ノード型。
 //! コマンド名の意味解釈は行わない（dola 側の責務）。
 
-use super::Span;
+use super::{Span, VarScope};
 
 // ============================================================================
 // CueCommandNode - Cue Command Line AST Node
@@ -58,8 +58,10 @@ pub struct CueCommandNode {
 pub struct ScopedName {
     /// アクター名（`:` 区切りの前半）。None の場合はグローバルスコープ
     pub actor: Option<String>,
-    /// 識別子名（`:` 区切りの後半、または全体）
+    /// 識別子名（`:` 区切りの後半、または全体）。`var` が Some なら変数の名前
     pub name: String,
+    /// 対象が変数（`＠＄名前`・`＠＄＊名前`・`＠＄０`）なら、そのスコープ
+    pub var: Option<VarScope>,
     /// ソース位置
     pub span: Span,
 }
@@ -75,7 +77,7 @@ pub struct ScopedName {
 ///
 /// # grammar.pest 対応
 ///
-/// `cue_arg = _{ cue_arg_at_ref | number_literal | string_literal | cue_arg_id }`
+/// `cue_arg = _{ cue_arg_at_ref | cue_arg_var | number_literal | string_literal | cue_arg_id }`
 ///
 /// # バリアント
 ///
@@ -84,6 +86,7 @@ pub struct ScopedName {
 /// - `Integer`: 整数リテラル（`number_literal` で小数点なし）
 /// - `Float`: 浮動小数点リテラル（`number_literal` で小数点あり）
 /// - `AtRef`: @参照（`cue_arg_at_ref`）
+/// - `Var`: 変数（`cue_arg_var`）
 #[derive(Debug, Clone, PartialEq)]
 pub enum CueArgToken {
     /// 識別子トークン（例: "normal", "yes", "shell"）
@@ -96,4 +99,6 @@ pub enum CueArgToken {
     Float(f64),
     /// @参照トークン（例: @name）— @ を除いた名前を保持
     AtRef(String),
+    /// 変数（`＄名前`・`＄＊名前`・`＄０`）
+    Var { name: String, scope: VarScope },
 }

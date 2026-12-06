@@ -1,6 +1,5 @@
--- set_property メソッドおよび escape_tag_arg 関数のテスト
+-- set_property メソッドのテスト（TAG.arg 経由のエスケープを含む）
 -- SHIORI_ACT_IMPL.set_property() のトークン生成・バリデーション・エスケープ・統合ビルドを検証する
--- escape_tag_arg は shiori/act.lua のローカル関数のため set_property 経由でのみ検証する
 local describe = require("lua_test.test").describe
 local test = require("lua_test.test").test
 local expect = require("lua_test.test").expect
@@ -111,10 +110,10 @@ describe("SHIORI_ACT_IMPL.set_property() - validation", function()
 end)
 
 -- ============================================================================
--- Group C: escape_tag_arg テスト（set_property 経由で検証）
+-- Group C: TAG.arg のエスケープ（set_property 経由）
 -- ============================================================================
 
-describe("escape_tag_arg() - via set_property token.text", function()
+describe("TAG.arg - via set_property token.text", function()
     test("バックスラッシュ \\ が \\\\ にエスケープされる", function()
         local act = new_act()
 

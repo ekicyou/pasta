@@ -105,10 +105,11 @@ load_with_config(base_dir, runtime_config)
 1. 全体を TOML の表として読む。
 2. `loader` キーを表から取り除き、`LoaderConfig` へ変換する。各キーは serde の既定値の関数で補われ、型の合わない値は解析エラーになる。`loader` キーが無ければ `LoaderConfig::default()` を使う。
 3. `[scene.alias]` から、有効な別名表（`scene_aliases`）とその出どころ（`scene_alias_source`）を決める。無ければ既定の表（`SceneAliasTable::builtin_default` の 7 件）を使う。あれば `SceneAliasTable::with_written` が、書いたキーの既定の別名だけを、書いた配列に置き換える（見出しだけなら既定の表と等しく、出どころも既定になる）。不正な表は解析エラーになり、起動を止める（不正の種類は [不変条件と制約](#不変条件と制約)、利用者向けの説明は [pasta.toml の `[scene]`](../reference/pasta-toml.md#sceneシーン名)）。
-4. 残りの表をすべて `custom_fields` とする。`[scene]` も書いたとおりに残り、既定の別名表は書き足さない。`[loader]` 以外のセクションはこの段階では型付きの値にしない。
-5. `[actor."名前"]` の `font` を、`actor_font::apply` が `pasta_core` の `ActorFont` で検査し、`custom_fields` の中で検査済みのタグ列の文字列に置き換える（`font = { color = "90,110,140", bold = true }` は `\f[color,90,110,140]\f[bold,1]`、空の表は空文字列）。属性の書いた順は、同じ内容を `toml::de::DeTable` で読み直して値の位置から取る。不正な `font` は解析エラーになり、起動を止める（不正の種類は [不変条件と制約](#不変条件と制約)）。同じ規則で `pasta_check validate` も `config-actor-font` を報告する（利用者向けの説明は [装い（font）](../reference/pasta-toml.md#装いfont)、出し入れは [トーク出力とアピアランス](talk-output.md#装いの出し入れ)）。
-6. `line_end_wait::check` が、`[talk]` と各 `[actor."名前"]` の行末のキーが整数かを確かめる。誤りは `[talk]` → アクター（名前順）→ キーの順に 1 つの解析エラーにまとめ、起動を止める。同じ規則で `pasta_check validate` も `config-line-end-wait` を報告する（利用者向けの説明は [行末の待ち](../reference/pasta-toml.md#行末の待ち)）。
-7. `apply_shiori_defaults` で SHIORI 用の既定値を補完する。
+4. `[cue.alias]` を `pasta_core` の `CueAliasTable::from_written` で確かめる（`check_cue_aliases`）。表は作るだけで捨て、書いたとおりの `[cue]` が `custom_fields` に残って Lua へ渡る（読むのは `pasta.cue`）。不正な行は、名前と行番号を入れた解析エラーになり、起動を止める（不正の種類は [不変条件と制約](#不変条件と制約)、利用者向けの説明は [pasta.toml の `[cue]`](../reference/pasta-toml.md#cueト書き)）。
+5. 残りの表をすべて `custom_fields` とする。`[scene]`・`[cue]` も書いたとおりに残り、既定の別名表は書き足さない。`[loader]` 以外のセクションはこの段階では型付きの値にしない。
+6. `[actor."名前"]` の `font` を、`actor_font::apply` が `pasta_core` の `ActorFont` で検査し、`custom_fields` の中で検査済みのタグ列の文字列に置き換える（`font = { color = "90,110,140", bold = true }` は `\f[color,90,110,140]\f[bold,1]`、空の表は空文字列）。属性の書いた順は、同じ内容を `toml::de::DeTable` で読み直して値の位置から取る。不正な `font` は解析エラーになり、起動を止める（不正の種類は [不変条件と制約](#不変条件と制約)）。同じ規則で `pasta_check validate` も `config-actor-font` を報告する（利用者向けの説明は [装い（font）](../reference/pasta-toml.md#装いfont)、出し入れは [トーク出力とアピアランス](talk-output.md#装いの出し入れ)）。
+7. `line_end_wait::check` が、`[talk]` と各 `[actor."名前"]` の行末のキーが整数かを確かめる。誤りは `[talk]` → アクター（名前順）→ キーの順に 1 つの解析エラーにまとめ、起動を止める。同じ規則で `pasta_check validate` も `config-line-end-wait` を報告する（利用者向けの説明は [行末の待ち](../reference/pasta-toml.md#行末の待ち)）。
+8. `apply_shiori_defaults` で SHIORI 用の既定値を補完する。
 
 `apply_shiori_defaults` は `custom_fields` の `[ghost]` に、書かれていないキー（`talk_interval_min`・`talk_interval_max`・`hour_margin`・`spot_newlines`・`choice_newlines`・`after_choice_newlines`・`line_newlines`）だけを `GhostConfig::default()` の値で書き足す。`[ghost]` が無ければ表を作って 7 キーとも入れる。書かれている値は上書きしないため、2 回適用しても結果は変わらない。あわせて `[actor]` が表として存在しなければ警告を 1 行出す（起動は止めない）。補完をここ 1 か所でだけ行うので、Rust 側の消費者と Lua 側（`@pasta_config`）は同じ補完後の値を見る。
 
@@ -358,7 +359,7 @@ ffi.load(name, ...)                                  … ラッパ（Lua）
 - 自己展開先は `profile/pasta/pasta_scripts` に固定されており、`lua_search_paths` からは独立している。検索パスからこのディレクトリを外すと、展開は行われてもフレームワークスクリプトは解決されない。
 - キャッシュの出力先（`transpiled_output_dir`）と検索パスも独立している。`pasta.scene.*` と `pasta.scene_dic` は検索パスを通して解決されるため、出力先を変えるときは検索パスにもそれを含める必要がある。また、検索パスで先に来るディレクトリに同じ相対パスのファイルがあれば、そちらが解決される。
 - ファイル検出は `profile/` 配下を常に除く。キャッシュや自己展開先が検出の対象になることはない。
-- 設定読込を失敗させるのは、`[loader]` の型の誤りと、不正な `[scene]`／`[scene.alias]` と、不正な `[actor."名前"]` の `font` だけである。`[scene]`／`[scene.alias]` の不正とは、型の合わない値（`scene`・`alias` が表でない、別名が文字列の配列でないなど）・空の名前・別名の重複・置き換え先を別名にも書いた表（連鎖）・既定の別名とのぶつかり・既定の別名を置き換え先に書いた表である。`font` の不正とは、知らない属性・型の合わない値・空の文字列・`]` か `\` を含む値・表でない `font` である。エラーの文言にはアクター名・属性名と、取れるときは行番号が入る。ほかのセクションの型の誤りは、使う時点でそのセクションが既定値になるだけで、エラーにも警告にもならない。
+- 設定読込を失敗させるのは、`[loader]` の型の誤りと、不正な `[scene]`／`[scene.alias]` と、不正な `[cue.alias]` と、不正な `[actor."名前"]` の `font` だけである。`[scene]`／`[scene.alias]` の不正とは、型の合わない値（`scene`・`alias` が表でない、別名が文字列の配列でないなど）・空の名前・別名の重複・置き換え先を別名にも書いた表（連鎖）・既定の別名とのぶつかり・既定の別名を置き換え先に書いた表である。`[cue.alias]` の不正とは、配列でも表でもない値・文字列の配列でない頭の並び・空の頭の並び・空文字列の頭・空の名前・真偽値でない `remain`・`tag` の無い表・予約の名前・`！` 行の名前として書けない名前・表でない `cue`／`alias` である。`font` の不正とは、知らない属性・型の合わない値・空の文字列・`]` か `\` を含む値・表でない `font` である。エラーの文言にはアクター名・属性名と、取れるときは行番号が入る。ほかのセクションの型の誤りは、使う時点でそのセクションが既定値になるだけで、エラーにも警告にもならない。
 - ランタイムの構築は `std` のワイド文字 API でモジュールを開くため、`require` の解決は設置パスの長さと文字種に依存しない。ゴースト作者のコードが直接呼ぶ `io.open` などは対象外である（[既知の制限](../reference/startup.md#3-既知の制限)）。
 - `ffi.load` の置き換えは `ffi` の表の `load` の 1 つだけを書き換え、LuaJIT のソースには手を入れない。元の `ffi.load` に渡すファイル名は ANSI で表せるものに限られ、表せなければ読む前に失敗させる。
 

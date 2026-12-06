@@ -405,3 +405,117 @@ fn test_has_cue_commands_constructed_global_scene_scope() {
     global.local_scenes.push(local);
     assert!(global.has_cue_commands());
 }
+
+// ============================================================================
+// 対象と引数の変数
+// ============================================================================
+
+fn only_cue(source: &str) -> CueCommandNode {
+    let cmds = parse_and_extract_cue_commands(source);
+    assert_eq!(cmds.len(), 1, "source: {source}");
+    cmds.into_iter().next().unwrap()
+}
+
+#[test]
+fn test_cue_target_variable_forms() {
+    let cases = [
+        ("＊テスト\n    ！合図＠＄０\n", "０", VarScope::Args(0)),
+        ("＊テスト\n    ！合図＠＄＊背景\n", "背景", VarScope::Global),
+        (
+            "＊テスト\n    ！合図＠＄名前（1）\n",
+            "名前",
+            VarScope::Local,
+        ),
+        (
+            "＊テスト\n    ！合図＠$名前 ＃コメント\n",
+            "名前",
+            VarScope::Local,
+        ),
+    ];
+    for (source, name, scope) in cases {
+        let s = only_cue(source).scope.expect("Should have scope");
+        assert_eq!(s.actor, None, "source: {source}");
+        assert_eq!(s.name, name, "source: {source}");
+        assert_eq!(s.var, Some(scope), "source: {source}");
+    }
+}
+
+#[test]
+fn test_cue_target_not_variable_stays_literal() {
+    let s = only_cue("＊テスト\n    ！合図＠＄０ｘ\n").scope.unwrap();
+    assert_eq!((s.actor, s.name.as_str(), s.var), (None, "＄０ｘ", None));
+
+    let s = only_cue("＊テスト\n    ！合図＠さくら:笑顔\n")
+        .scope
+        .unwrap();
+    assert_eq!(s.actor.as_deref(), Some("さくら"));
+    assert_eq!((s.name.as_str(), s.var), ("笑顔", None));
+
+    let s = only_cue("＊テスト\n    ！合図＠＄名前:笑顔\n")
+        .scope
+        .unwrap();
+    assert_eq!(s.actor.as_deref(), Some("＄名前"));
+    assert_eq!((s.name.as_str(), s.var), ("笑顔", None));
+}
+
+#[test]
+fn test_cue_arg_variable_forms() {
+    let cmd = only_cue("＊テスト\n    ！合図（＄１、＄＊名前 , $x ，＄０）\n");
+    assert_eq!(
+        cmd.args,
+        vec![
+            CueArgToken::Var {
+                name: "１".into(),
+                scope: VarScope::Args(1)
+            },
+            CueArgToken::Var {
+                name: "名前".into(),
+                scope: VarScope::Global
+            },
+            CueArgToken::Var {
+                name: "x".into(),
+                scope: VarScope::Local
+            },
+            CueArgToken::Var {
+                name: "０".into(),
+                scope: VarScope::Args(0)
+            },
+        ]
+    );
+}
+
+#[test]
+fn test_cue_arg_not_variable_stays_literal() {
+    let cmd = only_cue("＊テスト\n    ！合図（＄１００円、＄％x、＄＊）\n");
+    assert_eq!(
+        cmd.args,
+        vec![
+            CueArgToken::Ident("＄１００円".into()),
+            CueArgToken::Ident("＄％x".into()),
+            CueArgToken::Ident("＄＊".into()),
+        ]
+    );
+}
+
+#[test]
+fn test_cue_arg_digit_leading_bare_is_syntax_error() {
+    for source in [
+        "＊テスト\n    ！合図（01教室）\n",
+        "＊テスト\n    ！合図（001.png）\n",
+    ] {
+        assert!(parse_str(source, "test.pasta").is_err(), "source: {source}");
+    }
+    let cmd = only_cue("＊テスト\n    ！合図（「01教室」）\n");
+    assert_eq!(cmd.args, vec![CueArgToken::StringLiteral("01教室".into())]);
+}
+
+#[test]
+fn test_select_reading_unchanged() {
+    let cmd = only_cue("＊テスト\n    ！select（2.5）\n");
+    assert_eq!(
+        (cmd.command.as_str(), cmd.scope, cmd.args),
+        ("select", None, vec![CueArgToken::Float(2.5)])
+    );
+    let cmd = only_cue("＊テスト\n    ！select\n");
+    assert!(cmd.args.is_empty());
+}

@@ -77,7 +77,7 @@ metadata:
 | 属性             | `＆`   | `&`  | シーンの属性（書いた順に記録・`SCENE.attrs` で読める）。式の中では連結演算子 | `＆author：Alice`                                                         | [block-structure.md](references/block-structure.md#属性)・[markers.md](references/markers.md#属性マーカーと連結演算子) |
 | コメント         | `＃`   | `#`  | コメント行                           | `＃ メモ`                                                                 | [block-structure.md](references/block-structure.md#コメント)         |
 | アクター辞書     | `％`   | `%`  | アクター辞書定義・アクター指定行     | `％さくら`                                                                | [actor-dictionary.md](references/actor-dictionary.md)               |
-| キューコマンド   | `！`   | `!`  | 演出指示（`select` だけが有効）      | `！select(30)`                                                            | [block-structure.md](references/block-structure.md#キューコマンド行) |
+| キューコマンド   | `！`   | `!`  | ト書き（音・位置などをタグで出す）   | `！効果音（bell.wav）`                                                    | [block-structure.md](references/block-structure.md#キューコマンド行) |
 | コロン           | `：`   | `:`  | キー・値の区切り                     | `Alice：こんにちは`                                                       | [markers.md](references/markers.md#コロン)                          |
 | さくらスクリプト | （なし） | `\`  | 表情・タイミング制御                 | `\s[0]`                                                                   | [sakura-script.md](references/sakura-script.md)                     |
 

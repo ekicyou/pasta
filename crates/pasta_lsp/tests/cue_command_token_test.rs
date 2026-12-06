@@ -202,3 +202,40 @@ fn test_cue_parse_error_diagnostics() {
         result.diagnostics
     );
 }
+
+// ============================================================================
+// 変数の対象と引数
+// ============================================================================
+
+#[test]
+fn test_cue_scope_var_is_variable() {
+    for (source, len) in [
+        ("＊シーン\n  !emote@＄表情\n", 4),
+        ("＊シーン\n  !emote@$*表情\n", 5),
+        ("＊シーン\n  !emote@＄０(x)\n", 3),
+    ] {
+        let decoded = decode_tokens(&AnalysisEngine::analyze(source));
+        let ct = cue_tokens_on_line(&decoded, 1);
+        assert_eq!(ct[2], (1, 8, len, token_type::VARIABLE), "{source}: {ct:?}");
+    }
+}
+
+#[test]
+fn test_cue_arg_var_is_variable() {
+    let source = "＊シーン\n  !bgm(＄曲、 $*音量, ＄１)\n";
+    let decoded = decode_tokens(&AnalysisEngine::analyze(source));
+    let ct = cue_tokens_on_line(&decoded, 1);
+
+    assert_eq!(ct[3], (1, 7, 2, token_type::VARIABLE), "{ct:?}");
+    assert_eq!(ct[4], (1, 11, 4, token_type::VARIABLE), "{ct:?}");
+    assert_eq!(ct[5], (1, 17, 2, token_type::VARIABLE), "{ct:?}");
+    assert_eq!(ct[6].3, token_type::OPERATOR, "{ct:?}");
+}
+
+#[test]
+fn test_cue_arg_var_followed_by_text_stays_ident() {
+    let source = "＊シーン\n  !msg(＄１００円)\n";
+    let decoded = decode_tokens(&AnalysisEngine::analyze(source));
+    let ct = cue_tokens_on_line(&decoded, 1);
+    assert_eq!(ct[3].3, token_type::CUE_COMMAND, "{ct:?}");
+}

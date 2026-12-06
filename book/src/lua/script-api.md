@@ -200,6 +200,24 @@ act:talk(act.さくら.actor, "えっ")
 act:surface(5):wait(500):talk(act.さくら.actor, "驚いた！"):newline()
 ```
 
+### ト書き
+
+```lua
+act:cue(name, target, argv, refs) -> act
+```
+
+- [キューコマンド行](../grammar/block-structure.md#キューコマンド行)（`！` 行）と同じ規則で、ト書きを積む。DSL の `！名前＠対象（引数…）` は `act:cue("名前", "対象", { n = 数, 引数… })` になる。
+- `name` はト書きの名前、`target` は対象（無ければ `nil`）である。
+- `argv` は引数の並びで、`n` に数を持つ。`n` を省くと `#argv` の数になる。引数は文字列か数で、`{ cue_word = "名前" }` と書くと単語を引いた値になる。
+- `refs` は、失敗の報告に使う変数の経路である。生成コードが付け、手書きの Lua では省く。
+- 対象か引数が文字列でも数でもないとき、または [pasta が意味を知るト書き](../grammar/block-structure.md#pasta-が意味を知るト書き)の決まりに合わないときは、積まずに失敗を報告する（[実行時の失敗の出力](../reference/runtime-failures.md)）。
+- ベースウェアごとに出す物を変えるときは、[pasta.baseware](modules/pasta-baseware.md) で判定する。
+
+```lua
+act:cue("効果音", nil, { n = 1, "se_bell.wav" })
+act:cue("透明度", "うにゅう", { n = 1, 50 })
+```
+
 ### スポット操作
 
 | メソッド | 内容 | 戻り値 |

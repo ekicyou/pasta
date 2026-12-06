@@ -336,6 +336,7 @@ async function runTests(): Promise<void> {
   // --- Dynamic Word Reference Tests ---
   const WORD_SCOPE = 'markup.inline.raw.string.pasta';
   const VAR_REF_SCOPE = 'variable.other.reference.pasta';
+  const STRING_SCOPE = 'string.quoted.other.pasta';
 
   test('動的単語参照 ＠＄x の ＠ を含む範囲が単語参照スコープ', () => {
     expect(scopeCoversExactly('　さくら：＠＄x　です', '＠＄x', WORD_SCOPE), '＠＄x should be one word-ref range');
@@ -461,10 +462,12 @@ async function runTests(): Promise<void> {
     );
   });
 
-  test('既存: 代入行の右辺の動的参照は行全体の変数スコープのまま', () => {
-    const line = '＄x＝＠＄y';
-    expect(scopeCoversExactly(line, 'x＝＠＄y', 'variable.other.pasta'), 'assignment body stays variable.other.pasta');
+  test('代入行の右辺: 本体は変数スコープ、「」なしの文字列の部分だけ文字列スコープ', () => {
+    const line = '＄x＝＠＄y＆abc';
+    expect(scopeCoversExactly(line, 'x＝＠＄y＆abc', 'variable.other.pasta'), 'assignment body stays variable.other.pasta');
+    expect(scopeCoversExactly(line, 'abc', STRING_SCOPE), 'bare string gets the string scope');
     expect(!hasScope(tokenizeLine(line).tokens, WORD_SCOPE), 'assignment line must not get inline word-ref scope');
+    expect(!hasScope(tokenizeLine('＄x＝＠＄y').tokens, STRING_SCOPE), 'dynamic ref is not a string');
   });
 
   // --- String Concat Operator Tests ---
@@ -494,6 +497,43 @@ async function runTests(): Promise<void> {
     const attr = ['source.pasta', 'meta.attribute.pasta', 'keyword.other.marker.pasta'];
     expect(sameScopes(scopesAt('  ＆author：Test', '＆'), attr), 'full-width attribute marker');
     expect(sameScopes(scopesAt('  &author:Test', '&'), attr), 'half-width attribute marker');
+  });
+
+  test('ト書きの引数の変数は変数参照スコープ', () => {
+    const line = '　！c（＄曲、＄＊音量 , $1）';
+    for (const v of ['＄曲', '＄＊音量', '$1']) {
+      expect(scopeCoversExactly(line, v, VAR_REF_SCOPE), `${v}: variable reference`);
+    }
+    expect(scopeCoversExactly('　！c（＄１００円）', '＄１００円', 'entity.name.tag.pasta'), 'var followed by text stays ident');
+    expect(scopeCoversExactly('　！c（＄％x）', '＄％x', 'entity.name.tag.pasta'), 'property stays ident');
+  });
+
+  test('ト書きの対象の変数は変数参照スコープ', () => {
+    expect(scopeCoversExactly('　！c＠＄表情（x）', '＄表情', VAR_REF_SCOPE), 'local target');
+    expect(scopeCoversExactly('　！c＠$*表情', '$*表情', VAR_REF_SCOPE), 'global target');
+  });
+
+  test('代入の右辺の「」なしの文字列はト書きの文字の引数と同じスコープ', () => {
+    expect(scopeCoversExactly('＄x＝さくら', 'さくら', STRING_SCOPE), 'bare string');
+    expect(scopeCoversExactly('　＄＊x ＝ bgm.ogg ＃c', 'bgm.ogg', STRING_SCOPE), 'bare string before comment');
+    const e = '＄x＝＄y＋abc１－１';
+    expect(scopeCoversExactly(e, 'abc１', STRING_SCOPE), 'bare string in expression');
+    for (const t of ['x', '＄y', '－１']) {
+      expect(!scopesAt(e, t).includes(STRING_SCOPE), `${t} is not a string`);
+    }
+    expect(!scopesAt('$x=@f(1)', 'f').includes(STRING_SCOPE), 'function call is not a string');
+    expect(!scopesAt('＄x＝＄％name', 'name').includes(STRING_SCOPE), 'property is not a string');
+  });
+
+  test('＞ の引数の「」なしの文字列はト書きの文字の引数と同じスコープ', () => {
+    const line = '　＞会話（さくら、名前：うにゅう） ＃c';
+    expect(scopeCoversExactly(line, 'さくら', STRING_SCOPE), 'positional bare string');
+    expect(scopeCoversExactly(line, 'うにゅう', STRING_SCOPE), 'keyword bare string');
+    for (const t of ['会話', '名前']) {
+      expect(!scopesAt(line, t).includes(STRING_SCOPE), `${t} is not a string`);
+    }
+    expect(scopeCoversExactly(line, '会話（さくら、名前：うにゅう）', 'keyword.control.pasta'), 'call body');
+    expect(!hasScope(tokenizeLine('　＞次の会話').tokens, STRING_SCOPE), 'scene name is not a string');
   });
 
   test('台詞の中の ＆ の表示は不変（全角・半角）', () => {

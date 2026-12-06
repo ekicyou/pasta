@@ -372,7 +372,7 @@ fn builtin_names_are_listed() {
             "おすすめ区切り"
         ]
     );
-    assert_eq!(ACT_METHODS.len(), 28);
+    assert_eq!(ACT_METHODS.len(), 29);
     assert!(ACT_METHODS.contains(&"call_restore"));
     assert!(!ACT_METHODS.contains(&"__index"));
     assert_eq!(
@@ -769,6 +769,12 @@ fn unknown_dictionary_contents_skip_references_with_matching_reasons() {
         (
             "[scene.alias] の誤り",
             toml("[scene.alias]\nOnTalk = [\"会話\", \"\"]\n"),
+            vec![a()],
+            vec![Config],
+        ),
+        (
+            "[cue.alias] の誤り",
+            toml("[cue.alias]\nselect = [\"bind\"]\n"),
             vec![a()],
             vec![Config],
         ),

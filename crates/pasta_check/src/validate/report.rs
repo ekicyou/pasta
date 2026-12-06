@@ -29,6 +29,7 @@ pub enum FindingKind {
     ConfigSyntax,
     ConfigLoaderType,
     ConfigSceneAlias,
+    ConfigCueAlias,
     ConfigActorFont,
     ConfigLineEndWait,
     CalendarInvalid,
@@ -48,6 +49,8 @@ pub enum FindingKind {
     TranspileInvalidWeight,
     TranspileInvalidOrder,
     TranspileWeightWithOrder,
+    CueUnknownName,
+    CueBadArgs,
     ModulePastaCollision,
     ModuleLuaCollision,
     ModuleLuaShadowed,
@@ -73,6 +76,7 @@ impl FindingKind {
             PatternIgnored
             | PatternNotPasta
             | NoDictionaryFiles
+            | CueUnknownName
             | ModuleLuaShadowed
             | GlobalSceneCollision
             | LocalSceneCollision
@@ -165,9 +169,8 @@ pub(crate) fn skip_reasons(findings: &[Finding]) -> Vec<SkipReason> {
             // pasta.toml を読めないのは設定の誤り。ほかのパス（渡し忘れを含む）は読めない辞書ファイル
             FileUnreadable if f.path == super::input::PASTA_TOML => Some(SkipReason::Config),
             FileNotUtf8 | FileUnreadable => Some(SkipReason::UnreadableFile),
-            ConfigSyntax | ConfigLoaderType | ConfigPatternInvalid | ConfigSceneAlias => {
-                Some(SkipReason::Config)
-            }
+            ConfigSyntax | ConfigLoaderType | ConfigPatternInvalid | ConfigSceneAlias
+            | ConfigCueAlias => Some(SkipReason::Config),
             _ => None,
         })
         .collect();
@@ -337,6 +340,43 @@ pub mod msg {
     /// `[scene]`・`[scene.alias]` が表でない、値が文字列の配列でない
     pub fn config_scene_alias_type(toml_desc: &str) -> String {
         format!("[scene.alias] の型が違います: {toml_desc}")
+    }
+    /// `[cue]`・`[cue.alias]` が表でない
+    pub fn config_cue_alias_type(toml_desc: &str) -> String {
+        format!("[cue.alias] の型が違います: {toml_desc}")
+    }
+    pub fn cue_unknown_name(name: &str) -> String {
+        format!(
+            "ト書き「！{name}」は pasta.toml の [cue.alias] にも pasta が意味を知るト書きにもありません。名前がそのままタグの頭になります"
+        )
+    }
+    pub fn cue_bad_args(e: &pasta_core::CueArgError) -> String {
+        use pasta_core::CueArgError::*;
+        let (name, why) = match e {
+            TargetNotAllowed { name } => (name, "対象は書けません".to_string()),
+            TargetRequired { name } => (name, "対象にアクターが要ります".to_string()),
+            Count { name, got } => (name, format!("引数の数が合いません（{got} 個）")),
+            NotNumber { name, index, arg } => (
+                name,
+                format!("{index} 番目の引数「{arg}」が数ではありません"),
+            ),
+            OutOfRange { name, index, arg } => {
+                (name, format!("{index} 番目の引数「{arg}」が範囲の外です"))
+            }
+            NotChoice {
+                name,
+                index,
+                arg,
+                expected,
+            } => (
+                name,
+                format!(
+                    "{index} 番目の引数「{arg}」は {} のどれかです",
+                    expected.join("・")
+                ),
+            ),
+        };
+        format!("ト書き「！{name}」の引数が決まりに合いません: {why}")
     }
     pub fn config_actor_font_unknown(actor: &str, attribute: &str) -> String {
         format!(

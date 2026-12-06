@@ -74,6 +74,7 @@ metadata:
 | [enc.md](references/enc.md) | 生成（マニュアルから） | [@enc](https://ekicyou.github.io/pasta/lua/modules/enc.html) | UTF-8 ⇔ ANSI の文字コード変換 |
 | [pasta-log.md](references/pasta-log.md) | 生成（マニュアルから） | [@pasta_log](https://ekicyou.github.io/pasta/lua/modules/pasta-log.html) | ロギング（trace/debug/info/warn/error） |
 | [toml.md](references/toml.md) | 生成（マニュアルから） | [@toml](https://ekicyou.github.io/pasta/lua/modules/toml.html) | TOML の文字列を Lua の表に変える（`decode` のみ） |
+| [pasta-baseware.md](references/pasta-baseware.md) | 生成（マニュアルから） | [pasta.baseware](https://ekicyou.github.io/pasta/lua/modules/pasta-baseware.html) | ベースウェアの名前・版・areka かどうかの判定 |
 | [shiori-events.md](references/shiori-events.md) | 生成（マニュアルから） | [SHIORI イベントとハンドラ](https://ekicyou.github.io/pasta/lua/shiori-events.html) | `REG`・`RES`・主要イベント・シーン関数フォールバック・仮想ディスパッチャ |
 | [startup.md](references/startup.md) | 生成（マニュアルから） | [起動シーケンスとモジュール解決](https://ekicyou.github.io/pasta/reference/startup.html) | モジュール検索パス・起動シーケンス・既知の制限・起動しないときの調べ方 |
 | [script-api.md](references/script-api.md) | 生成（マニュアルから） | [スクリプト用ランタイム API](https://ekicyou.github.io/pasta/lua/script-api.html) | ACT・WORD・GLOBAL・SAVE のスクリプト向け API |
@@ -152,9 +153,9 @@ end                                           -- 終了時に自動で出力（�
 
 ## §4 Runtime API
 
-Rust組み込みモジュールの完全APIリファレンス。モジュールの一覧と共通事項は [references/modules-index.md](references/modules-index.md)、各モジュールは 1 モジュール 1 ファイル。`@pasta_search`（シーン・単語の前方一致検索、テスト用セレクタ）、`@pasta_persistence`（セーブデータ永続化）、`@pasta_config`（`pcall`必須）、`@pasta_sakura_script`（ウェイト挿入・自動改行）、`@enc`（UTF-8⇔ANSI）、`@pasta_log`（ロギング、trace/debug/info/warn/error）、`@toml`（TOML の decode）。
+Rust組み込みモジュールの完全APIリファレンス。モジュールの一覧と共通事項は [references/modules-index.md](references/modules-index.md)、各モジュールは 1 モジュール 1 ファイル。`@pasta_search`（シーン・単語の前方一致検索、テスト用セレクタ）、`@pasta_persistence`（セーブデータ永続化）、`@pasta_config`（`pcall`必須）、`@pasta_sakura_script`（ウェイト挿入・自動改行）、`@enc`（UTF-8⇔ANSI）、`@pasta_log`（ロギング、trace/debug/info/warn/error）、`@toml`（TOML の decode）。同梱の Lua モジュール `pasta.baseware`（ベースウェアの名前・版・areka の判定）も同じ章群にある。
 
-> 📖 詳細: [references/modules-index.md](references/modules-index.md)（一覧）／[pasta-search.md](references/pasta-search.md)・[pasta-persistence.md](references/pasta-persistence.md)・[pasta-config.md](references/pasta-config.md)・[pasta-sakura-script.md](references/pasta-sakura-script.md)・[enc.md](references/enc.md)・[pasta-log.md](references/pasta-log.md)・[toml.md](references/toml.md)
+> 📖 詳細: [references/modules-index.md](references/modules-index.md)（一覧）／[pasta-search.md](references/pasta-search.md)・[pasta-persistence.md](references/pasta-persistence.md)・[pasta-config.md](references/pasta-config.md)・[pasta-sakura-script.md](references/pasta-sakura-script.md)・[enc.md](references/enc.md)・[pasta-log.md](references/pasta-log.md)・[toml.md](references/toml.md)・[pasta-baseware.md](references/pasta-baseware.md)
 
 ---
 

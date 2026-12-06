@@ -13,6 +13,7 @@
 //! - WordTable: Runtime lookup table for words (built from WordDefRegistry)
 //! - RandomSelector: Language-agnostic random selection trait
 
+mod cue_alias;
 pub mod random;
 mod scene_alias;
 mod scene_registry;
@@ -21,6 +22,10 @@ mod scene_types;
 mod word_registry;
 mod word_table;
 
+pub use cue_alias::{
+    ArgRule, CueAlias, CueAliasError, CueAliasTable, CueArgError, KNOWN_CUES, KnownCue, LiteralArg,
+    TargetRule, WrittenCueAlias, WrittenValue, check_literal,
+};
 pub use random::{DefaultRandomSelector, MockRandomSelector, RandomSelector};
 pub use scene_alias::SceneAliasTable;
 pub use scene_registry::{SceneEntry, SceneRegistry};

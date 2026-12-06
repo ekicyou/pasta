@@ -77,6 +77,12 @@ term = _{
 
 paren_expr = { lparen ~ s ~ expr ~ s ~ rparen }
 
+// string_bare を最後に試し、今の式で読める物の読まれ方を変えない
+expr_bare       = _{ term_bare ~ s ~ bin_bare* }
+bin_bare        = _{ bin_op ~ s ~ term_bare ~ s }
+term_bare       = _{ paren_expr_bare | fn_call | var_ref | number_literal | string_literal | string_bare }
+paren_expr_bare =  { lparen ~ s ~ expr_bare ~ s ~ rparen }
+
 // ################################################# var_ref
 var_ref        =_{ var_ref_property | var_ref_global | var_ref_local }
 var_id         = { id | digit_id }
@@ -94,7 +100,7 @@ var_set        =_{ var_set_property | var_set_global | var_set_local | var_set_n
 var_set_local  = { var_marker ~                 id ~ s ~ set }
 var_set_global = { var_marker ~ global_marker ~ id ~ s ~ set }
 var_set_none   = { var_marker ~                            set }
-set            =_{ set_marker ~ s ~ ( expr | word_ref | word_ref_dynamic ) }
+set            =_{ set_marker ~ s ~ ( expr_bare | word_ref | word_ref_dynamic ) }
 
 // ################################################# fn_call
 fn_call        =_{ fn_call_global | fn_call_local | fn_call_dynamic }
@@ -115,10 +121,20 @@ arg            =_{ key_arg | positional_arg }
 key_arg        = { key_expr }
 positional_arg = { expr }
 
+call_args           =  { lparen ~ s ~ (call_arg ~ (comma_sep ~ call_arg)*)? ~ s ~ rparen }
+call_arg            = _{ key_arg_bare | positional_arg_bare }
+key_arg_bare        =  { id ~ s ~ kv_marker ~ s ~ expr_bare }
+positional_arg_bare =  { expr_bare }
+
 // ################################################# string_literal
 string_literal  = _{ string_fenced | string_blank }
 string_nofenced = @{ (!strfence ~ no_ws)+ }
 string_blank    = @{ "\"\"" | "「」" }
+string_bare     = @{
+    !( digit | var_marker | word_marker )
+    ~ ( !( space_chars | NEWLINE | comma | lparen | rparen | "「" | "」" | "\""
+         | add | sub | mul | div | modulo | amp | colon | equals | gt | lt | hash ) ~ ANY )+
+}
 string_fenced   = _{ strfence ~ string_contents ~ strclose }
 
 string_contents = @{ (!(PEEK | "\r" | "\n") ~ ANY)+ }
@@ -180,7 +196,7 @@ attr_flag       = { attr_var }
 
 // ################################################# call
 call_target_expr = { expr }
-call_scene = { call_marker ~ (id | call_target_expr) ~ s ~ args? }
+call_scene = { call_marker ~ (id | call_target_expr) ~ s ~ call_args? }
 
 // ################################################# scene
 scene = _{ id ~ s ~ attrs? }
@@ -221,13 +237,15 @@ or_comment_eol  = _{ s ~ ( comment_marker ~ (!NEWLINE ~ ANY)* )? ~ eol }
 cue_cmd_marker   = _{ "!" | "\u{FF01}" }
 cue_cmd_line     =  { pad ~ cue_cmd_marker ~ cue_cmd_name ~ cue_cmd_scope? ~ cue_cmd_args? ~ or_comment_eol }
 cue_cmd_name     = @{ id }
-cue_cmd_scope    =  { at ~ cue_scoped_ident }
+cue_cmd_scope    =  { at ~ ( cue_scope_var | cue_scoped_ident ) }
+cue_scope_var    =  { dyn_name ~ &( lparen | space_chars | comment_marker | eol | EOI ) }
 cue_scoped_ident = @{ cue_ident_part ~ ( colon ~ cue_ident_part )? }
 cue_ident_part   = @{ (!(space_chars | "(" | ")" | "\u{FF08}" | "\u{FF09}" | "," | "\u{3001}" | "\u{FF0C}" | ":" | "\u{FF1A}" | "\r" | "\n" | "@" | "\u{FF20}") ~ ANY)+ }
 cue_cmd_args     =  { lparen ~ s ~ cue_arg_list? ~ s ~ rparen }
 cue_arg_list     = _{ cue_arg ~ ( comma_sep ~ cue_arg )* }
-cue_arg          = _{ cue_arg_at_ref | number_literal | string_literal | cue_arg_id }
+cue_arg          = _{ cue_arg_at_ref | cue_arg_var | number_literal | string_literal | cue_arg_id }
 cue_arg_at_ref   =  { at ~ id }
+cue_arg_var      =  { dyn_name ~ &( s ~ ( comma | rparen ) ) }
 cue_arg_id       = @{ (!(space_chars | "(" | ")" | "\u{FF08}" | "\u{FF09}" | "," | "\u{3001}" | "\u{FF0C}" | "\r" | "\n") ~ ANY)+ }
 
 // ################################################# choice

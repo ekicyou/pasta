@@ -177,10 +177,10 @@ describe("SHIORI_ACT_IMPL.get_property() - table argument tag generation", funct
 end)
 
 -- ============================================================================
--- Group E: escape_tag_arg テスト（get_property 経由）
+-- Group E: TAG.arg のエスケープ（get_property 経由）
 -- ============================================================================
 
-describe("SHIORI_ACT_IMPL.get_property() - escape_tag_arg via tag", function()
+describe("SHIORI_ACT_IMPL.get_property() - TAG.arg via tag", function()
     test("カンマを含むプロパティ名がクォートされる", function()
         setup()
         local ok, yielded = resume_get_property("foo,bar")

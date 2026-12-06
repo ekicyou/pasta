@@ -190,6 +190,54 @@ fn parse_materializes_ghost_section_with_defaults() {
 }
 
 // ---------------------------------------------------------------------------
+// [cue.alias]
+// ---------------------------------------------------------------------------
+
+#[test]
+fn cue_alias_valid_table_loads_and_stays_in_custom_fields() {
+    let config = PastaConfig::from_str(
+        "[cue.alias]\n\"鳴らす\" = [\"play\"]\n\"止める\" = { tag = [\"stop\"], remain = true }\n",
+    )
+    .unwrap();
+    let alias = config.custom_fields["cue"]["alias"].as_table().unwrap();
+    assert_eq!(alias.len(), 2);
+    assert!(PastaConfig::from_str("[cue]\n").is_ok());
+    assert!(PastaConfig::from_str("[cue.alias]\n").is_ok());
+}
+
+#[test]
+fn cue_alias_errors_stop_loading_with_table_name_and_line() {
+    let cases = [
+        (
+            "\"鳴らす\" = 1",
+            "鳴らす",
+            "must be an array of strings or a table",
+        ),
+        ("\"鳴らす\" = [1]", "鳴らす", "must be an array of strings"),
+        ("\"鳴らす\" = []", "鳴らす", "must not be empty"),
+        ("\"鳴らす\" = { remain = true }", "鳴らす", "has no tag"),
+        (
+            "\"鳴らす\" = { tag = [\"a\"], remain = 1 }",
+            "鳴らす",
+            "true or false",
+        ),
+        ("select = [\"a\"]", "select", "reserved"),
+        ("\"曲\" = [\"a\"]", "曲", "reserved"),
+        ("\"鳴らす 名\" = [\"a\"]", "鳴らす 名", "cannot be written"),
+    ];
+    for (row, name, msg) in cases {
+        let err = PastaConfig::from_str(&format!("[ghost]\n\n[cue.alias]\n{row}\n"))
+            .expect_err(row)
+            .to_string();
+        assert!(err.contains(msg), "{row}: {err}");
+        assert!(
+            err.contains(&format!("[cue.alias] {name} (line 4)")),
+            "{row}: {err}"
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
 // [scene.alias]
 // ---------------------------------------------------------------------------
 

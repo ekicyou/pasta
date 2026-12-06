@@ -260,6 +260,31 @@ fn choice_timeout_records_cue_pasta_line_via_pipeline() {
     );
 }
 
+/// ト書き: `act:cue(...)` の出力行がト書きの `.pasta` 行へ対応づく。
+#[test]
+fn cue_records_cue_pasta_line_via_pipeline() {
+    let source = "\n＊シーン\n    ！効果音（雷）\n    ＠？挨拶\n";
+    let file = parse_str(source, "cue.pasta").expect("parse ok");
+
+    let mut sink = LinePairSink::default();
+    let mut output = Vec::new();
+    LuaTranspiler::default()
+        .transpile_with_source_map(&file, &mut output, Some(&mut sink))
+        .expect("transpile ok");
+
+    let lua = String::from_utf8(output).unwrap();
+    let cue_lua_line = lua
+        .lines()
+        .position(|l| l.contains("act:cue("))
+        .map(|i| i as u32 + 1)
+        .expect("output must contain an act:cue(...) line");
+    assert!(
+        sink.records.contains(&(cue_lua_line, 3)),
+        "cue output line {cue_lua_line} must map to .pasta cue line 3; records = {:?}",
+        sink.records
+    );
+}
+
 // ============================================================================
 // Lua ブロックの素通しと行の対応
 //

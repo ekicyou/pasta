@@ -11,6 +11,7 @@ local EVENT = require "pasta.shiori.event"
 local RES = require "pasta.shiori.res"
 local STOP = require "pasta.shiori.stop"
 local FAILURE = require "pasta.failure"
+local CUE_STATE = require "pasta.cue_state"
 
 local GLOBAL = require "pasta.global"
 
@@ -91,12 +92,11 @@ function SHIORI.request(req)
         return EVENT.fire(req)
     end, error_handler)
 
-    if ok then
-        return result
-    else
+    local response = result
+    if not ok then
         -- 表記を出すなら表記付きの応答、出さない（設定・On で始まらない ID・組み立ての失敗）なら今の 500
         local reason = FAILURE.is_raised(result) and tostring(result) or result
-        return STOP.response({
+        response = STOP.response({
             reason = reason,
             hold = STOP.take(),
             handler = STOP.take_handler(),
@@ -106,6 +106,8 @@ function SHIORI.request(req)
             shown = type(req.id) == "string" and req.id:sub(1, 2) == "On",
         }) or RES.err(reason)
     end
+    CUE_STATE.commit_returned(req, response)
+    return response
 end
 
 --- SHIORI unload イベントを処理

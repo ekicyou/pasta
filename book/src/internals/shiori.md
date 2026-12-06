@@ -121,7 +121,8 @@ VM（`PastaLuaRuntime` を内包する `PastaShiori`）は `!Send` であり、�
 | `pasta.shiori.event.sys_resume` | 既定ハンドラ（OnSysResume）を `REG` に登録する。`SCENE.co_exec` でイベント名のシーンを探し、あればそのコルーチンを返す。無く、Reference0 が `auto` でなければ、`virtual_dispatcher.wake_talk(act)` を呼んで 204 を返す（スリープ明けのおしゃべりの予約。[OnSysResume](../lua/shiori-events.md#onsysresumeスリープ明けのおしゃべり)） |
 | `pasta.shiori.event.external_control` | 既定ハンドラ（OnPastaCallFunction・OnPastaSetSaveVariable）を `REG` に登録する。デバッグの有無によらず、名前で指名したものを `＞名前` と同じ探し方で呼ぶか、グローバル変数に代入する（[OnPastaCallFunction](../lua/shiori-events.md#onpastacallfunction名前を外から呼ぶ)・[OnPastaSetSaveVariable](../lua/shiori-events.md#onpastasetsavevariableグローバル変数に代入)） |
 | `pasta.shiori.res` | SHIORI/3.0 の応答文字列を作る `RES` |
-| `pasta.shiori.act`・`pasta.shiori.sakura_builder`・`pasta.shiori.appearance`・`pasta.shiori.actor_style` | SHIORI 用の ACT とさくらスクリプトの組立、外見の復旧、装いの出し入れ（[トーク出力とアピアランス](talk-output.md)） |
+| `pasta.shiori.act`・`pasta.shiori.sakura_builder`・`pasta.shiori.appearance`・`pasta.shiori.actor_style`・`pasta.shiori.cue_render` | SHIORI 用の ACT とさくらスクリプトの組立、外見の復旧、装いの出し入れ、ト書きのタグへの変換（[トーク出力とアピアランス](talk-output.md)・[ト書きの出力](talk-output.md#ト書きの出力)） |
+| `pasta.shiori.tag` | タグの引数のエスケープ（`TAG.arg`）・数の十進の表記（`TAG.num`）・`\![…]` の組み立て（`TAG.bang`）。`set_property`・`get_property` のタグとト書きのタグが共有する |
 | `pasta.shiori` | 空の表を返すだけのモジュール。リポジトリ内に `require` する箇所は無いが、展開されるスクリプトの公開面として残している |
 
 ## 処理とデータの流れ
@@ -414,7 +415,7 @@ SHIORI の各入口と終了処理のログがどのロガーへ届くかは、[
 pasta.shiori.entry
   ├→ pasta.shiori.event
   │     ├→ pasta.shiori.event.register（REG）・pasta.shiori.res・pasta.shiori.act
-  │     │  pasta.store・pasta.shiori.event.callback
+  │     │  pasta.store・pasta.shiori.event.callback・pasta.baseware
   │     ├→ pasta.shiori.event.boot           REG.OnBoot を登録
   │     ├→ pasta.shiori.event.choice_select  REG.OnChoiceSelectEx を登録
   │     ├→ pasta.shiori.event.second_change  REG.OnSecondChange を登録
@@ -427,6 +428,7 @@ pasta.shiori.entry
   │     └→ pasta.shiori.event.sys_resume     REG.OnSysResume を登録
   │           └→ pasta.scene・pasta.shiori.event.virtual_dispatcher
   ├→ pasta.shiori.res
+  ├→ pasta.cue_state                       出口の CUE_STATE.commit_returned
   └→ pasta.global                            close_ghost・ゴースト終了・pause_auto_talk・自動トーク停止・resume_auto_talk・自動トーク再開 を追加
 ```
 
@@ -437,10 +439,10 @@ pasta.shiori.entry
 | 関数 | 動作 |
 | ---- | ---- |
 | `SHIORI.load(hinst, load_dir)` | 何もせず `true` を返す |
-| `SHIORI.request(req)` | `STOP.clear()` で前の要求の控えを空にしてから、`xpcall` の中で `EVENT.fire(req)` を呼ぶ。エラーは、文字列なら最初の 1 行を、そうでなければ `nil` を理由にし、控え（`STOP.take()`・`STOP.take_handler()`）と一緒に `STOP.response` に渡す。表記の応答が返ればそれを、`nil` なら `RES.err` で 500 応答を返す（`nil` の理由は `"Unknown error"` になる。[止まるエラーの控えと応答](#止まるエラーの控えと応答)） |
+| `SHIORI.request(req)` | `STOP.clear()` で前の要求の控えを空にしてから、`xpcall` の中で `EVENT.fire(req)` を呼ぶ。エラーは、文字列なら最初の 1 行を、そうでなければ `nil` を理由にし、控え（`STOP.take()`・`STOP.take_handler()`）と一緒に `STOP.response` に渡す。表記の応答が返ればそれを、`nil` なら `RES.err` で 500 応答を返す（`nil` の理由は `"Unknown error"` になる。[止まるエラーの控えと応答](#止まるエラーの控えと応答)）。どの応答も 1 つの出口を通り、返す前に `CUE_STATE.commit_returned(req, 応答)` が、その要求で控えた残る命令の値のうち、NOTIFY でない要求の 200 の本文に入ったもの（タグを出さない値だけの控えは 200・204）だけを確定し、控えを空にする（[ト書きの出力](talk-output.md#ト書きの出力)） |
 | `SHIORI.unload()` | 何もしない |
 
-`EVENT.fire(req)` の振り分けは次の順である。
+`EVENT.fire(req)` は、振り分けの前に `BASEWARE.observe(req)` を呼ぶ。これは `basewareversion` のときだけ、その Reference0（版）・Reference1（名前）を `pasta.save` の `pasta_baseware_version`・`pasta_baseware_name` に書く。振り分けは変えない（判定の関数は [pasta.baseware](../lua/modules/pasta-baseware.md)）。振り分けは次の順である。
 
 1. `CALLBACK.try_route(req)` が応答を返せば、それを返す（待っているコールバックの再開）。`CLOCK.observe(req)` が時計の返事（OnPastaClock）を受け取れば 204 を返す。この 2 つで返した回は、鎖も `REG` の値も呼ばない。
 2. 鎖（`REG:register` で重ねたハンドラ）の写しを `getmetatable(REG).handlers(req.id)` で 1 回だけ取り、新しく登録した順に呼ぶ。1 つ呼ぶたびに `act = create_act(req)` を作り直して渡す。`create_act` は `SHIORI_ACT.new(STORE.actors, req)` に続けて `transfer_req_to_var`・`transfer_date_to_var` を 1 回ずつ呼び、シーンを選ぶ前に Reference と日時の変数を `var` に入れる（[イベントのシーンを選ぶ前の転記](../grammar/variables.md#イベントのシーンを選ぶ前の転記)）。真の値を返したらそこで止め、その act と戻り値で 4 へ進む。`nil`・`false` なら次へ回る。写しを取った後の登録・外しは次のイベントから効く。作者から見た規則は [ハンドラを重ねる](../lua/shiori-events.md#ハンドラを重ねるregregister) が正である。

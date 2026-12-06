@@ -328,8 +328,9 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
                 LocalSceneItem::CueCommand(cmd) => {
                     if cmd.command == "select" {
                         self.generate_choice_timeout(cmd)?;
+                    } else {
+                        self.generate_cue(cmd)?;
                     }
-                    // 他のキューコマンドは Lua コード生成の対象外（dola 側で処理）
                 }
                 LocalSceneItem::Choice(choice) => {
                     self.generate_choice(choice)?;
@@ -375,6 +376,75 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
         };
         let out_line_before = self.out_line();
         self.writeln(&format!("act:choice_timeout({})", arg))?;
+        self.record_span_since(out_line_before, cmd.span);
+        Ok(())
+    }
+
+    /// `act:cue(名前, 対象, { n = 数, 引数… }[, refs])` を 1 行で生成する。
+    ///
+    /// refs は変数の道（`[0]` が対象、`[1..]` が引数）と、`＠名前` の引数の `false`。
+    /// ト書きは継ぎ目の印を取らないので `act:line()` は出さない。
+    fn generate_cue(
+        &mut self,
+        cmd: &pasta_dsl::parser::CueCommandNode,
+    ) -> Result<(), TranspileError> {
+        use pasta_dsl::parser::CueArgToken;
+        let mut refs = Vec::new();
+        let target = match &cmd.scope {
+            None => "nil".to_string(),
+            Some(scoped) => match &scoped.var {
+                Some(scope) => {
+                    let path = Self::resolve_var_path(&scoped.name, scope)?;
+                    refs.push(format!("[0] = {}", StringLiteralizer::literalize(&path)?));
+                    path
+                }
+                None => {
+                    let text = match &scoped.actor {
+                        Some(actor) => format!("{}:{}", actor, scoped.name),
+                        None => scoped.name.clone(),
+                    };
+                    StringLiteralizer::literalize_with_span(&text, &cmd.span)?
+                }
+            },
+        };
+        let mut argv = format!("{{ n = {}", cmd.args.len());
+        for (i, arg) in cmd.args.iter().enumerate() {
+            let value = match arg {
+                CueArgToken::Ident(s) | CueArgToken::StringLiteral(s) => {
+                    StringLiteralizer::literalize_with_span(s, &cmd.span)?
+                }
+                CueArgToken::Integer(n) => n.to_string(),
+                // `+ 0.0` turns `-0.0` into `0.0`; Display never uses exponent notation.
+                CueArgToken::Float(f) => (*f + 0.0).to_string(),
+                CueArgToken::AtRef(name) => {
+                    refs.push(format!("[{}] = false", i + 1));
+                    format!(
+                        "{{ cue_word = {} }}",
+                        StringLiteralizer::literalize_with_span(name, &cmd.span)?
+                    )
+                }
+                CueArgToken::Var { name, scope } => {
+                    let path = Self::resolve_var_path(name, scope)?;
+                    refs.push(format!(
+                        "[{}] = {}",
+                        i + 1,
+                        StringLiteralizer::literalize(&path)?
+                    ));
+                    path
+                }
+            };
+            argv.push_str(", ");
+            argv.push_str(&value);
+        }
+        argv.push_str(" }");
+        let name = StringLiteralizer::literalize_with_span(&cmd.command, &cmd.span)?;
+        let refs = if refs.is_empty() {
+            String::new()
+        } else {
+            format!(", {{ {} }}", refs.join(", "))
+        };
+        let out_line_before = self.out_line();
+        self.writeln(&format!("act:cue({}, {}, {}{})", name, target, argv, refs))?;
         self.record_span_since(out_line_before, cmd.span);
         Ok(())
     }

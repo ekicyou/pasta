@@ -245,7 +245,7 @@ end
 | Call | ローカルシーンの最後の項目なら `return act:call(SCENE.__global_name__, キー, {}, 明示した引数…, table.unpack(args))`、それ以外なら `act:call_restore(SCENE.__global_name__, キー, {}, 明示した引数…, table.unpack(args))`（[末尾呼び出し](#末尾呼び出し)）。キーは、静的ターゲットなら `"名前"`、動的ターゲットなら `act:call_key(…)`（[動的コールのキー](#動的コールのキー)） |
 | アクション行・継続行 | 行の頭の印 `act:line()` の 1 行（[行の頭の印](#行の頭の印)）に続けて、アクションごとに 1 文。アクターは `act:actor_proxy("アクター")` で得たプロキシで書く。発言は `act:actor_proxy("アクター"):talk(文字列)`、単語参照は `act:actor_proxy("アクター"):talk(act:actor_proxy("アクター"):word(名前))`、動的単語参照は `act:actor_proxy("アクター"):talk(act:actor_proxy("アクター"):word(var.変数名, "var.変数名"))`、さくらスクリプトは `act:actor_proxy("アクター"):sakura_script(文字列)` |
 | 選択肢行 | `act:choice(ジャンプ先, 表示テキスト)` |
-| キューコマンド行 | `!select` だけを `act:choice_timeout(秒数)`（引数が数値でなければ `nil`）に変換する。他のキューコマンドは出力しない |
+| キューコマンド行 | `!select` は `act:choice_timeout(秒数)`（引数が数値でなければ `nil`）。ほかは `act:cue(名前, 対象, { n = 数, 引数… }[, refs])` の 1 文。対象が無ければ `nil`。`refs` は変数か `＠名前` があるときだけ付き、`[0]` が対象、`[1]` から後が引数の、変数の経路の文字列か `false`（`＠名前`）である。`＠名前` の引数は `{ cue_word = 名前 }` になる。`！位置＠＄０（＄１、１００）` は `act:cue("位置", args[1], { n = 2, args[2], 100 }, { [0] = "args[1]", [1] = "args[2]" })` |
 
 アクション行の中の変数参照と関数呼び出しは、次の形になる（`P` は `act:actor_proxy("アクター")`）。
 

@@ -231,6 +231,36 @@ fn scene_type_errors_are_scene_alias_errors() {
     }
 }
 
+#[test]
+fn cue_alias_errors_report_value_line_and_same_wording() {
+    for (text, line, message) in [
+        (
+            "[cue.alias]\nselect = [\"a\"]\n",
+            2,
+            "cue alias: 'select' is a reserved name; at [cue.alias] select (line 2)",
+        ),
+        (
+            "[cue.alias]\n\n[cue.alias.\"着せ替え\"]\nremain = true\n",
+            3,
+            "cue alias: table of '着せ替え' has no tag; at [cue.alias] 着せ替え (line 3)",
+        ),
+        (
+            "[cue.alias]\n\"\" = [\"a\"]\n",
+            2,
+            "cue alias: empty name is not allowed; at [cue.alias]  (line 2)",
+        ),
+    ] {
+        let found = toml_findings(text);
+        assert_eq!(
+            codes_lines(&found),
+            vec![(FindingKind::ConfigCueAlias, Some(line))],
+            "{text}"
+        );
+        assert_eq!(found[0].message, message, "{text}");
+    }
+    assert!(toml_findings("[cue.alias]\n\"着せ替え\" = [\"bind\"]\n").is_empty());
+}
+
 // ---- [actor.*.font] の書き間違い ----
 
 const UNKNOWN_COLOUR: &str = "[actor.\"おじさん\"] の font に知らない属性「colour」があります（書ける属性: color・name・height・bold・italic・underline・strike・sub・sup・outline・shadowcolor・shadowstyle）";

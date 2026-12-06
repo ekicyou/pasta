@@ -1,8 +1,8 @@
 //! Integration tests: CueCommand passthrough in Lua transpilation.
 //!
 //! Verifies that scenes containing CueCommand items are transpiled
-//! to Lua without errors, and that CueCommand lines are silently
-//! skipped (not emitted as Lua code).
+//! to Lua without errors, and that each CueCommand line becomes one
+//! `act:cue(...)` line.
 
 use pasta_dsl::parse_str;
 use pasta_lua::LuaTranspiler;
@@ -32,9 +32,9 @@ fn test_transpile_scene_with_cue_commands_succeeds() {
     );
 }
 
-/// Verify that CueCommand lines are NOT emitted as Lua code.
+/// Verify that CueCommand lines are emitted as `act:cue(...)`.
 #[test]
-fn test_cue_commands_not_emitted_in_lua_output() {
+fn test_cue_commands_emitted_as_act_cue() {
     let file = parse_str(PASTA_WITH_CUE, "test.pasta").unwrap();
     let transpiler = LuaTranspiler::default();
     let mut output = Vec::new();
@@ -42,14 +42,13 @@ fn test_cue_commands_not_emitted_in_lua_output() {
     transpiler.transpile(&file, &mut output).unwrap();
     let lua_code = String::from_utf8(output).unwrap();
 
-    // CueCommand content should NOT appear in Lua output
     assert!(
-        !lua_code.contains("!wait"),
-        "CueCommand '!wait' should not appear in Lua output"
+        lua_code.contains(r#"act:cue("wait", "さくら", { n = 1, 500 })"#),
+        "{lua_code}"
     );
     assert!(
-        !lua_code.contains("!bgm"),
-        "CueCommand '!bgm' should not appear in Lua output"
+        lua_code.contains(r#"act:cue("bgm", nil, { n = 1, "morning.ogg" })"#),
+        "{lua_code}"
     );
 }
 
@@ -95,8 +94,8 @@ fn test_transpile_fullwidth_cue_marker_passthrough() {
 
     let lua_code = String::from_utf8(output).unwrap();
     assert!(
-        !lua_code.contains("!effect"),
-        "Fullwidth cue command should not appear in Lua output"
+        lua_code.contains(r#"act:cue("effect", nil, { n = 1, "flash" })"#),
+        "{lua_code}"
     );
     assert!(
         lua_code.contains("act:actor_proxy(\"さくら\"):talk"),
