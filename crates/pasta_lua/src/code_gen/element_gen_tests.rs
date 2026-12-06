@@ -219,6 +219,7 @@ fn call_scene(target: CallTarget, args: Option<Args>) -> CallScene {
     CallScene {
         target,
         args,
+        exact: false,
         span: Span::default(),
     }
 }

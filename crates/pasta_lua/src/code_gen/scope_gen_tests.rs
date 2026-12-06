@@ -48,6 +48,7 @@ fn call_item(target: &str) -> LocalSceneItem {
     LocalSceneItem::CallScene(CallScene {
         target: CallTarget::Static(target.to_string()),
         args: None,
+        exact: false,
         span: Span::default(),
     })
 }

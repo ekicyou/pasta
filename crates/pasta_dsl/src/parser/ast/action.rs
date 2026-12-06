@@ -106,6 +106,8 @@ pub struct CallScene {
     pub target: CallTarget,
     /// Optional arguments
     pub args: Option<Args>,
+    /// 完全一致の印（`＞＞`）の有無
+    pub exact: bool,
     /// Source location
     pub span: Span,
 }

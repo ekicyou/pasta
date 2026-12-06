@@ -50,6 +50,7 @@ local_marker   = _{ "・" | "-" }
 kv_marker      = _{ colon }
 set_marker     = _{ equals }
 call_marker    = _{ gt }
+call_exact_marker = { gt ~ gt }
 var_marker     = _{ dollar }
 word_marker    = _{ at }
 fn_marker      = _{ at }
@@ -196,7 +197,7 @@ attr_flag       = { attr_var }
 
 // ################################################# call
 call_target_expr = { expr }
-call_scene = { call_marker ~ (id | call_target_expr) ~ s ~ call_args? }
+call_scene = { (call_exact_marker | call_marker) ~ (id | call_target_expr) ~ s ~ call_args? }
 
 // ################################################# scene
 scene = _{ id ~ s ~ attrs? }
