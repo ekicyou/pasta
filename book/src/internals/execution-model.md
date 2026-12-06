@@ -338,7 +338,7 @@ SHIORI_ACT_IMPL.build(self)
  5. BUILDER.build(token, …) で 1 回だけ文字列にする
 ```
 
-- `BUILDER.speaks(groups)`（`sakura_builder.lua`）は、アクターのグループの中に、字が出る `talk`（`emits_text`。組み立ての段落の区切りと同じ判定）か `choice` があるかを返す。表情の単語（字が `\s[5]` だけの `talk`）・空の `talk`・`sakura_script`・`raw_script`（失敗の表記を含む）・`surface`・`wait`・`newline`・`clear`・`choice_timeout`・`spot`・`clear_spot` は数えない。`get_property` が出す get タグだけの回は台詞にならず、待つ前によけた台詞はまだ出していないので数えない。
+- `BUILDER.speaks(groups)`（`sakura_builder.lua`）は、アクターのグループの中に、字が出る `talk`（`emits_text`。組み立ての段落の区切りと同じ判定）か `choice` があるかを返す。表情の単語（字が `\s[5]` だけの `talk`）・空の `talk`・`sakura_script`・`raw_script`（失敗の表記を含む）・`surface`・`wait`・`newline`・`clear`・`choice_timeout`・`spot`・`clear_spot`・`cue` は数えない。`get_property` が出す get タグだけの回は台詞にならず、待つ前によけた台詞はまだ出していないので数えない。
 - 4 で差し替えた割り込んだシーンのトークンは文字列にしないため、その表情・立ち位置は `STORE.appearance`・`STORE.actor_spots` に残らない。応答は中断の台詞だけの 1 本のスクリプトになる。
 - 素のコルーチンでも、渡された ACT に積んで `act:build()` するものは、組み立てが印を立てるので、ふつうのシーンと同じに数える。出力を自分で文字列にして返すコルーチンは印が立たず、`EVENT.drive` の 7 が出力の有無で決める。この場合、組み立てを通らないので中断の台詞は付かない。
 

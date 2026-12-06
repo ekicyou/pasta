@@ -42,6 +42,7 @@ export const GENERATION_MAP = Object.freeze([
   ['lua/modules/enc.md', LC],
   ['lua/modules/pasta-log.md', LC],
   ['lua/modules/toml.md', LC],
+  ['lua/modules/pasta-baseware.md', LC],
   ['lua/shiori-events.md', LC],
   ['reference/startup.md', LC],
   ['lua/script-api.md', LC],

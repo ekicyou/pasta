@@ -70,7 +70,7 @@ pasta.shiori.sakura_builder  BUILDER.build(グループ化トークン, { spot_n
 
 | モジュール（ファイル） | 役割 |
 | ---------------------- | ---- |
-| `pasta.act`（`crates/pasta_lua/pasta_scripts/pasta/act.lua`） | トークンの蓄積（`talk`・`sakura_script`・`raw_script`・`surface`・`wait`・`newline`・`clear`・`choice`・`choice_timeout`・`set_spot`・`clear_spot`）と、`build` の前処理（局所関数 `group_by_actor`・`merge_consecutive_talks`） |
+| `pasta.act`（`crates/pasta_lua/pasta_scripts/pasta/act.lua`） | トークンの蓄積（`talk`・`sakura_script`・`raw_script`・`surface`・`wait`・`newline`・`clear`・`choice`・`choice_timeout`・`set_spot`・`clear_spot`・`cue`）と、`build` の前処理（局所関数 `group_by_actor`・`merge_consecutive_talks`） |
 | `pasta.actor`（`crates/pasta_lua/pasta_scripts/pasta/actor.lua`） | アクタープロキシ。`act:actor_proxy("アクター")` などで得たプロキシの `:talk(…)`・`:sakura_script(…)` を、アクターを添えた ACT の `talk`・`sakura_script` に委ねる |
 | `pasta.shiori.act`（`crates/pasta_lua/pasta_scripts/pasta/shiori/act.lua`） | `pasta.act` を継承し、`build` を「`ACT_IMPL.build` でグループ化トークンを得て `BUILDER.build` に渡す」処理に差し替える。`spot_newlines`・`choice_newlines`・`after_choice_newlines`・`line_newlines` は `[ghost]` から読む。渡す前に `BUILDER.speaks` で台詞の有無を見て act の欄 `_spoke` を立て、チェイントークの割り込みでは中断のシーンのグループ化トークンと差し替える（[ランタイム実行モデル](execution-model.md#台詞の印と中断のシーン)） |
 | `pasta.shiori.sakura_builder`（`crates/pasta_lua/pasta_scripts/pasta/shiori/sakura_builder.lua`） | グループ化トークンをさくらスクリプト文字列にする `BUILDER.build` と、字のある `talk` か `choice` があるかを答える `BUILDER.speaks`（`talk` の字の判定は下の `has_text`） |
@@ -111,6 +111,7 @@ ACT のメソッドは、さくらスクリプトに依存しない表を `act.t
 | `choice_timeout` | `seconds` | `act:choice_timeout(秒)` |
 | `spot` | `actor`・`spot` | `act:set_spot(名前, 番号)`。`act.actors` に無い名前なら積まない |
 | `clear_spot` | — | `act:clear_spot()` |
+| `cue` | `def`・`target`・`args`・`force` | `act:cue(名前, 対象, 引数, refs)`（`pasta.cue` の `CUE.push`）。`def` は名前から引いた定義（タグの頭の並び・残る命令か）、`args` は文字列にした引数。値が引けない・決まりに合わないなら積まない。`！時間で次へ` は積まず、`act.cue_marks` に印を残す。`force` は `CUE.push_actor_state` が積む、同じ値でも出す印 |
 
 `seams` は行の頭の継ぎ目の位置（テキストのバイト位置の配列。無ければ `nil`）で、[同じ話し手の行の改行](#同じ話し手の行の改行) と [行末の待ち](#行末の待ち) に使う。`act:line()` はトークンを積まない。
 
@@ -125,7 +126,7 @@ ACT のメソッドは、さくらスクリプトに依存しない表を `act.t
    - `clear_spot` は、そのまま結果に置き、現在のグループを閉じる。後の発言と表示制御などは新しいグループに入る。
    - 話者のトークン（`talk`・`sakura_script`・`actor` 付きの `raw_script`）は、グループがまだ無いか、トークンの `actor` が現在のグループのアクターと別の表であれば、新しいグループ `{ type = "actor", actor = …, tokens = {} }` を結果に追加してから、そのグループの `tokens` に入れる。同じアクターなら現在のグループに入れる。
    - `actor` の無い `raw_script` は、グループがあればその `tokens` に、無ければ結果に直接置く。
-   - それ以外（`surface`・`wait`・`newline`・`clear`・`choice`・`choice_timeout`）は、グループがあればその `tokens` に入れ、無ければアクター `nil` のグループ `{ type = "actor", actor = nil, tokens = {} }` を結果に追加してから、そのグループの `tokens` に入れる。グループが無いのは、出力の先頭か `clear_spot` の後で、まだ発言を積んでいないときである。
+   - それ以外（`surface`・`wait`・`newline`・`clear`・`choice`・`choice_timeout`・`cue`）は、グループがあればその `tokens` に入れ、無ければアクター `nil` のグループ `{ type = "actor", actor = nil, tokens = {} }` を結果に追加してから、そのグループの `tokens` に入れる。グループが無いのは、出力の先頭か `clear_spot` の後で、まだ発言を積んでいないときである。
 2. `merge_consecutive_talks` は、各グループの `tokens` の中で隣り合う `talk` のテキストを連結して 1 つの `talk` にする。後の `talk` の `seams` は、結合前のテキストの長さだけずらして結合後の `seams` に加える（局所関数 `add_seams`）。`sakura_script` など `talk` 以外のトークンが間にあれば結合は切れる。
 
 結果は、`type = "actor"` のグループと、`spot`・`clear_spot`・グループの外の `raw_script` が並ぶ列になる。アクター `nil` のグループは、発言より前に積んだ表示制御などを積んだ順に持つ。組立はこのグループでスコープ切替タグを出さず、内側の出力はアクター未指定（`nil`）として観測される（[さくらスクリプトの組立](#さくらスクリプトの組立)）。失敗表記（未登録アクターの目印を除く）は `actor` の無い `raw_script` のため、直前に話したアクターのグループの内側か、グループが無ければ最上位に置かれる。どちらもスコープ切替タグを出さず、グループも区切らないため、後に同じアクターが話しても切り替えの出力は増えない。
@@ -148,6 +149,7 @@ ACT のメソッドは、さくらスクリプトに依存しない表を `act.t
 | 内側 | `raw_script` | `text` をそのまま |
 | 内側 | `choice` | `scope` が文字列で、`target` が `On`・`script:` で始まらなければ `\![*]\q[display,target,scope]`、それ以外は `\![*]\q[display,target]`（`display`・`target`・`scope` の `\`・`]`・`,` を `\` でエスケープする）。`scope` は選択時に OnChoiceSelectEx の Reference2 として戻る（[既定ハンドラ](shiori.md#lua-側の-shiori-エントリとイベント配送)） |
 | 内側 | `choice_timeout` | `\![set,choicetimeout,ミリ秒]`（`seconds` の 1000 倍を切り捨て。`seconds` が無ければ 0） |
+| 内側 | `cue` | `CUE_RENDER.render` が返すタグ（[ト書きの出力](#ト書きの出力)） |
 | 内側 | 上記以外 | 空文字列 |
 
 `talk_to_script` を通るのは `talk` と `sakura_script` だけである。`surface`・`wait` などのタグ、`raw_script`、`choice` の出力は後処理を通らず、ウェイトも budoux の改行も入らない。`choice` と字を出すトークンの直前には、組立が行の区切り（`\n[N]` または `\n`）を出すことがある（[さくらスクリプトの組立](#さくらスクリプトの組立)）。
@@ -299,7 +301,7 @@ actor_spots   さくら = 0、うにゅう = 1        config.spot_newlines = 1.5
 | グループの終わり | 話し手の切り替えの前、トークの最後、行の印の無い台詞の終わり |
 
 - 見える単位は、`talk` では見える単位のすべて、`sakura_script` では字を表示するタグと中身のある囲みだけである（[字の定義](#字の定義)）。空白も見える字である。
-- `surface`・`wait`・`newline`・`clear`・`raw_script`・`choice_timeout` は読み飛ばし、行を閉じない。
+- `surface`・`wait`・`newline`・`clear`・`raw_script`・`choice_timeout`・`cue` は読み飛ばし、行を閉じない。
 - `author_wait` は、行末の単位の直後の単位が、引数のある `\_w[…]` のとき真である（局所関数 `author_wait_after`）。その位置に継ぎ目があれば次の行の頭なので偽である。直後がテキストの終わりなら、次のトークンが継ぎ目の無い `sakura_script` で、その頭の単位が `\_w[…]` のときだけ真である。
 - `find_line_ends` は、組立の出力の順と状態（`pending_break`・`spot_has_text`・`spot_tail`・`columns`）を変えない。
 
@@ -333,11 +335,48 @@ actor_spots   さくら = 0、うにゅう = 1        config.spot_newlines = 1.5
 
 `sakura_script` は、テキストの中の `\` の位置から読んだ単位のうち、文字を表示するタグか中身が空でない囲みが 1 つでもあれば字を出す（局所関数 `script_shows_text`）。タグ以外の文字・エスケープ・単位にならない `\` は数えない。`\s[5]` だけの `sakura_script` は字を出さない。
 
-`talk`・`sakura_script` 以外の種類のトークン（`surface`・`wait`・`newline`・`choice`・`choice_timeout`・`raw_script`）は字を出さない。
+`talk`・`sakura_script` 以外の種類のトークン（`surface`・`wait`・`newline`・`choice`・`choice_timeout`・`raw_script`・`cue`）は字を出さない。
 
 内側のトークンは、種類ごとの出力の文字列を `STYLE.through(style, アクター, last_spot, 文字列)` に通してから出力し（[装いの出し入れ](#装いの出し入れ)）、出力した文字列を `APPEARANCE.observe(appearance, アクター, last_spot, 文字列)` に渡す。内側の `raw_script` と最上位の `raw_script` は、アクター未指定（`nil`）として観測させる。
 
 列の終わりでは、出していない段落区切りの改行を捨て、`\e` を付けてバッファを 1 本の文字列にする。
+
+### ト書きの出力
+
+内側の `cue` は、`CUE_RENDER.render(文脈, トークン, actor_spots, last_spot)`（`pasta.shiori.cue_render`）がタグの文字列にし、`put` で足す。作者から見た規則は [キューコマンド行](../grammar/block-structure.md#キューコマンド行) が正である。
+
+- ト書きの出力は、台詞にも選択肢にも数えない。`talk_to_script` を通らず、区切り・`spot_has_text`・`pending_break`・`spot_tail`・`columns` を変えない。`BUILDER.speaks` も数えない。
+- `STYLE.through` と `APPEARANCE.observe` に渡さない。装いの出し直しと外見の記録に入らない。
+- 同じグループの中で `talk`・`cue`…・`talk` と並ぶと、局所関数 `join_cue_talks` が 2 つの台詞を 1 つにつなぎ、間にト書きの置き場（`\![` と 0x1F と `cue,番号]`）を挟む。台詞を分けると budoux の語と行の状態が変わるためである。置き場は、Rust のウェイト挿入で字にも句読点の並びにも行末にも数えない単位（`TokenKind::CueSlot`）として読まれ、変換の後で `render` の出力に置き換わる。外見の観測には、置き場を除いた文字列を渡す。空の台詞と単独の `\` で終わる台詞にはつながない。
+
+文脈（`CUE_RENDER.new`）は、1 回のビルドの次の欄を持つ。
+
+| 欄 | 意味 |
+| -- | ---- |
+| `instant` | 偽なら瞬間の命令を出さない。`act.cue_instant` が `false` のとき偽 |
+| `pending` | 残る命令の仮の値。鍵（タグの頭と対象。音量は区分）から値への表 |
+| `emitted` | 空でないタグを 1 つでも出したか |
+| `cue_only` | `cue`・`spot`・`clear_spot` のほかのトークンを見ていないか |
+| `cue_seen` | `cue` を 1 つでも見たか |
+
+- 残る命令は、`pending` の値か、無ければ確定した値（`STORE.cue_state`）と比べ、同じ値なら何も出さない。`環境音` は並びの順を見ずに比べる。`force` の付いたトークンは比べずに出す。
+- 比べて出す残る命令は、`pending` の値を書き換える。対象のアクターが割り当てに無いト書きは、失敗の表記を出し、`pending` を変えない。`force` の付いたトークンなら表記も出さない。
+- 頭が `play`・`parallel` のタグは、`pasta.baseware` の `is_areka()` が偽なら出さない。
+
+`SHIORI_ACT_IMPL.build` は、組み立ての後に次のことをする。
+
+1. `cue_only` と `cue_seen` が真で `emitted` が偽なら、戻り値を `nil` にする（何も返さない 204 の応答になる）。
+2. 文字列を `CUE.on_built` の受け手へ順に通す（`CUE.finish_built`）。
+3. 返す文字列と `pending` を `CUE_STATE.stage` で控える。1 で `nil` にした 1 本も、`pending` があれば空の文字列で控える。
+
+控えを確定するのは、`SHIORI.request`（`pasta.shiori.entry`）の出口の `CUE_STATE.commit_returned(req, response)` の 1 か所である。
+
+- NOTIFY の要求では確定しない。
+- 控えた文字列が応答の本文に入っていれば確定する。応答が 200 のときだけで、CR・LF を空白にしてから探す（`RES.build` が Value の CR・LF を空白にするため）。
+- 空の文字列の控えは、応答が 200 か 204 のとき確定する。
+- 控えは確定しなくても捨てる。`CALLBACK.sweep` が捨てた候補の値は、本文に入らないので確定しない。
+- チェイントークの割り込みで差し替えた側の列は組み立てないので、そのト書きは比べも確定もされない。
+- 確定した値は `STORE.cue_state` に入り、ゴーストを読み込み直すと空になる。音量は `pasta.save` の `pasta_volume_*` にも書く。
 
 ### さくらスクリプトの後処理
 
@@ -554,7 +593,7 @@ SSP 2.9.18 は、引数の無い `\c` の後の字を既定の表示で出す（
 - 行末の待ちは、行の途中の待ちの位置と値、`line_newlines`・budoux・話し手の切り替え・選択肢の前後の改行を変えない。`find_line_ends` は読むだけで、組立の状態を変えない。
 - 見える字の判定は 2 か所にある。Lua の `read_unit`（`sakura_builder.lua`）が正で、`talk_to_script` の 4 つ目の引数を省いたときの既定に使う Rust の `Token::shows_text`（`tokenizer.rs`）がその写しである。同じ単位の並びで一致することは `conformance_test.rs` で確かめる。
 - 後処理の設定は 2 か所から来る。文字の集合とウェイトの既定値は `register` の時点の `TalkConfig` で固定され、トークナイザの正規表現も登録時に 1 度だけコンパイルされる。アクター別のウェイト値と改行の規則（`budoux`・`budoux_newlines`・`budoux_jump`）は `talk_to_script` の呼び出しのたびにアクターの表から読む。
-- budoux の行の状態（`columns`）を動かすのは、次のものだけである。表情・ウェイト・`choice_timeout`・`raw_script`・`choice` は動かさない（`raw_script` のテキストの中の `\c` と、選択肢の表示の文字は数えない）。そのため、`sakura_script` や表情で区切られた `talk` も、同じスポットでは前の `talk` の終わりの行と字数を引き継ぐ。
+- budoux の行の状態（`columns`）を動かすのは、次のものだけである。表情・ウェイト・`choice_timeout`・`raw_script`・`choice`・`cue` は動かさない（`raw_script` のテキストの中の `\c` と、選択肢の表示の文字は数えない）。そのため、`sakura_script` や表情で区切られた `talk` も、同じスポットでは前の `talk` の終わりの行と字数を引き継ぐ。
   - `talk_to_script` に渡したテキストの中の、行を動かす単位（`\n`・`\n[…]`・引数の無い `\c`・`\_l[…]`）。作者が書いたタグも、単語や関数が返して `talk` に結合されたタグも、`sakura_script` のテキストの中のタグも同じに読む。
   - 組立が出す区切り（`put_break`。1 行）、`newline`（`n` 行）、`clear`（最初の行に戻す）、`clear_spot`（全スポットの状態を捨てる）。
 - `budoux` の無いアクターの `talk`・`sakura_script` も、行の状態を進める（改行は入れない）。同じスポットで相手役が `\n`・`\c` を書いたときに、行の番号がずれないためである。
