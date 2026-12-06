@@ -21,4 +21,11 @@ describe("word module - actor registry", function()
         expect(retrieved):toBeTruthy()
         expect(retrieved["挨拶"]):toBeTruthy()
     end)
+
+    test("pasta.store を読み直した後も新しい STORE に登録する", function()
+        local word = require("pasta.word")
+        package.loaded["pasta.store"] = nil
+        word.create_actor("テスト次郎", "挨拶"):entry("やあ")
+        expect(require("pasta.store").actor_words["テスト次郎"]):toBeTruthy()
+    end)
 end)

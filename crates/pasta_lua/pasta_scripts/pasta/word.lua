@@ -5,7 +5,9 @@
 --- グローバル単語、ローカル単語（シーンスコープ）、アクター単語の3種をサポート。
 --- ビルダーパターンAPIで可変長引数・メソッドチェーンを提供する。
 
-local STORE = require("pasta.store")
+local function store()
+    return require("pasta.store")
+end
 local FAILURE = require("pasta.failure")
 
 --- @class Word モジュールテーブル
@@ -57,7 +59,7 @@ end
 --- @param key string 単語キー
 --- @return WordBuilder ビルダーオブジェクト
 function WORD.create_global(key)
-    return create_builder(STORE.global_words, key)
+    return create_builder(store().global_words, key)
 end
 
 --- ローカル単語ビルダーを作成
@@ -65,10 +67,11 @@ end
 --- @param key string 単語キー
 --- @return WordBuilder ビルダーオブジェクト
 function WORD.create_local(scene_name, key)
-    if not STORE.local_words[scene_name] then
-        STORE.local_words[scene_name] = {}
+    local words = store().local_words
+    if not words[scene_name] then
+        words[scene_name] = {}
     end
-    return create_builder(STORE.local_words[scene_name], key)
+    return create_builder(words[scene_name], key)
 end
 
 --- アクター単語ビルダーを作成
@@ -76,15 +79,17 @@ end
 --- @param key string 単語キー
 --- @return WordBuilder ビルダーオブジェクト
 function WORD.create_actor(actor_name, key)
-    if not STORE.actor_words[actor_name] then
-        STORE.actor_words[actor_name] = {}
+    local words = store().actor_words
+    if not words[actor_name] then
+        words[actor_name] = {}
     end
-    return create_builder(STORE.actor_words[actor_name], key)
+    return create_builder(words[actor_name], key)
 end
 
 --- 全単語情報を取得
 --- @return table {global: {key: [[values]]}, local: {scene: {key: [[values]]}}, actor: {name: {key: [[values]]}}} 形式
 function WORD.get_all_words()
+    local STORE = store()
     return {
         global = STORE.global_words,
         ["local"] = STORE.local_words,
