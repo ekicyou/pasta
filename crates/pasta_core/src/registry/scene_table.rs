@@ -32,7 +32,16 @@ pub struct OrderDuplicate {
     pub scenes: Vec<SceneId>,
 }
 
-/// Cache key for scene resolution (module_name + search_key + exact + owning_local).
+/// シーン名の比べ方
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SceneMatch {
+    Prefix,
+    Exact,
+    /// 前方一致から、探すキーのすぐ後ろが半角英大文字のキーを除く
+    PrefixNoUpper,
+}
+
+/// Cache key for scene resolution (module_name + search_key + how + owning_local).
 /// 変数の値（述語）は鍵に含めない。
 #[derive(Debug, PartialEq, Eq, Hash)]
 struct SceneCacheKey {
@@ -40,18 +49,23 @@ struct SceneCacheKey {
     module_name: String,
     /// Search key
     search_key: String,
-    /// Exact-match search (kept apart from the prefix search's cache)
-    exact: bool,
+    /// 比べ方。`PrefixNoUpper` は除いたものがあるときだけ（無ければ `Prefix` と同じ並び）
+    how: SceneMatch,
     /// 持ち主のローカルの名前（そのローカルを持つ大域の順送りだけ。ほかは None）
     owning_local: Option<String>,
 }
 
 impl SceneCacheKey {
-    fn new(module_name: &str, search_key: &str, exact: bool, owning_local: Option<&str>) -> Self {
+    fn new(
+        module_name: &str,
+        search_key: &str,
+        how: SceneMatch,
+        owning_local: Option<&str>,
+    ) -> Self {
         Self {
             module_name: module_name.to_string(),
             search_key: search_key.to_string(),
-            exact,
+            how,
             owning_local: owning_local.map(str::to_string),
         }
     }
@@ -69,7 +83,7 @@ pub struct SceneTable {
     labels: Vec<SceneInfo>,
     /// Prefix index for forward-matching search (search key → [SceneId], registration order).
     prefix_index: BTreeMap<String, Vec<SceneId>>,
-    /// Cache for sequential scene consumption ((module_name, search_key, exact, owning_local) → CachedSelection).
+    /// Cache for sequential scene consumption ((module_name, search_key, how, owning_local) → CachedSelection).
     cache: HashMap<SceneCacheKey, CachedSelection>,
     /// 順番で最後に選んだ番号（鍵・寿命は cache と同じ。メモリの中だけ）
     last_orders: HashMap<SceneCacheKey, i64>,
@@ -177,10 +191,7 @@ impl SceneTable {
         search_key: &str,
         cond: Option<CondFn<'_>>,
     ) -> Result<SceneId, SceneTableError> {
-        let candidate_ids = self.collect_scene_candidates(module_name, search_key)?;
-
-        let cache_key = SceneCacheKey::new(module_name, search_key, false, None);
-        self.select_from_cache(cache_key, candidate_ids, search_key, cond)
+        self.resolve_scene_id_by(module_name, search_key, SceneMatch::Prefix, cond)
     }
 
     /// Resolve scene ID by exact name match within one scope.
@@ -190,37 +201,30 @@ impl SceneTable {
     /// `:module_name:name` locals only, no fallback), but only scenes whose
     /// key equals the search key are candidates. The condition/priority lottery and the
     /// no-repeat sequential selection are shared with the prefix search; the
-    /// cache is kept separate from it (`SceneCacheKey::exact`).
+    /// cache is kept separate from it (`SceneCacheKey::how`).
     pub fn resolve_scene_id_exact(
         &mut self,
         module_name: &str,
         name: &str,
         cond: Option<CondFn<'_>>,
     ) -> Result<SceneId, SceneTableError> {
-        if name.is_empty() {
-            return Err(SceneTableError::InvalidScene {
-                scene: name.to_string(),
-            });
-        }
+        self.resolve_scene_id_by(module_name, name, SceneMatch::Exact, cond)
+    }
 
-        let key = if module_name.is_empty() {
-            name.to_string()
-        } else {
-            format!(":{}:{}", module_name, name)
-        };
-        // グローバルの範囲は `:` で始まるキー（ローカル）を含めない
-        let candidate_ids = match self.prefix_index.get(&key) {
-            Some(ids) if !(module_name.is_empty() && key.starts_with(':')) => ids.clone(),
-            _ => Vec::new(),
-        };
-        if candidate_ids.is_empty() {
-            return Err(SceneTableError::SceneNotFound {
-                scene: name.to_string(),
-            });
-        }
-
-        let cache_key = SceneCacheKey::new(module_name, name, true, None);
-        self.select_from_cache(cache_key, candidate_ids, name, cond)
+    /// 比べ方で候補を集め、順送りの鍵を決めて 1 つ選ぶ。
+    ///
+    /// 範囲は `collect_scene_candidates` と同じ。`PrefixNoUpper` は 1 つでも除いたときだけ
+    /// 前方一致と別の鍵を使う（除かなければ同じ候補なので前方一致の並びを共有する）。
+    pub fn resolve_scene_id_by(
+        &mut self,
+        module_name: &str,
+        key: &str,
+        how: SceneMatch,
+        cond: Option<CondFn<'_>>,
+    ) -> Result<SceneId, SceneTableError> {
+        let (candidate_ids, how) = self.candidates_by(module_name, key, how)?;
+        let cache_key = SceneCacheKey::new(module_name, key, how, None);
+        self.select_from_cache(cache_key, candidate_ids, key, cond)
     }
 
     /// `name` と等しいキーの大域シーンのうち、`:{大域の登録名}:{local}` と等しいキーの
@@ -270,7 +274,7 @@ impl SceneTable {
             return Ok(None);
         }
 
-        let cache_key = SceneCacheKey::new("", name, true, Some(local));
+        let cache_key = SceneCacheKey::new("", name, SceneMatch::Exact, Some(local));
         self.select_from_cache(cache_key, owners, name, cond)
             .map(Some)
     }
@@ -422,51 +426,74 @@ impl SceneTable {
         module_name: &str,
         prefix: &str,
     ) -> Result<Vec<SceneId>, SceneTableError> {
-        if prefix.is_empty() {
+        self.collect_candidates_by(module_name, prefix, SceneMatch::Prefix)
+    }
+
+    /// 比べ方で 1 つの範囲の候補を読むだけ（順送りも条件も通さない）。
+    ///
+    /// 0 件（`PrefixNoUpper` で除いた後を含む）なら `SceneNotFound`、`key` が空なら `InvalidScene`。
+    pub fn collect_candidates_by(
+        &self,
+        module_name: &str,
+        key: &str,
+        how: SceneMatch,
+    ) -> Result<Vec<SceneId>, SceneTableError> {
+        self.candidates_by(module_name, key, how)
+            .map(|(ids, _)| ids)
+    }
+
+    /// 候補と、順送りの鍵に使う比べ方
+    fn candidates_by(
+        &self,
+        module_name: &str,
+        key: &str,
+        how: SceneMatch,
+    ) -> Result<(Vec<SceneId>, SceneMatch), SceneTableError> {
+        if key.is_empty() {
             return Err(SceneTableError::InvalidScene {
-                scene: prefix.to_string(),
+                scene: key.to_string(),
             });
         }
+        let prefix = if module_name.is_empty() {
+            key.to_string()
+        } else {
+            format!(":{}:{}", module_name, key)
+        };
 
-        if module_name.is_empty() {
-            let mut global_candidates = Vec::new();
-            for (key, ids) in self
-                .prefix_index
-                .range::<str, _>((Bound::Included(prefix), Bound::Unbounded))
-                .take_while(|(k, _)| k.starts_with(prefix))
-            {
-                if !key.starts_with(':') {
-                    global_candidates.extend(ids.iter().copied());
-                }
-            }
-
-            if global_candidates.is_empty() {
-                return Err(SceneTableError::SceneNotFound {
-                    scene: prefix.to_string(),
-                });
-            }
-
-            return Ok(global_candidates);
-        }
-
-        // module_name is non-empty: search local only (no fallback)
-        let local_search_key = format!(":{}:{}", module_name, prefix);
-        let mut local_candidates = Vec::new();
-        for (_key, ids) in self
+        let mut candidates = Vec::new();
+        let mut dropped = false;
+        for (k, ids) in self
             .prefix_index
-            .range::<str, _>((Bound::Included(local_search_key.as_str()), Bound::Unbounded))
-            .take_while(|(k, _)| k.starts_with(local_search_key.as_str()))
+            .range::<str, _>((Bound::Included(prefix.as_str()), Bound::Unbounded))
+            .take_while(|(k, _)| k.starts_with(prefix.as_str()))
         {
-            local_candidates.extend(ids.iter().copied());
+            // グローバルの範囲は `:` で始まるキー（ローカル）を含めない
+            if module_name.is_empty() && k.starts_with(':') {
+                continue;
+            }
+            let rest = &k[prefix.len()..];
+            let keep = match how {
+                SceneMatch::Prefix => true,
+                SceneMatch::Exact => rest.is_empty(),
+                SceneMatch::PrefixNoUpper => !rest.starts_with(|c: char| c.is_ascii_uppercase()),
+            };
+            if keep {
+                candidates.extend(ids.iter().copied());
+            } else {
+                dropped = true;
+            }
         }
 
-        if local_candidates.is_empty() {
+        if candidates.is_empty() {
             return Err(SceneTableError::SceneNotFound {
-                scene: prefix.to_string(),
+                scene: key.to_string(),
             });
         }
-
-        Ok(local_candidates)
+        let how = match how {
+            SceneMatch::PrefixNoUpper if !dropped => SceneMatch::Prefix,
+            how => how,
+        };
+        Ok((candidates, how))
     }
 
     /// Replace the random selector and clear cached selections.
@@ -519,3 +546,7 @@ mod scene_table_resolve_filter_tests;
 #[cfg(test)]
 #[path = "scene_table_pick_tests.rs"]
 mod scene_table_pick_tests;
+
+#[cfg(test)]
+#[path = "scene_table_match_tests.rs"]
+mod scene_table_match_tests;
