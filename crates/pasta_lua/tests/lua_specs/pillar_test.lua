@@ -347,7 +347,7 @@ describe("pasta.pillar - ロード", function()
         local calls = {}
         local function receiver(tag)
             return function(act, args, ctx)
-                calls[#calls + 1] = { tag = tag, act = act, args = args, ctx = ctx }
+                calls[#calls + 1] = { tag = tag, act = act, args = args, ctx = ctx, depth = act._call_depth }
             end
         end
         PILLAR.register("再生モード", receiver("old"))
@@ -365,6 +365,9 @@ describe("pasta.pillar - ロード", function()
         expect(calls[2].tag):toBe("送り")
         expect(calls[2].args):toBeNil()
         expect(calls[2].ctx.load):toBe(true)
+        expect(calls[1].depth):toBe(1)
+        expect(calls[2].depth):toBe(1)
+        expect(act._call_depth):toBe(0)
     end)
 
     case("登録の無いシーンは何も打たず偽", function()

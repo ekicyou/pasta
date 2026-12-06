@@ -131,6 +131,14 @@ local function stop_unwritten(act, written)
     end
 end
 
+local function call_receiver(act, item, ctx)
+    local fn = registered[item.name]
+    if fn == nil then return end
+    act._call_depth = (act._call_depth or 0) + 1
+    fn(act, item.args, ctx)
+    act._call_depth = act._call_depth - 1
+end
+
 --- ロードと巻き戻し: そのシーンの階層の柱を、今の 1 本へ打つ。シーンが登録に無ければ偽
 --- @param act table
 --- @param global string グローバルの登録名
@@ -145,7 +153,7 @@ function PILLAR.apply(act, global, local_key)
     for _, item in ipairs(items) do
         written[item.name] = true
         if item.registered then
-            registered[item.name](act, item.args, ctx)
+            call_receiver(act, item, ctx)
         elseif cue().def(item.name).remain then
             cue().push(act, item.name, nil, item.args)
         end
@@ -157,7 +165,7 @@ function PILLAR.apply(act, global, local_key)
     end
     table.sort(unwritten)
     for _, name in ipairs(unwritten) do
-        registered[name](act, nil, ctx)
+        call_receiver(act, { name = name }, ctx)
     end
     return true
 end
@@ -274,14 +282,6 @@ local function pick_items(act, ready)
         end
         for _, item in ipairs(entry.arrival.pillars) do seen[item.name] = true end
     end
-end
-
-local function call_receiver(act, item, ctx)
-    local fn = registered[item.name]
-    if fn == nil then return end
-    act._call_depth = (act._call_depth or 0) + 1
-    fn(act, item.args, ctx)
-    act._call_depth = act._call_depth - 1
 end
 
 -- 柱のトークンを一時の表に積んで返す（失敗の表記も同じ表に入る）

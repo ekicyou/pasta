@@ -141,3 +141,4 @@
 - `時間で次へ` を柱で打つと `settle` の中で `cue_marks` が立つが、今の `SHIORI_ACT_IMPL.build` は素の組み立ての前に読む。読む位置を後へ移すのは 4.1。
 - 割り込みのシーンの柱が打つ `時間で次へ` は `iact.cue_marks` に入り、誰も読まない（外の act の印が差し替えた 1 本に効く）。受け入れの条件の外の端の場合。
 - 結合テストは `crates/pasta_lua/tests/scene_pillar_e2e_test.rs`（Rust の e2e）に置いた。Lua のテストの中では DSL を生成コードに変えられないため。設計の Testing Strategy は `pillar_test.lua` と書いているので、完了時に設計の文言を合わせる。
+- 完了時に直す文書の食い違い: design.md の Testing Strategy と File Structure Plan に `scene_pillar_e2e_test.rs` を足し、State Management に `act._line_heads`、Service Interface に `is_action_line`・`last_action_at`・`_is_open` を書き足す。`scene-anchor-link`・`novel-talk-flow/merged-shell-element-click` の brief と `.kiro/steering/roadmap.md` に残る古い `init_scene` の引数の並びを新しい形に直す。
