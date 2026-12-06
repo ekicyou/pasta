@@ -7,6 +7,7 @@ mod builtins;
 mod calendar;
 mod conditions;
 mod config;
+mod cues;
 mod discovery;
 mod homeurl;
 mod input;
@@ -103,7 +104,7 @@ fn discover(input: &GhostInput) -> (discovery::Discovered, Vec<Finding>) {
 
 /// ゴースト全体を検査する。`files` には select_dictionary_files が返した全パスの中身を入れる。
 ///
-/// 順番: 設定 → 集め方 → モジュール名・構文 → トランスパイル・シーン → 飛び先・条件。
+/// 順番: 設定 → 集め方 → モジュール名・構文 → トランスパイル・ト書き・シーン → 飛び先・条件。
 /// すべての段の報告がそろった後に省く理由を 1 回だけ決め、構文エラー・読めない辞書ファイル・
 /// pasta.toml の誤りが 1 つでもあれば飛び先と条件の検査を丸ごと省く。
 pub fn validate_ghost(input: &GhostInput, files: &BTreeMap<String, FileText>) -> Report {
@@ -124,6 +125,7 @@ pub fn validate_ghost(input: &GhostInput, files: &BTreeMap<String, FileText>) ->
     findings.extend(found);
 
     findings.extend(transpile_rules::check(&parsed, &texts));
+    findings.extend(cues::check(&parsed, &texts, config.cue_aliases.as_ref()));
     let (scenes, found) = scenes::check(&parsed, &config.aliases);
     findings.extend(found);
 

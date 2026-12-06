@@ -18,6 +18,8 @@ use super::{Finding, FindingKind, TomlSource, msg};
 pub(crate) struct GhostConfig {
     pub pasta_patterns: Vec<String>,
     pub aliases: SceneAliasTable,
+    /// `[cue.alias]` の表。pasta.toml が読めない・表に誤りがあるときは None
+    pub cue_aliases: Option<CueAliasTable>,
 }
 
 impl Default for GhostConfig {
@@ -25,6 +27,7 @@ impl Default for GhostConfig {
         GhostConfig {
             pasta_patterns: vec!["dic/**/*.pasta".to_string()],
             aliases: SceneAliasTable::builtin_default(),
+            cue_aliases: None,
         }
     }
 }
@@ -80,7 +83,10 @@ pub(crate) fn read_config(src: &TomlSource) -> (GhostConfig, Vec<Finding>) {
         Ok(None) => {}
         Err(found) => findings.extend(found),
     }
-    findings.extend(read_cue_aliases(text));
+    match read_cue_aliases(text) {
+        Ok(table) => config.cue_aliases = Some(table),
+        Err(found) => findings.extend(found),
+    }
     // 装いはシーンの集まりに関わらないので GhostConfig は変えない
     findings.extend(read_actor_fonts(text));
     findings.extend(read_line_end_waits(text));
@@ -270,17 +276,17 @@ fn written_cue_row(v: &toml::Value) -> WrittenCueAlias {
     }
 }
 
-/// pasta.dll と同じ取り出し方で `[cue.alias]` を読み、最初の誤りを返す。
+/// pasta.dll と同じ取り出し方で `[cue.alias]` を読み、表か最初の誤りを返す。
 /// 文言は pasta.dll の読み込みの失敗と同じ。行は値の行（`[cue.alias."名前"]` の形は見出しの行）
-fn read_cue_aliases(text: &str) -> Vec<Finding> {
+fn read_cue_aliases(text: &str) -> Result<CueAliasTable, Vec<Finding>> {
     let found = |line, message| {
-        vec![Finding::new(
+        Err(vec![Finding::new(
             FindingKind::ConfigCueAlias,
             PATH,
             line,
             None,
             message,
-        )]
+        )])
     };
     let probe = match toml::from_str::<CueProbe>(text) {
         Ok(probe) => probe,
@@ -292,13 +298,14 @@ fn read_cue_aliases(text: &str) -> Vec<Finding> {
         }
     };
     let Some(rows) = probe.cue.and_then(|c| c.alias) else {
-        return Vec::new();
+        return Ok(CueAliasTable::empty());
     };
     let written = rows
         .iter()
         .map(|(name, v)| (name.as_str(), written_cue_row(v.get_ref())));
-    let Err(e) = CueAliasTable::from_written(written, pasta_dsl::parser::is_id) else {
-        return Vec::new();
+    let e = match CueAliasTable::from_written(written, pasta_dsl::parser::is_id) {
+        Ok(table) => return Ok(table),
+        Err(e) => e,
     };
     let bad = match &e {
         CueAliasError::EmptyName => "",

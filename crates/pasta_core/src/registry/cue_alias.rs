@@ -335,25 +335,74 @@ impl fmt::Display for LiteralArg {
     }
 }
 
-// shortcut: 10 進と 16 進の整数・小数・指数だけを読む。Lua 側と食い違う表記が見つかれば合わせる
+/// LuaJIT の `tonumber`（lj_strscan）と同じ表記を読む: 10 進・16 進（小数と `p` の指数）・
+/// 2 進の整数（`0b`）・`inf`・`infinity`・`nan`（大文字小文字を問わない）。前後の空白は飛ばす。
 fn lua_number(s: &str) -> Option<f64> {
-    let t = s.trim_matches(|c: char| c.is_ascii_whitespace());
+    let t = s.trim_matches(|c: char| matches!(c, ' ' | '\t' | '\n' | '\x0B' | '\x0C' | '\r'));
     let (neg, body) = match t.strip_prefix('-') {
         Some(b) => (true, b),
         None => (false, t.strip_prefix('+').unwrap_or(t)),
     };
-    let v = if let Some(hex) = body.strip_prefix("0x").or_else(|| body.strip_prefix("0X")) {
-        u64::from_str_radix(hex, 16).ok()? as f64
-    } else if body.starts_with(|c: char| c.is_ascii_digit() || c == '.')
-        && body
+    let lower = body.to_ascii_lowercase();
+    let v = if let Some(hex) = lower.strip_prefix("0x") {
+        hex_number(hex)?
+    } else if let Some(bin) = lower.strip_prefix("0b") {
+        if bin.is_empty() || !bin.bytes().all(|b| b == b'0' || b == b'1') {
+            return None;
+        }
+        bin.bytes().fold(0.0, |v, b| v * 2.0 + f64::from(b - b'0'))
+    } else if lower.starts_with(|c: char| c.is_ascii_digit() || c == '.') {
+        if !lower
             .bytes()
-            .all(|b| b.is_ascii_digit() || b"+-.eE".contains(&b))
-    {
-        body.parse().ok()?
+            .all(|b| b.is_ascii_digit() || b"+-.e".contains(&b))
+        {
+            return None;
+        }
+        lower.parse().ok()?
     } else {
-        return None;
+        match lower.as_str() {
+            "inf" | "infinity" => f64::INFINITY,
+            "nan" => return Some(f64::NAN),
+            _ => return None,
+        }
     };
     Some(if neg { -v } else { v })
+}
+
+/// `0x` の後ろ: 16 進の桁（`.` は 1 つまで、桁は 1 つ以上）と、省ける `p` の 10 進の指数
+fn hex_number(s: &str) -> Option<f64> {
+    let (mantissa, exp) = match s.split_once('p') {
+        Some((m, e)) => {
+            let digits = e.strip_prefix(['+', '-']).unwrap_or(e);
+            if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            (
+                m,
+                e.parse::<i32>().unwrap_or(if e.starts_with('-') {
+                    i32::MIN
+                } else {
+                    i32::MAX
+                }),
+            )
+        }
+        None => (s, 0),
+    };
+    let (int, frac) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+    if int.len() + frac.len() == 0 {
+        return None;
+    }
+    let digit = |b: u8| (b as char).to_digit(16).map(f64::from);
+    let mut v = 0.0;
+    for b in int.bytes() {
+        v = v * 16.0 + digit(b)?;
+    }
+    let mut scale = 1.0 / 16.0;
+    for b in frac.bytes() {
+        v += digit(b)? * scale;
+        scale /= 16.0;
+    }
+    Some(if v == 0.0 { 0.0 } else { v * 2f64.powi(exp) })
 }
 
 /// ト書きの引数が決まりに合わない（番号は 1 から）。
@@ -876,17 +925,42 @@ mod tests {
             ("-2.5", Some(-2.5)),
             ("+3", Some(3.0)),
             (".5", Some(0.5)),
+            ("5.", Some(5.0)),
             ("1e3", Some(1000.0)),
+            ("1e400", Some(f64::INFINITY)),
             ("0x10", Some(16.0)),
+            ("-0X1f", Some(-31.0)),
+            ("0x1p4", Some(16.0)),
+            ("0xA.8P0", Some(10.5)),
+            ("0x1P-1", Some(0.5)),
+            ("0x.8", Some(0.5)),
+            ("0x10000000000000000", Some(18446744073709551616.0)),
+            ("0b101", Some(5.0)),
             (" 7 ", Some(7.0)),
+            ("\x0B7", Some(7.0)),
+            ("inf", Some(f64::INFINITY)),
+            ("-Infinity", Some(f64::NEG_INFINITY)),
             ("１０", None),
             ("", None),
             ("abc", None),
-            ("nan", None),
-            ("inf", None),
             ("1e", None),
+            ("0x", None),
+            ("0x.", None),
+            ("0x1p", None),
+            ("0x1p2.5", None),
+            ("0b102", None),
+            ("0b1.1", None),
+            ("0o7", None),
+            ("1p2", None),
+            ("infinit", None),
+            ("nan(1)", None),
+            ("- 5", None),
+            ("-+5", None),
         ] {
             assert_eq!(lua_number(text), expected, "{text:?}");
+        }
+        for text in ["nan", "-NaN", " nan "] {
+            assert!(lua_number(text).is_some_and(f64::is_nan), "{text:?}");
         }
     }
 }

@@ -248,6 +248,8 @@ fn expected(kind: FindingKind) -> (Severity, &'static str) {
         TranspileInvalidWeight => (Error, "transpile-invalid-weight"),
         TranspileInvalidOrder => (Error, "transpile-invalid-order"),
         TranspileWeightWithOrder => (Error, "transpile-weight-with-order"),
+        CueUnknownName => (Warning, "cue-unknown-name"),
+        CueBadArgs => (Error, "cue-bad-args"),
         ModulePastaCollision => (Error, "module-pasta-collision"),
         ModuleLuaCollision => (Error, "module-lua-collision"),
         ModuleLuaShadowed => (Warning, "module-lua-shadowed"),
@@ -295,6 +297,8 @@ fn every_kind_has_fixed_severity_and_code() {
         TranspileInvalidWeight,
         TranspileInvalidOrder,
         TranspileWeightWithOrder,
+        CueUnknownName,
+        CueBadArgs,
         ModulePastaCollision,
         ModuleLuaCollision,
         ModuleLuaShadowed,
@@ -314,7 +318,7 @@ fn every_kind_has_fixed_severity_and_code() {
     let mut codes: Vec<&str> = kinds.iter().map(|k| expected(*k).1).collect();
     codes.sort();
     codes.dedup();
-    assert_eq!(codes.len(), 39);
+    assert_eq!(codes.len(), 41);
     for kind in kinds {
         let (sev, code) = expected(kind);
         assert_eq!(kind.severity(), sev, "{code}");

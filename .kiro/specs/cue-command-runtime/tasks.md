@@ -157,7 +157,7 @@
   - _Dispatch: standard, effort high — 印・204・確定の順を設計どおりに固める_
   - _Requirements: 5.6, 5.7, 5.9, 9.5, 11.6, 11.7_
 
-- [ ] 5. ト書きの名前と字面の引数を pasta_check で検査する
+- [x] 5. ト書きの名前と字面の引数を pasta_check で検査する
   - 構文の段の後・飛び先の検査の前に、ト書きの段を足す。別名表にも 12 個にも無く ASCII でない字を含む名前を `cue-unknown-name` の注意、12 個の名前の字面の引数が決まりに合わない物を `cue-bad-args` の誤りにする（報告の種類の全表のテストに 2 つ足す）。別名表に誤りが在る時は名前の注意を出さない
   - ト書きから生まれる呼び出しが未定義の呼び出しにならないこと（`cue` は 3.4 で組み込みに入っている）を、テストで確かめる
   - 12 個の決まりが Rust と Lua で同じであることを、字面の引数の材料を両方に通し、検査の誤りの有無と実行時の失敗の有無を比べる一致テストで確かめる
@@ -213,7 +213,7 @@
 
 ## Implementation Notes
 
-- 1.3: `pasta_core::registry::cue_alias::lua_number` は Lua の `tonumber` の簡略版（全角数字・nan・inf・16 桁超の 16 進・`0x1p4` は数にしない）。タスク 5 の Rust・Lua 一致テストに `inf`・`nan` の材料を入れて食い違いを確かめる。
+- 1.3（タスク 5 で改めた）: `pasta_core::registry::cue_alias::lua_number` は LuaJIT 2.1 の `tonumber` に合わせる（inf・nan・0b の 2 進・16 進の小数と p 指数・16 桁超の 16 進を数として読む。全角数字は数にしない）。Rust・Lua の一致テスト `cue_literal_args_match_runtime` で確かめ済み。マニュアルに数の書き方を書くときもこれに合わせる。
 - 2.2: ローダーの `[cue.alias]` の誤りは `{e}; at [cue.alias] {名前} (line N)`。行は値の位置（`Spanned<Value>::span().start`）から数える。下の表の形 `[cue.alias."名前"]` ではヘッダーの行になる。2.3 の pasta_check は同じ数え方にし、一致テストに下の表の形も入れる。
 - 2.3: pasta_check の `read_cue_aliases` は `Vec<Finding>` だけを返す。タスク 5 の `cues::check` が表そのものを要るなら戻り値を広げる。`cue = 1` の型の誤りの文言（`[cue.alias] の型が違います`）は pasta.dll の toml エラーの文言と一致しない（`[scene.alias]` の前例と同じ）。一致テストは止まることだけ比べる。
 - 2.3: マニュアル book/src/debug/validate.md の報告の表と pasta.toml の誤りの一覧に `config-cue-alias` を足すのはタスク 7.2。
