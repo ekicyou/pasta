@@ -330,19 +330,30 @@ describe("cue の組み立て - 台詞と選択肢に数えない", function()
         expect(ctx.cue_only):toBe(false)
     end)
 
-    test("最上位の spot・clear_spot・raw_script でも cue だけでない", function()
-        for _, fill in ipairs({
-            function(act) act:set_spot("sakura", 0) end,
-            function(act) act:clear_spot() end,
-            function(act) act:raw_script("\\![raise,x]") end,
-        }) do
-            local act = new_act()
-            fill(act)
-            act:cue("cbmark")
-            local ctx = CUE_RENDER.new()
-            BUILDER.build(act:build(), { cue = ctx }, spots())
-            expect(ctx.cue_only):toBe(false)
-        end
+    test("最上位の raw_script では cue だけでない", function()
+        local act = new_act()
+        act:raw_script("\\![raise,x]")
+        act:cue("cbmark")
+        local ctx = CUE_RENDER.new()
+        BUILDER.build(act:build(), { cue = ctx }, spots())
+        expect(ctx.cue_only):toBe(false)
+    end)
+
+    test("割り当ての spot・clear_spot は cue だけを崩さず、cue が無ければ cue を見ていない", function()
+        local act = new_act()
+        act:clear_spot()
+        act:set_spot("sakura", 0)
+        act:cue("cbmark")
+        local ctx = CUE_RENDER.new()
+        BUILDER.build(act:build(), { cue = ctx }, spots())
+        expect(ctx.cue_only):toBe(true)
+        expect(ctx.cue_seen):toBe(true)
+
+        act:clear_spot()
+        act:set_spot("sakura", 0)
+        ctx = CUE_RENDER.new()
+        BUILDER.build(act:build(), { cue = ctx }, spots())
+        expect(ctx.cue_seen):toBe(false)
     end)
 end)
 
@@ -473,6 +484,30 @@ describe("cue の組み立て - 返す時に確定する", function()
             local res = request(env, "OnCbMusic")
             expect(has(res, "\\![sound,stop,a.ogg]\\![sound,loop,b.ogg]")):toBe(true)
             expect(env.CUE_STATE.get("曲@").args):toEqual({ "b.ogg" })
+        end)
+    end)
+
+    test("割り当ての行とアクターに付くト書きだけのシーンも、同じ値なら 204", function()
+        with_shiori(function(env)
+            env.STORE.actors["さくら"] = env.STORE.actors.sakura
+            scene(env, "OnCbAlpha", "cb_alpha_1", function(act)
+                act:clear_spot()
+                act:set_spot("さくら", 0)
+                act:cue("透明度", "さくら", { n = 1, "50" })
+            end)
+            expect(has(request(env, "OnCbAlpha"), "\\![set,alpha,50]")):toBe(true)
+            expect(has(request(env, "OnCbAlpha"), "204 No Content")):toBe(true)
+        end)
+    end)
+
+    test("割り当ての行だけのシーンは今までどおり 204 にしない", function()
+        with_shiori(function(env)
+            env.STORE.actors["さくら"] = env.STORE.actors.sakura
+            scene(env, "OnCbSpot", "cb_spot_1", function(act)
+                act:clear_spot()
+                act:set_spot("さくら", 0)
+            end)
+            expect(has(request(env, "OnCbSpot"), "204 No Content")):toBe(false)
         end)
     end)
 

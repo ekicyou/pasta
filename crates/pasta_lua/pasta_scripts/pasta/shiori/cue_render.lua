@@ -12,6 +12,7 @@ local FAILURE = require("pasta.failure")
 --- @field pending table<string, CueValue>
 --- @field emitted boolean
 --- @field cue_only boolean
+--- @field cue_seen boolean
 
 local CUE_RENDER = {}
 
@@ -192,7 +193,7 @@ end
 function CUE_RENDER.new(opts)
     local instant = true
     if opts and opts.instant == false then instant = false end
-    return { instant = instant, pending = {}, emitted = false, cue_only = true }
+    return { instant = instant, pending = {}, emitted = false, cue_only = true, cue_seen = false }
 end
 
 -- 登録された形が在ればそれに、無ければ既定の形にする。2 つ目が真なら仮の値を変えない

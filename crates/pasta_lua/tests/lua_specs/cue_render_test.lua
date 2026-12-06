@@ -99,7 +99,9 @@ end
 describe("CUE_RENDER - 文脈", function()
     test("既定は瞬間の命令を出し、仮の値は空・字はまだ出していない・cue だけ", function()
         with_render(nil, function(R)
-            expect(R.new()):toEqual({ instant = true, pending = {}, emitted = false, cue_only = true })
+            expect(R.new()):toEqual({
+                instant = true, pending = {}, emitted = false, cue_only = true, cue_seen = false,
+            })
             expect(R.new({ instant = false }).instant):toBe(false)
         end)
     end)

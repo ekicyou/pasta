@@ -769,10 +769,15 @@ local function cue_ctx_of(config)
     return config.cue or CUE_RENDER.new({ instant = true })
 end
 
---- cue でないトークンを 1 つでも見たら「cue だけ」を偽にする（まとまりは中のトークンを見る）
+-- 割り当ての行は何も出さないので、ト書きだけの 1 本を 204 にする妨げにしない
+local NOT_OUTPUT = { spot = true, clear_spot = true }
+
+--- cue と割り当てでないトークンを 1 つでも見たら「cue だけ」を偽にし、cue を見たら印を立てる（まとまりは中のトークンを見る）
 local function note_cue_only(ctx, token)
     for _, inner in ipairs(token.type == "actor" and token.tokens or { token }) do
-        if inner.type ~= "cue" then
+        if inner.type == "cue" then
+            ctx.cue_seen = true
+        elseif not NOT_OUTPUT[inner.type] then
             ctx.cue_only = false
         end
     end

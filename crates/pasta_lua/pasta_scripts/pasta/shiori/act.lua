@@ -100,7 +100,7 @@ function SHIORI_ACT_IMPL.build(self)
         line_newlines = self._line_newlines,
         cue = cue_ctx,
     }, STORE.actor_spots, STORE.appearance)
-    local silent = cue_ctx.cue_only and not cue_ctx.emitted
+    local silent = cue_ctx.cue_only and cue_ctx.cue_seen and not cue_ctx.emitted
     if silent then
         script = nil
     end

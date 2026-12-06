@@ -764,7 +764,7 @@ elseif inner.type == "cue" then
 ```
 
   - `put` で足す（単独の `\` に食わせない。9.6）。`put_break` を通さない。`APPEARANCE.observe`・`STYLE.through` を通さない（9.4）。列の状態・`spot_tail`・`spot_has_text`・`pending_break` を動かさない（9.2・9.3）。`find_line_ends` は cue を読み飛ばす（今のまま）。`BUILDER.speaks` は cue を数えない（今のまま。9.1・9.5）。
-  - `cue_ctx.cue_only` は、組の中でも最上位（`spot`・`clear_spot`・`raw_script`）でも、cue でないトークンを 1 つでも見たら偽にする。
+  - `cue_ctx.cue_only` は、組の中でも最上位（`raw_script`）でも、cue でないトークンを 1 つでも見たら偽にする。割り当て（`spot`・`clear_spot`）は崩さない。cue を 1 つも見ていない時（`cue_seen` が偽）は 204 にしない（要件 5.9。2026-12-06 タスク 7.1 の手直しで改めた）。
   - `BUILDER.build` の複雑度は 28 から 29 になる。`-- luacheck: ignore 561` のままにする（分割は特性化テストの後の別の仕事で、この spec では入れない）。
 - `SHIORI_ACT_IMPL.build`:
 
