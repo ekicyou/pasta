@@ -253,7 +253,7 @@ mod zero_cost_sandbox_regression {
 
         // 既知 golden: 本番 transpile（scene scaffold + 2 talk アクション）の完全出力。
         // None sink でも余分な行・余分なバイトは一切付かない（シームはゼロバイト）。
-        // init_scene の 4 つ目の行の対応はシンクの有無によらず出る。
+        // init_scene の最後の行の対応はシンクの有無によらず出る。
         let golden = "\
 local PASTA = require \"pasta\"
 local GLOBAL = require \"pasta.global\"
@@ -263,7 +263,7 @@ do
 
     function SCENE.__start__(act, ...)
         local args = { ... }
-        local save, var = act:init_scene(SCENE, \"メイン\", nil, \"test.pasta|7:2,11:2,12:2,13:3,14:3\")
+        local save, var = act:init_scene(SCENE, \"メイン\", nil, \"__start__\", args, \"test.pasta|7:2,11:2,12:2,13:3,14:3\")
 
         act:line()
         act:actor_proxy(\"さくら\"):talk(\"「こんにちは」\")

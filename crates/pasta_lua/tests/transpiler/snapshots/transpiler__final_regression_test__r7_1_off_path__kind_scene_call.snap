@@ -10,7 +10,7 @@ do
 
     function SCENE.__start__(act, ...)
         local args = { ... }
-        local save, var = act:init_scene(SCENE, "メイン", nil, "test.pasta|7:2,11:2,12:2,13:3")
+        local save, var = act:init_scene(SCENE, "メイン", nil, "__start__", args, "test.pasta|7:2,11:2,12:2,13:3")
 
         act:line()
         act:actor_proxy("さくら"):talk("「サブルーチンを呼びます」")
@@ -19,7 +19,7 @@ do
 
     function SCENE.サブ_1(act, ...)
         local args = { ... }
-        local save, var = act:init_scene(SCENE, "メイン", "サブ", "test.pasta|16:5,20:6,21:6")
+        local save, var = act:init_scene(SCENE, "メイン", "サブ", "サブ_1", args, "test.pasta|16:5,20:6,21:6")
 
         act:line()
         act:actor_proxy("うにゅう"):talk("「サブルーチンです」")

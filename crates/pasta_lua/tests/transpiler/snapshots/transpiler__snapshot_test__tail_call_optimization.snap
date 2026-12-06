@@ -20,7 +20,7 @@ do
 
     function SCENE.__start__(act, ...)
         local args = { ... }
-        local save, var = act:init_scene(SCENE, "メイン", nil, "test.pasta|17:11,21:11,22:12,23:13,24:14")
+        local save, var = act:init_scene(SCENE, "メイン", nil, "__start__", args, "test.pasta|17:11,21:11,22:12,23:13,24:14")
 
         act:call_restore(SCENE.__global_name__, "単一呼び出し", {}, table.unpack(args))
         act:call_restore(SCENE.__global_name__, "複数呼び出し", {}, table.unpack(args))
@@ -30,14 +30,14 @@ do
 
     function SCENE.単一呼び出し_1(act, ...)
         local args = { ... }
-        local save, var = act:init_scene(SCENE, "メイン", "単一呼び出し", "test.pasta|27:16,31:17")
+        local save, var = act:init_scene(SCENE, "メイン", "単一呼び出し", "単一呼び出し_1", args, "test.pasta|27:16,31:17")
 
         return act:call(SCENE.__global_name__, "シーン2", {}, table.unpack(args))
     end
 
     function SCENE.複数呼び出し_1(act, ...)
         local args = { ... }
-        local save, var = act:init_scene(SCENE, "メイン", "複数呼び出し", "test.pasta|34:19,38:20,39:21,40:22")
+        local save, var = act:init_scene(SCENE, "メイン", "複数呼び出し", "複数呼び出し_1", args, "test.pasta|34:19,38:20,39:21,40:22")
 
         act:call_restore(SCENE.__global_name__, "シーン1", {}, table.unpack(args))
         act:call_restore(SCENE.__global_name__, "シーン2", {}, table.unpack(args))
@@ -46,7 +46,7 @@ do
 
     function SCENE.呼び出し後にアクション_1(act, ...)
         local args = { ... }
-        local save, var = act:init_scene(SCENE, "メイン", "呼び出し後にアクション", "test.pasta|43:24,47:25,48:26,49:26")
+        local save, var = act:init_scene(SCENE, "メイン", "呼び出し後にアクション", "呼び出し後にアクション_1", args, "test.pasta|43:24,47:25,48:26,49:26")
 
         act:call_restore(SCENE.__global_name__, "シーン2", {}, table.unpack(args))
         act:line()
@@ -55,7 +55,7 @@ do
 
     function SCENE.呼び出しなし_1(act, ...)
         local args = { ... }
-        local save, var = act:init_scene(SCENE, "メイン", "呼び出しなし", "test.pasta|52:28,56:29,57:29,58:30,59:30")
+        local save, var = act:init_scene(SCENE, "メイン", "呼び出しなし", "呼び出しなし_1", args, "test.pasta|52:28,56:29,57:29,58:30,59:30")
 
         act:line()
         act:actor_proxy("さくら"):talk("こんにちは")
@@ -65,7 +65,7 @@ do
 
     function SCENE.シーン1_1(act, ...)
         local args = { ... }
-        local save, var = act:init_scene(SCENE, "メイン", "シーン1", "test.pasta|62:32,66:33,67:33")
+        local save, var = act:init_scene(SCENE, "メイン", "シーン1", "シーン1_1", args, "test.pasta|62:32,66:33,67:33")
 
         act:line()
         act:actor_proxy("さくら"):talk("シーン1です")
@@ -73,7 +73,7 @@ do
 
     function SCENE.シーン2_1(act, ...)
         local args = { ... }
-        local save, var = act:init_scene(SCENE, "メイン", "シーン2", "test.pasta|70:35,74:36,75:36")
+        local save, var = act:init_scene(SCENE, "メイン", "シーン2", "シーン2_1", args, "test.pasta|70:35,74:36,75:36")
 
         act:line()
         act:actor_proxy("うにゅう"):talk("シーン2やで")
@@ -81,7 +81,7 @@ do
 
     function SCENE.シーン3_1(act, ...)
         local args = { ... }
-        local save, var = act:init_scene(SCENE, "メイン", "シーン3", "test.pasta|78:38,82:39,83:39")
+        local save, var = act:init_scene(SCENE, "メイン", "シーン3", "シーン3_1", args, "test.pasta|78:38,82:39,83:39")
 
         act:line()
         act:actor_proxy("さくら"):talk("シーン3だよ")

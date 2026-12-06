@@ -25,7 +25,7 @@ do
 
     function SCENE.__start__(act, ...)
         local args = { ... }
-        local save, var = act:init_scene(SCENE, "メイン", nil, "sample.pasta|26:25,33:25,34:26,35:27,36:28,37:29,38:30,39:31")
+        local save, var = act:init_scene(SCENE, "メイン", nil, "__start__", args, "sample.pasta|26:25,33:25,34:26,35:27,36:28,37:29,38:30,39:31")
         act:clear_spot()
         act:set_spot("さくら", 0)
         act:set_spot("うにゅう", 1)
@@ -41,7 +41,7 @@ do
 
     function SCENE.グローバル単語呼び出し_1(act, ...)
         local args = { ... }
-        local save, var = act:init_scene(SCENE, "メイン", "グローバル単語呼び出し", "sample.pasta|42:32,46:33,47:33,48:33,49:33,50:34,51:34,52:34")
+        local save, var = act:init_scene(SCENE, "メイン", "グローバル単語呼び出し", "グローバル単語呼び出し_1", args, "sample.pasta|42:32,46:33,47:33,48:33,49:33,50:34,51:34,52:34")
 
         act:line()
         act:actor_proxy("さくら"):talk(act:actor_proxy("さくら"):word("笑顔"))
@@ -54,7 +54,7 @@ do
 
     function SCENE.ローカル単語呼び出し_1(act, ...)
         local args = { ... }
-        local save, var = act:init_scene(SCENE, "メイン", "ローカル単語呼び出し", "sample.pasta|55:36,59:37,60:37,61:37,62:37,63:38,64:38,65:38")
+        local save, var = act:init_scene(SCENE, "メイン", "ローカル単語呼び出し", "ローカル単語呼び出し_1", args, "sample.pasta|55:36,59:37,60:37,61:37,62:37,63:38,64:38,65:38")
 
         act:line()
         act:actor_proxy("さくら"):talk(act:actor_proxy("さくら"):word("通常"))
@@ -67,7 +67,7 @@ do
 
     function SCENE.会話分岐_1(act, ...)
         local args = { ... }
-        local save, var = act:init_scene(SCENE, "メイン", "会話分岐", "sample.pasta|68:40,72:41,73:41,74:42,75:42")
+        local save, var = act:init_scene(SCENE, "メイン", "会話分岐", "会話分岐_1", args, "sample.pasta|68:40,72:41,73:41,74:42,75:42")
 
         act:line()
         act:actor_proxy("さくら"):talk("ローカル分岐１だよ。")
@@ -77,7 +77,7 @@ do
 
     function SCENE.会話分岐_2(act, ...)
         local args = { ... }
-        local save, var = act:init_scene(SCENE, "メイン", "会話分岐", "sample.pasta|78:44,82:45,83:45,84:46,85:46,86:47,87:47,88:47")
+        local save, var = act:init_scene(SCENE, "メイン", "会話分岐", "会話分岐_2", args, "sample.pasta|78:44,82:45,83:45,84:46,85:46,86:47,87:47,88:47")
 
         act:line()
         act:actor_proxy("さくら"):talk("ローカル分岐２だよ。")
@@ -90,7 +90,7 @@ do
 
     function SCENE.変数代入_1(act, ...)
         local args = { ... }
-        local save, var = act:init_scene(SCENE, "メイン", "変数代入", "sample.pasta|91:49,95:50,96:50,97:50,98:51,99:51,100:52,101:53,102:54")
+        local save, var = act:init_scene(SCENE, "メイン", "変数代入", "変数代入_1", args, "sample.pasta|91:49,95:50,96:50,97:50,98:51,99:51,100:52,101:53,102:54")
 
         act:line()
         act:actor_proxy("さくら"):talk(act:actor_proxy("さくら"):word("通常"))
@@ -104,7 +104,7 @@ do
 
     function SCENE.引数付き呼び出し_1(act, ...)
         local args = { ... }
-        local save, var = act:init_scene(SCENE, "メイン", "引数付き呼び出し", "sample.pasta|105:56,109:57,110:57,111:57,112:57,113:58,114:58,115:58,116:58")
+        local save, var = act:init_scene(SCENE, "メイン", "引数付き呼び出し", "引数付き呼び出し_1", args, "sample.pasta|105:56,109:57,110:57,111:57,112:57,113:58,114:58,115:58,116:58")
 
         act:line()
         act:actor_proxy("さくら"):talk("第１引数は")
@@ -118,7 +118,7 @@ do
 
     function SCENE.グローバル関数呼び出し_1(act, ...)
         local args = { ... }
-        local save, var = act:init_scene(SCENE, "メイン", "グローバル関数呼び出し", "sample.pasta|119:60,123:61,124:61,125:61,126:62,127:63,128:64,129:65,130:65,131:65")
+        local save, var = act:init_scene(SCENE, "メイン", "グローバル関数呼び出し", "グローバル関数呼び出し_1", args, "sample.pasta|119:60,123:61,124:61,125:61,126:62,127:63,128:64,129:65,130:65,131:65")
 
         act:line()
         act:actor_proxy("さくら"):talk((act:global_fn("グローバル関数", "グローバル")))
@@ -133,7 +133,7 @@ do
 
     function SCENE.共有プロパティ操作_1(act, ...)
         local args = { ... }
-        local save, var = act:init_scene(SCENE, "メイン", "共有プロパティ操作", "sample.pasta|134:67,138:68,139:69,140:70,141:71,142:71,143:71,144:71,145:71,146:72,147:72,148:72,149:72")
+        local save, var = act:init_scene(SCENE, "メイン", "共有プロパティ操作", "共有プロパティ操作_1", args, "sample.pasta|134:67,138:68,139:69,140:70,141:71,142:71,143:71,144:71,145:71,146:72,147:72,148:72,149:72")
 
         act:set_property("system.name", "テストゴースト")
         var.ゴースト名 = act:get_property("currentghost.name")
@@ -155,7 +155,7 @@ do
 
     function SCENE.__start__(act, ...)
         local args = { ... }
-        local save, var = act:init_scene(SCENE, "会話分岐", nil, "sample.pasta|156:75,160:75,161:75,162:76,163:76")
+        local save, var = act:init_scene(SCENE, "会話分岐", nil, "__start__", args, "sample.pasta|156:75,160:75,161:75,162:76,163:76")
 
         act:line()
         act:actor_proxy("さくら"):talk("グローバルの分岐に飛んできた。")

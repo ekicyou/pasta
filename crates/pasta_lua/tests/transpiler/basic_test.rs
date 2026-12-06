@@ -133,15 +133,15 @@ fn test_transpile_sample_pasta_scenes() {
         lua_code.contains("local args = { ... }"),
         "Missing args initialization"
     );
-    // 書いたシーン名と行の対応を渡す（__start__ はローカル名の代わりに nil）
+    // 書いたシーン名・登録名・args・行の対応を渡す（__start__ はローカル名の代わりに nil）
     assert!(
-        lua_code.contains(r#"local save, var = act:init_scene(SCENE, "メイン", nil, "test.pasta|"#),
+        lua_code.contains(r#"local save, var = act:init_scene(SCENE, "メイン", nil, "__start__", args, "test.pasta|"#),
         "Missing session initialization: {}",
         lua_code
     );
     assert!(
         lua_code.contains(
-            r#"local save, var = act:init_scene(SCENE, "メイン", "自己紹介", "test.pasta|"#
+            r#"local save, var = act:init_scene(SCENE, "メイン", "自己紹介", "自己紹介_1", args, "test.pasta|"#
         ),
         "Missing local scene session initialization: {}",
         lua_code
@@ -422,7 +422,7 @@ fn test_init_scene_receives_written_scene_names() {
         "{lua_code}"
     );
 
-    // init_scene には書いた名前（単独の ＊ 行は受け継いだ `会話` を 2 回）。4 つ目は行の対応
+    // init_scene には書いた名前（単独の ＊ 行は受け継いだ `会話` を 2 回）と登録名・args。最後は行の対応
     let init_lines: Vec<&str> = lua_code
         .lines()
         .map(str::trim)
@@ -432,23 +432,23 @@ fn test_init_scene_receives_written_scene_names() {
     assert_eq!(
         init_lines,
         vec![
-            r#"local save, var = act:init_scene(SCENE, "会話", nil"#,
-            r#"local save, var = act:init_scene(SCENE, "会話", "朝・挨拶""#,
-            r#"local save, var = act:init_scene(SCENE, "会話", nil"#,
-            r#"local save, var = act:init_scene(SCENE, "天気・雨", nil"#,
+            r#"local save, var = act:init_scene(SCENE, "会話", nil, "__start__", args"#,
+            r#"local save, var = act:init_scene(SCENE, "会話", "朝・挨拶", "朝_挨拶_1", args"#,
+            r#"local save, var = act:init_scene(SCENE, "会話", nil, "__start__", args"#,
+            r#"local save, var = act:init_scene(SCENE, "天気・雨", nil, "__start__", args"#,
         ],
         "{lua_code}"
     );
 }
 
-/// 生成コードの `init_scene` の 4 つ目の引数（1 行の文字列の定数）から行の対応を取り出す。
+/// 生成コードの `init_scene` の最後の引数（1 行の文字列の定数）から行の対応を取り出す。
 /// 形は `"<.pasta のファイル>|<.lua の行>:<.pasta の行>,..."`。
 pub(crate) fn init_scene_line_maps(lua_code: &str) -> Vec<(String, Vec<(u32, u32)>)> {
     lua_code
         .lines()
         .filter(|l| l.contains("act:init_scene("))
         .map(|l| {
-            let start = l.rfind(", \"").expect("4 つ目の引数がある") + 3;
+            let start = l.rfind(", \"").expect("最後の引数がある") + 3;
             let end = l.rfind("\")").expect("文字列で閉じる");
             let (file, pairs) = l[start..end].split_once('|').expect("ファイルと行の組");
             let pairs = pairs
@@ -502,13 +502,16 @@ end
     let lua_code = String::from_utf8(out).unwrap();
     let lines: Vec<&str> = lua_code.lines().collect();
 
-    // __start__ はローカル名の代わりに nil を置き、4 つ目に行の対応を渡す
+    // __start__ はローカル名の代わりに nil を置き、最後に行の対応を渡す
     assert!(
-        lua_code.contains(r#"act:init_scene(SCENE, "会話", nil, "dic/天気.pasta|"#),
+        lua_code
+            .contains(r#"act:init_scene(SCENE, "会話", nil, "__start__", args, "dic/天気.pasta|"#),
         "{lua_code}"
     );
     assert!(
-        lua_code.contains(r#"act:init_scene(SCENE, "会話", "朝・挨拶", "dic/天気.pasta|"#),
+        lua_code.contains(
+            r#"act:init_scene(SCENE, "会話", "朝・挨拶", "朝_挨拶_1", args, "dic/天気.pasta|"#
+        ),
         "{lua_code}"
     );
 

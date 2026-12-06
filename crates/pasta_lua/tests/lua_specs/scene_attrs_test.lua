@@ -67,6 +67,16 @@ describe("SCENE.attrs - 3 種の項目と書いた順", function()
         expect(SCENE.attrs(scene.__global_name__, "選択肢_1")):toEqual({ { key = "優先", value = 3 } })
     end)
 
+    test("「」の印は倉にだけ残り、SCENE.attrs は返さない", function()
+        local scene = PASTA.create_scene("sat42_印")
+        function scene.__start__() end
+        PASTA.set_scene_attrs(scene, "__start__", { { key = "曲", value = "なし", quoted = true } })
+        local items = SCENE.attrs(scene.__global_name__, nil)
+        expect(items):toEqual({ { key = "曲", value = "なし" } })
+        expect(items[1].quoted):toBeNil()
+        expect(STORE.scene_attrs[scene.__global_name__]["__start__"][1].quoted):toBe(true)
+    end)
+
     test("実行中のグローバルシーンを act.current_scene.__global_name__ で読む", function()
         local ACT = require("pasta.act")
         local scene = make_scene("sat42_実行中")

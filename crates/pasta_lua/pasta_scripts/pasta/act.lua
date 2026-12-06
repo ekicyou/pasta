@@ -202,10 +202,12 @@ end
 --- @param scene SceneTable SCENEテーブル
 --- @param scene_name string|nil グローバルシーンの書いた名前（無ければ nil）
 --- @param local_scene_name string|nil ローカルシーンの書いた名前（無ければ nil）
+--- @param local_key string|nil ローカルの登録名（グローバル自身は "__start__"。生成コードだけが渡す）
+--- @param args table|nil シーン関数の引数
 --- @param line_map string|nil 行の対応（読み解かずに控えるだけ）
 --- @return table save 永続変数テーブル
 --- @return table var アクションローカル変数テーブル
-function ACT_IMPL.init_scene(self, scene, scene_name, local_scene_name, line_map)
+function ACT_IMPL.init_scene(self, scene, scene_name, local_scene_name, local_key, args, line_map)
     if scene.__global_name__ then
         STORE.last_global_scene = scene.__global_name__
     end
