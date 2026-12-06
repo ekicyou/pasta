@@ -22,6 +22,10 @@ local DOLLAR = "＄"
 PILLAR.SELECT_KEYS = { ["優先"] = true, priority = true, ["重み"] = true, weight = true, ["順番"] = true, index = true }
 
 local registered = {}
+local arrive_receivers = {}
+-- 未確定の着地を持つ act の集まり（要求の出口で見回る）。捨てた act の着地も取り消すため弱い表にしない
+local open = {}
+local next_id = 0
 
 local function starts_with_dollar(name)
     return name:sub(1, #DOLLAR) == DOLLAR
@@ -154,9 +158,73 @@ function PILLAR.apply(act, global, local_key)
     return true
 end
 
---- テスト用: 登録した柱を空に戻す
+local function is_notify(req)
+    return type(req) == "table" and type(req.method) == "string" and req.method:lower() == "notify"
+end
+
+--- 着いた時の控え（init_scene から、深さ 0 のときだけ呼ばれる）
+--- @param act table
+--- @param scene_table table SCENE（__global_name__ を持つ）
+--- @param scene_name string|nil
+--- @param local_scene_name string|nil
+--- @param local_key string ローカルの登録名（グローバル自身は "__start__"）
+--- @param args table|nil
+function PILLAR.arrive(act, scene_table, scene_name, local_scene_name, local_key, args)
+    local global = scene_table and scene_table.__global_name__
+    if type(global) ~= "string" or is_notify(act.req) then return end
+    local pillars = PILLAR.collect(global, local_key) or {}
+    if #pillars == 0 and #arrive_receivers == 0 then return end
+    local co, is_main = coroutine.running()
+    if is_main then co = nil end
+    next_id = next_id + 1
+    local arrival = {
+        id = next_id,
+        act = act,
+        co = co,
+        global = global,
+        local_key = local_key,
+        scene_name = scene_name,
+        local_scene_name = local_scene_name,
+        args = args or {},
+        buf = act.token,
+        at = #act.token + 1,
+        pillars = pillars,
+    }
+    act._pillar = act._pillar or {}
+    act._pillar[#act._pillar + 1] = arrival
+    open[act] = true
+    for _, fn in ipairs(arrive_receivers) do
+        fn({
+            phase = "仮",
+            id = arrival.id,
+            global = global,
+            local_key = local_key,
+            scene_name = scene_name,
+            local_scene_name = local_scene_name,
+            args = arrival.args,
+            act = act,
+        })
+    end
+end
+
+--- 着いた時の知らせの受け手を足す（登録した順に呼ぶ）
+--- @param fn fun(notice: table)
+function PILLAR.on_arrive(fn)
+    arrive_receivers[#arrive_receivers + 1] = fn
+end
+
+--- テスト用: 登録した柱・知らせの受け手・見回りの集まりを空に戻す
 function PILLAR._reset()
     registered = {}
+    arrive_receivers = {}
+    open = {}
+end
+
+--- テスト用: 見回りの集まりに act が在るか
+--- @param act table
+--- @return boolean
+function PILLAR._is_open(act)
+    return open[act] == true
 end
 
 return PILLAR

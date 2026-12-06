@@ -10,6 +10,7 @@ local GLOBAL = require("pasta.global")
 local STORE = require("pasta.store")
 local WORD = require("pasta.word")
 local FAILURE = require("pasta.failure")
+local PILLAR = require("pasta.pillar")
 
 -- ============================================================================
 -- グループ化ローカル関数
@@ -218,6 +219,9 @@ function ACT_IMPL.init_scene(self, scene, scene_name, local_scene_name, local_ke
     self.line_map = line_map
     -- 実行中のスレッドにこの act を対応させる（act を受け取らない ACT.num・ACT.str が引く）
     FAILURE.bind(self)
+    if local_key ~= nil and (self._call_depth or 0) == 0 then
+        PILLAR.arrive(self, scene, scene_name, local_scene_name, local_key, args)
+    end
     return self.save, self.var
 end
 
@@ -775,7 +779,9 @@ end
 function ACT_IMPL.restore_scene(self, fn, ...)
     local scene, scene_name, local_scene_name, line_map =
         self.current_scene, self.scene_name, self.local_scene_name, self.line_map
+    self._call_depth = (self._call_depth or 0) + 1
     return (function(...)
+        self._call_depth = self._call_depth - 1
         self.current_scene = scene
         self.scene_name, self.local_scene_name, self.line_map = scene_name, local_scene_name, line_map
         return ...

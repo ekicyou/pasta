@@ -383,3 +383,207 @@ describe("pasta.pillar - ロード", function()
         expect(pushed(second)):toEqual({ { "曲", { "b.ogg" } } })
     end)
 end)
+
+describe("pasta.pillar - 着いた時", function()
+    local ACT = require("pasta.act")
+
+    -- 生成コードと同じ形のシーン関数（init_scene にローカルの登録名と引数を渡す）を登録する
+    local function gen(global, local_key, items, body)
+        local SCN = SCENE.create_global_table(global)
+        local local_name = local_key ~= "__start__" and local_key or nil
+        local fn = function(act, ...)
+            local args = { ... }
+            act:init_scene(SCN, global, local_name, local_key, args, nil)
+            return body(act, args)
+        end
+        SCENE.register(global, local_key, fn)
+        SCENE.set_attrs(SCN, local_key, items)
+        return fn
+    end
+
+    local function new_act(targets, req)
+        local act = ACT.new({})
+        act.req = req
+        act.find_handler = function(_, _, key) return targets[key] end
+        return act
+    end
+
+    local function talk(act, text)
+        act.token[#act.token + 1] = { type = "talk", text = text }
+    end
+
+    local function notices()
+        local got = {}
+        PILLAR.on_arrive(function(n) got[#got + 1] = n end)
+        return got
+    end
+
+    local function globals_of(list)
+        local out = {}
+        for i, a in ipairs(list or {}) do out[i] = a.global end
+        return out
+    end
+
+    case("イベントで始まったシーンは着き、「仮」が最初の行より前の状態で届く", function()
+        local got = {}
+        PILLAR.on_arrive(function(n)
+            got[#got + 1] = { n = n, tokens = #n.act.token, x = n.act.var.x }
+        end)
+        local fn = gen("pil91_着_1", "朝_1", { decl("曲", "朝.ogg") }, function(act)
+            act.var.x = 1
+            talk(act, "おはよう")
+        end)
+        local act = new_act({})
+        fn(act, "引数")
+        expect(#got):toBe(1)
+        local n = got[1].n
+        expect(got[1].tokens):toBe(0)
+        expect(got[1].x):toBeNil()
+        expect(n.phase):toBe("仮")
+        expect(n.global):toBe("pil91_着_1")
+        expect(n.local_key):toBe("朝_1")
+        expect(n.scene_name):toBe("pil91_着_1")
+        expect(n.local_scene_name):toBe("朝_1")
+        expect(n.args):toEqual({ "引数" })
+        expect(n.act == act):toBe(true)
+        expect(#act._pillar):toBe(1)
+        local a = act._pillar[1]
+        expect(a.id):toBe(n.id)
+        expect(a.buf == act.token):toBe(true)
+        expect(a.at):toBe(1)
+        expect(names_of(a.pillars)):toEqual({ "曲" })
+        expect(PILLAR._is_open(act)):toBe(true)
+    end)
+
+    case("着地は通し番号と着いた時に動いていたコルーチンを持つ", function()
+        local fn = gen("pil91_着co_1", "__start__", { decl("曲", "a.ogg") }, function() end)
+        local act = new_act({})
+        local co = coroutine.create(function() fn(act) end)
+        coroutine.resume(co)
+        fn(act)
+        expect(act._pillar[1].co == co):toBe(true)
+        expect(act._pillar[2].co == co):toBe(false)
+        expect(act._pillar[2].id):toBe(act._pillar[1].id + 1)
+    end)
+
+    case("最後の行の ＞ の先は着き、着いた位置はそれまでのトークンの後", function()
+        local got = notices()
+        local targets = {}
+        local a = gen("pil91_着末A_1", "__start__", { decl("曲", "a.ogg") }, function(act)
+            talk(act, "前")
+            return act:call(nil, "B", {})
+        end)
+        targets.B = gen("pil91_着末B_1", "__start__", { decl("曲", "b.ogg") }, function() end)
+        local act = new_act(targets)
+        a(act)
+        expect(globals_of(act._pillar)):toEqual({ "pil91_着末A_1", "pil91_着末B_1" })
+        expect(act._pillar[2].at):toBe(2)
+        expect(#got):toBe(2)
+        expect(got[2].phase):toBe("仮")
+        expect(got[2].id):toBe(act._pillar[2].id)
+    end)
+
+    case("途中の行の ＞ の先とその先の最後の行の ＞ は着かず、戻っても着き直さない", function()
+        local got = notices()
+        local targets = {}
+        local a = gen("pil91_着中A_1", "__start__", { decl("曲", "a.ogg") }, function(act)
+            act:call_restore(nil, "B", {})
+            talk(act, "戻った")
+        end)
+        targets.B = gen("pil91_着中B_1", "__start__", { decl("曲", "b.ogg") }, function(act)
+            return act:call(nil, "C", {})
+        end)
+        targets.C = gen("pil91_着中C_1", "__start__", { decl("曲", "c.ogg") }, function() end)
+        local act = new_act(targets)
+        a(act)
+        expect(globals_of(act._pillar)):toEqual({ "pil91_着中A_1" })
+        expect(#got):toBe(1)
+        expect(act._call_depth):toBe(0)
+    end)
+
+    case("＠関数・＠＊関数・＠単語の先のシーンは着かない", function()
+        local got = notices()
+        local targets = {}
+        targets.F = gen("pil91_着関F_1", "__start__", { decl("曲", "f.ogg") }, function() end)
+        local G = require("pasta.global")
+        G["pil91_着関G"] = targets.F
+        local ok, err = pcall(function()
+            local act = new_act(targets)
+            act:expr_fn("F")
+            act:word("F")
+            act:global_fn("pil91_着関G")
+            expect(act._pillar):toBeNil()
+            expect(#got):toBe(0)
+        end)
+        G["pil91_着関G"] = nil
+        if not ok then error(err, 0) end
+    end)
+
+    case("＞ の飛び先が関数（init_scene を呼ばない・手書きの init_scene）なら着かない", function()
+        local got = notices()
+        local hand = SCENE.create_global_table("pil91_着手_1")
+        SCENE.set_attrs(hand, "__start__", { decl("曲", "h.ogg") })
+        local targets = {
+            plain = function() end,
+            hand = function(act) act:init_scene(hand) end,
+        }
+        local act = new_act(targets)
+        act:call(nil, "plain", {})
+        act:call(nil, "hand", {})
+        expect(act._pillar):toBeNil()
+        expect(#got):toBe(0)
+    end)
+
+    case("中断したシーンの再開では着き直さない", function()
+        local got = notices()
+        local fn = gen("pil91_着再_1", "__start__", { decl("曲", "a.ogg") }, function(act)
+            talk(act, "1")
+            coroutine.yield()
+            talk(act, "2")
+        end)
+        local act = new_act({})
+        local co = coroutine.create(function() fn(act) end)
+        coroutine.resume(co)
+        coroutine.resume(co)
+        expect(coroutine.status(co)):toBe("dead")
+        expect(#act._pillar):toBe(1)
+        expect(#got):toBe(1)
+    end)
+
+    case("NOTIFY では着地も「仮」も無い", function()
+        local got = notices()
+        local fn = gen("pil91_着通_1", "__start__", { decl("曲", "a.ogg") }, function() end)
+        local act = new_act({}, { method = "notify" })
+        fn(act)
+        expect(act._pillar):toBeNil()
+        expect(PILLAR._is_open(act)):toBe(false)
+        expect(#got):toBe(0)
+    end)
+
+    case("柱が 0 個で受け手も 0 なら控えず、受け手が在れば柱が 0 個でも控える", function()
+        local fn = gen("pil91_着零_1", "__start__", { decl("天気", "晴れ") }, function() end)
+        local act = new_act({})
+        fn(act)
+        expect(act._pillar):toBeNil()
+        expect(PILLAR._is_open(act)):toBe(false)
+        local got = notices()
+        fn(act)
+        expect(#act._pillar):toBe(1)
+        expect(act._pillar[1].pillars):toEqual({})
+        expect(#got):toBe(1)
+    end)
+
+    case("受け手は登録した順に呼ばれ、テスト用の口で受け手と見回りの集まりが空になる", function()
+        local order = {}
+        PILLAR.on_arrive(function() order[#order + 1] = "1" end)
+        PILLAR.on_arrive(function() order[#order + 1] = "2" end)
+        local fn = gen("pil91_着順_1", "__start__", {}, function() end)
+        local act = new_act({})
+        fn(act)
+        expect(order):toEqual({ "1", "2" })
+        PILLAR._reset()
+        expect(PILLAR._is_open(act)):toBe(false)
+        fn(new_act({}))
+        expect(order):toEqual({ "1", "2" })
+    end)
+end)
