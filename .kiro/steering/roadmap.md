@@ -144,7 +144,7 @@ Phase 12（初心者向けの入門ガイド）は、2026-10-17 の入門ガイ�
 | 1 | novel-areka-contract | Opus | 8〜10（文書だけ） | **完了（2026-11-29。v0.6.6 で出した）**。取り決めの章 `book/src/reference/baseware-contract.md`（取り決めの版 1）と、依頼書 7 通・対応表 `doc/areka-requests/`。依頼は areka#527 で受けられた |
 | 2 | cue-command-runtime | Opus | 15〜17（ト書き） | **完了（2026-12-06）**。ウェーブ 1（2026-12-05）。2026-11-20 に柱を `scene-stage-attributes` へ分けた。SSP のウィンドウモードの外の重ね順で 1 増えた |
 | 3 | shiori-debug-toggle | Opus | 12〜15 | **完了（2026-11-21。v0.6.3 で出した）** |
-| 4 | scene-stage-attributes | Opus | 7〜9（柱） | ウェーブ 2 の見込み。`cue-command-runtime`（`act.lua`・`sakura_builder.lua`・`shiori/act.lua`・`scope_gen.rs` を共有する。別名表も引く）の後 |
+| 4 | scene-stage-attributes | Opus | 7〜9（柱） | **完了（2026-12-06）**。ウェーブ 2。`cue-command-runtime`（`act.lua`・`sakura_builder.lua`・`shiori/act.lua`・`scope_gen.rs` を共有する。別名表も引く）の後 |
 | 5 | scene-exact-match | Opus | 9〜11 | ウェーブ 3 の見込み（`act.lua`・文法を共有する。`scene-stage-attributes` とは `act.lua` の別の関数だけを共有する） |
 | 6 | choice-condition-timeout | Opus | 6〜8 | ウェーブ 4 の見込み（`act.lua`・文法・`scope_gen.rs` を共有する）。2026-11-20 に `novel-talk-flow` から分けた |
 | 7 | novel-talk-flow | Opus | 16〜19 | ウェーブ 5 の見込み。4〜6 番の後（4 本ともソースを共有する） |
