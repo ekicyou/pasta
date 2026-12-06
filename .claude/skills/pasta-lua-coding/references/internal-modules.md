@@ -33,6 +33,7 @@ local STORE = require("pasta.store")
 | `co_preempt` | `table<thread, true>` | 開発者が指名した再生（シーン再生）のコルーチンの印（はっきり捨てる）。キーを弱い参照にした表で、捨てたコルーチンは GC で消える | `pasta.shiori.event.scene_play` の `OnPastaScene`・`OnPastaSceneAt` が付ける。読むのは `pasta.shiori.event` の `drive_kind` だけ。`STORE.reset` が作り直す |
 | `last_global_scene` | `string\|nil` | 最後に `init_scene` したシーンテーブルの `__global_name__` | `ACT_IMPL.init_scene` だけが書く（Call から戻っても戻さない）。OnChoiceSelectEx の既定ハンドラが、Reference2 から選択肢を出したグローバルシーンが得られないときの、選択 ID の検索の親に使う |
 | `auto_talk_paused` | `boolean` | 自動トークを止めている印（既定 `false`）。回数は数えず、永続化しない | `GLOBAL.pause_auto_talk` が立て、`GLOBAL.resume_auto_talk` と `STORE.reset` が下ろす。仮想イベントの `dispatch`・`ACT_IMPL.yield`・つつき撫での既定ハンドラが読む（[自動トークを止めている間](shiori-events.md#自動トークを止めている間)） |
+| `cue_state` | `table<string, CueValue>` | 残る命令の確定した値（鍵 → タグの頭・対象・引数）。セッション中だけ保持し、永続化しない（読み込みのたびに空） | `pasta.cue_state` だけが読み書きする。書くのは `SHIORI.request` の出口の `CUE_STATE.commit_returned` の確定だけ。`STORE.reset` が空にする（[ト書きの出力](https://ekicyou.github.io/pasta/internals/talk-output.html#ト書きの出力)） |
 
 単語の 3 つのフィールドの値の形は [finalize_scene](#finalize_scene) の「単語収集データ構造」で扱う。
 
@@ -54,7 +55,7 @@ STORE.reset()
 ```
 
 - `co_scene` は、参照を外して `nil` にするだけである（LuaJIT 2.1 には `coroutine.close` が無い。[LuaJIT 2.1 の制約](https://ekicyou.github.io/pasta/internals/execution-model.html#luajit-21-の制約)）。
-- `actors`・`actor_spots`・`scenes`・`app_ctx`・`counters`・`global_words`・`local_words`・`actor_words`・`appearance` を新しい空の表（`appearance` は空の 4 つの表を持つ表）にし、`last_global_scene` を `nil`、`auto_talk_paused` を `false` にし、`co_preempt` をキーを弱い参照にした新しい表にする。仮想イベントの時計は決め直さない。
+- `actors`・`actor_spots`・`scenes`・`app_ctx`・`counters`・`global_words`・`local_words`・`actor_words`・`appearance` を新しい空の表（`appearance` は空の 4 つの表を持つ表）にし、`last_global_scene` を `nil`、`auto_talk_paused` を `false` にし、`cue_state` を空の表にし、`co_preempt` をキーを弱い参照にした新しい表にする。仮想イベントの時計は決め直さない。
 - `@pasta_config` からの初期化はやり直さない。`actors`・`actor_spots` は空の表になる。
 - コールバックの待ちは変えない。待ちの状態を消すのは `CALLBACK.reset()` である。
 - フィールドの表を新しい表に置き換えるため、すでに作られた ACT が持つ `act.app_ctx`・`act.actors` は古い表を指したまま残る。
@@ -85,6 +86,8 @@ ACT は、シーン関数が第 1 引数で受け取るオブジェクトであ�
 
 `SHIORI_ACT.new(actors, req)` は `ACT.new(actors)` で作った表に、`_spot_newlines`・`_choice_newlines`・`_after_choice_newlines`・`_line_newlines`（`pasta.config` から読む `[ghost]` の `spot_newlines`・`choice_newlines`・`after_choice_newlines`・`line_newlines`。既定は 1.5・1.5・1.0・0.0）と `req`（SHIORI のリクエストの表）を足し、メタテーブルを `SHIORI_ACT_IMPL` に付け替える。`act.req` のフィールドは [act.req](shiori-events.md#actreq) が正である。
 
+`ACT.new` が作らず、後から付くフィールドが 2 つある。`cue_marks` は `act:cue` が `！時間で次へ` の印を残すときに作り、SHIORI 用の `build` が読んで `nil` に戻す。`cue_instant` はランタイムのモジュールが書かないフィールドで、`false` なら SHIORI 用の `build` が瞬間の命令を出さない（[ト書きの出力](https://ekicyou.github.io/pasta/internals/talk-output.html#ト書きの出力)）。
+
 シーンのコルーチンに渡った ACT は、そのコルーチンが終わるまで使われ続ける（[再開のループ](https://ekicyou.github.io/pasta/internals/execution-model.html#再開のループresume_until_valid)）。Call で呼んだ先のシーン関数も同じ ACT を受け取るため、`var` と `token` は呼び出しの連鎖の全体で共有される。
 
 ### メソッドとアクタープロキシの解決（__index）
@@ -108,7 +111,7 @@ act[key]（ACT のフィールドに無いとき）
 
 ### 継承（ACT.IMPL）
 
-`pasta.act` は実装表を `ACT.IMPL` として、`pasta.shiori.act` は `SHIORI_ACT.IMPL` として公開する。`pasta.shiori.act` は `ACT.IMPL` を継承し、`build` をさくらスクリプト文字列を返す処理に差し替え（[トーク出力とアピアランス](https://ekicyou.github.io/pasta/internals/talk-output.html)）、`get_property`・`set_property`・`transfer_date_to_var`・`transfer_req_to_var` を加える。差し替えた `build` の中では、親の処理を `ACT.IMPL.build(self)` で呼ぶ。
+`pasta.act` は実装表を `ACT.IMPL` として、`pasta.shiori.act` は `SHIORI_ACT.IMPL` として公開する。`pasta.shiori.act` は `ACT.IMPL` を継承し、`build` をさくらスクリプト文字列を返す処理に差し替え（[トーク出力とアピアランス](https://ekicyou.github.io/pasta/internals/talk-output.html)）、`get_property`・`set_property`・`transfer_date_to_var`・`transfer_req_to_var` を加える。`act:cue` は `ACT_IMPL` に置いた `pasta.cue` の `CUE.push` そのものである（`ACT_IMPL.cue = require("pasta.cue").push`。引数は [ト書き](script-api.md#ト書き)、積むトークンは [トークンの蓄積](https://ekicyou.github.io/pasta/internals/talk-output.html#トークンの蓄積)）。差し替えた `build` の中では、親の処理を `ACT.IMPL.build(self)` で呼ぶ。
 
 ### init_scene
 
@@ -230,6 +233,7 @@ ACT の `word`・`expr_fn`・`expr_fn_var`・`find_scene`・`call`・`call_resto
 - `FAILURE.is_name(v)` は空でない文字列かを、`FAILURE.quoted(v)` はログの警告に出す引数の値（`nil` は `nil`、それ以外は `'値'`）を返す。`FAILURE.bad_reference0(act, event, value)` は `Reference0` が名前にならないときの失敗（種類は名前にならない値、対象は `イベント名 Reference0`）を `reply` で返す。SHIORI のイベントの言い回し（`Reference0`）が入るのは、名前の検査と失敗の表記を 1 か所にするためである。
 - `FAILURE.fn_succeeded(act, ...)` は、関数の参照が成功して呼んだ関数が戻った後に「報告済み」の印を偽にし、残りの引数をそのまま返す（`pasta.act`・`pasta.actor` の関数の呼び出しが使う）。act はメソッドを呼ぶだけで、`require` はしない。
 - `FAILURE.raise(record)` は、記録の表にメタ表を付けて `error` で投げる（戻らない）。止まるエラーのうち「条件に合うシーンが無い」（`FAILURE.LABEL.SCENE_UNMET`）がこれを使う（`act:call` と既定の OnChoiceSelectEx）。`FAILURE.is_raised(v)` はその値かを見分け、`STOP.response` は記録の種類と対象を表記に、止まった場所を説明に使う。`tostring` は表記の中身（`種類：対象`）になる。
+- `act:cue` の失敗は、種類 `FAILURE.LABEL.BAD_CUE_ARGS`（ト書きの引数が合わない）を `pasta.cue` が、`FAILURE.LABEL.CUE_NO_SPOT`（対象のアクターが割り当てに無い）を `pasta.shiori.cue_render` が報告する。
 - `FAILURE.enabled()` は報告のたびに `pasta.config` の `get("logging", "balloon_warning", true)` を読み、真偽値でなければ `true` を返す。`@pasta_log` と `pasta.config` は報告の時点で `require` するため、`pasta.failure` は読み込みの時点では他のモジュールを `require` しない。そのため `pasta.act`・`pasta.actor`・`pasta.word`・`pasta.shiori.sakura_builder` のどれから `require` しても循環は生じない。
 - 状態は弱参照の表 3 つで持ち、永続化しない。`RUNNING`（スレッド → 実行中の act。`init_scene` が `FAILURE.bind` で書き、`ACT.num`・`ACT.str` が `FAILURE.running_act` で引く）、`FN_FAILED`（act → 直前の関数の参照が報告済みか。`set_fn_failed`・`take_fn_failed`）、`UNREGISTERED`（アクターの表 → 未登録の印。`mark_unregistered_actor`・`is_unregistered_actor`。`sakura_builder` の `emit_actor_switch` が、印のあるアクターでは立ち位置の警告を出さないために読む）である。
 
