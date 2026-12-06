@@ -99,7 +99,7 @@ impl WaitValues {
     /// Returns None for SakuraScript and LineEndProhibited (no wait).
     pub fn get_wait(&self, kind: &TokenKind) -> Option<i64> {
         match kind {
-            TokenKind::SakuraScript => None,
+            TokenKind::SakuraScript | TokenKind::CueSlot => None,
             TokenKind::LineEndProhibited => None,
             TokenKind::General => Some(self.normal),
             TokenKind::Period => Some(self.period),
@@ -159,6 +159,10 @@ pub fn insert_waits(tokens: &[Token], wait_values: &WaitValues, line_ends: &[Lin
                 flush_pending(&mut result, &mut pending_text, &mut pending_max_wait);
                 result.push_str(&token.text);
             }
+
+            // 句読点の並びの途中なら並びに入れ、並びの待ちを置き場の後ろへ送る
+            TokenKind::CueSlot if !pending_text.is_empty() => pending_text.push_str(&token.text),
+            TokenKind::CueSlot => result.push_str(&token.text),
 
             // Rule 1: LineEndProhibited - output as-is, flush pending if any
             TokenKind::LineEndProhibited => {
@@ -249,7 +253,7 @@ fn plan_line_ends(
         // 単独の `\` の後ろの待ちは `\\` になるので、行の途中と同じく入れない
         if matches!(
             token.kind,
-            TokenKind::SakuraScript | TokenKind::LineEndProhibited
+            TokenKind::SakuraScript | TokenKind::CueSlot | TokenKind::LineEndProhibited
         ) || token.text == "\\"
         {
             continue;
@@ -271,7 +275,9 @@ fn plan_line_ends(
                 let puncts: Vec<&TokenKind> = tokens[start..=k]
                     .iter()
                     .map(|t| &t.kind)
-                    .filter(|kind| **kind != TokenKind::LineStartProhibited)
+                    .filter(|kind| {
+                        !matches!(kind, TokenKind::LineStartProhibited | TokenKind::CueSlot)
+                    })
                     .collect();
                 if !puncts.is_empty() {
                     (start, puncts)
@@ -312,7 +318,11 @@ fn plan_line_ends(
 fn in_run(kind: &TokenKind) -> bool {
     matches!(
         kind,
-        TokenKind::Period | TokenKind::Comma | TokenKind::Strong | TokenKind::LineStartProhibited
+        TokenKind::Period
+            | TokenKind::Comma
+            | TokenKind::Strong
+            | TokenKind::LineStartProhibited
+            | TokenKind::CueSlot
     )
 }
 
@@ -1142,5 +1152,72 @@ mod tests {
         assert_eq!(run(s, &ghost_dev(LineEndWaits::default()), &[at(6)]), mid);
         assert_eq!(run(s, &normal(1250), &[at(6)]), mid);
         assert_eq!(run(s, &strong(1200), &[]), mid);
+    }
+
+    const SLOT: &str = "\\![\u{1f}cue,1]";
+
+    /// `|` の所にト書きの置き場を入れて、置き場を除いた出力が入れない時と同じか確かめる。
+    /// `ends` は置き場の無いテキストの行末の位置
+    fn assert_slot_transparent(s: &str, w: &WaitValues, ends: &[usize]) {
+        let plain = s.replace('|', "");
+        let mut slots = Vec::new();
+        let mut pos = 0;
+        for c in s.chars() {
+            if c == '|' {
+                slots.push(pos);
+            } else {
+                pos += c.len_utf8();
+            }
+        }
+        let shifted: Vec<LineEnd> = ends
+            .iter()
+            .map(|&e| at(e + SLOT.len() * slots.iter().filter(|&&p| p < e).count()))
+            .collect();
+        let plain_ends: Vec<LineEnd> = ends.iter().map(|&e| at(e)).collect();
+        let mixed = run(&s.replace('|', SLOT), w, &shifted);
+        assert_eq!(mixed.matches(SLOT).count(), slots.len(), "{s}: {mixed}");
+        assert_eq!(
+            mixed.replace(SLOT, ""),
+            run(&plain, w, &plain_ends),
+            "{s}: {mixed}"
+        );
+    }
+
+    #[test]
+    fn cue_slot_inside_punctuation_run() {
+        let w = ghost_dev(LineEndWaits {
+            period: Some(700),
+            normal: Some(300),
+            ..Default::default()
+        });
+        assert_slot_transparent("あ！|？い", &w, &[]);
+        assert_slot_transparent("あ！|？い", &w, &["あ！？い".len()]);
+        assert_slot_transparent("「あ。|」いい。", &ghost_dev(LineEndWaits::default()), &[]);
+        assert_slot_transparent("「あ。||」いい。", &w, &["「あ。」いい。".len()]);
+        assert_eq!(
+            run(
+                &format!("！{SLOT}？"),
+                &ghost_dev(LineEndWaits::default()),
+                &[]
+            )
+            .replace(SLOT, "|"),
+            r"！|？\_w[700]"
+        );
+    }
+
+    #[test]
+    fn cue_slot_at_line_end() {
+        let w = ghost_dev(LineEndWaits {
+            period: Some(1300),
+            strong: Some(1200),
+            normal: Some(1250),
+            ..Default::default()
+        });
+        assert_slot_transparent("あ。|」", &w, &["あ。」".len()]);
+        assert_slot_transparent("あ！|？", &w, &["あ！？".len()]);
+        assert_slot_transparent("す|」", &w, &["す」".len()]);
+        assert_slot_transparent("雨？|", &w, &["雨？".len()]);
+        assert_slot_transparent("雨？|い。", &w, &["雨？".len(), "雨？い。".len()]);
+        assert_slot_transparent("|あ。", &w, &["あ。".len()]);
     }
 }

@@ -37,6 +37,7 @@ local specs = {
     "proxy_find_handler_test",           -- PROXY_IMPL.find_actor_handler / find_handler 検索テスト
     "set_property_test",                 -- ACT_IMPL.set_property テスト（TAG.arg 経由のエスケープ）
     "cue_render_test",                   -- pasta.shiori.tag タグの引数の守り・数の表記、pasta.shiori.cue_render 既定の形・省略・差し替えのテスト
+    "cue_builder_test",                  -- 組み立てに cue を通しても台詞の出力・外見の記録が変わらないことのテスト
     "mocks_test",                        -- lua_test.mocks install/reset/custom stub テスト
     "callback_module_test",              -- CALLBACK.try_route / sweep テスト
     "get_property_test",                 -- get_property バリデーション・タグ発行テスト

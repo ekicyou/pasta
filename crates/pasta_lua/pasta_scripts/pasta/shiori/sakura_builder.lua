@@ -12,6 +12,7 @@ local buf = require("string.buffer")
 local APPEARANCE = require("pasta.shiori.appearance")
 local STYLE = require("pasta.shiori.actor_style")
 local FAILURE = require("pasta.failure")
+local CUE_RENDER = require("pasta.shiori.cue_render")
 
 --- \q[display,target] 内のデリミタ文字をエスケープ
 --- @param s string エスケープ対象の文字列
@@ -301,6 +302,69 @@ BUILDER._internal = {
     tracking_buffer = tracking_buffer,
 }
 
+-- 台詞の間のト書きの置き場。字に数えず列も動かさないタグなので、BudouX・待ち・行末の判定を素通りする
+local CUE_SLOT = "\\![\31cue,%d]"
+local CUE_SLOT_PATTERN = "\\!%[\31cue,(%d+)%]"
+
+--- 台詞 last・ト書き held・台詞 inner を、置き場を挟んだ 1 つの台詞の写しにする
+local function join_talk(last, held, inner)
+    local text, cues, seams = tostring(last.text), {}, {}
+    for i, c in ipairs(last.cues or {}) do cues[i] = c end
+    for i, p in ipairs(last.seams or {}) do seams[i] = p end
+    for _, c in ipairs(held) do
+        cues[#cues + 1] = c
+        text = text .. CUE_SLOT:format(#cues)
+    end
+    for _, p in ipairs(inner.seams or {}) do
+        seams[#seams + 1] = p + #text
+    end
+    return {
+        type = "talk",
+        actor = last.actor,
+        text = text .. tostring(inner.text),
+        seams = (last.seams or inner.seams) and seams or nil,
+        cues = cues,
+    }
+end
+
+--- ト書きを挟んでつなげる台詞か（空や単独の `\` で終わる台詞は、置き場のタグが化けるのでつながない）
+local function joinable_talk(token)
+    if token == nil or token.type ~= "talk" then
+        return false
+    end
+    local text = tostring(token.text)
+    return text ~= "" and not ends_with_lone_backslash(text)
+end
+
+--- 台詞・ト書き…・台詞の並びを、ト書きの置き場を挟んだ 1 つの台詞につなぐ。
+--- ト書きで台詞を分けると BudouX の語と列が変わるため、台詞は 1 つのまま変換する
+--- @param tokens table[] まとまりの内側トークン（merge_consecutive_talks の後）
+--- @return table[] つないだ並び（つないだ台詞は写しで、cues にト書きを置き場の順に持つ）
+local function join_cue_talks(tokens)
+    local out, held = {}, {}
+    local function flush()
+        for _, c in ipairs(held) do
+            out[#out + 1] = c
+        end
+        held = {}
+    end
+    for _, inner in ipairs(tokens) do
+        local last = out[#out]
+        if inner.type == "cue" and joinable_talk(last) then
+            held[#held + 1] = inner
+        elseif inner.type == "talk" and #held > 0 then
+            out[#out] = join_talk(last, held, inner)
+            held = {}
+        else
+            flush()
+            out[#out + 1] = inner
+        end
+    end
+    flush()
+    return out
+end
+BUILDER._internal.join_cue_talks = join_cue_talks
+
 --- 幅つきの改行のタグ。spot_newlines と choice_newlines の両方がこれを使う
 --- @param ratio number 行の高さに対する倍率
 --- @return string `\n[N]`（N は ratio を 100 倍して小数点以下を切り捨てた整数）
@@ -370,18 +434,34 @@ local function author_wait_at(text, pos)
     return name == "_w" and arg ~= nil
 end
 
---- 行末の単位（トークン k の pos で終わる）のすぐ後ろに作者の `\_w[…]` が続くか。
+--- 位置 pos から続くト書きの置き場を飛ばした位置
+local function skip_cue_slots(text, pos)
+    while true do
+        local _, e = text:find("^" .. CUE_SLOT_PATTERN, pos)
+        if e == nil then
+            return pos
+        end
+        pos = e + 1
+    end
+end
+
+--- 行末の単位（トークン k の pos で終わる）のすぐ後ろに作者の `\_w[…]` が続くか（ト書きは飛ばして見る）。
 --- テキストの終わりなら、次のトークンが継ぎ目の無い sakura_script のときだけその頭を見る
 local function author_wait_after(tokens, k, pos)
     local inner = tokens[k]
-    if has_seam(inner.seams, pos + 1) then
+    local text = tostring(inner.text)
+    local after = skip_cue_slots(text, pos + 1)
+    if has_seam(inner.seams, pos + 1) or has_seam(inner.seams, after) then
         return false
     end
-    local text = tostring(inner.text)
-    if pos < #text then
-        return author_wait_at(text, pos + 1)
+    if after <= #text then
+        return author_wait_at(text, after)
     end
-    local nxt = tokens[k + 1]
+    local j = k + 1
+    while tokens[j] ~= nil and tokens[j].type == "cue" do
+        j = j + 1
+    end
+    local nxt = tokens[j]
     return nxt ~= nil and nxt.type == "sakura_script" and nxt.text ~= nil
         and not has_seam(nxt.seams, 1) and author_wait_at(tostring(nxt.text), 1)
 end
@@ -609,11 +689,18 @@ end
 --- @param style table 装いの状態（直接変更される）。変換後の文字列を出力の前に STYLE.through に通す
 --- @param line_newlines number|nil 行の改行の幅（config.line_newlines）
 --- @param ends table[]|nil このトークンの元のテキストの行末
-local function emit_inner_token(buffer, actor, inner, appearance, spot, column, style, line_newlines, ends)
+--- @param render_cue function ト書きのトークンをタグの文字列にする（台詞の中の置き場に出す）
+local function emit_inner_token(buffer, actor, inner, appearance, spot, column, style, line_newlines, ends, render_cue)
     local s = inner_token_to_string(actor, inner, column, line_newlines, ends)
     -- 頭が作者の書いたものかは、装いを差し込む前の出力で決める
     local by_author = head_written_by_author(inner, s)
     s = STYLE.through(style, actor, spot, s)
+    -- ト書きの出力は外見の記録に入れない
+    local observed = s
+    if inner.cues then
+        observed = s:gsub(CUE_SLOT_PATTERN, "")
+        s = s:gsub(CUE_SLOT_PATTERN, function(n) return render_cue(inner.cues[tonumber(n)]) end)
+    end
     -- pasta が出したタグ（頭の改行・`\c`・表情・ウェイトなど）を、前の出力の単独の `\` に食わせない
     if by_author then
         buffer:put_raw(s)
@@ -625,7 +712,7 @@ local function emit_inner_token(buffer, actor, inner, appearance, spot, column, 
     if inner.type == "raw_script" then
         speaker = nil
     end
-    APPEARANCE.observe(appearance, speaker, spot, s)
+    APPEARANCE.observe(appearance, speaker, spot, observed)
 end
 
 --- 選択肢の直前に出す区切り
@@ -648,6 +735,7 @@ end
 --- @field after_choice_newlines number|nil 選択肢の後の改行幅（既定 1.0。N が 100 なら `\n`）
 --- @field line_newlines number|nil 同じ話し手の行の頭の改行幅（nil・0 なら入れない）
 --- @field columns_out table|nil 渡すと終わりの列の状態（スポット ID → BudouxColumn）を書き出す（テスト用。公開の API ではない）
+--- @field cue CueRenderCtx|nil ト書きの組み立ての文脈（無ければ瞬間の命令を出す文脈を作る）
 
 --- 終わりの列の状態を columns_out に書き出す（無ければ何もしない。今までどおり捨てる）
 --- @param out table|nil
@@ -676,13 +764,27 @@ function BUILDER.speaks(groups)
     return false
 end
 
+--- 組み立ての文脈（無ければ瞬間の命令を出す文脈を作る）
+local function cue_ctx_of(config)
+    return config.cue or CUE_RENDER.new({ instant = true })
+end
+
+--- cue でないトークンを 1 つでも見たら「cue だけ」を偽にする（まとまりは中のトークンを見る）
+local function note_cue_only(ctx, token)
+    for _, inner in ipairs(token.type == "actor" and token.tokens or { token }) do
+        if inner.type ~= "cue" then
+            ctx.cue_only = false
+        end
+    end
+end
+
 --- グループ化されたトークン配列をさくらスクリプト文字列に変換
 --- @param grouped_tokens table[] グループ化されたトークン配列
 --- @param config BuildConfig|nil 設定
 --- @param input_actor_spots table<string, integer>|nil アクターごとのスポット位置マップ（直接変更される）
 --- @param appearance table|nil 外見状態（直接変更される。nil ならビルドローカルの空状態）
 --- @return string さくらスクリプト文字列（\e終端）
--- ponytail: トークン種別の分岐が集まるため複雑度 28 > 15 を許容。分割はリファクタ時に（特性化テスト先行）。
+-- ponytail: トークン種別の分岐が集まるため複雑度 29 > 15 を許容。分割はリファクタ時に（特性化テスト先行）。
 function BUILDER.build(grouped_tokens, config, input_actor_spots, appearance) -- luacheck: ignore 561
     config = config or {}
     local spot_newlines = config.spot_newlines or 1.5
@@ -711,9 +813,14 @@ function BUILDER.build(grouped_tokens, config, input_actor_spots, appearance) --
     local spot_tail = {}      -- table<integer, "text"|"choice">
     -- スポットごとの列の状態（BudouxColumn）。talk_to_script に渡し、区切りで進める。出力ごとに作って捨てる
     local columns = {}        -- table<integer, BudouxColumn>
+    local cue_ctx = cue_ctx_of(config)
+    local function render_cue(inner)
+        return CUE_RENDER.render(cue_ctx, inner, actor_spots, last_spot)
+    end
 
     for _, token in ipairs(grouped_tokens) do
         local t = token.type
+        note_cue_only(cue_ctx, token)
 
         if t == "spot" then
             if token.actor and token.actor.name then
@@ -744,15 +851,20 @@ function BUILDER.build(grouped_tokens, config, input_actor_spots, appearance) --
 
             local tail_spot = last_spot or 0 -- 話し手なしのグループはスポット 0 の吹き出しに出る
             local column = column_at(columns, tail_spot) -- グループの話し手のスポットの列の状態
-            local ends = find_line_ends(token.tokens)
-            for k, inner in ipairs(token.tokens) do
+            local tokens = join_cue_talks(token.tokens)
+            local ends = find_line_ends(tokens)
+            for k, inner in ipairs(tokens) do
                 -- lead: 字を出すトークンか（台詞に書いた `\c` があれば、最初の `\c` より前の字だけを見る）
                 local lead, cleared, trail = text_parts(inner)
-                if inner.type == "clear" then
+                if inner.type == "cue" then
+                    -- 改行の段・外見の記録・装い・列・選択肢の前後の状態を通さない
+                    buffer:put(render_cue(inner))
+                elseif inner.type == "clear" then
                     -- 現在スポットの has-text を偽へリセットし pending を破棄する。
                     -- クリアで区切るべき先行テキストが消えるため、後続テキスト直前に改行を出さない。
                     -- 最後に表示したものも消す（消した吹き出しの最初の選択肢を区切らない）。
-                    emit_inner_token(buffer, actor, inner, appearance, last_spot, column, style, line_newlines, ends[k])
+                    emit_inner_token(buffer, actor, inner, appearance, last_spot, column, style, line_newlines, ends[k],
+                        render_cue)
                     pending_break = false
                     if last_spot ~= nil then
                         spot_has_text[last_spot] = false
@@ -764,7 +876,8 @@ function BUILDER.build(grouped_tokens, config, input_actor_spots, appearance) --
                     put_break(buffer, column,
                         choice_break(spot_tail[tail_spot], choice_newlines, after_choice_newlines))
                     spot_tail[tail_spot] = "choice"
-                    emit_inner_token(buffer, actor, inner, appearance, last_spot, column, style, line_newlines, ends[k])
+                    emit_inner_token(buffer, actor, inner, appearance, last_spot, column, style, line_newlines, ends[k],
+                        render_cue)
                 elseif lead then
                     -- 字を出すトークン（字のある talk・字を表示する sakura_script）。
                     -- 改行 → has-text 設定 → 本文 の順を厳守。
@@ -779,11 +892,13 @@ function BUILDER.build(grouped_tokens, config, input_actor_spots, appearance) --
                         spot_has_text[last_spot] = true
                     end
                     spot_tail[tail_spot] = "text"
-                    emit_inner_token(buffer, actor, inner, appearance, last_spot, column, style, line_newlines, ends[k])
+                    emit_inner_token(buffer, actor, inner, appearance, last_spot, column, style, line_newlines, ends[k],
+                        render_cue)
                 else
                     -- 字の無い talk・字を表示しない sakura_script・surface・wait・newline・
                     -- choice_timeout・raw_script。変換出力のみ（has-text・pending・最後に表示したもの不変）。
-                    emit_inner_token(buffer, actor, inner, appearance, last_spot, column, style, line_newlines, ends[k])
+                    emit_inner_token(buffer, actor, inner, appearance, last_spot, column, style, line_newlines, ends[k],
+                        render_cue)
                 end
                 if cleared then
                     -- 台詞に書いた `\c`（字のある・無いどちらのトークンにも当てる）。
