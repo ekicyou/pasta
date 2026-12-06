@@ -29,6 +29,7 @@ pub enum FindingKind {
     ConfigSyntax,
     ConfigLoaderType,
     ConfigSceneAlias,
+    ConfigSceneMatch,
     ConfigCueAlias,
     ConfigActorFont,
     ConfigLineEndWait,
@@ -170,7 +171,7 @@ pub(crate) fn skip_reasons(findings: &[Finding]) -> Vec<SkipReason> {
             FileUnreadable if f.path == super::input::PASTA_TOML => Some(SkipReason::Config),
             FileNotUtf8 | FileUnreadable => Some(SkipReason::UnreadableFile),
             ConfigSyntax | ConfigLoaderType | ConfigPatternInvalid | ConfigSceneAlias
-            | ConfigCueAlias => Some(SkipReason::Config),
+            | ConfigSceneMatch | ConfigCueAlias => Some(SkipReason::Config),
             _ => None,
         })
         .collect();
