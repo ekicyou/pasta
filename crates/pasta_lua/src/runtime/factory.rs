@@ -56,6 +56,7 @@ impl PastaLuaRuntime {
         // finalize_scene must re-register @pasta_search with the SAME alias table
         // as the initial registration inside `with_config_and_source_map`.
         let scene_aliases = runtime_config.scene_aliases.clone();
+        let scene_match_mode = runtime_config.scene_match_mode;
 
         let mut runtime =
             Self::with_config_and_source_map(TranspileContext::new(), runtime_config, source_map)?;
@@ -79,7 +80,7 @@ impl PastaLuaRuntime {
         )?;
 
         // Overwrites the Lua stub; must precede scene_dic.lua, which calls finalize_scene().
-        register_finalize_scene(&runtime.lua, scene_aliases)?;
+        register_finalize_scene(&runtime.lua, scene_aliases, scene_match_mode)?;
 
         // ========================================
         // Module Loading Phase (all require-based)

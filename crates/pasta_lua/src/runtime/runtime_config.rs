@@ -6,7 +6,7 @@
 use crate::error::ConfigError;
 use mlua::{Function, Lua, Result as LuaResult, StdLib, Value};
 use pasta_core::CalendarTable;
-use pasta_core::registry::SceneAliasTable;
+use pasta_core::registry::{SceneAliasTable, SceneMatchMode};
 
 /// Default libs configuration used by [`RuntimeConfig::new`].
 ///
@@ -79,6 +79,11 @@ pub struct RuntimeConfig {
     /// guarantees this).
     pub scene_aliases: SceneAliasTable,
 
+    /// シーン検索の比べ方（`pasta.toml` の `[scene] match`）。
+    ///
+    /// 別名表と同じく `@pasta_search` の 2 つの登録点へ渡る。既定は前方一致。
+    pub scene_match_mode: SceneMatchMode,
+
     /// The ghost's event table (`calendar.csv`) behind `@pasta_calendar.event`.
     ///
     /// Defaults to the **empty** table; the loader sets it via
@@ -94,6 +99,7 @@ impl RuntimeConfig {
         Self {
             libs: default_libs(),
             scene_aliases: SceneAliasTable::empty(),
+            scene_match_mode: SceneMatchMode::default(),
             calendar: CalendarTable::default(),
         }
     }
@@ -105,6 +111,7 @@ impl RuntimeConfig {
         Self {
             libs: vec!["std_all_unsafe".into()],
             scene_aliases: SceneAliasTable::empty(),
+            scene_match_mode: SceneMatchMode::default(),
             calendar: CalendarTable::default(),
         }
     }
@@ -116,6 +123,7 @@ impl RuntimeConfig {
         Self {
             libs: vec!["std_all".into()],
             scene_aliases: SceneAliasTable::empty(),
+            scene_match_mode: SceneMatchMode::default(),
             calendar: CalendarTable::default(),
         }
     }
@@ -129,6 +137,7 @@ impl RuntimeConfig {
         Self {
             libs,
             scene_aliases: SceneAliasTable::empty(),
+            scene_match_mode: SceneMatchMode::default(),
             calendar: CalendarTable::default(),
         }
     }
@@ -139,6 +148,12 @@ impl RuntimeConfig {
     /// and `finalize_scene`). Returns `self` for chaining.
     pub fn with_scene_aliases(mut self, scene_aliases: SceneAliasTable) -> Self {
         self.scene_aliases = scene_aliases;
+        self
+    }
+
+    /// シーン検索の比べ方を設定する（builder）。
+    pub fn with_scene_match_mode(mut self, mode: SceneMatchMode) -> Self {
+        self.scene_match_mode = mode;
         self
     }
 

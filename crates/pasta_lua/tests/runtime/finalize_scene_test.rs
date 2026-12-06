@@ -510,9 +510,11 @@ fn search_global(lua: &mlua::Lua, name: &str) -> Option<String> {
 
 /// `＊OnTalk` だけの辞書から、`aliases` を持つ `RuntimeConfig` でランタイムを作り、
 /// 初回登録の `@pasta_search` と、`finalize_scene` が再登録した `@pasta_search` の
-/// それぞれで `search_scene("会話")` を引く。戻りは (確定前, 確定後)。
-fn search_kaiwa_before_and_after_finalize(
+/// それぞれで `search_scene(name)` を引く。戻りは (確定前, 確定後)。
+fn search_before_and_after_finalize(
     aliases: pasta_core::registry::SceneAliasTable,
+    mode: pasta_core::registry::SceneMatchMode,
+    name: &str,
 ) -> (Option<String>, Option<String>) {
     use pasta_lua::runtime::{PastaLuaRuntime, RuntimeConfig};
 
@@ -525,13 +527,15 @@ fn search_kaiwa_before_and_after_finalize(
 
     let runtime = PastaLuaRuntime::with_config(
         ctx,
-        RuntimeConfig::new().with_scene_aliases(aliases.clone()),
+        RuntimeConfig::new()
+            .with_scene_aliases(aliases.clone())
+            .with_scene_match_mode(mode),
     )
     .expect("runtime must build");
     let lua = runtime.lua();
 
     // 初回登録（with_config_and_source_map）の @pasta_search
-    let before = search_global(lua, "会話");
+    let before = search_global(lua, name);
 
     // finalize_scene を動かすための最小環境（create_runtime_with_finalize と同じ）
     let scripts_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -556,7 +560,7 @@ fn search_kaiwa_before_and_after_finalize(
         .get("loaded")
         .unwrap();
     loaded.set("@pasta_persistence", persistence).unwrap();
-    pasta_lua::runtime::finalize::register_finalize_scene(lua, aliases).unwrap();
+    pasta_lua::runtime::finalize::register_finalize_scene(lua, aliases, mode).unwrap();
 
     lua.load(String::from_utf8(out).unwrap()).exec().unwrap();
     lua.load("require('pasta').finalize_scene()")
@@ -564,25 +568,47 @@ fn search_kaiwa_before_and_after_finalize(
         .unwrap();
 
     // finalize_scene が再登録した @pasta_search
-    let after = search_global(lua, "会話");
+    let after = search_global(lua, name);
     (before, after)
 }
 
 /// 既定表を持つ設定のランタイムでは、確定の前後どちらでも「会話」が OnTalk に解決される。
 #[test]
 fn test_scene_alias_table_reaches_both_search_registrations() {
-    let (before, after) = search_kaiwa_before_and_after_finalize(
+    let (before, after) = search_before_and_after_finalize(
         pasta_core::registry::SceneAliasTable::builtin_default(),
+        pasta_core::registry::SceneMatchMode::default(),
+        "会話",
     );
     assert_eq!(before.as_deref(), Some("OnTalk_1"), "before finalize_scene");
     assert_eq!(after.as_deref(), Some("OnTalk_1"), "after finalize_scene");
 }
 
+/// 比べ方は初回登録と `finalize_scene` の再登録の両方へ渡る。
+/// 前方一致なら `On` が `OnTalk` に届き、完全一致なら確定の前後どちらでも届かない。
+#[test]
+fn test_scene_match_mode_reaches_both_search_registrations() {
+    use pasta_core::registry::{SceneAliasTable, SceneMatchMode};
+
+    let (before, after) =
+        search_before_and_after_finalize(SceneAliasTable::empty(), SceneMatchMode::Prefix, "On");
+    assert_eq!(before.as_deref(), Some("OnTalk_1"), "prefix, before");
+    assert_eq!(after.as_deref(), Some("OnTalk_1"), "prefix, after");
+
+    let (before, after) =
+        search_before_and_after_finalize(SceneAliasTable::empty(), SceneMatchMode::Exact, "On");
+    assert_eq!(before, None, "exact, before finalize_scene");
+    assert_eq!(after, None, "exact, after finalize_scene");
+}
+
 /// 空の表では従来どおり「会話」は OnTalk に当たらない。
 #[test]
 fn test_empty_scene_alias_table_keeps_search_unchanged() {
-    let (before, after) =
-        search_kaiwa_before_and_after_finalize(pasta_core::registry::SceneAliasTable::empty());
+    let (before, after) = search_before_and_after_finalize(
+        pasta_core::registry::SceneAliasTable::empty(),
+        pasta_core::registry::SceneMatchMode::default(),
+        "会話",
+    );
     assert_eq!(before, None, "before finalize_scene");
     assert_eq!(after, None, "after finalize_scene");
 }

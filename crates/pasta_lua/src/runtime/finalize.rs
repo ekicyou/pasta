@@ -8,7 +8,8 @@
 
 use mlua::{Function, Lua, Result as LuaResult, Table, Value};
 use pasta_core::registry::{
-    CmpOp, SceneAliasTable, SceneAttr, SceneAttrValue, SceneRegistry, WordDefRegistry,
+    CmpOp, SceneAliasTable, SceneAttr, SceneAttrValue, SceneMatchMode, SceneRegistry,
+    WordDefRegistry,
 };
 use std::collections::HashMap;
 
@@ -282,11 +283,16 @@ fn build_word_registry(entries: &[WordCollectionEntry]) -> WordDefRegistry {
 /// # Arguments
 /// * `lua` - Lua instance reference
 /// * `aliases` - Global scene name alias table handed to `@pasta_search`
+/// * `mode` - Scene match mode handed to `@pasta_search`
 ///
 /// # Returns
 /// * `Ok(true)` - Success
 /// * `Err(LuaError)` - Failure
-pub fn finalize_scene_impl(lua: &Lua, aliases: &SceneAliasTable) -> LuaResult<bool> {
+pub fn finalize_scene_impl(
+    lua: &Lua,
+    aliases: &SceneAliasTable,
+    mode: SceneMatchMode,
+) -> LuaResult<bool> {
     let scenes = collect_scenes(lua)?;
     tracing::debug!(
         scene_count = scenes.len(),
@@ -308,13 +314,8 @@ pub fn finalize_scene_impl(lua: &Lua, aliases: &SceneAliasTable) -> LuaResult<bo
     let scene_registry = build_scene_registry(&scenes, &scene_attrs);
     let word_registry = build_word_registry(&word_entries);
 
-    let search = crate::search::register(
-        lua,
-        scene_registry,
-        word_registry,
-        aliases.clone(),
-        pasta_core::registry::SceneMatchMode::default(),
-    )?;
+    let search =
+        crate::search::register(lua, scene_registry, word_registry, aliases.clone(), mode)?;
     // 番号の重なりは読み込みエラー。トランスパイル時の部品の生成では見ない
     search
         .borrow::<crate::search::SearchContext>()?
@@ -338,12 +339,18 @@ pub fn finalize_scene_impl(lua: &Lua, aliases: &SceneAliasTable) -> LuaResult<bo
 /// * `lua` - Lua instance reference
 /// * `aliases` - Global scene name alias table; the closure keeps it so the
 ///   re-registered `@pasta_search` uses the same table as the initial one
+/// * `mode` - Scene match mode, likewise kept for the re-registration
 ///
 /// # Returns
 /// * `Ok(())` - Success
 /// * `Err(e)` - Registration failed
-pub fn register_finalize_scene(lua: &Lua, aliases: SceneAliasTable) -> LuaResult<()> {
-    let finalize_fn = lua.create_function(move |lua, ()| finalize_scene_impl(lua, &aliases))?;
+pub fn register_finalize_scene(
+    lua: &Lua,
+    aliases: SceneAliasTable,
+    mode: SceneMatchMode,
+) -> LuaResult<()> {
+    let finalize_fn =
+        lua.create_function(move |lua, ()| finalize_scene_impl(lua, &aliases, mode))?;
 
     let package: Table = lua.globals().get("package")?;
     let loaded: Table = package.get("loaded")?;
