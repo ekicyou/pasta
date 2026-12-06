@@ -669,10 +669,10 @@ fn global_candidates(table: &SceneTable, aliases: &SceneAliasTable, key: &str, h
 
 ## Open Questions / Risks
 
-設計ディスカッションで決める（残りは議案 2 件）。
+未決の点は無い。設計ディスカッション（2026-12-07）で次の 2 件を推奨案で確定した。
 
-1. **`＞＞` の運び方**: `act:call`／`act:call_restore` の `attrs` に `{exact = true}`（仮定）。代案は新しいメソッド `act:call_exact`・`act:call_restore_exact`。
-2. **公開の引数 `how` の値**: `SEARCH:search_scene` の 5 つ目・`SCENE.search` の 4 つ目・`find_handler`／`find_act_handler` の 5 つ目の `how` に `nil`／`"exact"`／`"event"` を受け、マニュアルに載せる（仮定）。
+1. **`＞＞` の運び方**: `act:call`／`act:call_restore` の `attrs` に `{exact = true}` を入れる。引数の並び・`＞` の生成コード・トランスパイルのキャッシュが変わらず、シーンの途中の Call にも同じ形で届く。新しいメソッド `act:call_exact`・`act:call_restore_exact` は、公開の関数と説明・差し替えが倍になるので採らない。
+2. **公開の引数 `how` の値**: `SEARCH:search_scene` の 5 つ目・`SCENE.search` の 4 つ目・`find_handler`／`find_act_handler` の 5 つ目の `how` に `nil`／`"exact"`／`"event"` を受け、3 つともマニュアルに載せる。`"event"` は「イベントの受け口（`SCENE.co_exec`）と同じ探し方」と定義する。公開の関数の署名に見えている値を隠すと作者を迷わせ、作者が自分の Lua で受け口と同じ探し方を再現できるため。
 
 自明として閉じた点（2026-12-06）:
 - 完全一致のモードの `＠関数（）` のシーンへの L2/L5 は、モードどおり完全一致（要件ディスカッションの結論 2「名前で探す所は全部そろえる」の帰結。単語 `＠` だけが範囲外）。
