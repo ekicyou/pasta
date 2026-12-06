@@ -57,7 +57,7 @@ Based on the user's request and the metadata from Step 1, determine which path a
 - The request is new, doesn't overlap with existing specs, and fits in one spec
 
 **Path D: Multi-scope decomposition needed**
-- The request spans multiple domains or would produce 20+ tasks in a single spec
+- The request spans multiple domains or would produce 30+ tasks in a single spec
 
 **Path E: Mixed decomposition**
 - The request contains a mix of: existing spec extensions, one or more new spec candidates, and optional direct-implementation work
