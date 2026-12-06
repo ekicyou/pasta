@@ -388,15 +388,17 @@ local ACT = require("pasta.act")
 
 -- 生成コードと同じ形のシーン関数（init_scene にローカルの登録名と引数を渡す）を登録する
 local function gen(global, local_key, items, body)
-    local SCN = SCENE.create_global_table(global)
+    -- 要求の出口の場合は依存閉包を読み直すので、その時の pasta.scene を引く
+    local S = require("pasta.scene")
+    local SCN = S.create_global_table(global)
     local local_name = local_key ~= "__start__" and local_key or nil
     local fn = function(act, ...)
         local args = { ... }
         act:init_scene(SCN, global, local_name, local_key, args, nil)
         return body(act, args)
     end
-    SCENE.register(global, local_key, fn)
-    SCENE.set_attrs(SCN, local_key, items)
+    S.register(global, local_key, fn)
+    S.set_attrs(SCN, local_key, items)
     return fn
 end
 
@@ -955,5 +957,239 @@ describe("pasta.pillar - 差し込み", function()
             local plain = render("pil91_差同無", { decl("天気", "晴れ") })
             expect(same):toBe(plain)
         end)
+    end)
+end)
+
+describe("pasta.pillar - 要求の出口", function()
+    local SHIORI_RELOAD = {
+        "pasta.shiori.entry", "pasta.shiori.event", "pasta.shiori.event.register",
+        "pasta.shiori.event.callback", "pasta.shiori.event.boot", "pasta.shiori.event.choice_select",
+        "pasta.shiori.event.second_change", "pasta.shiori.event.sys_resume", "pasta.shiori.event.mouse",
+        "pasta.shiori.event.scene_play", "pasta.shiori.event.external_control",
+        "pasta.shiori.event.recommend", "pasta.shiori.event.virtual_dispatcher", "pasta.shiori.res",
+        "pasta.shiori.stop", "pasta.shiori.act", "pasta.shiori.sakura_builder", "pasta.shiori.cue_render",
+        "pasta.cue", "pasta.cue_state", "pasta.baseware", "pasta.act", "pasta.actor", "pasta.scene",
+        "pasta.word", "pasta.global", "pasta.store", "pasta.config", "pasta.save",
+    }
+
+    -- 依存閉包を読み直して走らせ、終わったら元のモジュールとグローバルの SHIORI に戻す
+    local function exit_case(case_name, fn)
+        case(case_name, function()
+            local saved, saved_shiori, saved_search = {}, SHIORI, package.loaded["@pasta_search"]
+            for _, name in ipairs(SHIORI_RELOAD) do
+                saved[name] = package.loaded[name]
+                package.loaded[name] = nil
+            end
+            SHIORI = nil
+            local names = {}
+            local function pick(_, name)
+                if names[name] then return names[name], "__start__" end
+                return nil
+            end
+            package.loaded["@pasta_search"] = { search_scene_exact = pick, search_scene = pick }
+            local ok, err = pcall(function()
+                local env = {
+                    ENTRY = require("pasta.shiori.entry"),
+                    REG = require("pasta.shiori.event.register"),
+                    CALLBACK = require("pasta.shiori.event.callback"),
+                    SCENE = require("pasta.scene"),
+                    STORE = require("pasta.store"),
+                    CUE = require("pasta.cue"),
+                    SHIORI_ACT = require("pasta.shiori.act"),
+                    names = names,
+                    got = {},
+                }
+                env.STORE.reset()
+                env.CALLBACK.reset()
+                env.STORE.actors = { sakura = { name = "さくら", spot = 0 } }
+                PILLAR.on_arrive(function(n)
+                    env.got[#env.got + 1] = n.phase .. ":" .. n.global
+                    env.ids = env.ids or {}
+                    env.ids[#env.ids + 1] = n.id
+                end)
+                fn(env)
+                env.STORE.reset()
+                env.CALLBACK.reset()
+            end)
+            for _, name in ipairs(SHIORI_RELOAD) do
+                package.loaded[name] = saved[name]
+            end
+            package.loaded["@pasta_search"] = saved_search
+            SHIORI = saved_shiori
+            if not ok then error(err, 0) end
+        end)
+    end
+
+    local function request(env, id, method)
+        return env.ENTRY.request({
+            id = id, method = method or "get", version = 30, reference = {}, security_level = "local",
+        })
+    end
+
+    local function has(res, part)
+        return res:find(part, 1, true) ~= nil
+    end
+
+    local function say(env, act, text)
+        act:talk(env.STORE.actors.sakura, text)
+    end
+
+    -- イベント id で、登録名 global の生成コードの形のシーンを動かす
+    local function event(env, id, global, items, body)
+        gen(global, "__start__", items, body)
+        env.REG[id] = function()
+            return env.SCENE.co_exec_registered(global, "__start__")
+        end
+    end
+
+    local NO_CONTENT = "SHIORI/3.0 204 No Content\r\n\r\n"
+
+    exit_case("返した応答では確定し、仮と同じ id で知らせて、要求の中の列を空にする", function(env)
+        event(env, "OnPil出確", "pil91_出確_1", { decl("曲", "a.ogg") }, function(act)
+            say(env, act, "HELLO")
+        end)
+        local res = request(env, "OnPil出確")
+        expect(has(res, "HELLO")):toBe(true)
+        expect(has(res, "a.ogg")):toBe(true)
+        expect(env.got):toEqual({ "仮:pil91_出確_1", "確定:pil91_出確_1" })
+        expect(env.ids[1]):toBe(env.ids[2])
+        expect(PILLAR.mark()):toBe(0)
+        PILLAR.commit_returned({ method = "get" }, res)
+        expect(#env.got):toBe(2)
+    end)
+
+    exit_case("台詞なしで終わる流れは取り消し、204 のまま", function(env)
+        event(env, "OnPil出無", "pil91_出無_1", { decl("曲", "a.ogg") }, function() end)
+        local res = request(env, "OnPil出無")
+        expect(has(res, "204 No Content")):toBe(true)
+        expect(env.got):toEqual({ "仮:pil91_出無_1", "取り消し:pil91_出無_1" })
+    end)
+
+    exit_case("NOTIFY は仮も確定も取り消しも無い", function(env)
+        event(env, "OnPil出通", "pil91_出通_1", { decl("曲", "a.ogg") }, function(act)
+            say(env, act, "HELLO")
+        end)
+        request(env, "OnPil出通", "notify")
+        expect(env.got):toEqual({})
+    end)
+
+    exit_case("結んだ文字列が返した応答に入らなければ取り消す", function(env)
+        local fn = gen("pil91_出外_1", "__start__", { decl("曲", "a.ogg") }, function(act)
+            say(env, act, "HELLO")
+        end)
+        local act = env.SHIORI_ACT.new(env.STORE.actors, { id = "OnPil出外", method = "get" })
+        fn(act)
+        expect(type(act:build())):toBe("string")
+        PILLAR.commit_returned({ method = "get" }, NO_CONTENT)
+        expect(env.got):toEqual({ "仮:pil91_出外_1", "取り消し:pil91_出外_1" })
+    end)
+
+    exit_case("メニューのシーンの着地は取り消す", function(env)
+        env.names["sakura.recommendsites"] = "pil91_出メ_1"
+        gen("pil91_出メ_1", "__start__", { decl("曲", "a.ogg") }, function(act)
+            say(env, act, "MENU")
+            act:call(nil, "おすすめ項目", {}, "公式", "https://example.com/")
+        end)
+        request(env, "sakura.recommendsites")
+        expect(env.got):toEqual({ "仮:pil91_出メ_1", "取り消し:pil91_出メ_1" })
+    end)
+
+    exit_case("チェイントークの続きをまたいだ着地は、次の要求で確定する", function(env)
+        local b = gen("pil91_出続B_1", "__start__", { decl("曲", "b.ogg") }, function(act)
+            act:yield()
+            say(env, act, "KOUHAN")
+        end)
+        event(env, "OnPil出続", "pil91_出続A_1", {}, function(act)
+            say(env, act, "ZENHAN")
+            return b(act)
+        end)
+        env.REG["OnPil出続続き"] = function() return env.STORE.co_scene end
+        local first = request(env, "OnPil出続")
+        expect(has(first, "ZENHAN")):toBe(true)
+        expect(has(first, "b.ogg")):toBe(false)
+        expect(env.got):toEqual({ "仮:pil91_出続A_1", "仮:pil91_出続B_1", "確定:pil91_出続A_1" })
+        local second = request(env, "OnPil出続続き")
+        expect(has(second, "KOUHAN")):toBe(true)
+        expect(has(second, "b.ogg")):toBe(true)
+        expect(env.got[4]):toBe("確定:pil91_出続B_1")
+        expect(#env.got):toBe(4)
+    end)
+
+    exit_case("コールバックの待ちに残る流れは持ち越し、残らなくなれば取り消す", function(env)
+        local fn = gen("pil91_出待_1", "__start__", { decl("曲", "a.ogg") }, function()
+            coroutine.yield()
+        end)
+        local act = env.SHIORI_ACT.new(env.STORE.actors, { id = "OnPil出待", method = "get" })
+        local co = coroutine.create(function() fn(act) end)
+        coroutine.resume(co)
+        env.CALLBACK.pending.OnPastaCallBack1 = { co = co, act = act }
+        PILLAR.commit_returned({ method = "get" }, NO_CONTENT)
+        expect(env.got):toEqual({ "仮:pil91_出待_1" })
+        expect(PILLAR._is_open(act)):toBe(true)
+        env.CALLBACK.pending.OnPastaCallBack1 = nil
+        PILLAR.commit_returned({ method = "get" }, NO_CONTENT)
+        expect(env.got):toEqual({ "仮:pil91_出待_1", "取り消し:pil91_出待_1" })
+        expect(PILLAR._is_open(act)):toBe(false)
+        expect(act._pillar):toBeNil()
+    end)
+
+    exit_case("割り込みが差し替えたシーンは取り消し、チェイントーク中断のシーンの柱は外の 1 本に入って確定する", function(env)
+        event(env, "OnPil出割前", "pil91_出割A_1", {}, function(act)
+            say(env, act, "ZENHAN")
+            act:yield()
+            say(env, act, "KOUHAN")
+        end)
+        request(env, "OnPil出割前")
+        expect(type(env.STORE.co_scene)):toBe("thread")
+        gen("pil91_出割中_1", "__start__", { decl("曲", "c.ogg") }, function(act)
+            say(env, act, "CHUDAN")
+        end)
+        env.names["チェイントーク中断"] = "pil91_出割中_1"
+        event(env, "OnPil出割", "pil91_出割I_1", { decl("曲", "i.ogg") }, function(act)
+            say(env, act, "INT")
+        end)
+        local before = #env.got
+        local res = request(env, "OnPil出割")
+        local after = {}
+        for i = before + 1, #env.got do after[#after + 1] = env.got[i] end
+        expect(has(res, "CHUDAN")):toBe(true)
+        expect(has(res, "c.ogg")):toBe(true)
+        expect(has(res, "INT")):toBe(false)
+        expect(has(res, "i.ogg")):toBe(false)
+        expect(after):toEqual({
+            "仮:pil91_出割I_1", "仮:pil91_出割中_1", "取り消し:pil91_出割I_1", "確定:pil91_出割中_1",
+        })
+    end)
+
+    exit_case("柱の時間で次へは同じ 1 本の印として読む", function(env)
+        local seen = {}
+        env.CUE.on_built(function(_, script, marks)
+            seen[#seen + 1] = marks and marks.next_ms or false
+            return script
+        end)
+        local fn = gen("pil91_出時_1", "__start__", { decl("時間で次へ", 800) }, function(act)
+            say(env, act, "HELLO")
+        end)
+        local act = env.SHIORI_ACT.new(env.STORE.actors, { id = "OnPil出時", method = "get" })
+        fn(act)
+        act:build()
+        expect(seen):toEqual({ 800 })
+    end)
+
+    exit_case("確定と取り消しの受け手の誤りはログに出し、応答を変えない", function(env)
+        event(env, "OnPil出誤", "pil91_出誤_1", { decl("曲", "a.ogg") }, function(act)
+            say(env, act, "HELLO")
+        end)
+        PILLAR.on_arrive(function(n)
+            if n.phase ~= "仮" then error("boom") end
+        end)
+        with_log(function(logs)
+            local res = request(env, "OnPil出誤")
+            expect(has(res, "200 OK")):toBe(true)
+            expect(has(res, "HELLO")):toBe(true)
+            expect(#logs.error):toBe(1)
+            expect(has(logs.error[1], "boom")):toBe(true)
+        end)
+        expect(env.got):toEqual({ "仮:pil91_出誤_1", "確定:pil91_出誤_1" })
     end)
 end)

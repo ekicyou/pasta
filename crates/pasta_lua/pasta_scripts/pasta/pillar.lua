@@ -27,6 +27,8 @@ local arrive_receivers = {}
 local open = {}
 -- 組み立て中に差し込んだ着地（要求の出口で空にする）
 local settled = {}
+-- 組み立てた文字列に結んだ着地（要求の出口で空にする）
+local staged = {}
 local next_id = 0
 
 local function starts_with_dollar(name)
@@ -160,6 +162,19 @@ function PILLAR.apply(act, global, local_key)
     return true
 end
 
+local function notice_of(arrival, phase)
+    return {
+        phase = phase,
+        id = arrival.id,
+        global = arrival.global,
+        local_key = arrival.local_key,
+        scene_name = arrival.scene_name,
+        local_scene_name = arrival.local_scene_name,
+        args = arrival.args,
+        act = arrival.act,
+    }
+end
+
 local function is_notify(req)
     return type(req) == "table" and type(req.method) == "string" and req.method:lower() == "notify"
 end
@@ -196,16 +211,7 @@ function PILLAR.arrive(act, scene_table, scene_name, local_scene_name, local_key
     act._pillar[#act._pillar + 1] = arrival
     open[act] = true
     for _, fn in ipairs(arrive_receivers) do
-        fn({
-            phase = "仮",
-            id = arrival.id,
-            global = global,
-            local_key = local_key,
-            scene_name = scene_name,
-            local_scene_name = local_scene_name,
-            args = arrival.args,
-            act = act,
-        })
+        fn(notice_of(arrival, "仮"))
     end
 end
 
@@ -335,18 +341,102 @@ function PILLAR.mark()
     return #settled
 end
 
+--- 組み立てた文字列を、印より後に差し込んだ着地に結ぶ（割り込みが差し替えた act 自身の着地は結ばない）
+--- @param act table
+--- @param script string|nil
+--- @param mark integer
+function PILLAR.stage(act, script, mark)
+    -- 空の 1 本は返した応答に入ったと判定されてしまうので結ばない
+    if type(script) ~= "string" or script == "" then return end
+    local unbound = {}
+    for i = mark + 1, #settled do
+        local arrival = settled[i]
+        if act._interrupted and arrival.act == act then
+            unbound[#unbound + 1] = arrival
+        else
+            arrival.script = script
+            staged[#staged + 1] = arrival
+        end
+        settled[i] = nil
+    end
+    for _, arrival in ipairs(unbound) do
+        settled[#settled + 1] = arrival
+    end
+end
+
+local function flow_remains(co)
+    if co == nil or coroutine.status(co) ~= "suspended" then return false end
+    if store().co_scene == co then return true end
+    for _, entry in pairs(require("pasta.shiori.event.callback").pending) do
+        if entry.co == co then return true end
+    end
+    return false
+end
+
+-- 流れの残らない未確定の着地を取り消しへ回し、残る物は持ち越す
+local function sweep_open(done)
+    for act in pairs(open) do
+        local keep = {}
+        for _, arrival in ipairs(act._pillar or {}) do
+            if flow_remains(arrival.co) then
+                keep[#keep + 1] = arrival
+            else
+                done[#done + 1] = { arrival = arrival, phase = "取り消し" }
+            end
+        end
+        if #keep > 0 then
+            act._pillar = keep
+        else
+            act._pillar = nil
+            open[act] = nil
+        end
+    end
+end
+
+local function notify(arrival, phase)
+    local notice = notice_of(arrival, phase)
+    for _, fn in ipairs(arrive_receivers) do
+        local ok, err = pcall(fn, notice)
+        if not ok then
+            require("@pasta_log").error(string.format("PILLAR.commit_returned - receiver failed: %s", tostring(err)))
+        end
+    end
+end
+
+--- 要求の出口で、着地を確定か取り消しにし、受け手へ着いた順に知らせる
+--- @param req table
+--- @param response string|nil
+function PILLAR.commit_returned(req, response)
+    local CUE_STATE = require("pasta.cue_state")
+    local done = {}
+    for _, arrival in ipairs(staged) do
+        local returned = CUE_STATE.returned(req, response, arrival.script)
+        done[#done + 1] = { arrival = arrival, phase = returned and "確定" or "取り消し" }
+    end
+    for _, arrival in ipairs(settled) do
+        done[#done + 1] = { arrival = arrival, phase = "取り消し" }
+    end
+    staged, settled = {}, {}
+    sweep_open(done)
+    table.sort(done, function(a, b) return a.arrival.id < b.arrival.id end)
+    for _, d in ipairs(done) do
+        notify(d.arrival, d.phase)
+    end
+end
+
 --- 着いた時の知らせの受け手を足す（登録した順に呼ぶ）
 --- @param fn fun(notice: table)
 function PILLAR.on_arrive(fn)
     arrive_receivers[#arrive_receivers + 1] = fn
 end
 
---- テスト用: 登録した柱・知らせの受け手・見回りの集まり・差し込み済みの列を空に戻す
+--- テスト用: 登録した柱・知らせの受け手・見回りの集まり・差し込み済みと結んだ列を空に戻す
 function PILLAR._reset()
     registered = {}
     arrive_receivers = {}
     open = {}
     settled = {}
+    staged = {}
 end
 
 --- テスト用: 見回りの集まりに act が在るか

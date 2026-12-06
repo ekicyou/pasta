@@ -12,6 +12,7 @@ local CONFIG = require("pasta.config")
 local CUE = require("pasta.cue")
 local CUE_RENDER = require("pasta.shiori.cue_render")
 local CUE_STATE = require("pasta.cue_state")
+local PILLAR = require("pasta.pillar")
 local STORE = require("pasta.store")
 local TAG = require("pasta.shiori.tag")
 
@@ -67,9 +68,11 @@ end
 --- @param self ShioriAct アクションオブジェクト
 --- @return string|nil さくらスクリプト文字列、またはnil（トークン0件時・出さなかったト書きだけの時）
 function SHIORI_ACT_IMPL.build(self)
+    local mark = PILLAR.mark()
+    local token = ACT.IMPL.build(self)
+    -- 柱の時間で次へは素の組み立ての中で印を立てるので、組み立ての後で読む
     local marks = self.cue_marks
     self.cue_marks = nil
-    local token = ACT.IMPL.build(self)
 
     -- 台詞の印: 同じ再開の中では一度立てたら落とさない
     local spoke = token ~= nil and BUILDER.speaks(token)
@@ -106,6 +109,7 @@ function SHIORI_ACT_IMPL.build(self)
     end
 
     script = CUE.finish_built(self, script, marks)
+    PILLAR.stage(self, script, mark)
     -- 確定は要求の出口で、返した応答に入った物だけ
     if script then
         CUE_STATE.stage(script, cue_ctx.pending)
