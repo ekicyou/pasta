@@ -442,7 +442,7 @@ fn messages_follow_wording_table() {
         "シーン「yield」は組み込みの飛び先と同じ名前のため、＞yield では呼ばれません"
     );
     assert_eq!(
-        msg::call_target_missing("寄り道x"),
+        msg::call_target_missing("寄り道x", false),
         "Call の飛び先「寄り道x」が辞書のシーンにありません（Lua で定義していれば問題ありません）"
     );
     assert_eq!(
