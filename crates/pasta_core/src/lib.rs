@@ -37,6 +37,6 @@ pub use registry::{
 };
 pub use registry::{
     CmpOp, DefaultRandomSelector, MockRandomSelector, RandomSelector, SceneAliasTable, SceneAttr,
-    SceneAttrValue, SceneEntry, SceneId, SceneInfo, SceneRegistry, SceneScope, SceneTable,
-    WordDefRegistry, WordEntry, WordTable,
+    SceneAttrValue, SceneEntry, SceneId, SceneInfo, SceneMatch, SceneMatchError, SceneMatchMode,
+    SceneRegistry, SceneScope, SceneTable, WordDefRegistry, WordEntry, WordTable,
 };

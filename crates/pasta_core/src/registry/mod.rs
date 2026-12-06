@@ -16,6 +16,7 @@
 mod cue_alias;
 pub mod random;
 mod scene_alias;
+mod scene_match_mode;
 mod scene_registry;
 mod scene_table;
 mod scene_types;
@@ -28,6 +29,7 @@ pub use cue_alias::{
 };
 pub use random::{DefaultRandomSelector, MockRandomSelector, RandomSelector};
 pub use scene_alias::SceneAliasTable;
+pub use scene_match_mode::{SceneMatchError, SceneMatchMode};
 pub use scene_registry::{SceneEntry, SceneRegistry};
 pub use scene_table::{CondFn, OrderDuplicate, PickWarning, SceneMatch, SceneTable};
 pub use scene_types::{
