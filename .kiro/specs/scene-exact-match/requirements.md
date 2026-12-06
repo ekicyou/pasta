@@ -28,7 +28,7 @@
 match = "exact"   # 既定は "prefix"。＞・イベントの受け口・OnTalk と時報・選択肢の飛び先を完全一致にする
 ```
 
-開発者が 2026-10-21 に承認した前提（`brief.md` の Approach 1〜4）と、その後の申し送り（`recommend-menu-scenes`・`scene-condition-attributes`・`scene-count`・`scene-pick-modes`・`onhour-talk-recount`・2026-12-05 の棚卸の再測定）を、この要件の土台にする。`brief.md` で決まりきらなかった点は、仮定を明示して書き、要件ディスカッションの議題にする（末尾の「仮定と未決の点」）。
+開発者が 2026-10-21 に承認した前提（`brief.md` の Approach 1〜4）と、その後の申し送り（`recommend-menu-scenes`・`scene-condition-attributes`・`scene-count`・`scene-pick-modes`・`onhour-talk-recount`・2026-12-05 の棚卸の再測定）を、この要件の土台にする。`brief.md` で決まりきらなかった点は、要件ディスカッションで決めた（末尾の「要件ディスカッションの結論」）。
 
 ### 言葉
 
