@@ -172,3 +172,7 @@
 - **要件定義のモデル**: Opus（残る問いは互いに絡まず、それぞれ推奨を付けられる）。
 - **分割の案**: 要らない。
 - **見つけた穴・古くなった記述**（前回から残る）: 英大文字の続きの規則は、条件の述語（`CondFn`）に混ぜない（`＊OnInstallCompleteAll` しか無いと `unmet` になり、Call の道で止まるエラーになる。候補を集める段で外し、外した並びには別の `SceneCacheKey` を使う）。「Approach」2 の「今の 5 段」は 4 つしか挙げていない（1 段目の「実行中のシーンの表の完全一致」が抜けている）。「Current State」の「使っているのはデバッグのキックと撫で・つつきの 1〜8 段目だけ」は古い（今は撫で・つつき・`OnPastaScene`（`scene_play.lua` 110）・チェイントーク中断（`init.lua` 182）・おすすめメニュー（`recommend.lua` 283））。`OnPastaScene`・`OnPastaSceneAt` は既定のハンドラが常にあるので、英大文字の規則の例にならない。「Current State」の行番号（`scene_table.rs` L251・`context.rs` L105・`scene.lua` L227-238・`init.lua` L179・`grammar.pest` L170・`shiori-events.md` L635）は、上の値に読み替える。
+
+## 申し送り（scene-stage-attributes より、2026-12-06 の設計ディスカッション）
+
+- `scene-stage-attributes` が触る所が増えた: `grammar.pest` の `attr_value` 1 か所（数字で始まる属性の値を囲まない文字列として読む）と、`act.lua` の `ACT_IMPL.line`（アクション行の頭の位置を控える 1 行）。ほかに `act.lua` の `init_scene`（引数に登録名と `args` を足す。行の対応は最後のまま）・`restore_scene`（深さ）・`ACT_IMPL.build`（頭で柱を差し込む）、`shiori/act.lua`・`shiori/entry.lua` の入口、`scope_gen.rs` の `init_scene` の行と属性の `quoted` の欄。同じウェーブに置かない。
