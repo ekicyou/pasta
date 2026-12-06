@@ -699,7 +699,10 @@ local function emit_inner_token(buffer, actor, inner, appearance, spot, column, 
     local observed = s
     if inner.cues then
         observed = s:gsub(CUE_SLOT_PATTERN, "")
-        s = s:gsub(CUE_SLOT_PATTERN, function(n) return render_cue(inner.cues[tonumber(n)]) end)
+        s = s:gsub(CUE_SLOT_PATTERN, function(n)
+            local cue = inner.cues[tonumber(n)]
+            return cue and render_cue(cue) or ""
+        end)
     end
     -- pasta が出したタグ（頭の改行・`\c`・表情・ウェイトなど）を、前の出力の単独の `\` に食わせない
     if by_author then
