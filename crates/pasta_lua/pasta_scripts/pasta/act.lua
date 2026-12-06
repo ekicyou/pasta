@@ -240,8 +240,10 @@ end
 --- @return Act self メソッドチェーン用
 function ACT_IMPL.line(self)
     self._seam_next = true
+    if self._line_buf ~= self.token then self._line_heads = {} end
     self._line_buf = self.token
     self._line_at = #self.token + 1
+    self._line_heads[#self._line_heads + 1] = self._line_at
     return self
 end
 
@@ -643,6 +645,7 @@ end
 --- @param self Act アクションオブジェクト
 --- @return table[]|nil グループ化されたトークン配列、またはnil（トークン0件時・すべて空の raw_script の時）
 function ACT_IMPL.build(self)
+    PILLAR.settle(self)
     local tokens = self.token
     self.token = {}
 

@@ -25,6 +25,8 @@ local registered = {}
 local arrive_receivers = {}
 -- 未確定の着地を持つ act の集まり（要求の出口で見回る）。捨てた act の着地も取り消すため弱い表にしない
 local open = {}
+-- 組み立て中に差し込んだ着地（要求の出口で空にする）
+local settled = {}
 local next_id = 0
 
 local function starts_with_dollar(name)
@@ -227,17 +229,124 @@ function PILLAR.last_action_at(act)
     return last
 end
 
+local function action_between(act, from, to)
+    if act._line_buf == act.token then
+        for _, head in ipairs(act._line_heads) do
+            if head >= from and head < to then return true end
+        end
+    end
+    for i = from, to - 1 do
+        if PILLAR.is_action_line(act.token[i]) then return true end
+    end
+    return false
+end
+
+local function split_ready(act, last)
+    local ready, keep = {}, {}
+    for _, arrival in ipairs(act._pillar) do
+        if arrival.buf ~= act.token then
+            ready[#ready + 1] = { arrival = arrival, pos = 1 }
+        elseif arrival.at <= last then
+            ready[#ready + 1] = { arrival = arrival, pos = arrival.at }
+        else
+            keep[#keep + 1] = arrival
+        end
+    end
+    return ready, keep
+end
+
+-- 間にアクション行を挟まない続きの組の中で、同じ名前は最後に着いた着地の柱だけを残す
+local function pick_items(act, ready)
+    local seen = {}
+    for i = #ready, 1, -1 do
+        local entry = ready[i]
+        local nxt = ready[i + 1]
+        if nxt and action_between(act, entry.pos, nxt.pos) then seen = {} end
+        entry.items = {}
+        for _, item in ipairs(entry.arrival.pillars) do
+            if not seen[item.name] then entry.items[#entry.items + 1] = item end
+        end
+        for _, item in ipairs(entry.arrival.pillars) do seen[item.name] = true end
+    end
+end
+
+local function call_receiver(act, item, ctx)
+    local fn = registered[item.name]
+    if fn == nil then return end
+    act._call_depth = (act._call_depth or 0) + 1
+    fn(act, item.args, ctx)
+    act._call_depth = act._call_depth - 1
+end
+
+-- 柱のトークンを一時の表に積んで返す（失敗の表記も同じ表に入る）
+local function make_tokens(act, entry)
+    local a = entry.arrival
+    local ctx = {
+        load = false, global = a.global, local_key = a.local_key,
+        scene_name = a.scene_name, local_scene_name = a.local_scene_name,
+    }
+    local saved = act.token
+    act.token = {}
+    for _, item in ipairs(entry.items) do
+        if item.registered then
+            call_receiver(act, item, ctx)
+        else
+            cue().push(act, item.name, nil, item.args)
+        end
+    end
+    local tokens = act.token
+    act.token = saved
+    return tokens
+end
+
+--- 未確定の着地を、アクション行の在る 1 本の着いた位置へ差し込む（ACT_IMPL.build の頭から呼ばれる）
+--- @param act table
+function PILLAR.settle(act)
+    if act._pillar == nil then return end
+    local last = PILLAR.last_action_at(act)
+    if last == nil then return end
+    local ready, keep = split_ready(act, last)
+    if #ready == 0 then return end
+    pick_items(act, ready)
+    for _, entry in ipairs(ready) do
+        entry.tokens = make_tokens(act, entry)
+    end
+    -- 位置がずれないよう大きい方から。同じ位置は後に着いた方を先に入れて、着いた順に並べる
+    for i = #ready, 1, -1 do
+        local entry = ready[i]
+        for k, token in ipairs(entry.tokens) do
+            table.insert(act.token, entry.pos + k - 1, token)
+        end
+    end
+    if #keep > 0 then
+        act._pillar = keep
+    else
+        act._pillar = nil
+        open[act] = nil
+    end
+    for _, entry in ipairs(ready) do
+        settled[#settled + 1] = entry.arrival
+    end
+end
+
+--- 組み立ての頭で取る印（差し込み済みの列の長さ）
+--- @return integer
+function PILLAR.mark()
+    return #settled
+end
+
 --- 着いた時の知らせの受け手を足す（登録した順に呼ぶ）
 --- @param fn fun(notice: table)
 function PILLAR.on_arrive(fn)
     arrive_receivers[#arrive_receivers + 1] = fn
 end
 
---- テスト用: 登録した柱・知らせの受け手・見回りの集まりを空に戻す
+--- テスト用: 登録した柱・知らせの受け手・見回りの集まり・差し込み済みの列を空に戻す
 function PILLAR._reset()
     registered = {}
     arrive_receivers = {}
     open = {}
+    settled = {}
 end
 
 --- テスト用: 見回りの集まりに act が在るか

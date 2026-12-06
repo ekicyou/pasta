@@ -384,34 +384,34 @@ describe("pasta.pillar - ロード", function()
     end)
 end)
 
+local ACT = require("pasta.act")
+
+-- 生成コードと同じ形のシーン関数（init_scene にローカルの登録名と引数を渡す）を登録する
+local function gen(global, local_key, items, body)
+    local SCN = SCENE.create_global_table(global)
+    local local_name = local_key ~= "__start__" and local_key or nil
+    local fn = function(act, ...)
+        local args = { ... }
+        act:init_scene(SCN, global, local_name, local_key, args, nil)
+        return body(act, args)
+    end
+    SCENE.register(global, local_key, fn)
+    SCENE.set_attrs(SCN, local_key, items)
+    return fn
+end
+
+local function new_act(targets, req, actors)
+    local act = ACT.new(actors or {})
+    act.req = req
+    act.find_handler = function(_, _, key) return targets[key] end
+    return act
+end
+
+local function talk(act, text)
+    act.token[#act.token + 1] = { type = "talk", text = text }
+end
+
 describe("pasta.pillar - 着いた時", function()
-    local ACT = require("pasta.act")
-
-    -- 生成コードと同じ形のシーン関数（init_scene にローカルの登録名と引数を渡す）を登録する
-    local function gen(global, local_key, items, body)
-        local SCN = SCENE.create_global_table(global)
-        local local_name = local_key ~= "__start__" and local_key or nil
-        local fn = function(act, ...)
-            local args = { ... }
-            act:init_scene(SCN, global, local_name, local_key, args, nil)
-            return body(act, args)
-        end
-        SCENE.register(global, local_key, fn)
-        SCENE.set_attrs(SCN, local_key, items)
-        return fn
-    end
-
-    local function new_act(targets, req)
-        local act = ACT.new({})
-        act.req = req
-        act.find_handler = function(_, _, key) return targets[key] end
-        return act
-    end
-
-    local function talk(act, text)
-        act.token[#act.token + 1] = { type = "talk", text = text }
-    end
-
     local function notices()
         local got = {}
         PILLAR.on_arrive(function(n) got[#got + 1] = n end)
@@ -589,7 +589,6 @@ describe("pasta.pillar - 着いた時", function()
 end)
 
 describe("pasta.pillar - アクション行の見分け", function()
-    local ACT = require("pasta.act")
     local FAILURE = require("pasta.failure")
 
     local function cue_token(act)
@@ -653,5 +652,308 @@ describe("pasta.pillar - アクション行の見分け", function()
         act.token = {}
         cue_token(act)
         expect(PILLAR.last_action_at(act)):toBeNil()
+    end)
+end)
+
+describe("pasta.pillar - 差し込み", function()
+    local BUILDER = require("pasta.shiori.sakura_builder")
+    local APPEARANCE = require("pasta.shiori.appearance")
+    local CUE_RENDER = require("pasta.shiori.cue_render")
+
+    local function sub(case_name, fn)
+        case(case_name, function()
+            STORE.cue_state = {}
+            local ok, err = pcall(fn)
+            STORE.cue_state = {}
+            if not ok then error(err, 0) end
+        end)
+    end
+
+    -- 組み立ての頭で差し込んだ後のトークン列（build は同じ表に差し込んでから取り出す）
+    local function built(act)
+        local tokens = act.token
+        act:build()
+        return tokens
+    end
+
+    local function shape(tokens)
+        local out = {}
+        for i, t in ipairs(tokens) do
+            if t.type == "cue" then
+                out[i] = "！" .. t.def.name .. "（" .. table.concat(t.args, "、") .. "）"
+            elseif t.type == "talk" then
+                out[i] = t.text
+            else
+                out[i] = t.type
+            end
+        end
+        return out
+    end
+
+    sub("ト書きだけの 1 本では出さず、次のアクション行の 1 本の頭に入れる", function()
+        local fn = gen("pil91_差持_1", "__start__", { decl("曲", "a.ogg") }, function(act)
+            act:cue("合図")
+        end)
+        local act = new_act({})
+        fn(act)
+        expect(shape(built(act))):toEqual({ "！合図（）" })
+        expect(#act._pillar):toBe(1)
+        expect(PILLAR.mark()):toBe(0)
+        act:cue("合図")
+        talk(act, "台詞")
+        expect(shape(built(act))):toEqual({ "！曲（a.ogg）", "！合図（）", "台詞" })
+        expect(act._pillar):toBeNil()
+        expect(PILLAR._is_open(act)):toBe(false)
+        expect(PILLAR.mark()):toBe(1)
+    end)
+
+    sub("台詞なしで終わる流れでは出さず、柱だけで出力を作らない", function()
+        local fn = gen("pil91_差無_1", "__start__", { decl("曲", "a.ogg") }, function() end)
+        local act = new_act({})
+        fn(act)
+        expect(act:build()):toBeNil()
+        expect(#act._pillar):toBe(1)
+        expect(PILLAR.mark()):toBe(0)
+    end)
+
+    sub("着いた位置（前のシーンの台詞の後・着いたシーンのト書きの前）に入れる", function()
+        local targets = {}
+        local a = gen("pil91_差位A_1", "__start__", {}, function(act)
+            talk(act, "前")
+            return act:call(nil, "B", {})
+        end)
+        targets.B = gen("pil91_差位B_1", "__start__", { decl("曲", "b.ogg") }, function(act)
+            act:cue("合図")
+            talk(act, "後")
+        end)
+        local act = new_act(targets)
+        a(act)
+        expect(shape(built(act))):toEqual({ "前", "！曲（b.ogg）", "！合図（）", "後" })
+    end)
+
+    sub("台詞の無い中継のシーンは、同じ名前は後の値だけ・違う名前はそれぞれの位置", function()
+        local targets = {}
+        local a = gen("pil91_差中A_1", "__start__", { decl("曲", "a.ogg"), decl("環境音", "雨") }, function(act)
+            act:cue("合図")
+            return act:call(nil, "B", {})
+        end)
+        targets.B = gen("pil91_差中B_1", "__start__", { decl("曲", "b.ogg") }, function(act)
+            talk(act, "台詞")
+        end)
+        local act = new_act(targets)
+        a(act)
+        expect(shape(built(act))):toEqual({ "！環境音（雨）", "！合図（）", "！曲（b.ogg）", "台詞" })
+        expect(PILLAR.mark()):toBe(2)
+    end)
+
+    sub("前の 1 本から持ち越した着地も、同じ組の頭として重ねる", function()
+        local targets = {}
+        local a = gen("pil91_差組A_1", "__start__", { decl("曲", "a.ogg") }, function() end)
+        targets.B = gen("pil91_差組B_1", "__start__", { decl("曲", "b.ogg") }, function(act)
+            talk(act, "台詞")
+        end)
+        local act = new_act(targets)
+        a(act)
+        expect(shape(built(act))):toEqual({})
+        act:call(nil, "B", {})
+        expect(shape(built(act))):toEqual({ "！曲（b.ogg）", "台詞" })
+    end)
+
+    sub("アクション行を挟んだ着地はそれぞれの位置に入れ、最後のアクション行より後の着地は持ち越す", function()
+        local targets = {}
+        local a = gen("pil91_差挟A_1", "__start__", { decl("曲", "a.ogg") }, function(act)
+            talk(act, "1")
+            return act:call(nil, "B", {})
+        end)
+        targets.B = gen("pil91_差挟B_1", "__start__", { decl("曲", "b.ogg") }, function(act)
+            talk(act, "2")
+            return act:call(nil, "C", {})
+        end)
+        targets.C = gen("pil91_差挟C_1", "__start__", { decl("曲", "c.ogg") }, function() end)
+        local act = new_act(targets)
+        a(act)
+        expect(shape(built(act))):toEqual({ "！曲（a.ogg）", "1", "！曲（b.ogg）", "2" })
+        expect(#act._pillar):toBe(1)
+        expect(act._pillar[1].global):toBe("pil91_差挟C_1")
+        talk(act, "3")
+        expect(shape(built(act))):toEqual({ "！曲（c.ogg）", "3" })
+    end)
+
+    sub("チェイントークの 2 本目には出さない", function()
+        local fn = gen("pil91_差鎖_1", "__start__", { decl("曲", "a.ogg") }, function(act)
+            talk(act, "1")
+            act:yield()
+            talk(act, "2")
+        end)
+        local act = new_act({})
+        local co = coroutine.create(function() fn(act) end)
+        coroutine.resume(co)
+        coroutine.resume(co)
+        expect(shape(built(act))):toEqual({ "2" })
+        expect(act._pillar):toBeNil()
+    end)
+
+    sub("表情だけのアクター行の 1 本でも、行の頭の前に入れる", function()
+        local fn = gen("pil91_差表_1", "__start__", { decl("曲", "a.ogg") }, function(act)
+            act:cue("合図")
+            act:line()
+            act:surface(5)
+        end)
+        local act = new_act({})
+        fn(act)
+        expect(shape(built(act))):toEqual({ "！曲（a.ogg）", "！合図（）", "surface" })
+    end)
+
+    sub("流れの途中の表情だけのアクター行も、組の切れ目になる", function()
+        local targets = {}
+        local a = gen("pil91_差途A_1", "__start__", { decl("曲", "a.ogg") }, function(act)
+            act:line()
+            act:surface(5)
+            return act:call(nil, "B", {})
+        end)
+        targets.B = gen("pil91_差途B_1", "__start__", { decl("曲", "b.ogg") }, function(act)
+            act:line()
+            talk(act, "台詞")
+        end)
+        local act = new_act(targets)
+        a(act)
+        expect(shape(built(act))):toEqual({ "！曲（a.ogg）", "surface", "！曲（b.ogg）", "台詞" })
+    end)
+
+    sub("瞬間の命令も着くたびに出す", function()
+        local fn = gen("pil91_差瞬_1", "__start__", { decl("効果音", "ドア") }, function(act)
+            talk(act, "台詞")
+        end)
+        local act = new_act({})
+        fn(act)
+        expect(shape(built(act))):toEqual({ "！効果音（ドア）", "台詞" })
+        fn(act)
+        expect(shape(built(act))):toEqual({ "！効果音（ドア）", "台詞" })
+    end)
+
+    sub("ト書きで後から変えられる（柱は戻さない）", function()
+        local fn = gen("pil91_差後_1", "__start__", { decl("曲", "a.ogg") }, function(act)
+            talk(act, "1")
+            act:cue("曲", nil, { "b.ogg" })
+            talk(act, "2")
+        end)
+        local act = new_act({})
+        fn(act)
+        expect(shape(built(act))):toEqual({ "！曲（a.ogg）", "1", "！曲（b.ogg）", "2" })
+    end)
+
+    sub("値の誤り・対象の要る名前は、ト書きと同じ失敗の表記を柱の位置に積む", function()
+        local fn = gen("pil91_差誤_1", "__start__", {
+            decl("音量", "曲、大"), decl("位置", "1、2"), decl("曲", "a.ogg"),
+        }, function(act)
+            talk(act, "台詞")
+        end)
+        local act = new_act({})
+        with_log(function()
+            fn(act)
+            local tokens = built(act)
+            expect(shape(tokens)):toEqual({ "raw_script", "raw_script", "！曲（a.ogg）", "台詞" })
+            expect(tokens[1].text:find("！音量", 1, true) ~= nil):toBe(true)
+            expect(tokens[2].text:find("！位置", 1, true) ~= nil):toBe(true)
+        end)
+    end)
+
+    sub("登録された柱は並びの順に差し込みの時に呼び、受け手が積んだ物は柱の位置に入る", function()
+        local seen = {}
+        PILLAR.register("再生モード", function() error("old") end)
+        with_log(function()
+            PILLAR.register("再生モード", function(act, args, ctx)
+                seen[#seen + 1] = { args = args, ctx = ctx, depth = act._call_depth }
+                act:cue("合図", nil, args)
+                act:call(nil, "X", {})
+            end)
+        end)
+        local targets = {}
+        targets.X = gen("pil91_差受X_1", "__start__", { decl("曲", "x.ogg") }, function() end)
+        local fn = gen("pil91_差受_1", "朝_1", {
+            decl("曲", "a.ogg"), decl("再生モード", "自動"), decl("環境音", "雨"),
+        }, function(act)
+            talk(act, "台詞")
+        end)
+        local act = new_act(targets)
+        fn(act)
+        expect(#seen):toBe(0)
+        expect(shape(built(act))):toEqual({ "！曲（a.ogg）", "！合図（自動）", "！環境音（雨）", "台詞" })
+        expect(#seen):toBe(1)
+        expect(seen[1].args):toEqual({ "自動" })
+        expect(seen[1].ctx):toEqual({
+            load = false, global = "pil91_差受_1", local_key = "朝_1",
+            scene_name = "pil91_差受_1", local_scene_name = "朝_1",
+        })
+        expect(seen[1].depth):toBe(1)
+        expect(act._call_depth or 0):toBe(0)
+        expect(act._pillar):toBeNil()
+    end)
+
+    sub("階層に無い名前には触らない", function()
+        local fn = gen("pil91_差触_1", "__start__", { decl("環境音", "雨") }, function(act)
+            talk(act, "台詞")
+        end)
+        STORE.cue_state["曲@"] = { head = { "曲" }, args = { "前.ogg" } }
+        local act = new_act({})
+        fn(act)
+        expect(shape(built(act))):toEqual({ "！環境音（雨）", "台詞" })
+    end)
+
+    sub("_reset で差し込み済みの列を空にする", function()
+        local fn = gen("pil91_差空_1", "__start__", { decl("曲", "a.ogg") }, function(act)
+            talk(act, "台詞")
+        end)
+        local act = new_act({})
+        fn(act)
+        built(act)
+        expect(PILLAR.mark()):toBe(1)
+        PILLAR._reset()
+        expect(PILLAR.mark()):toBe(0)
+    end)
+
+    describe("組み立てた文字列", function()
+        local ACTORS = function()
+            local a = { name = "さくら", spot = 0, script_wait_period_eol = 700 }
+            local b = { name = "うにゅう", spot = 1, script_wait_period_eol = 700 }
+            return { sakura = a, kero = b }
+        end
+        local SPOTS = { ["さくら"] = 0, ["うにゅう"] = 1 }
+
+        local function render(prefix, items_b)
+            local targets = {}
+            local a = gen(prefix .. "A_1", "__start__", {}, function(act)
+                act:line():talk(act.actors.sakura, "あ。")
+                return act:call(nil, "B", {})
+            end)
+            targets.B = gen(prefix .. "B_1", "__start__", items_b, function(act)
+                act:line():sakura_script(act.actors.sakura, "\\s[5]")
+                act:line():talk(act.actors.sakura, "\\_w[500]い。")
+                act:line():talk(act.actors.kero, "う。")
+            end)
+            local act = new_act(targets, nil, ACTORS())
+            a(act)
+            local config = { columns_out = {}, cue = CUE_RENDER.new({ instant = true }) }
+            local appearance = APPEARANCE.new()
+            local out = BUILDER.build(act:build(), config, SPOTS, appearance)
+            return out, config.columns_out, appearance
+        end
+
+        sub("柱のトークンは行末の待ち・改行・外見の記録を変えない", function()
+            local plain, plain_cols, plain_app = render("pil91_差文無", { decl("天気", "晴れ") })
+            local mixed, mixed_cols, mixed_app = render("pil91_差文有", { decl("曲", "b.ogg") })
+            local stripped, n = mixed:gsub("\\!%[sound,[^%]]*%]", "")
+            expect(n):toBe(1)
+            expect(stripped):toBe(plain)
+            expect(mixed_cols):toEqual(plain_cols)
+            expect(mixed_app):toEqual(plain_app)
+        end)
+
+        sub("覚えた値と同じ値の柱は何も出さない", function()
+            STORE.cue_state["曲@"] = { head = { "曲" }, args = { "b.ogg" } }
+            local same = render("pil91_差同有", { decl("曲", "b.ogg") })
+            local plain = render("pil91_差同無", { decl("天気", "晴れ") })
+            expect(same):toBe(plain)
+        end)
     end)
 end)
