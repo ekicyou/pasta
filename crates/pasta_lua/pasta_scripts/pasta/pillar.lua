@@ -107,6 +107,53 @@ function PILLAR.register(name, fn)
     return true
 end
 
+-- 階層に無い残る命令のうち、覚えた値が在る物を引数なしで打って止める
+local function stop_unwritten(act, written)
+    local C = cue()
+    local CUE_STATE = require("pasta.cue_state")
+    local names = C.names()
+    for _, list in ipairs({ names.known, names.alias }) do
+        for _, name in ipairs(list) do
+            local def = C.def(name)
+            if not written[name] and def.remain and def.target_rule ~= "actor" and def.known ~= "音量" then
+                local v = CUE_STATE.get(CUE_STATE.key_of(def, nil))
+                if v and #v.args > 0 then C.push(act, name, nil, { n = 0 }) end
+            end
+        end
+    end
+end
+
+--- ロードと巻き戻し: そのシーンの階層の柱を、今の 1 本へ打つ。シーンが登録に無ければ偽
+--- @param act table
+--- @param global string グローバルの登録名
+--- @param local_key string|nil ローカルの登録名（nil は "__start__"）
+--- @return boolean
+function PILLAR.apply(act, global, local_key)
+    local_key = local_key or "__start__"
+    local items = PILLAR.collect(global, local_key)
+    if items == nil then return false end
+    local ctx = { load = true, global = global, local_key = local_key }
+    local written = {}
+    for _, item in ipairs(items) do
+        written[item.name] = true
+        if item.registered then
+            registered[item.name](act, item.args, ctx)
+        elseif cue().def(item.name).remain then
+            cue().push(act, item.name, nil, item.args)
+        end
+    end
+    stop_unwritten(act, written)
+    local unwritten = {}
+    for name in pairs(registered) do
+        if not written[name] then unwritten[#unwritten + 1] = name end
+    end
+    table.sort(unwritten)
+    for _, name in ipairs(unwritten) do
+        registered[name](act, nil, ctx)
+    end
+    return true
+end
+
 --- テスト用: 登録した柱を空に戻す
 function PILLAR._reset()
     registered = {}

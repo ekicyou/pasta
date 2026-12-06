@@ -268,3 +268,118 @@ describe("pasta.pillar - 登録の口", function()
         expect(PILLAR.collect("pil91_戻す_1", nil)):toEqual({})
     end)
 end)
+
+describe("pasta.pillar - ロード", function()
+    local function load(global, local_key, remembered)
+        STORE.cue_state = remembered or {}
+        local act = { token = {} }
+        local ok, result = pcall(PILLAR.apply, act, global, local_key)
+        STORE.cue_state = {}
+        if not ok then error(result, 0) end
+        return result, act.token
+    end
+
+    local function pushed(tokens)
+        local out = {}
+        for i, t in ipairs(tokens) do out[i] = { t.def.name, t.args } end
+        return out
+    end
+
+    case("階層の残る命令だけを並びの順に打ち、瞬間の命令は打たない", function()
+        scene("pil91_ロード_1", {
+            __start__ = { decl("曲", "朝.ogg"), decl("効果音", "ドア"), decl("待つ", 500) },
+            ["夕方_1"] = { decl("舞台", "開く"), decl("時間で次へ", 100), decl("転換", "フェード") },
+        })
+        local ok, tokens = load("pil91_ロード_1", "夕方_1")
+        expect(ok):toBe(true)
+        expect(pushed(tokens)):toEqual({ { "曲", { "朝.ogg" } }, { "舞台", { "開く" } } })
+    end)
+
+    case("別名表の瞬間の命令は打たず、残る命令は打つ", function()
+        with_alias({ ["揺れ"] = { "quake" }, ["照明"] = { tag = { "light" }, remain = true } }, function(P)
+            scene("pil91_ロード別名_1", { __start__ = { decl("揺れ", "1"), decl("照明", "暗い") } })
+            local act = { token = {} }
+            STORE.cue_state = {}
+            expect(P.apply(act, "pil91_ロード別名_1", nil)):toBe(true)
+            expect(pushed(act.token)):toEqual({ { "照明", { "暗い" } } })
+        end)
+    end)
+
+    case("階層に無い残る命令は、覚えた値が在る時だけ名前の順に引数なしで打って止める", function()
+        scene("pil91_ロード止め_1", { __start__ = { decl("曲", "朝.ogg") } })
+        local _, tokens = load("pil91_ロード止め_1", nil, {
+            ["曲@"] = { head = { "曲" }, args = { "前.ogg" } },
+            ["舞台@"] = { head = { "舞台" }, args = { "開く" } },
+            ["環境音@"] = { head = { "環境音" }, args = { "雨" } },
+            ["音量@曲"] = { head = { "音量" }, args = { "曲", "50" } },
+            ["位置@さくら"] = { head = { "位置" }, target = "さくら", args = { "1", "2" } },
+        })
+        local names = require("pasta.cue").names().known
+        local expected = { { "曲", { "朝.ogg" } } }
+        for _, name in ipairs(names) do
+            if name == "環境音" or name == "舞台" then expected[#expected + 1] = { name, {} } end
+        end
+        expect(pushed(tokens)):toEqual(expected)
+    end)
+
+    case("覚えた値が「無い」なら止めない", function()
+        scene("pil91_ロード無い_1", { __start__ = {} })
+        local _, tokens = load("pil91_ロード無い_1", nil, {
+            ["曲@"] = { head = { "曲" }, args = {} },
+        })
+        expect(tokens):toEqual({})
+    end)
+
+    case("別名表の残る命令も覚えた値が在れば止める", function()
+        with_alias({ ["照明"] = { tag = { "light" }, remain = true }, ["揺れ"] = { "quake" } }, function(P)
+            scene("pil91_ロード別名止め_1", { __start__ = {} })
+            local act = { token = {} }
+            STORE.cue_state = { ["light@"] = { head = { "light" }, args = { "暗い" } } }
+            local ok, err = pcall(P.apply, act, "pil91_ロード別名止め_1", nil)
+            STORE.cue_state = {}
+            if not ok then error(err, 0) end
+            expect(pushed(act.token)):toEqual({ { "照明", {} } })
+        end)
+    end)
+
+    case("登録された柱はロードの印付きで受け手を呼び、階層に無ければ「書いていない」を渡す", function()
+        scene("pil91_ロード登録_1", { __start__ = {}, ["夜_1"] = { decl("再生モード", "自動") } })
+        local calls = {}
+        local function receiver(tag)
+            return function(act, args, ctx)
+                calls[#calls + 1] = { tag = tag, act = act, args = args, ctx = ctx }
+            end
+        end
+        PILLAR.register("再生モード", receiver("old"))
+        with_log(function()
+            PILLAR.register("再生モード", receiver("new"))
+        end)
+        PILLAR.register("文字送り", receiver("送り"))
+        local act = { token = {} }
+        expect(PILLAR.apply(act, "pil91_ロード登録_1", "夜_1")):toBe(true)
+        expect(#calls):toBe(2)
+        expect(calls[1].tag):toBe("new")
+        expect(calls[1].act == act):toBe(true)
+        expect(calls[1].args):toEqual({ "自動" })
+        expect(calls[1].ctx):toEqual({ load = true, global = "pil91_ロード登録_1", local_key = "夜_1" })
+        expect(calls[2].tag):toBe("送り")
+        expect(calls[2].args):toBeNil()
+        expect(calls[2].ctx.load):toBe(true)
+    end)
+
+    case("登録の無いシーンは何も打たず偽", function()
+        PILLAR.register("再生モード", function() error("called") end)
+        local act = { token = {} }
+        expect(PILLAR.apply(act, "pil91_ロード無し_1", nil)):toBe(false)
+        expect(act.token):toEqual({})
+    end)
+
+    case("毎回階層を引き直す（状況を保存しない）", function()
+        scene("pil91_ロード再_1", { __start__ = { decl("曲", "a.ogg") } })
+        local _, first = load("pil91_ロード再_1", nil)
+        SCENE.set_attrs(SCENE.get_global_table("pil91_ロード再_1"), "__start__", { decl("曲", "b.ogg") })
+        local _, second = load("pil91_ロード再_1", nil)
+        expect(pushed(first)):toEqual({ { "曲", { "a.ogg" } } })
+        expect(pushed(second)):toEqual({ { "曲", { "b.ogg" } } })
+    end)
+end)
