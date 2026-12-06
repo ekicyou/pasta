@@ -139,3 +139,90 @@ fn calls_from_cues_are_not_undefined_calls() {
         r.findings
     );
 }
+
+fn pillar_report(toml: &str, text: &str) -> Report {
+    let input = GhostInput {
+        pasta_toml: TomlSource::Text { text: toml.into() },
+        entries: vec!["dic/a.pasta".into()],
+        dirs: vec![],
+    };
+    let files = BTreeMap::from([(
+        "dic/a.pasta".to_string(),
+        FileText::Text { text: text.into() },
+    )]);
+    validate_ghost(&input, &files)
+}
+
+fn pillar_findings(toml: &str, text: &str) -> Vec<(u32, FindingKind)> {
+    pillar_report(toml, text)
+        .findings
+        .into_iter()
+        .filter(|f| f.code == FindingKind::CueBadArgs)
+        .map(|f| (f.line.unwrap(), f.code))
+        .collect()
+}
+
+#[test]
+fn pillar_values_breaking_the_rules_are_errors() {
+    let text = [
+        "＆位置：右",
+        "＊場面＆音量：曲、大",
+        "　＆曲：甲、乙",
+        "　さくら：はい。",
+        "　・返事＆位置：右",
+        "　　さくら：うん。",
+        "",
+        "＊場面",
+        "　さくら：また。",
+        "",
+    ]
+    .join("\n");
+    assert_eq!(
+        pillar_findings(TOML, &text),
+        vec![
+            (1, FindingKind::CueBadArgs),
+            (2, FindingKind::CueBadArgs),
+            (3, FindingKind::CueBadArgs),
+            (5, FindingKind::CueBadArgs),
+        ]
+    );
+    let r = pillar_report(TOML, &text);
+    let f = &r
+        .findings
+        .iter()
+        .find(|f| f.code == FindingKind::CueBadArgs)
+        .unwrap();
+    assert_eq!(f.severity, Severity::Error);
+    assert_eq!(f.column, Some(1));
+    assert!(f.message.contains("柱「＆位置」の値が"), "{}", f.message);
+}
+
+#[test]
+fn pillar_values_that_fit_or_other_names_are_not_reported() {
+    let toml = format!("{TOML}[cue.alias]\n\"揺れ\" = [\"shake\"]\n");
+    let text = [
+        "＆曲：なし",
+        "＊場面＆曲：「なし」＆環境音：空調、遠い街＆待つ：500",
+        "　＆見出し：甲、乙、丙＆揺れ：甲、乙＆転換：500、待つ＆曲：「」",
+        "　さくら：はい。",
+        "　・返事＆音量：曲，50＆舞台：開く",
+        "　　さくら：うん。",
+        "",
+    ]
+    .join("\n");
+    let r = pillar_report(&toml, &text);
+    assert!(
+        !r.findings.iter().any(|f| f.severity == Severity::Error),
+        "{:?}",
+        r.findings
+    );
+}
+
+#[test]
+fn dictionary_without_pillar_names_is_unchanged() {
+    let text = "＆背景：教室\n＊場面＆重み：2\n　さくら：はい。\n　！音量（曲、101）\n";
+    assert_eq!(
+        pillar_findings(TOML, text),
+        vec![(4, FindingKind::CueBadArgs)]
+    );
+}
