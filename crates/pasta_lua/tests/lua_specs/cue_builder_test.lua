@@ -345,3 +345,324 @@ describe("cue の組み立て - 台詞と選択肢に数えない", function()
         end
     end)
 end)
+
+-- ============================================================================
+-- SHIORI の要求を通した組み立て: 204・確定の時・印
+-- 依存閉包を新しく読み込んで走らせ、終わったら元のモジュールとグローバルの SHIORI に戻す
+-- ============================================================================
+
+local SHIORI_RELOAD = {
+    "pasta.shiori.entry",
+    "pasta.shiori.event",
+    "pasta.shiori.event.register",
+    "pasta.shiori.event.callback",
+    "pasta.shiori.event.boot",
+    "pasta.shiori.event.choice_select",
+    "pasta.shiori.event.second_change",
+    "pasta.shiori.event.sys_resume",
+    "pasta.shiori.event.mouse",
+    "pasta.shiori.event.scene_play",
+    "pasta.shiori.event.external_control",
+    "pasta.shiori.event.recommend",
+    "pasta.shiori.event.virtual_dispatcher",
+    "pasta.shiori.res",
+    "pasta.shiori.stop",
+    "pasta.shiori.act",
+    "pasta.shiori.sakura_builder",
+    "pasta.shiori.cue_render",
+    "pasta.cue",
+    "pasta.cue_state",
+    "pasta.baseware",
+    "pasta.act",
+    "pasta.actor",
+    "pasta.scene",
+    "pasta.word",
+    "pasta.global",
+    "pasta.store",
+    "pasta.config",
+    "pasta.save",
+}
+
+local function with_shiori(fn)
+    local saved, saved_shiori, saved_search = {}, SHIORI, package.loaded["@pasta_search"]
+    for _, name in ipairs(SHIORI_RELOAD) do
+        saved[name] = package.loaded[name]
+        package.loaded[name] = nil
+    end
+    SHIORI = nil
+    local names = {}
+    package.loaded["@pasta_search"] = {
+        search_scene_exact = function(_, name)
+            if names[name] then return names[name], "__start__" end
+            return nil
+        end,
+        search_scene = function() return nil end,
+    }
+    local ok, err = pcall(function()
+        local env = {
+            ENTRY = require("pasta.shiori.entry"),
+            REG = require("pasta.shiori.event.register"),
+            CALLBACK = require("pasta.shiori.event.callback"),
+            SCENE = require("pasta.scene"),
+            STORE = require("pasta.store"),
+            CUE = require("pasta.cue"),
+            CUE_STATE = require("pasta.cue_state"),
+            SHIORI_ACT = require("pasta.shiori.act"),
+            names = names,
+        }
+        env.STORE.reset()
+        env.CALLBACK.reset()
+        env.STORE.actors = { sakura = { name = "さくら", spot = 0 } }
+        fn(env)
+    end)
+    for _, name in ipairs(SHIORI_RELOAD) do
+        package.loaded[name] = saved[name]
+    end
+    package.loaded["@pasta_search"] = saved_search
+    SHIORI = saved_shiori
+    if not ok then error(err, 0) end
+end
+
+local function request(env, id, method)
+    return env.ENTRY.request({
+        id = id, method = method or "get", version = 30, reference = {}, security_level = "local",
+    })
+end
+
+local function has(res, part)
+    return res:find(part, 1, true) ~= nil
+end
+
+local function scene(env, event, global, fn)
+    env.SCENE.register(global, "__start__", fn)
+    env.REG[event] = function()
+        return env.SCENE.co_exec_registered(global, "__start__")
+    end
+end
+
+local function talk(env, act, text)
+    act:talk(env.STORE.actors.sakura, text)
+end
+
+local function music(act, name)
+    act:cue("曲", nil, { n = 1, name })
+end
+
+-- 前半（ZENHAN）を出して区切り、後半（KOUHAN）を待たせる続きを作る
+local function start_chain(env, method)
+    scene(env, "OnCbChain", "cb_chain_1", function(act)
+        talk(env, act, "ZENHAN")
+        act:yield()
+        talk(env, act, "KOUHAN")
+    end)
+    env.REG.OnCbContinue = function() return env.STORE.co_scene end
+    expect(has(request(env, "OnCbChain", method), "ZENHAN")):toBe(true)
+    expect(type(env.STORE.co_scene)):toBe("thread")
+    return env.STORE.co_scene
+end
+
+describe("cue の組み立て - 返す時に確定する", function()
+    test("ト書きだけで同じ値なら 204、違う値なら出して覚える", function()
+        with_shiori(function(env)
+            local name = "a.ogg"
+            scene(env, "OnCbMusic", "cb_music_1", function(act) music(act, name) end)
+            expect(has(request(env, "OnCbMusic"), "\\![sound,loop,a.ogg]")):toBe(true)
+            expect(env.CUE_STATE.get("曲@").args):toEqual({ "a.ogg" })
+            expect(has(request(env, "OnCbMusic"), "204 No Content")):toBe(true)
+            name = "b.ogg"
+            local res = request(env, "OnCbMusic")
+            expect(has(res, "\\![sound,stop,a.ogg]\\![sound,loop,b.ogg]")):toBe(true)
+            expect(env.CUE_STATE.get("曲@").args):toEqual({ "b.ogg" })
+        end)
+    end)
+
+    test("NOTIFY では確定せず、次の GET で同じ値をもう一度出す", function()
+        with_shiori(function(env)
+            scene(env, "OnCbMusic", "cb_music_1", function(act) music(act, "a.ogg") end)
+            request(env, "OnCbMusic", "notify")
+            expect(env.CUE_STATE.get("曲@")):toBeNil()
+            expect(has(request(env, "OnCbMusic"), "\\![sound,loop,a.ogg]")):toBe(true)
+            expect(env.CUE_STATE.get("曲@").args):toEqual({ "a.ogg" })
+        end)
+    end)
+
+    test("NOTIFY で始まり GET で続くチェイントークは GET の分だけ確定する", function()
+        with_shiori(function(env)
+            scene(env, "OnCbChain", "cb_chain_1", function(act)
+                music(act, "n.ogg")
+                talk(env, act, "ZENHAN")
+                act:yield()
+                act:cue("環境音", nil, { n = 1, "g.ogg" })
+                talk(env, act, "KOUHAN")
+            end)
+            env.REG.OnCbContinue = function() return env.STORE.co_scene end
+            expect(has(request(env, "OnCbChain", "notify"), "ZENHAN")):toBe(true)
+            local res = request(env, "OnCbContinue")
+            expect(has(res, "KOUHAN")):toBe(true)
+            expect(env.CUE_STATE.get("曲@")):toBeNil()
+            expect(env.CUE_STATE.get("環境音@").args):toEqual({ "g.ogg" })
+        end)
+    end)
+
+    test("割り込みで差し替えた列の値を覚えない", function()
+        with_shiori(function(env)
+            env.names["チェイントーク中断"] = "cb_chudan_1"
+            env.SCENE.register("cb_chudan_1", "__start__", function(act) talk(env, act, "CHUDAN") end)
+            start_chain(env)
+            scene(env, "OnCbInterrupt", "cb_int_1", function(act)
+                music(act, "int.ogg")
+                talk(env, act, "REACTION")
+            end)
+            local res = request(env, "OnCbInterrupt")
+            expect(has(res, "CHUDAN")):toBe(true)
+            expect(has(res, "int.ogg")):toBe(false)
+            expect(env.CUE_STATE.get("曲@")):toBeNil()
+        end)
+    end)
+
+    test("掃引で捨てた候補の値を覚えない", function()
+        with_shiori(function(env)
+            scene(env, "OnCbWaitA", "cb_wait_a", function(act)
+                act:get_property("x", -1, false)
+                music(act, "a.ogg")
+                talk(env, act, "AAA")
+            end)
+            scene(env, "OnCbWaitB", "cb_wait_b", function(act)
+                act:get_property("x", -1, false)
+                act:cue("環境音", nil, { n = 1, "b.ogg" })
+                talk(env, act, "BBB")
+            end)
+            request(env, "OnCbWaitA")
+            request(env, "OnCbWaitB")
+            local res = request(env, "OnSecondChange")
+            expect(has(res, "AAA")):toBe(true)
+            expect(has(res, "BBB")):toBe(false)
+            expect(env.CUE_STATE.get("曲@").args):toEqual({ "a.ogg" })
+            expect(env.CUE_STATE.get("環境音@")):toBeNil()
+        end)
+    end)
+
+    test("声の音量だけの GET は 204 で、値を確定して保存する。同じ値なら何も変えない", function()
+        with_shiori(function(env)
+            local SAVE = require("pasta.save")
+            scene(env, "OnCbVoice", "cb_voice_1", function(act) act:cue("音量", nil, { n = 2, "声", "50" }) end)
+            expect(has(request(env, "OnCbVoice"), "204 No Content")):toBe(true)
+            expect(env.CUE_STATE.get("音量@声").args):toEqual({ "声", "50" })
+            expect(SAVE.pasta_volume_voice):toBe(50)
+            SAVE.pasta_volume_voice = 70
+            expect(has(request(env, "OnCbVoice"), "204 No Content")):toBe(true)
+            expect(SAVE.pasta_volume_voice):toBe(70)
+        end)
+    end)
+
+    test("声の音量だけでも NOTIFY では確定しない", function()
+        with_shiori(function(env)
+            local SAVE = require("pasta.save")
+            scene(env, "OnCbVoice", "cb_voice_1", function(act) act:cue("音量", nil, { n = 2, "声", "50" }) end)
+            request(env, "OnCbVoice", "notify")
+            expect(env.CUE_STATE.get("音量@声")):toBeNil()
+            expect(SAVE.pasta_volume_voice):toBeNil()
+        end)
+    end)
+
+    test("掃引で何も出さなかった候補の声の音量は覚え、捨てた候補の値は覚えない", function()
+        with_shiori(function(env)
+            local SAVE = require("pasta.save")
+            scene(env, "OnCbWaitA", "cb_wait_a", function(act)
+                act:get_property("x", -1, false)
+                talk(env, act, "AAA")
+            end)
+            scene(env, "OnCbWaitB", "cb_wait_b", function(act)
+                act:get_property("x", -1, false)
+                act:cue("音量", nil, { n = 2, "声", "50" })
+            end)
+            scene(env, "OnCbWaitC", "cb_wait_c", function(act)
+                act:get_property("x", -1, false)
+                music(act, "c.ogg")
+                talk(env, act, "CCC")
+            end)
+            request(env, "OnCbWaitA")
+            request(env, "OnCbWaitB")
+            request(env, "OnCbWaitC")
+            local res = request(env, "OnSecondChange")
+            expect(has(res, "AAA")):toBe(true)
+            expect(has(res, "CCC")):toBe(false)
+            expect(env.CUE_STATE.get("音量@声").args):toEqual({ "声", "50" })
+            expect(SAVE.pasta_volume_voice):toBe(50)
+            expect(env.CUE_STATE.get("曲@")):toBeNil()
+        end)
+    end)
+
+    test("声の音量だけの区切りを飛ばして台詞を返した GET でも、声の音量を覚える", function()
+        with_shiori(function(env)
+            local SAVE = require("pasta.save")
+            scene(env, "OnCbVoice", "cb_voice_1", function(act)
+                act:cue("音量", nil, { n = 2, "声", "50" })
+                act:yield()
+                talk(env, act, "HANASU")
+            end)
+            local res = request(env, "OnCbVoice")
+            expect(has(res, "200 OK")):toBe(true)
+            expect(has(res, "HANASU")):toBe(true)
+            expect(env.CUE_STATE.get("音量@声").args):toEqual({ "声", "50" })
+            expect(SAVE.pasta_volume_voice):toBe(50)
+        end)
+    end)
+
+    test("ト書きだけの割り込みはチェインを残し、出した値を覚える", function()
+        with_shiori(function(env)
+            local ran = false
+            env.names["チェイントーク中断"] = "cb_chudan_1"
+            env.SCENE.register("cb_chudan_1", "__start__", function(act)
+                ran = true
+                talk(env, act, "CHUDAN")
+            end)
+            local co = start_chain(env)
+            scene(env, "OnCbInterrupt", "cb_int_1", function(act) music(act, "x.ogg") end)
+            local res = request(env, "OnCbInterrupt")
+            expect(has(res, "\\![sound,loop,x.ogg]")):toBe(true)
+            expect(env.STORE.co_scene):toBe(co)
+            expect(ran):toBe(false)
+            expect(env.CUE_STATE.get("曲@").args):toEqual({ "x.ogg" })
+            expect(has(request(env, "OnCbContinue"), "KOUHAN")):toBe(true)
+        end)
+    end)
+end)
+
+describe("cue の組み立て - 印と瞬間の命令", function()
+    test("時間で次への印はその 1 本の受け手にだけ渡り、次の 1 本へ漏れない", function()
+        with_shiori(function(env)
+            local seen = {}
+            env.CUE.on_built(function(_, script, marks)
+                seen[#seen + 1] = { script ~= nil, marks and marks.next_ms or false }
+                return script
+            end)
+            local act = env.SHIORI_ACT.new(env.STORE.actors)
+            act:cue("時間で次へ", nil, { n = 1, "3000" })
+            expect(act:build()):toBeNil()
+            act:cue("時間で次へ", nil, { n = 1, "500" })
+            talk(env, act, "ONE")
+            expect(has(act:build(), "ONE")):toBe(true)
+            talk(env, act, "TWO")
+            expect(has(act:build(), "TWO")):toBe(true)
+            expect(act.cue_marks):toBeNil()
+            expect(seen):toEqual({ { false, 3000 }, { true, 500 }, { true, false } })
+        end)
+    end)
+
+    test("瞬間の命令を出さない指定なら瞬間の命令を出さず、ト書きだけなら返さない", function()
+        with_shiori(function(env)
+            local act = env.SHIORI_ACT.new(env.STORE.actors)
+            act.cue_instant = false
+            act:cue("効果音", nil, { n = 1, "se.ogg" })
+            expect(act:build()):toBeNil()
+            talk(env, act, "HI")
+            act:cue("効果音", nil, { n = 1, "se.ogg" })
+            music(act, "b.ogg")
+            local out = act:build()
+            expect(has(out, "HI")):toBe(true)
+            expect(has(out, "se.ogg")):toBe(false)
+            expect(has(out, "\\![sound,loop,b.ogg]")):toBe(true)
+        end)
+    end)
+end)

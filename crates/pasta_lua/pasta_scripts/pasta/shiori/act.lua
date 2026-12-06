@@ -9,6 +9,9 @@ local BUILDER = require("pasta.shiori.sakura_builder")
 local CALLBACK = require("pasta.shiori.event.callback")
 local CLOCK = require("pasta.shiori.clock")
 local CONFIG = require("pasta.config")
+local CUE = require("pasta.cue")
+local CUE_RENDER = require("pasta.shiori.cue_render")
+local CUE_STATE = require("pasta.cue_state")
 local STORE = require("pasta.store")
 local TAG = require("pasta.shiori.tag")
 
@@ -21,6 +24,7 @@ local TAG = require("pasta.shiori.tag")
 --- @field _spoke boolean|nil この再開の間に組み立てた出力に台詞があったか（nil は組み立てていない、false は組み立てて台詞なし）
 --- @field _on_speech (fun(act: table): table[]|nil)|nil 台詞を見つけたときに呼ぶ中断の流し方（割り込みのときだけ掛かる）
 --- @field _interrupted boolean|nil この再開で中断の台詞を反応の代わりに出したか
+--- @field cue_instant boolean|nil false なら組み立てで瞬間の命令を出さない（nil は出す）
 --- @field _resume_req ShioriRequest|nil このシーンを最後に再開した要求（チェイントークの区切り・コールバックの応答・時間切れ）。get_property の期限の数え始め
 local SHIORI_ACT = {}
 
@@ -61,8 +65,10 @@ end
 --- build()オーバーライド: さくらスクリプト生成
 --- 親のbuild()でトークン取得＆リセット後、sakura_builderで変換
 --- @param self ShioriAct アクションオブジェクト
---- @return string|nil さくらスクリプト文字列、またはnil（トークン0件時）
+--- @return string|nil さくらスクリプト文字列、またはnil（トークン0件時・出さなかったト書きだけの時）
 function SHIORI_ACT_IMPL.build(self)
+    local marks = self.cue_marks
+    self.cue_marks = nil
     local token = ACT.IMPL.build(self)
 
     -- 台詞の印: 同じ再開の中では一度立てたら落とさない
@@ -70,7 +76,7 @@ function SHIORI_ACT_IMPL.build(self)
     self._spoke = self._spoke or spoke
 
     if token == nil then
-        return nil
+        return CUE.finish_built(self, nil, marks)
     end
 
     -- 割り込みが台詞を出すなら、中断のトークン列と差し替える（割り込んだ側は文字列にしない）
@@ -85,14 +91,28 @@ function SHIORI_ACT_IMPL.build(self)
         end
     end
 
+    local cue_ctx = CUE_RENDER.new({ instant = self.cue_instant ~= false })
     -- STORE.appearance が nil（旧ストア）ならビルダーがビルドローカル状態を使う
     local script = BUILDER.build(token, {
         spot_newlines = self._spot_newlines,
         choice_newlines = self._choice_newlines,
         after_choice_newlines = self._after_choice_newlines,
-        line_newlines = self._line_newlines
+        line_newlines = self._line_newlines,
+        cue = cue_ctx,
     }, STORE.actor_spots, STORE.appearance)
+    local silent = cue_ctx.cue_only and not cue_ctx.emitted
+    if silent then
+        script = nil
+    end
 
+    script = CUE.finish_built(self, script, marks)
+    -- 確定は要求の出口で、返した応答に入った物だけ
+    if script then
+        CUE_STATE.stage(script, cue_ctx.pending)
+    elseif silent and next(cue_ctx.pending) then
+        -- タグを出さない値（声の音量）は画面と合わせる物が無いので、何も返さない応答でも確定する
+        CUE_STATE.stage("", cue_ctx.pending)
+    end
     return script
 end
 
