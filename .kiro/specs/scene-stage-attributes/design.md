@@ -49,7 +49,7 @@
 
 - `pasta/pillar.lua` が読んでよい物: `pasta.cue`（`CUE.push`・`CUE.def`・`CUE.KNOWN`・`CUE.names`）、`pasta.cue_state`（`get`・`key_of`・`returned`）、`pasta.store`（`scene_attrs`・`co_scene`）、`pasta.scene`（`SCENE.get`）、`pasta.shiori.event.callback`（`pending`。要求の出口でだけ、遅延で読む）、`@pasta_log`。
 - `pasta/pillar.lua` は `pasta.act`・`pasta.shiori.act`・`pasta.shiori.event`（`init.lua`）を読まない（循環を作らない）。
-- 依存の向き: `store`・`cue_state`・`cue`・`scene` → `pillar` → `act` → `shiori.act` → `shiori.entry`。左から右へだけ読む。
+- 依存の向き: `store`・`cue_state`・`cue`・`scene` → `pillar` → `act` → `shiori.act` → `shiori.entry`。左から右へだけ読む。例外は `pasta.shiori.event.callback` の 1 つで、要求の出口（`commit_returned`）の中でだけ遅延で読む（`callback` は `pillar` を読まないので循環しない）。
 - 先に入るこの spec は、後続の spec の関数を呼ばない。後続の spec が `PILLAR.register`・`PILLAR.on_arrive` に登録し、`PILLAR.apply` を呼ぶ。
 
 ### Revalidation Triggers
@@ -136,6 +136,7 @@ crates/pasta_lua/
 - `crates/pasta_check/src/validate/cues.rs` — 柱の値の検査（`check_pillars`）と値を引数の並びにする関数。`crates/pasta_check/src/validate/mod.rs` — 呼ぶ 1 行。`crates/pasta_check/tests/validate_cues_test.rs` — 柱の場合。
 - `book/src/grammar/block-structure.md` — 属性の節に「柱」の小節を足し、545 行と 624 行の記述を改める。
 - `book/src/internals/talk-output.md` — 「ト書きの出力」の後に「柱」の節。
+- `book/src/internals/transpiler.md`（生成例の `init_scene` の行と「3 つの定数」の記述）・`book/src/internals/internal-modules.md`（`init_scene` のシグネチャと例・「第 4 引数」・属性の項目の `quoted` の欄）・`book/src/internals/loader.md`（`init_scene` の記述） — 生成の形の変更に合わせて直す。
 - `.claude/skills/pasta-ghost-authoring/references/`・`.claude/skills/pasta-lua-coding/references/` — `node book/tools/gen-skill-refs.mjs` で再生成（手で編集しない）。
 
 ## System Flows
@@ -281,7 +282,7 @@ PILLAR.SELECT_KEYS = { ["優先"] = true, priority = true, ["重み"] = true, we
 ---@param scene table SCENE（__global_name__ を持つ）
 ---@param scene_name string|nil
 ---@param local_scene_name string|nil
----@param local_key string|nil nil は "__start__"
+---@param local_key string 生成コードだけが渡す（手書きの Lua の `act:init_scene(SCENE)` は渡さないので、arrive は呼ばれない）
 ---@param args table|nil
 function PILLAR.arrive(act, scene, scene_name, local_scene_name, local_key, args) end
 
@@ -373,7 +374,7 @@ function PILLAR.collect(global, local_key) end
 
 - Integration: `act.token` の差し替えは `CUE.push`・受け手の呼び出しの間だけ。戻すのは `pcall` で包まず、誤りはそのまま上へ（ト書きの誤りと同じ道）。
 - Validation: 値は倉の項目から読む（`STORE.scene_attrs[global][key]` の `key`・`op`・`value`・`quoted`）。`SCENE.attrs` は `quoted` を写さないので使わない。
-- Risks: 柱の値の読み方を Lua（ランタイム）と Rust（`pasta_check`）の 2 か所に書く。同じ例の表で両方をテストする。
+- Risks: 柱の値の読み方を Lua（ランタイム）と Rust（`pasta_check`）の 2 か所に書く。同じ例の表で両方をテストする。生成コードのキャッシュは版で消えるので、同じ版のまま開発すると古い生成コード（行の対応が 4 つ目）が残り得る。実装とテストの前にキャッシュを消す。
 
 #### ActEntry（`crates/pasta_lua/pasta_scripts/pasta/act.lua`）
 
@@ -382,10 +383,10 @@ function PILLAR.collect(global, local_key) end
 | Intent | 着いた時の判定の材料（深さ）と、柱の入口 2 つ |
 | Requirements | 1.1〜1.8 |
 
-- `ACT_IMPL.init_scene(self, scene, scene_name, local_scene_name, local_key, args, line_map)`: 今の働き（`STORE.last_global_scene`・場所の欄・`FAILURE.bind`）の後に、`(self._call_depth or 0) == 0` なら `PILLAR.arrive(self, scene, scene_name, local_scene_name, local_key, args)`。
+- `ACT_IMPL.init_scene(self, scene, scene_name, local_scene_name, local_key, args, line_map)`: 今の働き（`STORE.last_global_scene`・場所の欄・`FAILURE.bind`）の後に、`local_key ~= nil` かつ `(self._call_depth or 0) == 0` なら `PILLAR.arrive(self, scene, scene_name, local_scene_name, local_key, args)`。
 - `ACT_IMPL.restore_scene`: `fn` を呼ぶ前に `_call_depth` を 1 増やし、戻った時（場所の欄を戻す所）に 1 減らす。途中の行の `＞`・`＠単語`・`＠関数`・`＠＊関数` は、どれもここを通るので着かない（1.3）。その先の最後の行の `＞` も深さが残るので着かない（1.4）。戻っても `init_scene` を呼ばないので打ち直さない（1.5）。
 - `ACT_IMPL.build`: 頭で `PILLAR.settle(self)`。素の組み立てを使う中断のシーン・メニューも、ここを通る。
-- 何もしない所: 再開（`init_scene` を呼ばない。1.6）、`＞` の先が関数（`init_scene` を持たない。1.7）、Lua の `act:call`（深さを変えない＝最後の行の `＞` と同じ）と `act:call_restore`（深さを増やす＝途中の行の `＞` と同じ。1.8）。
+- 何もしない所: 再開（`init_scene` を呼ばない。1.6）、`＞` の先が関数（`init_scene` を持たないか、マニュアルの定型どおり手書きの `act:init_scene(SCENE)` を呼んでも `local_key` が無いので着かない。1.7）、Lua の `act:call`（深さを変えない＝最後の行の `＞` と同じ）と `act:call_restore`（深さを増やす＝途中の行の `＞` と同じ。1.8）。
 
 #### ShioriActEntry（`crates/pasta_lua/pasta_scripts/pasta/shiori/act.lua`）
 
@@ -469,6 +470,7 @@ fn pillar_args(value: &AttrValue) -> Vec<LiteralArg>;
 
 - `book/src/grammar/block-structure.md` の「属性」に小節「柱」を足す: 柱として打たれる名前（意味を知るト書き・別名表・登録された柱）、着く時と着かない時、台詞を出さなかったイベント、階層の重ね、「なし」・値の並び・「」で囲む時（例付き）、上書きで戻さないこと、ロードと巻き戻しで打ち直されること、柱として打つ名前を属性に書いた辞書は出力が変わること（12.1・12.4）。545 行の「そのほかの属性は、今のところシーンの選択・出力を変えない。」を改める。624 行の値の型の表は「倉の値は 1 つ。柱として打つ時は並びとして読む」に改める（12.2）。
 - `book/src/internals/talk-output.md` の「ト書きの出力」の後に「柱」の節: 着いた時の判定（深さ）、最初の 1 本まで待つこと、確定と取り消し、3 つの口（12.3）。
+- `book/src/internals/transpiler.md`・`internal-modules.md`・`loader.md` の `init_scene` の引数の記述と生成例を、新しい形（登録名・`args`・行の対応が最後）に直し、属性の項目の `quoted` の欄を `internal-modules.md` に書く（12.3）。
 - 同じ変更で `node book/tools/gen-skill-refs.mjs` を実行してスキル references を再生成する（12.5）。
 
 ## Data Models
