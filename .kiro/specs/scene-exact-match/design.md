@@ -161,6 +161,7 @@ graph TB
 - `editors/vscode/src/test/tmGrammar.test.ts`・`book/tools/highlight/highlight-html-test.mjs` — `＞＞` の着色のテスト。
 - `book/src/grammar/call-jump.md`・`book/src/reference/pasta-toml.md`・`book/src/lua/shiori-events.md` — R8.1〜8.3 の本文。
 - `book/src/grammar/markers.md`・`book/src/lua/modules/pasta-search.md`・`book/src/lua/script-api.md`・`book/src/debug/validate.md` — 印の表、`search_scene` の 5 つ目の引数とモード、`act:call` の `attrs.exact`・`find_scene` とモード、`config-scene-match`。
+- `book/src/internals/internal-modules.md`・`book/src/internals/execution-model.md`・`book/src/internals/registry-search.md` — 内部設計パートの今の動きの記述（`SCENE.co_exec` は `act:find_scene` で探す、`SceneCacheKey` の `exact`、`search_scene` の引数）を、「`SCENE.co_exec` は受け口の探し方、`act:find_scene` は `＞` の探し方」と `SceneMatch` の鍵に合わせて書き直す。
 - `.kiro/steering/grammar.md` — 印の早見表の Call の行に `＞＞` を足す。
 - 生成スキルの `references/` — `book/tools/gen-skill-refs.mjs` で作り直す（手で書かない）。
 
@@ -422,13 +423,17 @@ pub enum SceneMatchMode {
 impl SceneMatchMode {
     /// "prefix" と "exact" だけ（大文字・小文字を区別する）
     pub fn from_written(value: &WrittenValue) -> Result<Self, SceneMatchError>;
+    /// Call・選択肢の比べ方（exact は ＞＞）。pasta.dll と pasta_check の両方がここを呼ぶ
+    pub fn for_call(self, exact: bool) -> SceneMatch;
+    /// 受け口の比べ方（Prefix なら PrefixNoUpper、Exact なら Exact）
+    pub fn for_event(self) -> SceneMatch;
 }
 
 #[derive(thiserror::Error, Debug, Clone, PartialEq, Eq)]
 #[error("[scene] match は \"prefix\" か \"exact\" で書いてください: {found}が書かれています")]
 pub struct SceneMatchError { pub found: String }
 ```
-- `found`: 文字列なら `"Exact"` のように引用符つき、そのほかは型の名前（整数・浮動小数点数・真偽値・配列・表・日時）。
+- `found`: 文字列なら `"Exact"` のように引用符つき、そのほかは型の名前（整数・浮動小数点数・真偽値・配列・表・日時）。型の名前の対応表は `pasta_lua` と `pasta_check` に 1 つずつ既にあるので、3 つ目の写しを作らない置き方を実装のタスクで決める。
 - pasta.dll は `"{e}; at [scene] match (line {n})"` の読み込みエラー（別名表と同じ形の位置の付け方）。`pasta_check` は同じ Display を `config-scene-match` の文にし、行を Finding の行に入れる。
 - `match` を書かないとき（`[scene]` が無い・見出しだけ・`alias` だけ）は `Prefix`。`alias` の読み方は変えない。
 
@@ -492,6 +497,7 @@ SEARCH:count_scene(name) / count_scene_exact(name)   … 上の Rust と同じ
 ```
 - `search_scene_by(name, gsn, how: SceneMatch, cond)` の順は今のまま: グローバルなら別名の置き換え → `sanitize_name` → `resolve_scene_id_by` → `warn_pick_fallback` → `Found`／`Unmet`／`NotFound`（置き換えて見つからなければ今の警告）。
 - `count_scene_by(name, how)` は `collect_candidates_by("", key, how)` の数（完全一致の数え方の独自の絞り込み `split_registered_name` はやめ、`prefix_index` の等しいキーに寄せる。結果は同じ）。
+- `scene_match` は `how` の文字列を読んで `SceneMatchMode::for_call`／`for_event` を呼ぶだけで、対応の表を自分では持たない（`pasta_check` と写しを作らない）。
 - Invariants: `"exact"` はモードを見ない（2.9）。`nil` は受け口の規則を当てない（5.6）。条件の述語は比べ方に関係なく同じ形で渡す（2.6・4.9）。
 
 **Implementation Notes**
@@ -593,8 +599,8 @@ pub(crate) fn check(model: &SceneModel, aliases: &SceneAliasTable, mode: SceneMa
 fn local_candidates(table: &SceneTable, registered: &str, key: &str, how: SceneMatch) -> Result<Vec<SceneId>, SceneTableError>;
 fn global_candidates(table: &SceneTable, aliases: &SceneAliasTable, key: &str, how: SceneMatch) -> Result<Vec<SceneId>, SceneTableError>;
 ```
-- Call: `how = Exact if call.exact || mode == Exact else Prefix`。順（L2→組み込み→L5）と `call-order-mixed` の判定は今のまま、候補だけが比べ方で変わる。
-- 選択肢: `how` はモードだけで決める。`On`・`script:` で始まる飛び先を見ないのは今のまま。
+- Call: `how = mode.for_call(call.exact)`（pasta.dll と同じ `SceneMatchMode` の対応を呼ぶ）。順（L2→組み込み→L5）と `call-order-mixed` の判定は今のまま、候補だけが比べ方で変わる。
+- 選択肢: `how = mode.for_call(false)`。`On`・`script:` で始まる飛び先を見ないのは今のまま。
 - 英大文字の規則（`PrefixNoUpper`）は検査に持ち込まない（6.7）。動的な Call の数え方は今の分岐のまま（6.4）。
 
 ### エディタ・マニュアル
@@ -606,7 +612,7 @@ fn global_candidates(table: &SceneTable, aliases: &SceneAliasTable, key: &str, h
 - `call-jump.md`: 「Call の基本」に `＞＞` の書き方、「前方一致によるターゲット解決」「スコープ解決アルゴリズム」に比べ方だけが変わること、別名・条件・選び方・順送りが別であること、`＞インストール完了` と `＞＞インストール完了` の違いの例、失敗表記の `＞＞名前`、「シーン数・シーン数完全一致」にモード（8.1）。
 - `pasta-toml.md`: `[scene]` の `match` の値・既定・完全一致になる範囲（`＞`・受け口・OnTalk と時報・選択肢・`OnPastaCallFunction`・`＠シーン数`・Lua の前方一致の検索）・誤りの扱い・`[scene.alias]` より先に書く例（8.2）。
 - `shiori-events.md`: 「イベント名で始まる名前のシーンも候補になる」を、英大文字の規則（外れる例 `＊OnInstallCompleteAll`・`＊OnMouseClickEx`・`＊OnTalkMorning`・`＊OnHour12Am`・`OnChoiceSelect` が `＊OnChoiceSelectEx` を拾わない、残る例 `＊OnBoot朝`・`＊OnTalk_ギャル`・`＊OnTalk・Morning`・`＊OnTalkＭｏｒｎｉｎｇ`）と完全一致のモードの扱いに書き直す。`SCENE.co_exec` の説明も同じ探し方にそろえる（8.3）。
-- そのほか: `markers.md`（印の表）、`pasta-search.md`（`search_scene` の 5 つ目の引数・モード）、`script-api.md`（`act:call` の `attrs.exact`、`find_scene` はモードどおり）、`debug/validate.md`（`config-scene-match` と「設定」の省く理由）、steering `grammar.md` の早見表。
+- そのほか: `markers.md`（印の表）、`pasta-search.md`（`search_scene` の 5 つ目の引数・モード）、`script-api.md`（`act:call` の `attrs.exact`、`find_scene` はモードどおり、`find_handler`／`find_act_handler` の `how`）、内部設計パート（`internal-modules.md`・`execution-model.md`・`registry-search.md`。`co_exec` と `find_scene` の探し方の分かれ目、順送りの鍵）、`debug/validate.md`（`config-scene-match` と「設定」の省く理由）、steering `grammar.md` の早見表。
 - 生成スキル: `node book/tools/gen-skill-refs.mjs` で作り直す（8.4）。
 - 破壊的変更（8.5）: 完了の PR の件名に `!` を付ける（`release-notes.ps1` が「動きが変わる変更」に振り分ける）。直し方（`＊OnTalk_Morning` のように英大文字以外で続ける、`＞＞` やモードを使う）は `shiori-events.md` に書く。
 
@@ -663,11 +669,13 @@ fn global_candidates(table: &SceneTable, aliases: &SceneAliasTable, key: &str, h
 
 ## Open Questions / Risks
 
-設計ディスカッションで決める。下の仮定で書いてある。
+設計ディスカッションで決める（残りは議案 2 件）。
 
-1. **`＞＞` の運び方**: `act:call`／`act:call_restore` の `attrs` に `{exact = true}`（仮定）。代案は新しいメソッド `act:call_exact`・`act:call_restore_exact`（名前で分かるが公開 API が 2 つ増える）。
-2. **公開の引数の値 `"event"`**: `SEARCH:search_scene` の 5 つ目・`SCENE.search` の 4 つ目の `how` に `"event"` を受け、マニュアルに載せる（仮定）。
-3. **完全一致のモードの `＠関数（）`**: シーンへの L2/L5 も、4.10 の帰結としてモードどおり完全一致になる（仮定）。要件は単語 `＠` だけを外している。
-4. **`[scene.alias]` の後ろの `match`**: 今も別名表の型の誤りで読み込みが止まるので、マニュアルの例を `[scene]` の `match` → `[scene.alias]` の順で示すだけにする（仮定）。
-5. **`pasta_check` の文**: 「Call の飛び先「＞＞名前」が辞書のシーンにありません…」の形（仮定）。
-6. **`config-scene-match` と飛び先の検査**: 別名表の誤りと同じく、飛び先の検査を省く理由「設定」に入れる（仮定）。
+1. **`＞＞` の運び方**: `act:call`／`act:call_restore` の `attrs` に `{exact = true}`（仮定）。代案は新しいメソッド `act:call_exact`・`act:call_restore_exact`。
+2. **公開の引数 `how` の値**: `SEARCH:search_scene` の 5 つ目・`SCENE.search` の 4 つ目・`find_handler`／`find_act_handler` の 5 つ目の `how` に `nil`／`"exact"`／`"event"` を受け、マニュアルに載せる（仮定）。
+
+自明として閉じた点（2026-12-06）:
+- 完全一致のモードの `＠関数（）` のシーンへの L2/L5 は、モードどおり完全一致（要件ディスカッションの結論 2「名前で探す所は全部そろえる」の帰結。単語 `＠` だけが範囲外）。
+- `[scene.alias]` の後ろに書いた `match` は、今も別名表の型の誤りで読み込みが止まり黙って通らないので、マニュアルの例を `[scene]` の `match` → `[scene.alias]` の順で示すだけにする。
+- `pasta_check` の文は「Call の飛び先「＞＞名前」が辞書のシーンにありません…」の形。
+- `config-scene-match` は、別名表の誤りと同じく飛び先の検査を省く理由「設定」に入れる。
