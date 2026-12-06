@@ -142,3 +142,5 @@
 - 割り込みのシーンの柱が打つ `時間で次へ` は `iact.cue_marks` に入り、誰も読まない（外の act の印が差し替えた 1 本に効く）。受け入れの条件の外の端の場合。
 - 結合テストは `crates/pasta_lua/tests/scene_pillar_e2e_test.rs`（Rust の e2e）に置いた。Lua のテストの中では DSL を生成コードに変えられないため。設計の Testing Strategy は `pillar_test.lua` と書いているので、完了時に設計の文言を合わせる。
 - 完了時に直す文書の食い違い: design.md の Testing Strategy と File Structure Plan に `scene_pillar_e2e_test.rs` を足し、State Management に `act._line_heads`、Service Interface に `is_action_line`・`last_action_at`・`_is_open` を書き足す。`scene-anchor-link`・`novel-talk-flow/merged-shell-element-click` の brief と `.kiro/steering/roadmap.md` に残る古い `init_scene` の引数の並びを新しい形に直す。
+- 完了時にその場で解決: 上の文書の食い違い（design.md の Testing Strategy・File Structure Plan・アクション行の項、2 つの brief と roadmap.md の `init_scene` の引数の並び）を直した。
+- 完了時の棚卸で裁定待ちとして報告（直していない）: (1) `parse_speed_test` の揺らぎ。基準の 8 倍は ponytail-dsl-parser の議題 4 で決めた値で、直し方（回数・基準・負荷の除き方）に裁定が要る。(2) 割り込みのシーンの `時間で次へ` が読まれないのは、柱に限らず普通のト書きでも同じ既存の動き。どちらの印を効かせるかに裁定が要る。

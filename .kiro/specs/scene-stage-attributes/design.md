@@ -119,14 +119,16 @@ graph TB
 crates/pasta_lua/
 ├── pasta_scripts/pasta/
 │   └── pillar.lua                  # 新規。柱の引き方・値の読み方・名前の絞り込み・着いた時の控えと差し込み・登録の口・知らせの口・ロードの口・要求の出口での確定と取り消し
-└── tests/lua_specs/
-    └── pillar_test.lua             # 新規。柱のテスト（sakura_builder_test.lua には足さない）
+└── tests/
+    ├── scene_pillar_e2e_test.rs    # 新規。DSL から生成したシーンを SHIORI.request の出口まで通す結合テスト
+    └── lua_specs/
+        └── pillar_test.lua         # 新規。柱のテスト（sakura_builder_test.lua には足さない）
 ```
 
 ### Modified Files
 
 - `crates/pasta_dsl/src/parser/grammar.pest` — `attr_value` の数の選択肢を「数の後に囲まない値の字が続かない時だけ」にする 1 か所（要件 14。例 `number_literal ~ !attr_string_char`）。パーサーのテストに `＆環境音：1、2`・`＆見出し：1話`・`＆待つ：500`・条件の属性の場合を足す。
-- `crates/pasta_lua/pasta_scripts/pasta/act.lua` — `ACT_IMPL.line` で、アクション行の頭の位置（`self._line_buf = self.token`・`self._line_at = #self.token + 1`）を控える 1 行。`init_scene` に `local_key`・`args` を足し（`line_map` は最後のまま）、深さ 0 なら `PILLAR.arrive` を呼ぶ 1 行。`restore_scene` で `self._call_depth` を増やして戻す。`ACT_IMPL.build` の頭で `PILLAR.settle(self)` を呼ぶ 1 行。`local PILLAR = require("pasta.pillar")`。
+- `crates/pasta_lua/pasta_scripts/pasta/act.lua` — `ACT_IMPL.line` で、アクション行の頭の位置（`self._line_buf = self.token`・`self._line_at = #self.token + 1`）と、今のトークン列の行の頭の一覧（`self._line_heads`。トークン列が替われば作り直す）を控える。`init_scene` に `local_key`・`args` を足し（`line_map` は最後のまま）、深さ 0 なら `PILLAR.arrive` を呼ぶ 1 行。`restore_scene` で `self._call_depth` を増やして戻す。`ACT_IMPL.build` の頭で `PILLAR.settle(self)` を呼ぶ 1 行。`local PILLAR = require("pasta.pillar")`。
 - `crates/pasta_lua/pasta_scripts/pasta/shiori/act.lua` — `build` の頭で `PILLAR.mark()` を取り、返す前に `PILLAR.stage(self, script, mark)`。`cue_marks` を読む行を `ACT.IMPL.build` の後へ移す（柱の `時間で次へ` を同じ 1 本で読むため）。
 - `crates/pasta_lua/pasta_scripts/pasta/shiori/entry.lua` — `CUE_STATE.commit_returned` の隣に `PILLAR.commit_returned(req, response)` の 1 行。
 - `crates/pasta_lua/pasta_scripts/pasta/cue_state.lua` — 「返した応答に入ったか」の判定を `CUE_STATE.returned(req, response, script)` として外へ出し、`commit_returned` もそれを使う（判定を 2 か所に書かない）。
@@ -340,7 +342,7 @@ function PILLAR.collect(global, local_key) end
   4. 位置の大きい方から `act.token` へ差し込む（位置がずれないように）。
   5. 済んだ着地を `act._pillar` から外し（3.3）、`settled` の末尾へ移す。
   - 階層に無い名前には触らない（止めない。7.1・10.4）。戻す仕組みも持たない（7.3）。
-- **アクション行**: 生成コードがアクション行（と継続行）の頭に必ず出す `act:line()` が控えた位置（`act._line_buf`・`act._line_at`）を正とし、Lua から直に積んだ物のために、トークンの種類（`talk`・`sakura_script`・`choice`、アクター付きの `raw_script`）も併せて見る（`is_action_line`）。`L` は、`act._line_buf == act.token` の時の `act._line_at` と、種類で見た最後の位置の大きい方。字の有無を見ない（`さくら：＠表情（）` のように台詞のトークンを積まない行も数える。2.4）。`cue` のトークン・アクター無しの `raw_script`（失敗の表記・`get_property` のタグ）・`surface`・`wait` などは数えない（2.3）。
+- **アクション行**: 生成コードがアクション行（と継続行）の頭に必ず出す `act:line()` が控えた位置（`act._line_buf`・`act._line_at`・`act._line_heads`）を正とし、Lua から直に積んだ物のために、トークンの種類（`talk`・`sakura_script`・`choice`、アクター付きの `raw_script`）も併せて見る（`is_action_line`）。`L` は、`act._line_buf == act.token` の時の `act._line_at` と、種類で見た最後の位置の大きい方。続きの着地の組の切れ目は、着いた位置の間に `act._line_heads` の頭か数えるトークンが在るかで見る（途中の表情だけのアクター行も切れ目になる。3.5）。テストと組み立ての補助に `PILLAR.is_action_line(token)`・`PILLAR.last_action_at(act)`・`PILLAR._is_open(act)` を公開する。字の有無を見ない（`さくら：＠表情（）` のように台詞のトークンを積まない行も数える。2.4）。`cue` のトークン・アクター無しの `raw_script`（失敗の表記・`get_property` のタグ）・`surface`・`wait` などは数えない（2.3）。
 - **stage**: `mark` より後の `settled` を取り出す。`act._interrupted`（割り込みが中断のトークン列に差し替えた）なら、その中の `act` 自身の着地は文字列に結ばない（応答に出ないので、出口で取り消す）。残りに `script` を結んで `staged` へ移す。
 - **commit_returned**: `staged` の着地は、`CUE_STATE.returned(req, response, script)` が真なら確定、偽なら取り消し。`settled` に残った着地（文字列に結ばれなかった物＝メニュー・素の組み立てだけの流れ）は取り消し。`act._pillar` に残った着地は、流れが残っていれば持ち越し、残っていなければ取り消す（2.1）。知らせは着いた順（`id` の順）に出す。最後に `settled`・`staged` を空にする。
 - **register**（8.1・8.4・8.5）: 名前が `＄` で始まる・選び方の予約の 6 つ（`PILLAR.SELECT_KEYS`）・`CUE.KNOWN` の名前・別名表の名前なら、`@pasta_log` に誤りを出して偽を返す。同じ名前の 2 度目は置き換え、警告を出して真を返す。
@@ -538,7 +540,7 @@ fn pillar_args(value: &AttrValue) -> Vec<LiteralArg>;
 
 ## Testing Strategy
 
-新しいテストは `crates/pasta_lua/tests/lua_specs/pillar_test.lua`（`init.lua` に 1 行）と、`pasta_check` の `validate_cues_test.rs` に置く。`sakura_builder_test.lua` には足さない。知らせの確定と取り消しは要求の出口で出るので、`SHIORI.request`（`shiori.entry`）を通すか、`PILLAR.commit_returned` を直に呼んで確かめる。
+新しいテストは `crates/pasta_lua/tests/lua_specs/pillar_test.lua`（`init.lua` に 1 行）・`crates/pasta_lua/tests/scene_pillar_e2e_test.rs`（DSL を生成コードに変えて通す結合テスト。Lua のテストの中では DSL を変換できないため）と、`pasta_check` の `validate_cues_test.rs` に置く。`sakura_builder_test.lua` には足さない。知らせの確定と取り消しは要求の出口で出るので、`SHIORI.request`（`shiori.entry`）を通すか、`PILLAR.commit_returned` を直に呼んで確かめる。
 
 ### Unit Tests（`pillar_test.lua`）
 
@@ -548,7 +550,7 @@ fn pillar_args(value: &AttrValue) -> Vec<LiteralArg>;
 4. `register`: 予約の名前（`＄`・6 つ・12 個・別名）を拒んで誤り、同じ名前の 2 度目は警告して置き換え（8.4・8.5）。
 5. `apply`: 階層の残る命令と登録された柱だけを打ち、瞬間の命令を打たない。階層に無い曲・環境音・舞台・別名表の残る命令は、覚えた値が在る時だけ止める。登録された柱で無い物は `nil` で知らせる。登録の無いシーンは偽（10.1〜10.8）。
 
-### Integration Tests（`pillar_test.lua`。シーン関数と組み立てを通す）
+### Integration Tests（`scene_pillar_e2e_test.rs` と `pillar_test.lua`。生成したシーンと組み立てを通す）
 
 1. 着く・着かない: イベント・最後の行の `＞`（深さ 0）は柱が出る。途中の行の `＞`・`＠関数` の先と、その先の最後の行の `＞` では出ない。戻っても打ち直さない。Lua の `act:call`／`act:call_restore` が DSL の 2 つと同じ（1.1〜1.8）。
 2. 最初のアクション行まで待つ: ト書きだけの 1 本では出ず、次のアクション行の 1 本の頭に入る。表情だけのアクター行・選択肢の行でも出る。台詞なしで終わる流れでは出ず、204 のまま（2.1〜2.4・2.6）。
