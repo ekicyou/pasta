@@ -354,7 +354,7 @@ pub(crate) fn parse_cue_cmd_line(
                 command = inner.as_str().to_string();
             }
             Rule::cue_cmd_scope => {
-                scope = Some(parse_cue_cmd_scope(inner)?);
+                scope = Some(parse_cue_cmd_scope(inner, filename)?);
             }
             Rule::cue_cmd_args => {
                 args = parse_cue_cmd_args(inner, filename)?;
@@ -374,15 +374,26 @@ pub(crate) fn parse_cue_cmd_line(
 /// Parse a `cue_cmd_scope` pair into a `ScopedName`.
 ///
 /// grammar.pest:
-/// `cue_cmd_scope = { at ~ cue_scoped_ident }`
+/// `cue_cmd_scope = { at ~ ( cue_scope_var | cue_scoped_ident ) }`
 /// `cue_scoped_ident = @{ cue_ident_part ~ ( colon ~ cue_ident_part )? }`
 ///
 /// `cue_scoped_ident` is atomic, so we get the full text and split on `:`.
-fn parse_cue_cmd_scope(pair: Pair<Rule>) -> Result<ScopedName, ParseError> {
+fn parse_cue_cmd_scope(pair: Pair<Rule>, filename: &str) -> Result<ScopedName, ParseError> {
     let span = Span::from_pair(&pair);
 
-    // `at` は黙る規則なので、子の文は `cue_scoped_ident` だけになる
-    let raw = pair.into_inner().as_str();
+    // `at` は黙る規則なので、子は `cue_scope_var` か `cue_scoped_ident` の 1 つだけになる
+    let inner = pair.into_inner().next();
+    if let Some(var) = inner.clone().filter(|p| p.as_rule() == Rule::cue_scope_var)
+        && let Some((name, scope)) = parse_dyn_name(var, filename)?
+    {
+        return Ok(ScopedName {
+            actor: None,
+            name,
+            var: Some(scope),
+            span,
+        });
+    }
+    let raw = inner.map_or("", |p| p.as_str());
     let (actor, name) = match raw.split_once([':', '：']) {
         Some((actor, name)) => (Some(actor.to_string()), name),
         None => (None, raw),
@@ -390,6 +401,7 @@ fn parse_cue_cmd_scope(pair: Pair<Rule>) -> Result<ScopedName, ParseError> {
     Ok(ScopedName {
         actor,
         name: name.to_string(),
+        var: None,
         span,
     })
 }
@@ -399,7 +411,7 @@ fn parse_cue_cmd_scope(pair: Pair<Rule>) -> Result<ScopedName, ParseError> {
 /// grammar.pest:
 /// `cue_cmd_args = { lparen ~ s ~ cue_arg_list? ~ s ~ rparen }`
 /// `cue_arg_list = _{ cue_arg ~ ( comma_sep ~ cue_arg )* }`
-/// `cue_arg = _{ cue_arg_at_ref | number_literal | string_literal | cue_arg_id }`
+/// `cue_arg = _{ cue_arg_at_ref | cue_arg_var | number_literal | string_literal | cue_arg_id }`
 ///
 /// Since `cue_arg_list` and `cue_arg` are silent rules, the inner pairs of
 /// `cue_cmd_args` directly contain the matched argument rules.
@@ -414,6 +426,11 @@ fn parse_cue_cmd_args(pair: Pair<Rule>, filename: &str) -> Result<Vec<CueArgToke
                     if id_pair.as_rule() == Rule::id {
                         tokens.push(CueArgToken::AtRef(id_pair.as_str().to_string()));
                     }
+                }
+            }
+            Rule::cue_arg_var => {
+                if let Some((name, scope)) = parse_dyn_name(inner, filename)? {
+                    tokens.push(CueArgToken::Var { name, scope });
                 }
             }
             Rule::number_literal => {

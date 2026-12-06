@@ -331,6 +331,7 @@ fn stops_loading(kind: FindingKind) -> bool {
             | ConfigSyntax
             | ConfigLoaderType
             | ConfigSceneAlias
+            | ConfigCueAlias
             | ConfigActorFont
             | ConfigLineEndWait
             | ConfigPatternInvalid
@@ -396,6 +397,70 @@ fn load_failure_matches_errors() {
                 ("dic/a.pasta", "＊雑談\n  さくら：はい。\n".as_bytes()),
             ],
             false,
+        ),
+        (
+            "[cue.alias] の正しい表",
+            &[
+                (
+                    "pasta.toml",
+                    "[cue.alias]\n\"着せ替え\" = [\"bind\"]\n\"拍手\" = { tag = [\"wait\"], remain = true }\n"
+                        .as_bytes(),
+                ),
+                ("dic/a.pasta", talk),
+            ],
+            false,
+        ),
+        (
+            "[cue.alias] の形の誤り",
+            &[
+                (
+                    "pasta.toml",
+                    "[cue.alias]\n\"着せ替え\" = \"bind\"\n".as_bytes(),
+                ),
+                ("dic/a.pasta", talk),
+            ],
+            true,
+        ),
+        (
+            "[cue.alias] の見出しの形の誤り",
+            &[
+                (
+                    "pasta.toml",
+                    "[cue.alias.\"着せ替え\"]\ntag = [\"bind\"]\nremain = 1\n".as_bytes(),
+                ),
+                ("dic/a.pasta", talk),
+            ],
+            true,
+        ),
+        (
+            "[cue.alias] の予約の名前",
+            &[
+                (
+                    "pasta.toml",
+                    "[cue.alias]\nselect = [\"bind\"]\n".as_bytes(),
+                ),
+                ("dic/a.pasta", talk),
+            ],
+            true,
+        ),
+        (
+            "[cue.alias] の書けない名前",
+            &[
+                (
+                    "pasta.toml",
+                    "[cue.alias]\n\"a b\" = [\"bind\"]\n".as_bytes(),
+                ),
+                ("dic/a.pasta", talk),
+            ],
+            true,
+        ),
+        (
+            "[cue.alias] の空の名前",
+            &[
+                ("pasta.toml", "[cue.alias]\n\"\" = [\"bind\"]\n".as_bytes()),
+                ("dic/a.pasta", talk),
+            ],
+            true,
         ),
         ("pasta.toml が無い", &[("dic/a.pasta", talk)], true),
         (
@@ -809,10 +874,21 @@ script_wait_normal_eol = \"1200\"
     ];
     for (name, files, dll_fails) in cases {
         let temp = ghost(files);
-        let load_failed = PastaLoader::load(temp.path()).is_err();
+        let loaded = PastaLoader::load(temp.path());
+        let load_failed = loaded.is_err();
         assert_eq!(load_failed, *dll_fails, "見本の前提が違う: {name}");
 
         let report = check(temp.path());
+        if let Err(e) = &loaded {
+            for f in report
+                .findings
+                .iter()
+                .filter(|f| f.code == FindingKind::ConfigCueAlias)
+            {
+                let dll = e.to_string();
+                assert!(dll.contains(&f.message), "{name}: {dll} / {}", f.message);
+            }
+        }
         let stopping: Vec<_> = report
             .findings
             .iter()
@@ -1002,6 +1078,156 @@ fn static_call_lookup_matches_runtime() {
             .iter()
             .any(|f| f.code == FindingKind::CallTargetMissing && f.line == Some(line));
         assert_eq!(!missing, found_at_runtime, "{global} ＞{key}（{line} 行）");
+    }
+}
+
+// ---- (f2) 意味を知るト書きの字面の引数 ----
+
+/// 同じ行を検査（`cue-bad-args`）と実行時の `act:cue`（`BAD_CUE_ARGS`）に通し、誤りの有無を比べる
+#[test]
+fn cue_literal_args_match_runtime() {
+    use pasta_dsl::parser::{CueArgToken, FileItem, LocalSceneItem};
+    use pasta_lua::mlua::Value;
+
+    let cues = [
+        "！曲",
+        "！曲（a.ogg）",
+        "！曲（a.ogg、b.ogg）",
+        "！曲＠さくら（a.ogg）",
+        "！環境音（a.ogg、b.ogg、c.ogg）",
+        "！効果音",
+        "！効果音（a.wav）",
+        "！音量",
+        "！音量（曲、50）",
+        "！音量（声、「100」）",
+        "！音量（曲、101）",
+        "！音量（効果音、-1）",
+        "！音量（全部、50）",
+        "！音量（曲）",
+        "！待つ（1500）",
+        "！待つ（0）",
+        "！待つ（-1）",
+        "！待つ（長く）",
+        "！待つ（1、2）",
+        "！時間で次へ（3000）",
+        "！時間で次へ",
+        "！位置＠さくら",
+        "！位置＠さくら（10、20）",
+        "！位置＠さくら（10）",
+        "！位置（10、20）",
+        "！位置＠さくら（「-5」、「1e2」）",
+        "！重ね順＠さくら（3）",
+        "！重ね順＠さくら（1、2）",
+        "！大きさ＠さくら（150）",
+        "！大きさ＠さくら（-0.5）",
+        "！透明度＠さくら（100）",
+        "！透明度＠さくら（「100.0」）",
+        "！透明度＠さくら（101）",
+        "！透明度＠さくら（濃い）",
+        "！舞台",
+        "！舞台（開く）",
+        "！舞台（閉じる）",
+        "！舞台（半分）",
+        "！舞台（開く、閉じる）",
+        "！転換（500）",
+        "！転換（500、待つ）",
+        "！転換（500、急ぐ）",
+        "！転換（待つ）",
+        // 数として読める文字列の境目
+        "！待つ（「inf」）",
+        "！待つ（「nan」）",
+        "！待つ（「-inf」）",
+        "！待つ（「Infinity」）",
+        "！透明度＠さくら（「nan」）",
+        "！位置＠さくら（「nan」、「1e400」）",
+        "！待つ（「0b101」）",
+        "！待つ（「0b102」）",
+        "！待つ（「0xA.8P0」）",
+        "！待つ（「0x1p2.5」）",
+        "！待つ（「0o7」）",
+        "！待つ（「nan(1)」）",
+        "！待つ（「１０」）",
+        "！待つ（「0x10」）",
+        "！待つ（「0X1f」）",
+        "！待つ（「0x」）",
+        "！待つ（「0x1p4」）",
+        "！待つ（「0x10000000000000000」）",
+        "！待つ（「1e2」）",
+        "！待つ（「1e」）",
+        "！待つ（「.5」）",
+        "！待つ（「5.」）",
+        "！待つ（「 5 」）",
+        "！待つ（「+5」）",
+        "！待つ（「5abc」）",
+        "！待つ（「」）",
+    ];
+    let mut text = String::from("＊場面\n  さくら：はい。\n");
+    for cue in cues {
+        text.push_str(&format!("  {cue}\n"));
+    }
+    let temp = ghost(&[
+        ("pasta.toml", TOML.as_bytes()),
+        ("dic/a.pasta", text.as_bytes()),
+    ]);
+    let report = check(temp.path());
+    let runtime = PastaLoader::load(temp.path()).unwrap();
+    let lua = runtime.lua();
+    let push = lua
+        .load(
+            "local name, target, argv = ...\n\
+             local FAILURE = require 'pasta.failure'\n\
+             local saved, bad = FAILURE.report, false\n\
+             FAILURE.report = function(act, record)\n\
+               bad = bad or record.label == FAILURE.LABEL.BAD_CUE_ARGS\n\
+               return saved(act, record)\n\
+             end\n\
+             local ok, err = pcall(require('pasta.cue').push, require('pasta.act').new({}), name, target, argv)\n\
+             FAILURE.report = saved\n\
+             assert(ok, err)\n\
+             return bad",
+        )
+        .into_function()
+        .unwrap();
+
+    let ast = pasta_dsl::parse_str(&text, "dic/a.pasta").unwrap();
+    let nodes: Vec<_> = ast
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            FileItem::GlobalSceneScope(scene) => Some(scene),
+            _ => None,
+        })
+        .flat_map(|scene| &scene.local_scenes)
+        .flat_map(|local| &local.items)
+        .filter_map(|item| match item {
+            LocalSceneItem::CueCommand(cmd) => Some(cmd),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(nodes.len(), cues.len());
+
+    for (cue, cmd) in cues.into_iter().zip(nodes) {
+        let target = cmd.scope.as_ref().map(|s| s.name.clone());
+        let argv = lua.create_table().unwrap();
+        argv.set("n", cmd.args.len()).unwrap();
+        for (i, arg) in cmd.args.iter().enumerate() {
+            let value = match arg {
+                CueArgToken::Ident(s) | CueArgToken::StringLiteral(s) => {
+                    Value::String(lua.create_string(s).unwrap())
+                }
+                CueArgToken::Integer(n) => Value::Number(*n as f64),
+                CueArgToken::Float(f) => Value::Number(*f),
+                other => panic!("字面でない引数: {other:?}"),
+            };
+            argv.set(i + 1, value).unwrap();
+        }
+        let failed: bool = push.call((cmd.command.as_str(), target, argv)).unwrap();
+        let line = cmd.span.start_line as u32;
+        let found = report
+            .findings
+            .iter()
+            .any(|f| f.code == FindingKind::CueBadArgs && f.line == Some(line));
+        assert_eq!(found, failed, "{cue}（{line} 行）");
     }
 }
 

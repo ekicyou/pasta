@@ -496,3 +496,11 @@ areka へ返す形: `\![parallel,1]\p[0]\s[12]\_w[200]\s[10]\_w[200]\s[12]\![par
 - **要件定義のモデル**: Opus（残る決めごとは、どれも推奨を付けられる）。
 - **分割の案**: 不要。話者の名前は、取り決めで SSP へ出す形が決まっておらず（フェーズ 2）、areka へは `play` の命令（3 の前半）なので、`novel-areka-output` へ移す案を推す。
 - **見つけた穴・古くなった記述**: 「areka への依頼」の手順の指し先は、棚卸で取り決めの章の「版の表と取り決めを変える手順」（版を上げる・追いの依頼書 `doc/areka-requests/`・対応表 `mapping.md`）へ直した。「要件定義へ送ること」の「高速再生で `\x` を出さないと…」は SSP だけの話（areka は `fastmode`）。`provisional-design-validation.md` 98・133 行の `shell-element-click/provisional-design.md` は、棚卸で `merged-shell-element-click/` へ直した。前回から残る: 「穴」の「場面ごとに `＞transfer_req_to_var` を書く」（`create_act` が写す）と「完全一致は `kick.lua` にしか無い」（`kick.lua` は無く、`SCENE.co_exec_exact` がある）は古い。
+
+## 申し送り（cue-command-runtime より、2026-12-06 の実装時）
+
+- 受け手の口（`pasta.cue`）: `CUE.on_push(fn(act, token))` は作者が書いたト書きを積む直前に、`CUE.on_built(fn(act, script, marks)) --> script` は組み立てた 1 本の後に、登録した順に呼ばれる。
+- `！時間で次へ（ms）` は `act.cue_marks.next_ms` に印を残すだけで、フェードも自動の送りも作らない。印は `SHIORI_ACT_IMPL.build` の頭で取り出され、次の 1 本へ漏れない。
+- `act.cue_instant = false` で、瞬間の命令（音・位置など）を出さない。
+- `CUE.push_actor_state` が積む全部書きのトークンは、`on_push` の受け手を通らない（作者が書いたト書きではないため）。
+- 台詞の間のト書きは台詞の中の置き場に入るので、句読点の待ちはト書きのタグの後ろに付く（`おはよう。` の後の効果音は待ちより先に鳴る）。

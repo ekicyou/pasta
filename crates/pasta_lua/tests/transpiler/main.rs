@@ -10,6 +10,7 @@ mod choice_timeout_transpile_test;
 mod choice_transpile_test;
 mod code_generator_test;
 mod comparison_test;
+mod cue_command_codegen_test;
 mod cue_command_passthrough_test;
 mod dynamic_call_test;
 mod dynamic_word_ref_test;

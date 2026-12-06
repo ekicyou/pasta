@@ -18,7 +18,7 @@ pub(crate) fn parse_call_scene(pair: Pair<Rule>, filename: &str) -> Result<CallS
                     target = Some(CallTarget::Dynamic(expr));
                 }
             }
-            Rule::args => {
+            Rule::call_args => {
                 args = Some(parse_args(inner, filename)?);
             }
             _ => {}
@@ -254,14 +254,14 @@ pub(crate) fn parse_args(pair: Pair<Rule>, filename: &str) -> Result<Args, Parse
 
     for inner in pair.into_inner() {
         match inner.as_rule() {
-            Rule::positional_arg => {
+            Rule::positional_arg | Rule::positional_arg_bare => {
                 // Grammar: expr = term ~ bin*, where bin = bin_op ~ term
                 // Since expr and bin are silent rules, we get term, op, term, op, term...
                 if let Some(expr) = parse_expr_from_parts(inner, filename)? {
                     items.push(Arg::Positional(expr));
                 }
             }
-            Rule::key_arg => {
+            Rule::key_arg | Rule::key_arg_bare => {
                 let (key, value) = parse_key_arg(inner, filename)?;
                 items.push(Arg::Keyword { key, value });
             }
@@ -340,22 +340,27 @@ pub(crate) fn parse_key_arg(
     let mut terms: Vec<Expr> = Vec::new();
     let mut operators: Vec<BinOp> = Vec::new();
 
-    for inner in pair.into_inner() {
-        if inner.as_rule() == Rule::key_expr {
-            for kv_inner in inner.into_inner() {
-                match kv_inner.as_rule() {
-                    Rule::id => {
-                        if key.is_empty() {
-                            key = kv_inner.as_str().to_string();
-                        }
-                    }
-                    rule => {
-                        if let Some(op) = bin_op_from_rule(rule) {
-                            operators.push(op);
-                        } else if let Some(expr) = try_parse_expr(kv_inner, filename)? {
-                            terms.push(expr);
-                        }
-                    }
+    // key_arg は key_expr で包み、key_arg_bare は名前と項を直に持つ
+    let kv_pairs: Vec<Pair<Rule>> = if pair.as_rule() == Rule::key_arg_bare {
+        pair.into_inner().collect()
+    } else {
+        pair.into_inner()
+            .filter(|inner| inner.as_rule() == Rule::key_expr)
+            .flat_map(|inner| inner.into_inner())
+            .collect()
+    };
+    for kv_inner in kv_pairs {
+        match kv_inner.as_rule() {
+            Rule::id => {
+                if key.is_empty() {
+                    key = kv_inner.as_str().to_string();
+                }
+            }
+            rule => {
+                if let Some(op) = bin_op_from_rule(rule) {
+                    operators.push(op);
+                } else if let Some(expr) = try_parse_expr(kv_inner, filename)? {
+                    terms.push(expr);
                 }
             }
         }
@@ -401,6 +406,7 @@ pub(crate) fn try_parse_expr(pair: Pair<Rule>, filename: &str) -> Result<Option<
         }),
         Rule::string_contents => Some(Expr::String(pair.as_str().to_string())),
         Rule::string_blank => Some(Expr::BlankString),
+        Rule::string_bare => Some(Expr::String(pair.as_str().to_string())),
         Rule::var_ref_local => parse_var_ref_local_inner(pair, filename)?
             .map(|(name, scope)| Expr::VarRef { name, scope }),
         Rule::var_ref_global => pair
@@ -442,7 +448,7 @@ pub(crate) fn try_parse_expr(pair: Pair<Rule>, filename: &str) -> Result<Option<
                 args,
             })
         }
-        Rule::paren_expr => {
+        Rule::paren_expr | Rule::paren_expr_bare => {
             parse_expr_from_parts(pair, filename)?.map(|e| Expr::Paren(Box::new(e)))
         }
         // 演算子は呼び出し元が bin_op_from_rule で先に分ける。項の位置に来る規則はすべて上で扱う

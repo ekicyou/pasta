@@ -11,8 +11,8 @@
 ## Current State
 
 - pasta の出力は、正典のタグだけである。`play` の命令（正典に無い物）を出す所は無い。
-- ベースウェアの判定は、`cue-command-runtime` が Lua の公開関数として足す（未完了）。置き場の候補は、中身の無い `crates/pasta_lua/pasta_scripts/pasta/areka/init.lua`（15 行）。
-- ト書きをベースウェアに合わせてタグへ直す所は、`cue-command-runtime` が作る（暫定設計の `pasta/shiori/cue_builder.lua`。未完了）。areka でない時、頭が `play` の命令は出さない。
+- ベースウェアの判定は、`cue-command-runtime` が `pasta.baseware`（`name`・`version`・`is_areka`・`at_least`）として足した。
+- ト書きをベースウェアに合わせてタグへ直す所は、`cue-command-runtime` が `pasta.shiori.cue_render` として作った。areka でない時、頭が `play` の命令は出さない。
 - 1 本の枠（頭・末尾）は、`novel-talk-flow` が作る（暫定設計の `pasta/play.lua`。未完了）。SSP へは、1 本の末尾に `\x\![raise,OnPlayNext]`、高速再生では `\_q` を付ける。
 - アクター指定行（`％教室、さくら`）は、今は立ち位置の番号を割り当てるだけである（`act:clear_spot()` と `act:set_spot(name, n)` を生成する。`crates/pasta_lua/src/code_gen/scope_gen.rs` 282〜292 行。グローバルシーンの頭の `__start__` だけ）。
 - アクターの立ち位置（スポット）は、`pasta.toml` の `[actor."名前"]` の `spot` で、スコープの番号になる。座標の置き場は無い。
@@ -154,3 +154,10 @@ areka へ返す形: `\![parallel,1]\p[0]\s[12]\_w[200]\s[10]\_w[200]\s[12]\![par
 - 文字の速さは正典の `\![set,balloonwait,倍率]`。ループの曲の音量は `\![sound,option,名前,--volume=値]` を重ねる。
 - **転換**は `\![play,trans,種類,ミリ秒,引数…]`（`dissolve`・`flash`（R,G,B）・`shake`（幅））にした。`\![play,shake]`・`\![play,flash]` の命令は無い。並走の中の転換は取り決め 1 では読み捨てる。**並走で転換を書けるようにするかは、この spec の要件定義で再検討する**（開発者の言葉: 「今は考えないけど spec 検討時に再検討する、ならよい。例で出しているやり方（並走で flash を刻む雷）は良くない」。2026-11-28）。
 - **曲のフェード** `\![play,sound,fade,名前,ミリ秒,音量[,stop]]` を足した（areka だけ・後ろを待たせない・早送りで飛ばない）。クロスフェードは同じ時刻の命令の組（新しい曲の `loop` → `option` で音量 0 → 上げるフェード → 古い曲を下げて止めるフェード）で、pasta がト書き 1 つからこの組を出す。SSP へは瞬時の `\![sound,option,…,--volume=]`／`\![sound,stop,…]`（2026-11-28）。
+
+## 申し送り（cue-command-runtime より、2026-12-06 の実装時）
+
+- 出力の形は `CUE.define_format(名前, fn)`（`pasta.cue`）で登録する。同じ名前の 2 度目は置き換えて警告する。`fn(ctx)` の ctx は `token`・`prev`（今の値）・`baseware`（`pasta.baseware`）・`spots`・`cur_spot`・`default`（既定の形を返す関数）。
+- 登録した形の戻り値は 1 つに切られ、「仮の値を変えない」を返す口は無い。ctx に `pending` は渡らない。登録した形を通ったト書きの仮の値は、必ず改まる。止めたい形が要るなら、この spec で口を足す。
+- 確定は `SHIORI.request` の出口の 1 か所（`CUE_STATE.commit_returned`）。200 の本文に入った 1 本の値だけを確定し、タグを出さない値だけの 1 本は NOTIFY でない 200・204 で確定する。
+- SSP 2.9.42 は、SHIORI の読み直しの後に `basewareversion` を送り直す（2026-12-06 の実機確認）。

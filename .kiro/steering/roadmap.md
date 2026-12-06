@@ -142,7 +142,7 @@ Phase 12（初心者向けの入門ガイド）は、2026-10-17 の入門ガイ�
 | 順 | spec | 要件定義 | 規模 | 始められる時期 |
 | -- | ---- | -------- | ---- | -------------- |
 | 1 | novel-areka-contract | Opus | 8〜10（文書だけ） | **完了（2026-11-29。v0.6.6 で出した）**。取り決めの章 `book/src/reference/baseware-contract.md`（取り決めの版 1）と、依頼書 7 通・対応表 `doc/areka-requests/`。依頼は areka#527 で受けられた |
-| 2 | cue-command-runtime | Opus | 15〜17（ト書き） | **ウェーブ 1（2026-12-05）**。2026-11-20 に柱を `scene-stage-attributes` へ分けた。SSP のウィンドウモードの外の重ね順で 1 増えた |
+| 2 | cue-command-runtime | Opus | 15〜17（ト書き） | **完了（2026-12-06）**。ウェーブ 1（2026-12-05）。2026-11-20 に柱を `scene-stage-attributes` へ分けた。SSP のウィンドウモードの外の重ね順で 1 増えた |
 | 3 | shiori-debug-toggle | Opus | 12〜15 | **完了（2026-11-21。v0.6.3 で出した）** |
 | 4 | scene-stage-attributes | Opus | 7〜9（柱） | ウェーブ 2 の見込み。`cue-command-runtime`（`act.lua`・`sakura_builder.lua`・`shiori/act.lua`・`scope_gen.rs` を共有する。別名表も引く）の後 |
 | 5 | scene-exact-match | Opus | 9〜11 | ウェーブ 3 の見込み（`act.lua`・文法を共有する。`scene-stage-attributes` とは `act.lua` の別の関数だけを共有する） |
@@ -430,7 +430,7 @@ Opus
 - [ ] shiori4-v4-lua-api -- 版 4 のホストの機能を Lua と DSL から使う口。ホストのプロパティの読み出し（今の `act:get_property` と `CALLBACK.pending` の上に作る）、シーンからの SEND・NOTIFY、終わりを待って `OnHostComplete` で待っているシーンを再開する書き方（`REG:register` との並び・チェイントークの `STORE.co_preempt` との関係・待っている間の unload）、SHIORI3 だけのときの扱い、`pasta_check` の組み込みの名前、マニュアル（2026-10-23 の棚卸で `shiori4-v4-host` から分けた）。版は未定。要件定義は Opus（2026-11-20 に Fable から替えた）。Dependencies: shiori4-v4-host
 - [ ] pasta-dll-multiarch -- x64・arm64 版の pasta.dll をビルドし、32bit 版と同じリリースで出す。見本ゴーストの .nar に areka の探し方に合う名前（`pasta.x64.dll`・`pasta.arm64.dll`）で同梱し、接尾辞の無い `pasta.dll` は SSP 向けの 32bit 版のまま残す。`release.ps1`・`.cargo/config.toml`・配布物とリリース CI の検査・マニュアル。aarch64 の LuaJIT のビルドは要確認（2026-10-23 起票。3 者会談の後の areka の相談から）。版は未定。`vsce-4-upgrade`（`release.yml`）・`shiori4-v4-host`（`build.yml`）と同じウェーブに置かない。Dependencies: none（先に要った `shiori4-v3-portable`・`ponytail-manual-ci`・`ponytail-shiori` は入った）
 - [ ] scene-exact-match -- 完全一致でシーンを呼ぶ `＞＞シーン名`（同名が複数ならランダム。既存の `search_scene_exact` を使う）と、`pasta.toml` の `[scene] match = "exact"`（`＞`・イベントの受け口・OnTalk・時報・選択肢の飛び先を全部完全一致にする。既定は前方一致）を足す。既定のモードでも、イベントの受け口はイベント ID の直後が英大文字で続く候補（`＊OnInstallCompleteAll` など）を外す。`novel-talk-flow` の完全一致の切り替えを引き取る（2026-10-21 起票。ghost_dev のヒアリング。同日に開発者が承認して `event-scene-exact-match` から広げた）。0.7.0 の推奨（2026-11-20 の棚卸。承認待ち）。`scene-anchor-link` と同じウェーブに置かない（文法・`act.lua`・`choice_select.lua` を共有する）。Dependencies: none
-- [ ] cue-command-runtime -- キューコマンド行 `！命令＠対象（引数）` を、実行時に `\![…]` としてさくらスクリプトへ流す。日本語の名前の別名表、引数の穴（数字で始まる引数など）の手当て。2026-11-20 の棚卸で、柱を `scene-stage-attributes` へ、areka にしか無い出力を `novel-areka-output` へ分けた（ト書きだけ。15〜17）。0.7.0 のウェーブ 1（2026-12-05）。Dependencies: none（`scene-attribute-store` は入った）
+- [x] cue-command-runtime -- キューコマンド行 `！命令＠対象（引数）` を、実行時に `\![…]` としてさくらスクリプトへ流す。日本語の名前の別名表、引数の穴（数字で始まる引数など）の手当て。2026-11-20 の棚卸で、柱を `scene-stage-attributes` へ、areka にしか無い出力を `novel-areka-output` へ分けた（ト書きだけ。15〜17）。0.7.0 のウェーブ 1（2026-12-05）。Dependencies: none（`scene-attribute-store` は入った）
 - [ ] scene-stage-attributes -- 柱に書いた `＆名前：値` とアクター指定行を、場面に入ったときにさくらスクリプトへ流す（受け継ぎ・最初の台詞まで待つ・「なし」と複数の値・ロードと巻き戻しで打ち直す口・流さない予約の名前）（2026-11-20 の棚卸で `cue-command-runtime` から分けた）。Dependencies: cue-command-runtime（`novel-areka-contract` は入った）
 - [ ] choice-condition-timeout -- 選択肢の行に、シーンの宣言と同じ形の条件を書けるようにし、時間切れの飛び先を足し、`！select` の時間をミリ秒に切り替える（互換の無い変更。hello-pasta の 9 段目・入門の 9 章・マニュアル・リリースの本文）。検査と VSCode の文法定義も（2026-11-20 の棚卸で `novel-talk-flow` から分けた）。Dependencies: none（`act.lua`・文法を共有するので `scene-exact-match` の後に置く）
 - [ ] scene-anchor-link -- 台詞の中の `＠？シーン名`（`「表示名」` も付けられる）を、さくらスクリプトのアンカー `\_a` として出す。クリックで、`OnAnchorSelectEx` からそのシーンへ飛ぶ。選択肢の振り分けを共有し、LSP・VSCode の着色とマニュアル、`pasta_check validate` の飛び先の検査まで揃える（2026-10-08 起票）。版は未定。Dependencies: none（先に置いた `scene-condition-attributes` は 2026-11-05 に入った。`scene-exact-match` とは文法・`act.lua`・`choice_select.lua`・`references.rs` を共有するので、同じウェーブに置かない）
@@ -448,7 +448,7 @@ Opus
 
 2026-10-21 の discovery「PastaDSL機能ヒアリング」（ghost_dev の「emo2 開発」「ぱすた開発」セッションへの聞き取り）で、次の brief に「申し送り（2026-10-21 の discovery「PastaDSL機能ヒアリング」より）」の節を足した。
 
-- [ ] cue-command-runtime -- 外見として記録させない生のさくらスクリプト（今は `act:raw_script`）の実例。`！命令` の出力を外見に記録するかを要件で決める。Dependencies: none（`scene-attribute-store` は入った）
+- [x] cue-command-runtime -- 外見として記録させない生のさくらスクリプト（今は `act:raw_script`）の実例。`！命令` の出力を外見に記録するかを要件で決める。Dependencies: none（`scene-attribute-store` は入った）
 
 ## Direct Implementation Candidates
 

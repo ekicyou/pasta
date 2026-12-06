@@ -76,11 +76,16 @@ impl super::AnalysisEngine {
             cursor = name_start + cue.command.len();
         }
 
-        // スコープ: ScopedName.span (@名前 全体を 1 WORD トークン)
+        // スコープ: ScopedName.span (@名前 全体を 1 トークン。変数なら VARIABLE)
         if let Some(ref scope) = cue.scope
             && scope.span.is_valid()
         {
-            Self::add_token_from_span(&scope.span, source, token_type::WORD, 0, tokens);
+            let kind = if scope.var.is_some() {
+                token_type::VARIABLE
+            } else {
+                token_type::WORD
+            };
+            Self::add_token_from_span(&scope.span, source, kind, 0, tokens);
             let scope_end = scope
                 .span
                 .end_byte
@@ -175,6 +180,16 @@ impl super::AnalysisEngine {
                                     break;
                                 }
                             }
+                        }
+                        CueArgToken::Var { .. } => {
+                            let var_text = arg_slice.trim_end();
+                            tokens.push(RawToken {
+                                line: line0,
+                                start_char: utf8_offset_to_utf16(line_text, arg_base),
+                                length: utf8_len_to_utf16(var_text),
+                                token_type: token_type::VARIABLE,
+                                modifiers: 0,
+                            });
                         }
                     }
                     arg_cursor = arg_text_start + arg_end;

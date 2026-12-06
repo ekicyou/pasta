@@ -546,9 +546,12 @@ fn test_concat_word_ref_followed_by_amp_is_error() {
 }
 
 #[test]
-fn test_concat_rhs_must_start_with_operand_char() {
-    // ＆ の直後に名前（識別子）は置けない
-    assert_parse_error_at_amp("＄x＝「a」＆name");
+fn test_concat_rhs_name_is_bare_string_only_outside_fn_args() {
+    assert_eq!(
+        parse_set_expr("＄x＝「a」＆name"),
+        concat(string("a"), string("name"))
+    );
+    // ＠関数（…）の引数は「」なしの文字列を読まない
     assert_parse_error_at_amp("＄x＝＠f（「a」＆name）");
 }
 

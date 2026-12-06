@@ -207,7 +207,15 @@
                     "name": "keyword.other.marker.pasta"
                 },
                 "3": {
-                    "name": "variable.other.pasta"
+                    "name": "variable.other.pasta",
+                    "patterns": [
+                        {
+                            "match": "(?<=[＄$])[^＝=＃#]*[＝=]"
+                        },
+                        {
+                            "include": "#expr-bare"
+                        }
+                    ]
                 },
                 "5": {
                     "name": "comment.line.pasta"
@@ -222,7 +230,15 @@
                     "name": "keyword.other.marker.pasta"
                 },
                 "3": {
-                    "name": "keyword.control.pasta"
+                    "name": "keyword.control.pasta",
+                    "patterns": [
+                        {
+                            "match": "(?<=[＞>])[^（(＃#]*"
+                        },
+                        {
+                            "include": "#expr-bare"
+                        }
+                    ]
                 },
                 "5": {
                     "name": "comment.line.pasta"
@@ -376,6 +392,9 @@
                             "include": "#cue-arg-at-ref"
                         },
                         {
+                            "include": "#cue-arg-var"
+                        },
+                        {
                             "include": "#cue-arg-ident"
                         }
                     ]
@@ -400,6 +419,30 @@
         "cue-arg-at-ref": {
             "match": "[＠@][^,、)）\\s\u3000]+",
             "name": "variable.other.reference.pasta"
+        },
+        "cue-arg-var": {
+            "match": "[＄$](?:[＊*][\\p{XID_Start}_][\\p{XID_Continue}・･‌‍]*|[\\p{XID_Start}_][\\p{XID_Continue}・･‌‍]*|[0-9０-９]+)(?=[\\s　]*(?:[,、，)）]|$))",
+            "name": "variable.other.reference.pasta"
+        },
+        "expr-bare": {
+            "patterns": [
+                {
+                    "include": "#cue-arg-string"
+                },
+                {
+                    "match": "[＄$][％%][A-Za-z][_.()0-9A-Za-z]*|[＠@＄$][＊*]?[^\\s　、，,（）()「」\"＋+－\\-＊*×／/÷％%＆&：:＝=＞>＜<＃#]*"
+                },
+                {
+                    "match": "[0-9０-９][^\\s　、，,（）()「」\"＋+－\\-＊*×／/÷％%＆&：:＝=＞>＜<＃#]*"
+                },
+                {
+                    "match": "[^\\s　、，,（）()「」\"＋+－\\-＊*×／/÷％%＆&：:＝=＞>＜<＃#]+(?=[\\s　]*[：:])"
+                },
+                {
+                    "match": "[^\\s　、，,（）()「」\"＋+－\\-＊*×／/÷％%＆&：:＝=＞>＜<＃#]+",
+                    "name": "string.quoted.other.pasta"
+                }
+            ]
         },
         "cue-arg-ident": {
             "match": "[^,、)）\\s\u3000]+",

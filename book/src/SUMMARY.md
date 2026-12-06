@@ -50,6 +50,7 @@
     - [@enc](lua/modules/enc.md)
     - [@pasta_log](lua/modules/pasta-log.md)
     - [@toml](lua/modules/toml.md)
+    - [pasta.baseware](lua/modules/pasta-baseware.md)
   - [SHIORI イベントとハンドラ](lua/shiori-events.md)
   - [スクリプト用ランタイム API](lua/script-api.md)
   - [scripts/ の記述パターン](lua/patterns.md)

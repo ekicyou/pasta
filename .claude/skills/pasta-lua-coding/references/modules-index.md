@@ -10,8 +10,8 @@ Pasta ランタイムは Rust 側から Lua VM へモジュール群を公開し
 ## モジュール一覧
 
 `@` で始まる名前は Rust 組み込みモジュール（ランタイムが提供）、`pasta.` で始まる名前は
-ランタイム同梱の Lua モジュールである。この章群は前者の Rust 組み込みモジュールを扱う。
-`pasta.` のモジュール（`pasta.word` など）の実用パターンは [scripts/ の記述パターン](https://ekicyou.github.io/pasta/lua/patterns.html) で扱う。
+ランタイム同梱の Lua モジュールである。この章群は、Rust 組み込みモジュールと `pasta.baseware` を扱う。
+ほかの `pasta.` のモジュール（`pasta.word` など）の実用パターンは [scripts/ の記述パターン](https://ekicyou.github.io/pasta/lua/patterns.html) で扱う。
 
 | モジュール | 用途 | 読み込み方 | 章 |
 | ---- | ---- | ---- | ---- |
@@ -22,6 +22,7 @@ Pasta ランタイムは Rust 側から Lua VM へモジュール群を公開し
 | `@enc` | UTF-8 ⇔ ANSI の文字コード変換 | `require "@enc"` | [@enc](enc.md) |
 | `@pasta_log` | ロギング | `require "@pasta_log"` | [@pasta_log](pasta-log.md) |
 | `@toml` | TOML の文字列のデコード | `require "@toml"` | [@toml](toml.md) |
+| `pasta.baseware` | ベースウェアの名前・版・areka かどうか | `require("pasta.baseware")` | [pasta.baseware](pasta-baseware.md) |
 
 JSON・YAML・正規表現の部品は無い。文字列は Lua の標準の `string.find`・`string.match`・`string.gsub` で調べる（[Lua 標準ライブラリ](#lua-標準ライブラリ)）。
 
@@ -33,7 +34,7 @@ JSON・YAML・正規表現の部品は無い。文字列は Lua の標準の `st
 
 ### 読み込みと利用できる時期
 
-- 一覧のモジュールは、ランタイムの初期化時（`main.lua` を読み込む前）にすべて `package.loaded` へ登録される。`require` はファイルを探さず、登録済みの表（`@pasta_search` はユーザーデータ）を返す。同じ名前を何度 `require` しても同じものが返る。
+- 一覧の `@` で始まるモジュールは、ランタイムの初期化時（`main.lua` を読み込む前）にすべて `package.loaded` へ登録される。`require` はファイルを探さず、登録済みの表（`@pasta_search` はユーザーデータ）を返す。同じ名前を何度 `require` しても同じものが返る。
 - `@pasta_search` は、シーン辞書の読み込みの最後に `finalize_scene()` が実行された時点で検索対象が確定する。それより前は、正しい引数のどの検索も見つからない。引数の誤りはエラーになる（[利用できる時期](pasta-search.md#利用できる時期)）。シーン関数やイベントハンドラの実行時には確定している。
 - `@pasta_config` は `pcall(require, "@pasta_config")` で読む。ゴーストとして読み込まれたランタイムでは常に登録されているが、ランタイムの外（Lua だけの単体テストなど）でスクリプトを動かすと登録されておらず、素の `require` はエラーになる。ランタイム同梱のスクリプトもこの形で読んでいる（[読み込み方](pasta-config.md#読み込み方)）。
 

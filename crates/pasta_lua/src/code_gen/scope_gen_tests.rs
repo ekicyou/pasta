@@ -376,20 +376,16 @@ fn choice_timeout_float_seconds_do_not_saturate() {
     }
 }
 
-/// Non-`select` cue commands generate NO Lua output (handled elsewhere).
+/// Non-`select` cue commands generate one `act:cue(...)` line.
 #[test]
-fn non_select_cue_command_emits_nothing() {
+fn non_select_cue_command_emits_act_cue() {
     let text = gen_to_string(|cg| {
         cg.generate_local_scene_items(&[select_cmd(
             "emote",
             vec![CueArgToken::Ident("smile".to_string())],
         )])
     });
-    assert!(
-        text.is_empty(),
-        "non-select cue must emit nothing: {:?}",
-        text
-    );
+    assert_eq!(text, "act:cue(\"emote\", nil, { n = 1, \"smile\" })\n");
 }
 
 // ------------------------------------------------------------------

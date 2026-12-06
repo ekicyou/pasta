@@ -228,6 +228,7 @@ fn expected(kind: FindingKind) -> (Severity, &'static str) {
         ConfigSyntax => (Error, "config-syntax"),
         ConfigLoaderType => (Error, "config-loader-type"),
         ConfigSceneAlias => (Error, "config-scene-alias"),
+        ConfigCueAlias => (Error, "config-cue-alias"),
         ConfigActorFont => (Error, "config-actor-font"),
         ConfigLineEndWait => (Error, "config-line-end-wait"),
         CalendarInvalid => (Error, "calendar-invalid"),
@@ -247,6 +248,8 @@ fn expected(kind: FindingKind) -> (Severity, &'static str) {
         TranspileInvalidWeight => (Error, "transpile-invalid-weight"),
         TranspileInvalidOrder => (Error, "transpile-invalid-order"),
         TranspileWeightWithOrder => (Error, "transpile-weight-with-order"),
+        CueUnknownName => (Warning, "cue-unknown-name"),
+        CueBadArgs => (Error, "cue-bad-args"),
         ModulePastaCollision => (Error, "module-pasta-collision"),
         ModuleLuaCollision => (Error, "module-lua-collision"),
         ModuleLuaShadowed => (Warning, "module-lua-shadowed"),
@@ -274,6 +277,7 @@ fn every_kind_has_fixed_severity_and_code() {
         ConfigSyntax,
         ConfigLoaderType,
         ConfigSceneAlias,
+        ConfigCueAlias,
         ConfigActorFont,
         ConfigLineEndWait,
         CalendarInvalid,
@@ -293,6 +297,8 @@ fn every_kind_has_fixed_severity_and_code() {
         TranspileInvalidWeight,
         TranspileInvalidOrder,
         TranspileWeightWithOrder,
+        CueUnknownName,
+        CueBadArgs,
         ModulePastaCollision,
         ModuleLuaCollision,
         ModuleLuaShadowed,
@@ -312,7 +318,7 @@ fn every_kind_has_fixed_severity_and_code() {
     let mut codes: Vec<&str> = kinds.iter().map(|k| expected(*k).1).collect();
     codes.sort();
     codes.dedup();
-    assert_eq!(codes.len(), 38);
+    assert_eq!(codes.len(), 41);
     for kind in kinds {
         let (sev, code) = expected(kind);
         assert_eq!(kind.severity(), sev, "{code}");
@@ -369,6 +375,10 @@ fn messages_follow_wording_table() {
     assert_eq!(
         msg::config_scene_alias_type("x"),
         "[scene.alias] の型が違います: x"
+    );
+    assert_eq!(
+        msg::config_cue_alias_type("x"),
+        "[cue.alias] の型が違います: x"
     );
     assert_eq!(
         msg::config_pattern_invalid("[", "x"),

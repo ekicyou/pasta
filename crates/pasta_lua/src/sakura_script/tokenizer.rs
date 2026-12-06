@@ -12,6 +12,8 @@ use unicode_segmentation::UnicodeSegmentation;
 pub enum TokenKind {
     /// Sakura script tag (e.g., `\h`, `\s[0]`, `\_w[500]`)
     SakuraScript,
+    /// 台詞の間のト書きの置き場（`\![` 0x1F `cue,N]`）。待ちの並びを切らず、行末にもならない
+    CueSlot,
     /// Period characters (。．. etc.)
     Period,
     /// Comma characters (、，, etc.)
@@ -47,7 +49,7 @@ impl Token {
     /// 見える字を出すトークンか（Lua の `unit_shows_text` の写し）。
     pub fn shows_text(&self) -> bool {
         if self.kind != TokenKind::SakuraScript {
-            return true;
+            return self.kind != TokenKind::CueSlot;
         }
         let t = self.text.as_str();
         if t.starts_with(r"\\") || t.starts_with(r"\%") {
@@ -137,6 +139,13 @@ pub(crate) fn next_cluster(s: &str) -> &str {
     &cluster[..cut.map_or(cluster.len(), |(i, _)| i)]
 }
 
+/// 組み立てが台詞の中に置くト書きの置き場か（`\![` 0x1F `cue,` 数字 `]`）。
+fn is_cue_slot(tag: &str) -> bool {
+    tag.strip_prefix("\\![\u{1f}cue,")
+        .and_then(|rest| rest.strip_suffix(']'))
+        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
 /// Tokenizer for sakura script text.
 ///
 /// Tokenizes input text by detecting sakura script tags first (priority),
@@ -164,7 +173,7 @@ impl Tokenizer {
     ///
     /// 引数は `[` ARG (`,` ARG)* `]`（ARG は `sakura_tag_arg!`）。閉じなければ名前までがタグになる。
     /// 名前の後ろの文字は一致に入らず、クラスタとして分類される（`\nHello` は `\n` ＋ `Hello`）。
-    /// 一致はすべて `TokenKind::SakuraScript` になるので、ウェイトは付かず、
+    /// 一致はすべて `TokenKind::SakuraScript`（ト書きの置き場は `TokenKind::CueSlot`）になるので、ウェイトは付かず、
     /// 改行推定では幅 0 として前の文字に付いて運ばれる。
     /// `(?s)` は `.` を改行にも一致させる（テキストに改行文字があっても囲みの読みが変わらない）。
     ///
@@ -227,7 +236,12 @@ impl Tokenizer {
                 && let Some(mat) = self.sakura_tag_regex.find(&input[pos..])
                 && mat.start() == 0
             {
-                tokens.push(Token::new(TokenKind::SakuraScript, mat.as_str()));
+                let kind = if is_cue_slot(mat.as_str()) {
+                    TokenKind::CueSlot
+                } else {
+                    TokenKind::SakuraScript
+                };
+                tokens.push(Token::new(kind, mat.as_str()));
                 pos += mat.len();
                 continue;
             }
@@ -277,6 +291,24 @@ mod tests {
             r"\h",
         ] {
             assert!(!shows(t), "{t}");
+        }
+    }
+
+    #[test]
+    fn test_tokenize_cue_slot() {
+        let slot = "\\![\u{1f}cue,12]";
+        let tokens = kinds_texts(&format!("あ{slot}。"));
+        assert_eq!(tokens[1], (TokenKind::CueSlot, slot.to_string()));
+        assert_eq!(tokens[2].0, TokenKind::Period);
+        let tokenizer = Tokenizer::new(&default_config()).unwrap();
+        assert!(!tokenizer.tokenize(slot)[0].shows_text());
+        for t in [
+            r"\![cue,1]",
+            "\\![\u{1f}cue,]",
+            "\\![\u{1f}cue,1a]",
+            "\\![\u{1f}cue,1,2]",
+        ] {
+            assert_eq!(kinds_texts(t)[0].0, TokenKind::SakuraScript, "{t:?}");
         }
     }
 
