@@ -182,8 +182,9 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
 
     /// Generate scene call.
     ///
-    /// Tail: `return act:call(SCENE.__global_name__, <key>, {}, <args>)` (Lua TCO).
-    /// Mid: `act:call_restore(SCENE.__global_name__, <key>, {}, <args>)`.
+    /// Tail: `return act:call(SCENE.__global_name__, <key>, <attrs>, <args>)` (Lua TCO).
+    /// Mid: `act:call_restore(SCENE.__global_name__, <key>, <attrs>, <args>)`.
+    /// `<attrs>` is `{exact = true}` for `＞＞`, otherwise `{}`.
     /// `<key>` is `"名前"` (static) or `act:call_key(…)` (dynamic, see [`Self::call_key`]).
     pub(super) fn generate_call_scene(
         &mut self,
@@ -215,9 +216,14 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
         } else {
             "act:call_restore"
         };
+        let attrs = if call_scene.exact {
+            "{exact = true}"
+        } else {
+            "{}"
+        };
         self.writeln(&format!(
-            "{}(SCENE.__global_name__, {}, {{}}, {})",
-            call_head, key, args_str
+            "{}(SCENE.__global_name__, {}, {}, {})",
+            call_head, key, attrs, args_str
         ))?;
 
         self.record_span_since(out_line_before, call_scene.span);
