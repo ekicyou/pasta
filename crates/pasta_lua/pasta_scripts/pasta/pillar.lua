@@ -207,6 +207,26 @@ function PILLAR.arrive(act, scene_table, scene_name, local_scene_name, local_key
     end
 end
 
+local ACTION_KINDS = { talk = true, sakura_script = true, choice = true }
+
+--- アクション行のトークンか（字の有無は見ない。アクター無しの生のスクリプトは数えない）
+--- @param token table
+--- @return boolean
+function PILLAR.is_action_line(token)
+    return ACTION_KINDS[token.type] == true or (token.type == "raw_script" and token.actor ~= nil)
+end
+
+--- トークン列の最後のアクション行の位置（無ければ nil）
+--- @param act table
+--- @return integer|nil
+function PILLAR.last_action_at(act)
+    local last = act._line_buf == act.token and act._line_at or nil
+    for i = #act.token, (last or 0) + 1, -1 do
+        if PILLAR.is_action_line(act.token[i]) then return i end
+    end
+    return last
+end
+
 --- 着いた時の知らせの受け手を足す（登録した順に呼ぶ）
 --- @param fn fun(notice: table)
 function PILLAR.on_arrive(fn)

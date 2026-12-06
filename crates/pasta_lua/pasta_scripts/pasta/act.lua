@@ -240,6 +240,8 @@ end
 --- @return Act self メソッドチェーン用
 function ACT_IMPL.line(self)
     self._seam_next = true
+    self._line_buf = self.token
+    self._line_at = #self.token + 1
     return self
 end
 

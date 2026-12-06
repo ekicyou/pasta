@@ -587,3 +587,71 @@ describe("pasta.pillar - 着いた時", function()
         expect(order):toEqual({ "1", "2" })
     end)
 end)
+
+describe("pasta.pillar - アクション行の見分け", function()
+    local ACT = require("pasta.act")
+    local FAILURE = require("pasta.failure")
+
+    local function cue_token(act)
+        act.token[#act.token + 1] = { type = "cue", def = {}, args = {} }
+    end
+
+    case("表情だけのアクター行は、台詞のトークンが無くても行の頭がアクション行", function()
+        local act = ACT.new({})
+        cue_token(act)
+        act:line()
+        act:surface(5)
+        expect(PILLAR.last_action_at(act)):toBe(2)
+    end)
+
+    case("選択肢の行はアクション行", function()
+        local act = ACT.new({})
+        cue_token(act)
+        act:choice("先", "表示")
+        act:wait(100)
+        expect(PILLAR.last_action_at(act)):toBe(2)
+    end)
+
+    case("ト書きだけ・失敗の表記だけ・外見と待ちだけの 1 本はアクション行が無い", function()
+        local act = ACT.new({})
+        cue_token(act)
+        FAILURE.report(act, { label = FAILURE.LABEL.UNDEFINED_VAR, subject = "x", warning = "w" })
+        act:raw_script("tag")
+        act:surface(1)
+        act:wait(10)
+        act:newline()
+        expect(PILLAR.last_action_at(act)):toBeNil()
+    end)
+
+    case("字の無い台詞・さくらスクリプト・アクター付きの生のスクリプトは種類で数える", function()
+        for _, tok in ipairs({
+            { type = "talk", text = "" },
+            { type = "sakura_script", text = "" },
+            { type = "raw_script", text = "", actor = {} },
+        }) do
+            local act = ACT.new({})
+            cue_token(act)
+            act.token[#act.token + 1] = tok
+            cue_token(act)
+            expect(PILLAR.is_action_line(tok)):toBe(true)
+            expect(PILLAR.last_action_at(act)):toBe(2)
+        end
+        expect(PILLAR.is_action_line({ type = "raw_script", text = "x" })):toBe(false)
+        expect(PILLAR.is_action_line({ type = "cue" })):toBe(false)
+    end)
+
+    case("控えた行の頭と種類で見た位置の大きい方を取り、差し替えた前のトークン列の控えは見ない", function()
+        local act = ACT.new({})
+        act:line()
+        act.token[#act.token + 1] = { type = "talk", text = "a" }
+        cue_token(act)
+        act.token[#act.token + 1] = { type = "talk", text = "b" }
+        expect(PILLAR.last_action_at(act)):toBe(3)
+        cue_token(act)
+        act:line()
+        expect(PILLAR.last_action_at(act)):toBe(5)
+        act.token = {}
+        cue_token(act)
+        expect(PILLAR.last_action_at(act)):toBeNil()
+    end)
+end)
