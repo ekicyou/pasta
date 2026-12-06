@@ -1215,7 +1215,7 @@ fn cue_literal_args_match_runtime() {
                 CueArgToken::Ident(s) | CueArgToken::StringLiteral(s) => {
                     Value::String(lua.create_string(s).unwrap())
                 }
-                CueArgToken::Integer(n) => Value::Integer(*n),
+                CueArgToken::Integer(n) => Value::Number(*n as f64),
                 CueArgToken::Float(f) => Value::Number(*f),
                 other => panic!("字面でない引数: {other:?}"),
             };
