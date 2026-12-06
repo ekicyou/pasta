@@ -305,12 +305,14 @@ pub struct DebugFileConfig {
     pub enabled: bool,
 }
 
-/// `[scene]` の読み取り専用プローブ。`alias` 以外のキーは無視する
+/// `[scene]` の読み取り専用プローブ。`alias`・`match` 以外のキーは無視する
 /// （`custom_fields` に書いたとおり残る）。要素は位置つきで受け、
 /// 意味エラーの文言に行番号を入れる。
 #[derive(Debug, Deserialize)]
 pub(crate) struct SceneSection {
     pub alias: Option<std::collections::BTreeMap<String, Vec<toml::Spanned<String>>>>,
+    #[serde(rename = "match")]
+    pub match_mode: Option<toml::Spanned<toml::Value>>,
 }
 
 /// pasta.toml 全体から `[scene]` だけを読むプローブ。

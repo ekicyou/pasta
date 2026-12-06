@@ -3,7 +3,9 @@
 //! This module provides configuration file parsing and default values
 //! for the pasta loader startup sequence.
 
-use pasta_core::{CueAliasTable, SceneAliasError, SceneAliasTable, WrittenCueAlias, WrittenValue};
+use pasta_core::{
+    CueAliasTable, SceneAliasError, SceneAliasTable, SceneMatchMode, WrittenCueAlias, WrittenValue,
+};
 use serde::Deserialize;
 use std::fs;
 use std::path::Path;
@@ -28,6 +30,9 @@ pub struct PastaConfig {
 
     /// Where `scene_aliases` came from (for the load-time log).
     pub scene_alias_source: SceneAliasSource,
+
+    /// シーン名の比べ方（`[scene] match`）。
+    pub scene_match_mode: SceneMatchMode,
 }
 
 impl Default for PastaConfig {
@@ -37,6 +42,7 @@ impl Default for PastaConfig {
             custom_fields: toml::Table::new(),
             scene_aliases: SceneAliasTable::builtin_default(),
             scene_alias_source: SceneAliasSource::BuiltinDefault,
+            scene_match_mode: SceneMatchMode::default(),
         }
     }
 }
@@ -79,6 +85,8 @@ impl PastaConfig {
         // [scene] itself stays in custom_fields as written.
         let (scene_aliases, scene_alias_source) = Self::parse_scene_aliases(content)?;
 
+        let scene_match_mode = Self::parse_scene_match_mode(content)?;
+
         Self::check_cue_aliases(content)?;
 
         let mut custom_fields = table;
@@ -93,6 +101,7 @@ impl PastaConfig {
             custom_fields,
             scene_aliases,
             scene_alias_source,
+            scene_match_mode,
         };
 
         // Single SHIORI-defaults completion choke point: applied exactly once,
@@ -167,6 +176,18 @@ impl PastaConfig {
             SceneAliasSource::PastaToml
         };
         Ok((table, source))
+    }
+
+    /// `[scene] match` を読む。書かなければ前方一致。
+    fn parse_scene_match_mode(content: &str) -> Result<SceneMatchMode, toml::de::Error> {
+        let probe: SceneProbe = toml::from_str(content)?;
+        let Some(v) = probe.scene.and_then(|s| s.match_mode) else {
+            return Ok(SceneMatchMode::default());
+        };
+        SceneMatchMode::from_written(&written_cue_value(v.get_ref())).map_err(|e| {
+            let line = content[..v.span().start].matches('\n').count() + 1;
+            serde::de::Error::custom(format!("{e}; at [scene] match (line {line})"))
+        })
     }
 
     /// `[cue.alias]` を確かめる。表そのものは `custom_fields` に残って Lua へ渡る。
