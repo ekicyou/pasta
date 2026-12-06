@@ -197,6 +197,20 @@ async function run() {
   }
   log('');
 
+  // ＞＞名前・>>名前 は ＞名前 と同じ着色（印の長さだけ違う）。
+  {
+    const hlOf = (src) => hl.highlightHtmlString(`<pre><code class="language-pasta">${src}
+</code></pre>`);
+    const one = hlOf('　＞次のシーン');
+    const two = hlOf('　＞＞次のシーン');
+    const asc = hlOf('&gt;&gt;次のシーン');
+    const classes = (h) => [...h.matchAll(/<span class=\"(hljs-[a-z_]+)\">/g)].map((m) => m[1]).join();
+    check('＞＞名前の着色が ＞名前 と同じクラス列', classes(one) !== '' && classes(two) === classes(one), two);
+    check('>>名前の着色が ＞名前 と同じクラス列', classes(asc) === classes(one), asc);
+    check('＞＞名前が 1 つの hljs-keyword span になる', two.includes('<span class="hljs-keyword">＞＞次のシーン</span>'), two);
+  }
+  log('');
+
   // -----------------------------------------------------------------------
   // エンティティ往復（lua ブロックの `<` `>` `&`）: span 除去＋デコードで元へ戻る。
   // -----------------------------------------------------------------------
