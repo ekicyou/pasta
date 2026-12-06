@@ -1,16 +1,16 @@
 {
   "feature_name": "scene-exact-match",
   "created_at": "2026-12-06T11:51:43Z",
-  "updated_at": "2026-12-06T12:10:00Z",
+  "updated_at": "2026-12-06T12:34:40Z",
   "language": "ja",
-  "phase": "requirements-generated",
+  "phase": "design-generated",
   "approvals": {
     "requirements": {
       "generated": true,
-      "approved": false
+      "approved": true
     },
     "design": {
-      "generated": false,
+      "generated": true,
       "approved": false
     },
     "tasks": {

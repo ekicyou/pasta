@@ -213,3 +213,87 @@
   - 論点 6（受け口と `＞` の順送りの鍵。R9.3「外すことのほかは今と同じ」と R5.5 を両方満たす形。外すものが無い名前では前方一致の鍵を共有する案が有力）。
   - 論点 9（`[scene.alias]` の後ろの `match` の落とし穴を、誤りの文で言い当てるかマニュアルで先に示すか）。
   - 7 章の「設計で調べること」1〜6。
+
+## 10. 設計フェーズの調査と決定（2026-12-06・`/kiro-design`）
+
+### Summary
+- **Feature**: `scene-exact-match`
+- **Discovery Scope**: Extension（既存の検索の道・設定の配線・検査を広げる。新しい外部依存なし。light discovery）
+- **参照したもの**: `kiro-spec-design` の rules（design-principles・design-discovery-light・design-synthesis・design-review-gate）、テンプレート（design・research）、steering（`grammar.md` ほか）、上の 1〜9 章。外部の Web 調査は不要（pest・mlua・toml は既存の使い方の範囲）。
+- **Key Findings**:
+  - 受け口 7 か所と OnTalk・時報は全部 `SCENE.co_exec` を通るので、`co_exec` の 1 か所で「受け口の探し方」に切り替えられる。`act:find_scene` の約束は変えずに済む。
+  - Lua の検索の道は、末尾に引数（`how`）を足すだけで種類を運べる。既存のテストの差し替え（`find_handler`・`SCENE.search`・`@pasta_search`）は余分な引数を無視するので動き続ける。例外は `scene_registry_test.lua` の `SCENE.co_exec` の差し替え（act の `find_scene` を差し替えている）だけ。
+  - PEG の失敗の位置は実験で確かめた（下の Research Log）。
+
+### Research Log
+
+#### `＞＞` の文法と失敗の位置（7 章の 1）
+- **Context**: LSP の診断テスト 4 本が `＞＞` だけの行を誤りの見本にし、桁と文を確かめている。
+- **方法**: 一時的に `grammar.pest` を `call_exact_marker = { gt ~ gt }`・`call_scene = { (call_exact_marker | call_marker) ~ (id | call_target_expr) ~ s ~ call_args? }` に変え、`pasta_dsl` で解析して戻した（作業ツリーは元のまま）。
+- **Findings**: `  ＞＞` と `  ＞＞＞` は 2:4→2:5（文は同じ `expected id or call_target_expr`）。`  ＞` と `  ＞ ＞名前` は 2:4 のまま同じ文。`＞＞名前`・`>>名前`・`＞>名前`・`＞＞「季節」＆＄月`・`＞＞紹介（「ぱすた」、3）` は通る。
+- **Implications**: `diagnostics_test.rs` の 4 本は桁 3→4（0 始まり）に直すだけ。`call_exact_marker` を `gt?` のような省略可能の印にすると、`＞` だけの行の文に規則名が混ざるので、2 つの印をまとめた規則と順序つきの選択にする。
+
+#### `find_handler` の引数の足し方（7 章の 2）
+- **Findings**: `find_handler` をインスタンスで差し替えるテストは `function(self, mode, key, ...)`・`function(_, _, key)` の形で、末尾の引数を足しても動く。`PROXY_IMPL.find_handler` と `find_actor_handler` は `mode ~= "word"` なら何もしないので、`how` は act へそのまま渡すだけでよい。mode の値を増やす（`"scene_exact"`）と `find_actor_handler` や `search_dictionary` の `mode` の分岐に手が入るので採らない。
+
+#### 順送りの鍵（7 章の 3・論点 6）
+- **Findings**: `select_from_cache` は同じ鍵なら候補の一致を確かめない。候補の集合は読み込みの後に変わらないので、「除くものが無ければ前方一致の鍵、除いたら別の鍵」は名前ごとに常に同じ鍵になり、候補のずれは起きない。
+- **Implications**: 9.3（外すことのほかは今と同じ。`＞会話` と OnTalk の順送りの共有を含む）と 5.5 を両方満たす。`SceneCacheKey.exact: bool` を `how: SceneMatch` に置き換える。テストは `SceneTable` の構造体リテラルで `cache: HashMap::new()` を書くだけなので、鍵の型の変更で直しは要らない。
+
+#### TOML の落とし穴（7 章の 4・論点 9）
+- **Findings**: `[scene.alias]` の後ろの `match = "exact"` は `scene.alias.match` になり、今の別名表のプローブ（`Vec<Spanned<String>>`）の型の誤りで読み込みが止まる。黙って前方一致になることは無い。
+- **Implications**: 誤りの文で言い当てるには別名表のプローブの型を変える必要があり、変更が大きい。マニュアルの例を `[scene]` の `match` → `[scene.alias]` の順で示すのを推奨として、OPEN QUESTION に残す。
+
+#### `pasta_check` の文と候補（7 章の 5・6）
+- **Findings**: `call_target_missing(key)` の文は「Call の飛び先「{key}」」。`call-order-mixed` は候補の ID の並びだけを見るので、候補を比べ方で集め直せばそのまま使える。完全一致の候補を集める公開の部品は無い（`prefix_index` は非公開）。`count_scene_by` の完全一致は `split_registered_name` の独自の絞り込みで、`prefix_index.get(key)` と同じ結果になる。
+- **Implications**: `SceneTable::collect_candidates_by(module, key, SceneMatch)` を公開し、`pasta_check` と `count_scene_by` の両方がそれを使う。文は `call_target_missing(key, exact)` で `＞＞{key}` を出す。
+
+#### 設定の配線
+- **Findings**: 別名表は `RuntimeConfig.scene_aliases` → VM の初期化の `search::register` と `register_finalize_scene` のクロージャの 2 か所へ渡る。`finalize_scene` は `SearchContext` を作り直すので、モードも同じ 2 か所へ渡さないと、`finalize_scene` の後にモードが失われる。
+- **Implications**: `search::loader`・`search::register`・`finalize_scene_impl`・`register_finalize_scene` にモードの引数を足す（テストの呼び出しは機械的な直し）。`TranspilerConfig` とキャッシュの指紋は変えない。
+
+#### `＠関数（）` の L2/L5
+- **Findings**: `call_expr`（`＠関数（）`）は `find_handler("expr", key, skip_methods)` で、L2/L5 は `SCENE.search` を通る。`how` を渡さなければモードどおりになる。
+- **Implications**: 4.10（Lua の前方一致の検索もモードに従う）の帰結として完全一致のモードで完全一致になる。要件は単語 `＠` だけを外しているので、関数の呼び出しの扱いを OPEN QUESTION に残す。
+
+### Architecture Pattern Evaluation
+
+| Option | Description | Strengths | Risks / Limitations | Notes |
+|--------|-------------|-----------|---------------------|-------|
+| A | モードと比べ方を Rust、Lua は種類を運ぶ（`find_scene` にも当てる） | 1 か所で揃う | `find_scene` の約束が変わる | — |
+| B | Lua でモードを読み、入口ごとに関数を選ぶ | Rust の変更が小さい | 入口が 8 か所以上に散る、モードの解釈が 2 か所 | 不採用 |
+| C | A のうち受け口の種類は `SCENE.co_exec` で決め、`find_scene` の約束は変えない | 揃いやすさと公開 API の約束の両立 | 種類の名前を公開の引数にする | **採用** |
+
+### Design Decisions
+
+#### Decision: 比べ方の決定を `SearchContext::scene_match` の 1 か所に置く
+- **Context**: 4 の「全部が完全一致」と 5.6 の「`＞` の側に当てない」を、入口を足すたびに忘れない形で満たす。
+- **Selected Approach**: Lua は `how`（`nil`・`"exact"`・`"event"`）を運ぶだけ。`SearchContext` がモードと合わせて `SceneMatch` を決める。
+- **Trade-offs**: `SEARCH:search_scene` の意味がモードで変わる（4.10 で決めたとおり）。`"event"` を公開の引数の値にする（OPEN QUESTION 2）。
+
+#### Decision: `＞＞` は `attrs.exact` で運ぶ（論点 4）
+- **Alternatives**: (1) 3 つ目の引数 `attrs` に `{exact = true}`、(2) 新しいメソッド `act:call_exact`・`act:call_restore_exact`。
+- **Selected Approach**: (1)。`attrs` は今は未使用で生成は `{}` を渡しているので、引数の並びが変わらず、`act:call_restore` は `attrs` をそのまま `act:call` へ渡すので変更が要らない。Lua から書く作者も `act:call(nil, "名前", {exact = true})` と書ける。
+- **Trade-offs**: 名前で完全一致だと分からない。公開 API は増えない（OPEN QUESTION 1）。
+
+#### Decision: 英大文字の規則は候補を集める段で外し、外したときだけ別の鍵
+- **Rationale**: 条件の述語に混ぜると `unmet` になり、Call の道では止まるエラーになる（brief の指摘）。鍵の共有は上の Research Log のとおり安全。
+
+#### Decision: 汎化（synthesis）
+- **Generalization**: 3 つの比べ方を `SceneMatch` 1 つの値にし、候補の集め方・鍵・`pasta_check`・数え方が同じ値を使う。既存の `resolve_scene_id_unified`・`resolve_scene_id_exact`・`collect_scene_candidates` は委ねる形で残し、呼び出し元を変えない。
+- **Build vs Adopt**: すべて既存の部品（`select_from_cache`・別名表・条件の述語・失敗表記・`WrittenValue`）を使う。新しい依存は無い。
+- **Simplification**: 「呼び方の種類」を Rust の型にしない（Lua の文字列を `scene_match` で直接 `SceneMatch` に直す）。モード（2 値・設定の型と文言）と比べ方（3 値・検索の型）だけを型にする。生成コードはモードに依らないので、キャッシュの指紋に手を入れない。
+
+### Risks & Mitigations
+- 鍵の規則を崩すと、外したシーンや今の順送りが黙って変わる — `SceneTable` の単体テストで交互の呼び出しを固定し、既存のテストを無修正で通す。
+- `SCENE.co_exec` を変えると、受け口の全部が同時に変わる — 既定のモードで外すものが無い名前は今と同じ鍵・同じ候補になることを e2e で確かめる。
+- 並走する spec（`cue-command-runtime`・`choice-condition-timeout`・`scene-stage-attributes`）とファイルが重なる — 同じウェーブに置かない。
+- `SEARCH:search_scene` の意味がモードで変わる — マニュアル `pasta-search.md` に書く。
+
+### OPEN QUESTIONS（設計ディスカッションへ）
+1. `＞＞` の運び方: `attrs` の `{exact = true}`（仮定）か、新しいメソッドか。
+2. 公開の引数の値 `"event"`（`SEARCH:search_scene` の 5 つ目・`SCENE.search` の 4 つ目）をマニュアルに載せるか（仮定: 載せる）。
+3. 完全一致のモードで `＠関数（）` のシーンへの L2/L5 も完全一致にするか（仮定: する。4.10 の帰結）。
+4. `[scene.alias]` の後ろの `match` の落とし穴を、マニュアルの例の順だけで知らせるか（仮定: マニュアルだけ。今も読み込みエラーで止まる）。
+5. `pasta_check` の文の形「Call の飛び先「＞＞名前」」でよいか（仮定: よい）。
+6. `config-scene-match` を、飛び先の検査を省く理由「設定」に入れるか（仮定: 入れる。別名表の誤りと同じ）。
