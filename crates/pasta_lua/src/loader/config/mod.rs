@@ -3,9 +3,7 @@
 //! This module provides configuration file parsing and default values
 //! for the pasta loader startup sequence.
 
-use pasta_core::{
-    CueAliasError, CueAliasTable, SceneAliasError, SceneAliasTable, WrittenCueAlias, WrittenValue,
-};
+use pasta_core::{CueAliasTable, SceneAliasError, SceneAliasTable, WrittenCueAlias, WrittenValue};
 use serde::Deserialize;
 use std::fs;
 use std::path::Path;
@@ -181,21 +179,10 @@ impl PastaConfig {
             .iter()
             .map(|(name, v)| (name.as_str(), written_cue_row(v.get_ref())));
         CueAliasTable::from_written(written, pasta_dsl::parser::is_id).map_err(|e| {
-            let bad = match &e {
-                CueAliasError::EmptyName => "",
-                CueAliasError::NotArrayOrTable { name, .. }
-                | CueAliasError::TagNotStringArray { name }
-                | CueAliasError::EmptyTag { name }
-                | CueAliasError::EmptyHead { name }
-                | CueAliasError::RemainNotBool { name }
-                | CueAliasError::MissingTag { name }
-                | CueAliasError::Reserved { name }
-                | CueAliasError::BadName { name } => name.as_str(),
-            };
-            match rows.get(bad) {
+            match rows.get(e.name()) {
                 Some(v) => {
                     let line = content[..v.span().start].matches('\n').count() + 1;
-                    serde::de::Error::custom(format!("{e}; at [cue.alias] {bad} (line {line})"))
+                    serde::de::Error::custom(e.at_line(line))
                 }
                 None => serde::de::Error::custom(e),
             }

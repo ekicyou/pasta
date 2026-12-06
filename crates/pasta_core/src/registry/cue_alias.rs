@@ -74,6 +74,28 @@ pub enum CueAliasError {
     BadName { name: String },
 }
 
+impl CueAliasError {
+    /// 誤りのある行の名前（空の名前の誤りは ""）。
+    pub fn name(&self) -> &str {
+        match self {
+            Self::EmptyName => "",
+            Self::NotArrayOrTable { name, .. }
+            | Self::TagNotStringArray { name }
+            | Self::EmptyTag { name }
+            | Self::EmptyHead { name }
+            | Self::RemainNotBool { name }
+            | Self::MissingTag { name }
+            | Self::Reserved { name }
+            | Self::BadName { name } => name,
+        }
+    }
+
+    /// 文言に `[cue.alias]` の行の名前と行番号を足す。
+    pub fn at_line(&self, line: usize) -> String {
+        format!("{self}; at [cue.alias] {} (line {line})", self.name())
+    }
+}
+
 impl CueAliasTable {
     pub fn empty() -> Self {
         Self::default()
@@ -519,6 +541,17 @@ mod tests {
 
     fn one(name: &str, row: WrittenCueAlias) -> Result<CueAliasTable, CueAliasError> {
         read(vec![(name, row)])
+    }
+
+    #[test]
+    fn test_error_at_line() {
+        let e = CueAliasError::Reserved { name: "a".into() };
+        assert_eq!(e.name(), "a");
+        assert_eq!(
+            e.at_line(3),
+            "cue alias: 'a' is a reserved name; at [cue.alias] a (line 3)"
+        );
+        assert_eq!(CueAliasError::EmptyName.name(), "");
     }
 
     #[test]

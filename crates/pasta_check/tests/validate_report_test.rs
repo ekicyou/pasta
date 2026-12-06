@@ -377,10 +377,6 @@ fn messages_follow_wording_table() {
         "[scene.alias] の型が違います: x"
     );
     assert_eq!(
-        msg::config_cue_alias("cue alias: 'a' is a reserved name", "a", 3),
-        "cue alias: 'a' is a reserved name; at [cue.alias] a (line 3)"
-    );
-    assert_eq!(
         msg::config_cue_alias_type("x"),
         "[cue.alias] の型が違います: x"
     );

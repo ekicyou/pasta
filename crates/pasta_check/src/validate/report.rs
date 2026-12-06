@@ -341,10 +341,6 @@ pub mod msg {
     pub fn config_scene_alias_type(toml_desc: &str) -> String {
         format!("[scene.alias] の型が違います: {toml_desc}")
     }
-    /// `reason` は pasta.dll の読み込みの失敗と同じ `CueAliasError` の文言
-    pub fn config_cue_alias(reason: &str, name: &str, line: u32) -> String {
-        format!("{reason}; at [cue.alias] {name} (line {line})")
-    }
     /// `[cue]`・`[cue.alias]` が表でない
     pub fn config_cue_alias_type(toml_desc: &str) -> String {
         format!("[cue.alias] の型が違います: {toml_desc}")

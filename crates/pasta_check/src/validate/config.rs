@@ -3,9 +3,8 @@
 use std::collections::BTreeMap;
 
 use pasta_core::{
-    ActorFont, ActorFontError, CueAliasError, CueAliasTable, FontInput, FontValue,
-    FontValueProblem, LINE_END_WAIT_KEYS, SceneAliasError, SceneAliasTable, WrittenCueAlias,
-    WrittenValue,
+    ActorFont, ActorFontError, CueAliasTable, FontInput, FontValue, FontValueProblem,
+    LINE_END_WAIT_KEYS, SceneAliasError, SceneAliasTable, WrittenCueAlias, WrittenValue,
 };
 use serde::Deserialize;
 use toml::Spanned;
@@ -307,21 +306,10 @@ fn read_cue_aliases(text: &str) -> Result<CueAliasTable, Vec<Finding>> {
         Ok(table) => return Ok(table),
         Err(e) => e,
     };
-    let bad = match &e {
-        CueAliasError::EmptyName => "",
-        CueAliasError::NotArrayOrTable { name, .. }
-        | CueAliasError::TagNotStringArray { name }
-        | CueAliasError::EmptyTag { name }
-        | CueAliasError::EmptyHead { name }
-        | CueAliasError::RemainNotBool { name }
-        | CueAliasError::MissingTag { name }
-        | CueAliasError::Reserved { name }
-        | CueAliasError::BadName { name } => name.as_str(),
-    };
-    match rows.get(bad) {
+    match rows.get(e.name()) {
         Some(v) => {
             let line = line_of(text, v.span().start);
-            found(Some(line), msg::config_cue_alias(&e.to_string(), bad, line))
+            found(Some(line), e.at_line(line as usize))
         }
         None => found(None, e.to_string()),
     }
