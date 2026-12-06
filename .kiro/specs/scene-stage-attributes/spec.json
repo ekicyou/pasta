@@ -1,16 +1,16 @@
 {
   "feature_name": "scene-stage-attributes",
   "created_at": "2026-12-06T05:37:47Z",
-  "updated_at": "2026-12-06T05:40:32Z",
+  "updated_at": "2026-12-06T06:41:10Z",
   "language": "ja",
-  "phase": "requirements-generated",
+  "phase": "design-generated",
   "approvals": {
     "requirements": {
       "generated": true,
-      "approved": false
+      "approved": true
     },
     "design": {
-      "generated": false,
+      "generated": true,
       "approved": false
     },
     "tasks": {
