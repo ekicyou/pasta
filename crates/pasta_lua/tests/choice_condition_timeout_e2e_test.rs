@@ -200,3 +200,166 @@ fn dropped_choice_output_matches_dictionary_without_the_line() {
         "chain talk interrupted the same way: {written:?}"
     );
 }
+
+const TIMEOUT_FIXTURE: &str = "\
+＊OnTestLocal
+　さくら：どうする？
+　＠？手を振る
+　！select（２００００、時間切れ）
+
+　・時間切れ
+　　さくら：ローカルの時間切れ
+
+＊OnTestLua
+　さくら：Lua で置き換える本文
+```lua
+function SCENE.__start__(act, ...)
+    act:init_scene(SCENE, \"OnTestLua\", nil, \"__start__\", { ... })
+    act:line()
+    act:actor_proxy(\"さくら\"):talk(\"どうする？\")
+    act:choice(\"手を振る\", \"手を振る\")
+    act:choice_timeout(20000, \"時間切れ\")
+end
+```
+
+　・時間切れ
+　　さくら：ローカルの時間切れ
+
+＊OnTestGlobal
+　さくら：どうする？
+　＠？手を振る
+　！select（２００００、時間切れ）
+
+＊時間切れ
+　さくら：グローバルの時間切れ
+
+＊OnTestPrefix
+　さくら：どうする？
+　＠？手を振る
+　！select（２００００、前方）
+
+＊前方一致の飛び先
+　さくら：前方一致で着いた
+
+＊OnTestUnmet
+　さくら：どうする？
+　＠？手を振る
+　！select（２００００、条件付き）
+
+＊条件付き　＆＄＊鍵＝１
+　さくら：条件付きの飛び先
+
+＊OnTestMissing
+　さくら：どうする？
+　＠？手を振る
+　！select（２００００、無い名前）
+
+＊OnTestOther
+　さくら：別の応答
+
+＊OnChoiceTimeout
+　さくら：作者の時間切れ
+";
+
+/// 時間切れの飛び先を持つ選択肢を返し、続く `OnChoiceTimeout` の値を返す。
+fn choose_then_timeout(runtime: &PastaLuaRuntime, id: &str) -> (String, String) {
+    let choices = value_of_200(&request(runtime, id));
+    (choices, request(runtime, "OnChoiceTimeout"))
+}
+
+/// 出力は `\![set,choicetimeout,20000]` で飛び先の名前が出ず、時間切れで飛び先が走る。
+/// 出したシーンのローカルがグローバルより先で、`＊OnChoiceTimeout` より飛び先が先。
+#[test]
+fn timeout_target_runs_local_first_then_global_and_prefix() {
+    let temp = tempfile::TempDir::new().unwrap();
+    let runtime = load_ghost(temp.path(), TIMEOUT_FIXTURE);
+
+    let (choices, timeout) = choose_then_timeout(&runtime, "OnTestLocal");
+    assert!(
+        choices.contains(r"\![set,choicetimeout,20000]") && !choices.contains("時間切れ"),
+        "ms out, target hidden: {choices}"
+    );
+    let timeout = value_of_200(&timeout);
+    assert!(
+        timeout.contains("ローカルの時間切れ")
+            && !timeout.contains("グローバルの時間切れ")
+            && !timeout.contains("作者の時間切れ"),
+        "local target first: {timeout}"
+    );
+
+    let (_, timeout) = choose_then_timeout(&runtime, "OnTestGlobal");
+    let timeout = value_of_200(&timeout);
+    assert!(
+        timeout.contains("グローバルの時間切れ") && !timeout.contains("作者の時間切れ"),
+        "global target: {timeout}"
+    );
+
+    let (choices, timeout) = choose_then_timeout(&runtime, "OnTestPrefix");
+    assert!(!choices.contains("前方"), "target hidden: {choices}");
+    let timeout = value_of_200(&timeout);
+    assert!(
+        timeout.contains("前方一致で着いた"),
+        "prefix match: {timeout}"
+    );
+}
+
+/// 条件漏れは主語が `OnChoiceTimeout ＞名前` の失敗表記、名前に合うシーンが無ければ 204。
+#[test]
+fn timeout_target_unmet_notice_and_missing_is_204() {
+    let temp = tempfile::TempDir::new().unwrap();
+    let runtime = load_ghost(temp.path(), TIMEOUT_FIXTURE);
+
+    let (_, timeout) = choose_then_timeout(&runtime, "OnTestUnmet");
+    let timeout = value_of_200(&timeout);
+    assert!(
+        timeout.contains("【条件に合うシーンが無い：OnChoiceTimeout ＞条件付き】")
+            && !timeout.contains("条件付きの飛び先")
+            && !timeout.contains("作者の時間切れ"),
+        "unmet notice: {timeout}"
+    );
+
+    set_save(&runtime, "鍵", "1");
+    let (_, timeout) = choose_then_timeout(&runtime, "OnTestUnmet");
+    assert!(
+        value_of_200(&timeout).contains("条件付きの飛び先"),
+        "met target: {timeout}"
+    );
+
+    let (_, timeout) = choose_then_timeout(&runtime, "OnTestMissing");
+    assert!(
+        timeout.starts_with("SHIORI/3.0 204"),
+        "missing target: {timeout:?}"
+    );
+}
+
+/// 選択肢の後で別の中身のある応答を返すと、次の時間切れは作者の `＊OnChoiceTimeout` へ行く。
+#[test]
+fn other_response_after_choices_drops_timeout_target() {
+    let temp = tempfile::TempDir::new().unwrap();
+    let runtime = load_ghost(temp.path(), TIMEOUT_FIXTURE);
+
+    value_of_200(&request(&runtime, "OnTestGlobal"));
+    value_of_200(&request(&runtime, "OnTestOther"));
+    let timeout = value_of_200(&request(&runtime, "OnChoiceTimeout"));
+    assert!(
+        timeout.contains("作者の時間切れ") && !timeout.contains("グローバルの時間切れ"),
+        "author scene: {timeout}"
+    );
+}
+
+/// Lua の `act:choice_timeout(20000, "時間切れ")` は `！select（２００００、時間切れ）` と同じ出力と動き。
+#[test]
+fn lua_choice_timeout_matches_dsl() {
+    let temp = tempfile::TempDir::new().unwrap();
+    let runtime = load_ghost(temp.path(), TIMEOUT_FIXTURE);
+
+    let (dsl_choices, dsl_timeout) = choose_then_timeout(&runtime, "OnTestLocal");
+    let (lua_choices, lua_timeout) = choose_then_timeout(&runtime, "OnTestLua");
+    // `\q` の 3 つ目は選択肢を出したグローバルシーンの登録名なので、そこだけ違う
+    assert_eq!(
+        lua_choices.replace("OnTestLua_1", "OnTestLocal_1"),
+        dsl_choices,
+        "same output"
+    );
+    assert_eq!(lua_timeout, dsl_timeout, "same timeout");
+}
