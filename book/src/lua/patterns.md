@@ -70,7 +70,7 @@ function SCENE.分岐(act)
     act:talk(act.ぱすた.actor, "どうする？")
     act:choice("挨拶", "挨拶する")   -- ジャンプ先シーン名, 表示テキスト
     act:choice("自己紹介")           -- 表示テキスト省略時はシーン名を表示
-    act:choice_timeout(30)           -- 30秒でタイムアウト
+    act:choice_timeout(30000)        -- 30000 ミリ秒でタイムアウト
 end
 ```
 

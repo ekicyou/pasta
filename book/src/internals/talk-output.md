@@ -108,8 +108,8 @@ ACT のメソッドは、さくらスクリプトに依存しない表を `act.t
 | `wait` | `ms` | `act:wait(ミリ秒)`（0 以上の整数に丸める） |
 | `newline` | `n` | `act:newline(回数)`（既定 1） |
 | `clear` | — | `act:clear()` |
-| `choice` | `target`・`display`・`scope` | `act:choice(ジャンプ先, 表示)`。`scope` は積んだ時点の `current_scene.__global_name__`（実行中のシーンが無ければ `nil`） |
-| `choice_timeout` | `seconds` | `act:choice_timeout(秒)` |
+| `choice` | `target`・`display`・`scope` | `act:choice(ジャンプ先, 表示, 条件)`。`scope` は積んだ時点の `current_scene.__global_name__`（実行中のシーンが無ければ `nil`）。条件を満たさなければ積まない |
+| `choice_timeout` | `ms`・`target`・`scope` | `act:choice_timeout(ミリ秒, 飛び先)`。`target` は時間切れの飛び先（無ければ `nil`）、`scope` は積んだ時点の `current_scene.__global_name__` |
 | `spot` | `actor`・`spot` | `act:set_spot(名前, 番号)`。`act.actors` に無い名前なら積まない |
 | `clear_spot` | — | `act:clear_spot()` |
 | `cue` | `def`・`target`・`args`・`force` | `act:cue(名前, 対象, 引数, refs)`（`pasta.cue` の `CUE.push`）。`def` は名前から引いた定義（タグの頭の並び・残る命令か）、`args` は文字列にした引数。値が引けない・決まりに合わないなら積まない。`！時間で次へ` は積まず、`act.cue_marks` に印を残す。`force` は `CUE.push_actor_state` が積む、同じ値でも出す印 |
@@ -120,7 +120,7 @@ ACT のメソッドは、さくらスクリプトに依存しない表を `act.t
 
 ### グループ化トークン
 
-`ACT_IMPL.build` は `act.token` を取り出して空にし、0 件のとき、またはすべてが `text` の空の `raw_script` のとき（失敗表記を出さない設定で残った目印だけの場合など） `nil` を返す。1 件以上なら次の 2 段で列を作り直す。
+`ACT_IMPL.build` は、はじめに条件で外した選択肢の飛び先の並び（`act._choice_unmet`）を取り出して消す。並びがあり、`act.token` に `choice` が 1 つも無ければ、条件漏れの失敗表記 `【条件に合うシーンが無い：＠？飛び先・飛び先（＊止まったシーン）】` で止める（[選択肢の条件](../grammar/block-structure.md#選択肢の条件)）。続けて `act.token` を取り出して空にし、0 件のとき、またはすべてが `text` の空の `raw_script` のとき（失敗表記を出さない設定で残った目印だけの場合など） `nil` を返す。1 件以上なら次の 2 段で列を作り直す。
 
 1. `group_by_actor` は列を先頭から走査する。
    - `spot` は、そのまま結果に置く。グループは閉じない。同じアクターの発言が `spot` をまたいで 1 つのグループになっても、出力は変わらない。`spot` が記録した立ち位置は、次に発言者が切り替わるときに初めて使われるためである。
@@ -149,7 +149,7 @@ ACT のメソッドは、さくらスクリプトに依存しない表を `act.t
 | 内側 | `clear` | `\c`（行の状態を最初の行に戻す） |
 | 内側 | `raw_script` | `text` をそのまま |
 | 内側 | `choice` | `scope` が文字列で、`target` が `On`・`script:` で始まらなければ `\![*]\q[display,target,scope]`、それ以外は `\![*]\q[display,target]`（`display`・`target`・`scope` の `\`・`]`・`,` を `\` でエスケープする）。`scope` は選択時に OnChoiceSelectEx の Reference2 として戻る（[既定ハンドラ](shiori.md#lua-側の-shiori-エントリとイベント配送)） |
-| 内側 | `choice_timeout` | `\![set,choicetimeout,ミリ秒]`（`seconds` の 1000 倍を切り捨て。`seconds` が無ければ 0） |
+| 内側 | `choice_timeout` | `\![set,choicetimeout,ミリ秒]`（`ms` を 0 へ向けて切り捨てた整数。`ms` が数でなければ 0）。`target`・`scope` は出力しない |
 | 内側 | `cue` | `CUE_RENDER.render` が返すタグ（[ト書きの出力](#ト書きの出力)） |
 | 内側 | 上記以外 | 空文字列 |
 
