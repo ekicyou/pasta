@@ -58,10 +58,18 @@ const DROP_TEMPLATE: &str = "\
 const DROP_LINE: &str = "　＠？手を振る　＆＄＊鍵＝１\n";
 
 fn load_ghost(base: &Path, dic: &str) -> PastaLuaRuntime {
+    load_ghost_with_toml(base, dic, "")
+}
+
+fn load_ghost_with_toml(base: &Path, dic: &str, toml: &str) -> PastaLuaRuntime {
     let pasta_file = base.join("dic/test/choice_condition_timeout.pasta");
     std::fs::create_dir_all(pasta_file.parent().unwrap()).unwrap();
     std::fs::write(&pasta_file, dic).unwrap();
-    std::fs::write(base.join("pasta.toml"), "[loader]\ndebug_mode = true\n").unwrap();
+    std::fs::write(
+        base.join("pasta.toml"),
+        format!("[loader]\ndebug_mode = true\n{toml}"),
+    )
+    .unwrap();
 
     let crate_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     for sub in ["pasta_scripts", "scriptlibs"] {
@@ -300,6 +308,26 @@ fn timeout_target_runs_local_first_then_global_and_prefix() {
     assert!(
         timeout.contains("前方一致で着いた"),
         "prefix match: {timeout}"
+    );
+}
+
+/// `match = "exact"` では時間切れの飛び先も完全一致で探し、前方一致の名前には飛ばない。
+#[test]
+fn timeout_target_follows_exact_match_mode() {
+    let temp = tempfile::TempDir::new().unwrap();
+    let runtime =
+        load_ghost_with_toml(temp.path(), TIMEOUT_FIXTURE, "[scene]\nmatch = \"exact\"\n");
+
+    let (_, timeout) = choose_then_timeout(&runtime, "OnTestGlobal");
+    assert!(
+        value_of_200(&timeout).contains("グローバルの時間切れ"),
+        "exact name still found: {timeout}"
+    );
+
+    let (_, timeout) = choose_then_timeout(&runtime, "OnTestPrefix");
+    assert!(
+        timeout.starts_with("SHIORI/3.0 204"),
+        "prefix-only name is missing in exact mode: {timeout:?}"
     );
 }
 

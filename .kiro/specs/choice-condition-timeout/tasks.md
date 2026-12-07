@@ -204,3 +204,4 @@
 - 5.1: lua_specs では前のスイートが `package.loaded["@pasta_search"]` を差し替えたままにする。本物の検索を要るテストは Rust の端から端のテストで確かめ、Lua の単体テストはテストの間だけ代役を入れて戻す。
 - 6.2: 時間切れの結合テストは `crates/pasta_lua/tests/choice_timeout_e2e_test.rs` にある。9.2 の端から端のテストはここに足すか、設計の `choice_condition_timeout_e2e_test.rs` に置く。
 - 9.1: 端から端のテストは `crates/pasta_lua/tests/choice_condition_timeout_e2e_test.rs`（`load_ghost`・`request`・`value_of_200`・`set_save` がある）。9.2 もここに足す。
+- 完了時にその場で解決: `[scene] match = "exact"` の時間切れの飛び先を確かめるテストが無かった。`timeout_target_follows_exact_match_mode` を足した（動きは元から正しく、テストの穴だけ）。
