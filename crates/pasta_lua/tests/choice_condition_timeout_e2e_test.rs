@@ -1,0 +1,202 @@
+//! 選択肢の行の条件と時間切れの飛び先の端から端のテスト。
+//!
+//! 一時ゴーストを `PastaLoader::load_with_config` で読み込み、`SHIORI.request` に
+//! GET のリクエストを渡して、辞書の読み込みから応答までを確かめる。
+//! `PASTA_DEBUG` の中和は `common` の `#[ctor]` に従う。
+
+mod common;
+
+use std::path::{Path, PathBuf};
+
+use pasta_lua::mlua::{Function, Table};
+use pasta_lua::{PastaLoader, PastaLuaRuntime, RuntimeConfig};
+
+const FIXTURE: &str = "\
+＊OnTestSave
+　さくら：どうする？
+　＠？手を振る「手を振ってみる」　＆＄＊鍵＝１
+　＠？帰る「帰ってみる」
+
+＊OnTestLocal
+　＄気分＝「高」
+　さくら：どうする？
+　＠？告白「告白する」　＆＄気分＝「高」
+　＠？黙る「黙っておく」　＆＄気分＝「低」
+
+＊OnTestLocalAllUnmet
+　＄気分＝「低」
+　さくら：どうする？
+　＠？告白「告白する」　＆＄気分＝「高」
+
+＊OnTestNoChoice
+　さくら：選択肢なし
+";
+
+/// `{DROP}` を外れる選択肢の行か空に置き換えて、書いた辞書と書かなかった辞書を作る。
+const DROP_TEMPLATE: &str = "\
+％さくら
+　＠笑顔：\\s[5]
+
+＊OnTalk
+　さくら：前半の声
+　＞チェイントーク
+　さくら：後半の声
+
+＊チェイントーク中断
+　さくら：中断の声
+
+＊OnTestDrop
+　さくら：前の行
+{DROP}　さくら：後の行
+　＠？帰る
+
+＊OnTestQuietDrop
+　さくら：＠笑顔
+　＠？帰る
+{DROP}";
+
+const DROP_LINE: &str = "　＠？手を振る　＆＄＊鍵＝１\n";
+
+fn load_ghost(base: &Path, dic: &str) -> PastaLuaRuntime {
+    let pasta_file = base.join("dic/test/choice_condition_timeout.pasta");
+    std::fs::create_dir_all(pasta_file.parent().unwrap()).unwrap();
+    std::fs::write(&pasta_file, dic).unwrap();
+    std::fs::write(base.join("pasta.toml"), "[loader]\ndebug_mode = true\n").unwrap();
+
+    let crate_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    for sub in ["pasta_scripts", "scriptlibs"] {
+        let dst = base.join(sub);
+        std::fs::create_dir_all(&dst).unwrap();
+        common::copy_dir_recursive(&crate_root.join(sub), &dst).unwrap();
+    }
+    let runtime =
+        PastaLoader::load_with_config(base, RuntimeConfig::new()).expect("ghost must load");
+    // 仮想ディスパッチャの OnTalk の時機と同じく、待っている続きを返す
+    runtime
+        .exec(
+            r#"
+            local REG = require("pasta.shiori.event.register")
+            REG.OnTestContinue = function() return require("pasta.store").co_scene end
+            "#,
+        )
+        .unwrap();
+    runtime
+}
+
+fn request(runtime: &PastaLuaRuntime, id: &str) -> String {
+    let lua = runtime.lua();
+    let req = lua.create_table().unwrap();
+    req.set("id", id).unwrap();
+    req.set("method", "get").unwrap();
+    req.set("version", 30).unwrap();
+    req.set("security_level", "local").unwrap();
+    req.set("reference", lua.create_table().unwrap()).unwrap();
+    req.set("dic", lua.create_table().unwrap()).unwrap();
+    let shiori: Table = lua
+        .load(r#"return require("pasta.shiori.entry")"#)
+        .eval()
+        .unwrap();
+    shiori
+        .get::<Function>("request")
+        .unwrap()
+        .call::<String>(req)
+        .expect("SHIORI.request must return a response string")
+}
+
+fn value_of_200(response: &str) -> String {
+    assert_eq!(
+        response.lines().next(),
+        Some("SHIORI/3.0 200 OK"),
+        "200 expected: {response:?}"
+    );
+    response
+        .lines()
+        .find_map(|l| l.strip_prefix("Value: "))
+        .unwrap_or_else(|| panic!("Value line expected: {response:?}"))
+        .to_string()
+}
+
+fn set_save(runtime: &PastaLuaRuntime, name: &str, lua_value: &str) {
+    runtime
+        .exec(&format!(r#"require("pasta.save")["{name}"] = {lua_value}"#))
+        .unwrap();
+}
+
+const UNMET: &str = "条件に合うシーンが無い";
+
+/// `＄＊` の条件を満たす選択肢だけが出て、条件の無い選択肢が残る出力に失敗表記は出ない。
+#[test]
+fn save_var_condition_filters_choices() {
+    let temp = tempfile::TempDir::new().unwrap();
+    let runtime = load_ghost(temp.path(), FIXTURE);
+
+    let value = value_of_200(&request(&runtime, "OnTestSave"));
+    assert!(
+        !value.contains("手を振ってみる") && value.contains("帰ってみる"),
+        "unmet choice dropped: {value}"
+    );
+    assert!(!value.contains(UNMET), "kept choice, no notice: {value}");
+
+    set_save(&runtime, "鍵", "1");
+    let value = value_of_200(&request(&runtime, "OnTestSave"));
+    assert!(
+        value.contains("手を振ってみる") && value.contains("帰ってみる"),
+        "met choice shown: {value}"
+    );
+}
+
+/// 同じシーンの前の行で入れた `＄名前` が条件に効く。
+#[test]
+fn local_var_set_earlier_in_scene_is_used() {
+    let temp = tempfile::TempDir::new().unwrap();
+    let runtime = load_ghost(temp.path(), FIXTURE);
+
+    let value = value_of_200(&request(&runtime, "OnTestLocal"));
+    assert!(
+        value.contains("告白する") && !value.contains("黙っておく"),
+        "local var decides: {value}"
+    );
+    assert!(!value.contains(UNMET), "no notice: {value}");
+}
+
+/// 全部外れた出力は、選択肢を出したシーンが分かる条件漏れの失敗表記。選択肢の無い出力には出ない。
+#[test]
+fn all_unmet_notice_only_when_every_choice_dropped() {
+    let temp = tempfile::TempDir::new().unwrap();
+    let runtime = load_ghost(temp.path(), FIXTURE);
+
+    let value = value_of_200(&request(&runtime, "OnTestLocalAllUnmet"));
+    assert!(
+        value.contains("【条件に合うシーンが無い：＠？告白（＊OnTestLocalAllUnmet）】"),
+        "all unmet notice: {value}"
+    );
+    assert!(!value.contains("告白する"), "no choice shown: {value}");
+
+    let value = value_of_200(&request(&runtime, "OnTestNoChoice"));
+    assert!(
+        value.contains("選択肢なし") && !value.contains(UNMET),
+        "no choice line, no notice: {value}"
+    );
+}
+
+/// 外れた選択肢の行は、行の閉じ方もチェイントークの中断の判定も、書かなかったときと同じ。
+#[test]
+fn dropped_choice_output_matches_dictionary_without_the_line() {
+    let ids = ["OnTestDrop", "OnTalk", "OnTestQuietDrop", "OnTestContinue"];
+    let run = |drop: &str| -> Vec<String> {
+        let temp = tempfile::TempDir::new().unwrap();
+        let runtime = load_ghost(temp.path(), &DROP_TEMPLATE.replace("{DROP}", drop));
+        ids.iter().map(|id| request(&runtime, id)).collect()
+    };
+
+    let written = run(DROP_LINE);
+    let omitted = run("");
+    for ((id, w), o) in ids.iter().zip(&written).zip(&omitted) {
+        assert_eq!(w, o, "{id}: dropped choice must leave no trace");
+    }
+    assert!(written[0].contains("後の行"), "{:?}", written[0]);
+    assert!(
+        written[2].contains("中断の声") && written[3].starts_with("SHIORI/3.0 204"),
+        "chain talk interrupted the same way: {written:?}"
+    );
+}
