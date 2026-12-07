@@ -364,6 +364,7 @@ pub(crate) fn parse_cue_cmd_line(
     let mut command = String::new();
     let mut scope = None;
     let mut args = Vec::new();
+    let mut arg_starts = Vec::new();
 
     for inner in pair.into_inner() {
         match inner.as_rule() {
@@ -374,10 +375,22 @@ pub(crate) fn parse_cue_cmd_line(
                 scope = Some(parse_cue_cmd_scope(inner, filename)?);
             }
             Rule::cue_cmd_args => {
-                args = parse_cue_cmd_args(inner, filename)?;
+                (args, arg_starts) = parse_cue_cmd_args(inner, filename)?.into_iter().unzip();
             }
             _ => {}
         }
+    }
+
+    if command == "select"
+        && let Some(second) = args.get(1)
+        && !matches!(second, CueArgToken::Ident(_))
+        && !matches!(second, CueArgToken::StringLiteral(s) if !s.is_empty())
+    {
+        return Err(syntax_error(
+            filename,
+            arg_starts[1],
+            "`！select` の 2 つ目の引数には時間切れの飛び先のシーンの名前を書きます",
+        ));
     }
 
     Ok(CueCommandNode {
@@ -423,7 +436,9 @@ fn parse_cue_cmd_scope(pair: Pair<Rule>, filename: &str) -> Result<ScopedName, P
     })
 }
 
-/// Parse `cue_cmd_args` into a `Vec<CueArgToken>`.
+type LineCol = (usize, usize);
+
+/// Parse `cue_cmd_args` into `CueArgToken`s paired with each argument's start position.
 ///
 /// grammar.pest:
 /// `cue_cmd_args = { lparen ~ s ~ cue_arg_list? ~ s ~ rparen }`
@@ -432,38 +447,48 @@ fn parse_cue_cmd_scope(pair: Pair<Rule>, filename: &str) -> Result<ScopedName, P
 ///
 /// Since `cue_arg_list` and `cue_arg` are silent rules, the inner pairs of
 /// `cue_cmd_args` directly contain the matched argument rules.
-fn parse_cue_cmd_args(pair: Pair<Rule>, filename: &str) -> Result<Vec<CueArgToken>, ParseError> {
+fn parse_cue_cmd_args(
+    pair: Pair<Rule>,
+    filename: &str,
+) -> Result<Vec<(CueArgToken, LineCol)>, ParseError> {
     let mut tokens = Vec::new();
 
     for inner in pair.into_inner() {
+        let start = inner.line_col();
         match inner.as_rule() {
             Rule::cue_arg_at_ref => {
                 // cue_arg_at_ref = { at ~ id }
                 for id_pair in inner.into_inner() {
                     if id_pair.as_rule() == Rule::id {
-                        tokens.push(CueArgToken::AtRef(id_pair.as_str().to_string()));
+                        tokens.push((CueArgToken::AtRef(id_pair.as_str().to_string()), start));
                     }
                 }
             }
             Rule::cue_arg_var => {
                 if let Some((name, scope)) = parse_dyn_name(inner, filename)? {
-                    tokens.push(CueArgToken::Var { name, scope });
+                    tokens.push((CueArgToken::Var { name, scope }, start));
                 }
             }
             Rule::number_literal => {
-                tokens.push(match number_value(&inner, filename)? {
-                    Number::Integer(i) => CueArgToken::Integer(i),
-                    Number::Float(f) => CueArgToken::Float(f),
-                });
+                tokens.push((
+                    match number_value(&inner, filename)? {
+                        Number::Integer(i) => CueArgToken::Integer(i),
+                        Number::Float(f) => CueArgToken::Float(f),
+                    },
+                    start,
+                ));
             }
             Rule::string_contents => {
-                tokens.push(CueArgToken::StringLiteral(inner.as_str().to_string()));
+                tokens.push((
+                    CueArgToken::StringLiteral(inner.as_str().to_string()),
+                    start,
+                ));
             }
             Rule::string_blank => {
-                tokens.push(CueArgToken::StringLiteral(String::new()));
+                tokens.push((CueArgToken::StringLiteral(String::new()), start));
             }
             Rule::cue_arg_id => {
-                tokens.push(CueArgToken::Ident(inner.as_str().to_string()));
+                tokens.push((CueArgToken::Ident(inner.as_str().to_string()), start));
             }
             _ => {}
         }

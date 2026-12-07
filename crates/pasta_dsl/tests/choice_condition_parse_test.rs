@@ -165,3 +165,88 @@ fn malformed_condition_is_a_syntax_error() {
         Err(pasta_dsl::ParseError::SyntaxError { .. })
     ));
 }
+
+fn select_args(line: &str) -> Vec<CueArgToken> {
+    let file = parse_str(&format!("＊メニュー\n　{line}\n"), "test.pasta").unwrap();
+    for item in &file.items {
+        if let FileItem::GlobalSceneScope(scene) = item {
+            for local in &scene.local_scenes {
+                for li in &local.items {
+                    if let LocalSceneItem::CueCommand(node) = li {
+                        return node.args.clone();
+                    }
+                }
+            }
+        }
+    }
+    panic!("no cue command in {line}");
+}
+
+#[test]
+fn select_accepts_a_scene_name_as_second_argument() {
+    assert_eq!(
+        select_args("！select（２００００、時間切れ）"),
+        vec![
+            CueArgToken::Integer(20000),
+            CueArgToken::Ident("時間切れ".into())
+        ]
+    );
+    assert_eq!(
+        select_args("！select（２００００、「時間切れ」）"),
+        vec![
+            CueArgToken::Integer(20000),
+            CueArgToken::StringLiteral("時間切れ".into())
+        ]
+    );
+    assert_eq!(
+        select_args("!select(20000, 時間切れ)"),
+        vec![
+            CueArgToken::Integer(20000),
+            CueArgToken::Ident("時間切れ".into())
+        ]
+    );
+    assert_eq!(
+        select_args("!select(20000,「時間切れ」)"),
+        vec![
+            CueArgToken::Integer(20000),
+            CueArgToken::StringLiteral("時間切れ".into())
+        ]
+    );
+    assert_eq!(select_args("！select（２００００）").len(), 1);
+    assert_eq!(select_args("！select（＄x、時間切れ、＄y）").len(), 3);
+}
+
+#[test]
+fn second_argument_of_other_commands_is_not_checked() {
+    assert_eq!(select_args("！wait（１、２）").len(), 2);
+}
+
+#[test]
+fn select_second_argument_that_is_not_a_name_is_a_syntax_error() {
+    for arg in ["２", "＄x", "＄＊x", "＠名前", "「」"] {
+        let src = format!("＊メニュー\n　！select（２００００、{arg}）\n");
+        match parse_str(&src, "test.pasta") {
+            Err(pasta_dsl::ParseError::SyntaxError {
+                line,
+                column,
+                message,
+                ..
+            }) => {
+                assert_eq!((line, column), (2, 16), "{arg}");
+                assert!(
+                    message.contains(
+                        "`！select` の 2 つ目の引数には時間切れの飛び先のシーンの名前を書きます"
+                    ),
+                    "{message}"
+                );
+            }
+            other => panic!("{arg}: expected SyntaxError, got {other:?}"),
+        }
+    }
+    match parse_str("＊メニュー\n　!select(1, 2)\n", "test.pasta") {
+        Err(pasta_dsl::ParseError::SyntaxError { line, column, .. }) => {
+            assert_eq!((line, column), (2, 13));
+        }
+        other => panic!("expected SyntaxError, got {other:?}"),
+    }
+}
