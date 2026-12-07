@@ -372,10 +372,10 @@ end
 ---
 --- 検索レベル:
 --- L1: current_scene[key] 完全一致（全モード共通）
---- L2: ローカル辞書前方一致（word: search_word(key, scene_name)、scene/expr: SCENE.search(key, scene_name)）
+--- L2: ローカル辞書（word: 前方一致の search_word(key, scene_name)、scene/expr: how とモードどおりの SCENE.search(key, scene_name)）
 --- L3: self[key] function型のみ（ACT_IMPL・SHIORI_ACT_IMPL の継承チェーン。全モード共通）
 --- L4: GLOBAL[key] 完全一致（全モード共通）
---- L5: グローバル辞書前方一致（word: search_word(key, nil)、scene/expr: SCENE.search(key, nil)）
+--- L5: グローバル辞書（word: 前方一致の search_word(key, nil)、scene/expr: how とモードどおりの SCENE.search(key, nil)）
 --- @pasta_search は呼び出し毎に pcall(require) で取得し、取得できないときは全モードで L2・L5 をスキップする
 --- （scene/expr モードの SCENE.search も内部で @pasta_search を使う）
 ---
@@ -688,7 +688,6 @@ end
 ---
 --- キーに対応するハンドラー関数を検索して返す（実行しない）。
 --- find_handler("scene", key) に委譲する。
---- コルーチン化は呼び出し元 SCENE.co_exec の責務。
 ---
 --- @param self Act アクションオブジェクト
 --- @param key string 検索キー（シーン名/関数名）
