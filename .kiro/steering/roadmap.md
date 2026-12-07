@@ -424,6 +424,8 @@ Opus
 
 スキル `/release` が段 3 の手順 0 で読む（`.claude/skills/release/procedure.md`）。「次の版の更新のときに」と申し送る事は、ここへ 1 項目で足す。項目の頭に、書いたときの最新の版を「`v{その版}` の後」の形で書く（その版より後のリリースが済んだら、済んだものとして読み飛ばされる。消すのは、次に roadmap を触る PR）。版の更新の 7 ファイルの外を触る仕事は、ここへ書かずに、リリースの前に別の PR で片づける（残っていると `/release` は段 3 で止まる）。
 
+- `v0.6.6` の後: `choice-condition-timeout`（PR #　）は互換の無い変更。見どころの「動きが変わる点」に、`！select` の時間が秒からミリ秒に変わったことを前後の例で載せる（`！select（１０）` → `！select（１００００）`、`act:choice_timeout(10)` → `act:choice_timeout(10000)`）。見どころの候補は、選択肢の行の条件（`＠？手を振る「手を振ってみる」　＆＄＊数≧３`）と時間切れの飛び先（`！select（１００００、時間切れ）`）。
+
 ## Specs (dependency order)
 
 - [ ] shiori4-v4-host -- 版 4 に本格対応する Rust の土台。ホストのテーブルを受け、アクタースレッドからの `host->request` を SHIORI のスレッドへ中継する。post（SSTP に揃えた `SEND`＋`Script`・`Option: nobreak`、`NOTIFY`）と `Tag` の Rust の側、unload での無効化、ホストの `log` への転送、Lua への低い入口と「版 4 で読まれた」の印（キックの即時化は、0.5.0 の `debug-mcp-runtime` がキックを消したので要らない）。取り決めの正本は shiori4 の `abi-conventions`・`host-protocol`（2026-10-23 起票。2 段の 2 段目。同じ日の棚卸で、Lua と DSL の口を `shiori4-v4-lua-api` へ分けた）。版は未定（ノベルと同じリリースにする理由は、2026-11-20 の再測定で無くなった）。`debug-mcp-runtime` と同じウェーブに置かない（`actor/`・`shiori.rs` のキックの道を共有する。あちらは 2026-11-03 に入った）。Dependencies: none（`shiori4-v3-portable`・`ponytail-shiori`・`debug-mcp-runtime` は入った）
