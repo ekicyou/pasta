@@ -252,7 +252,7 @@ cue_arg_id       = @{ (!(space_chars | "(" | ")" | "\u{FF08}" | "\u{FF09}" | ","
 // ################################################# choice
 question_marker = _{ "？" | "?" }
 choice_label    =  { slfence_ja1 ~ string_contents ~ strclose }
-choice_line     =  { pad ~ word_marker ~ question_marker ~ id ~ choice_label? ~ or_comment_eol }
+choice_line     =  { pad ~ word_marker ~ question_marker ~ id ~ choice_label? ~ (s ~ attr+)? ~ or_comment_eol }
 
 // ################################################# code_block
 code_block    =  { code_open ~ code_contents ~ code_close }

@@ -128,22 +128,179 @@ describe("ACT - choice() の scope", function()
 end)
 
 -- ============================================================================
+-- 条件つきの選択肢（評価の口は代役。実物の評価は scene_condition_e2e_test.rs）
+-- ============================================================================
+
+local MET = { met = true }
+local UNMET = { met = false }
+
+local calls = {}
+local STUB_SEARCH = {
+    choice_conds_met = function(_, conds, target, var, save)
+        calls[#calls + 1] = { conds = conds, target = target, var = var, save = save }
+        return conds.met
+    end,
+}
+
+--- 前のスイートの差し替えに左右されないよう、テストの間だけ評価の口を代役にする
+local function case(name, body)
+    test(name, function()
+        local saved = package.loaded["@pasta_search"]
+        package.loaded["@pasta_search"] = STUB_SEARCH
+        calls = {}
+        local ok, err = pcall(body)
+        package.loaded["@pasta_search"] = saved
+        if not ok then error(err, 0) end
+    end)
+end
+
+local function new_act()
+    return require("pasta.act").new(create_mock_actors())
+end
+
+local function raised_by_build(act)
+    local ok, err = pcall(act.build, act)
+    expect(ok):toBe(false)
+    expect(require("pasta.failure").is_raised(err)):toBe(true)
+    return err
+end
+
+describe("ACT - choice() の条件", function()
+    case("条件に合えば今までどおり積む", function()
+        local act = new_act()
+        act:choice("手を振る", "手を振ってみる", MET)
+        expect(#act.token):toBe(1)
+        expect(act.token[1].target):toBe("手を振る")
+        expect(act._choice_unmet):toBe(nil)
+    end)
+
+    case("条件に外れたら積まずに外した飛び先を書いた順に控え、self を返す", function()
+        local act = new_act()
+        local returned = act:choice("手を振る", "手を振ってみる", UNMET)
+        act:choice("帰る", nil, UNMET)
+        expect(returned):toBe(act)
+        expect(#act.token):toBe(0)
+        expect(#act._choice_unmet):toBe(2)
+        expect(act._choice_unmet[1]):toBe("手を振る")
+        expect(act._choice_unmet[2]):toBe("帰る")
+    end)
+
+    case("評価の口へ条件・飛び先・act.var・act.save を渡す", function()
+        local act = new_act()
+        act:choice("a", nil, MET)
+        expect(#calls):toBe(1)
+        expect(calls[1].conds):toBe(MET)
+        expect(calls[1].target):toBe("a")
+        expect(calls[1].var):toBe(act.var)
+        expect(calls[1].save):toBe(act.save)
+    end)
+
+    case("条件の無い選択肢は評価しない", function()
+        local act = new_act()
+        act:choice("a", "表示")
+        expect(#calls):toBe(0)
+        expect(#act.token):toBe(1)
+    end)
+end)
+
+describe("ACT - build() の選択肢の条件漏れ", function()
+    case("全部外れた出力は条件漏れで止める（主語は外した飛び先を書いた順に）", function()
+        local act = new_act()
+        act:talk({ name = "さくら" }, "どうする？")
+        act:choice("手を振る", nil, UNMET)
+        act:choice("帰る", nil, UNMET)
+        local err = raised_by_build(act)
+        local FAILURE = require("pasta.failure")
+        expect(err.label):toBe(FAILURE.LABEL.SCENE_UNMET)
+        expect(err.subject):toBe("＠？手を振る・帰る")
+        expect(act._choice_unmet):toBe(nil)
+    end)
+
+    case("条件の無い選択肢が残れば止めない", function()
+        local act = new_act()
+        act:choice("手を振る", nil, UNMET)
+        act:choice("帰る", "帰る")
+        local tokens = act:build()
+        expect(tokens ~= nil):toBe(true)
+        expect(act._choice_unmet):toBe(nil)
+    end)
+
+    case("選択肢の無い出力では止めない", function()
+        local act = new_act()
+        act:talk({ name = "さくら" }, "こんにちは")
+        expect(act:build() ~= nil):toBe(true)
+    end)
+
+    case("チェイントークで分かれた出力は build ごとに数える", function()
+        local act = new_act()
+        act:choice("a", nil, UNMET)
+        act:choice("b", nil, MET)
+        expect(act:build() ~= nil):toBe(true)
+
+        act:talk({ name = "さくら" }, "続き")
+        expect(act:build() ~= nil):toBe(true)
+
+        act:choice("c", nil, UNMET)
+        local err = raised_by_build(act)
+        expect(err.subject):toBe("＠？c")
+    end)
+end)
+
+describe("SHIORI_ACT - 外した選択肢は書かなかったときと同じ", function()
+    local function run(with_dropped)
+        local act = require("pasta.shiori.act").new(create_mock_actors())
+        local sakura = act.actors.sakura
+        act:line()
+        act:talk(sakura, "どうする？")
+        act:choice("残る", "残る")
+        if with_dropped then act:choice("手を振る", "手を振ってみる", UNMET) end
+        act:choice("帰る", "帰る")
+        act:line()
+        act:talk(sakura, "またね")
+        return act:build(), act._spoke
+    end
+
+    case("行の閉じ方と台詞の数え方が変わらない", function()
+        local script_a, spoke_a = run(true)
+        local script_b, spoke_b = run(false)
+        expect(script_a):toBe(script_b)
+        expect(spoke_a):toBe(spoke_b)
+    end)
+
+    case("台詞の数え方（BUILDER.speaks）も変わらない", function()
+        local BUILDER = require("pasta.shiori.sakura_builder")
+        local function speaks(with_dropped)
+            local act = new_act()
+            act:choice("残る", "残る")
+            if with_dropped then act:choice("手を振る", nil, UNMET) end
+            return BUILDER.speaks(act:build())
+        end
+        expect(speaks(true)):toBe(speaks(false))
+    end)
+end)
+
+-- ============================================================================
 -- act:choice_timeout
 -- ============================================================================
 
 describe("ACT - choice_timeout()", function()
-    test("秒数を指定して構造化トークンを蓄積する", function()
+    test("ミリ秒と飛び先とシーン名をトークンに積む", function()
         local ACT = require("pasta.act")
         local act = ACT.new(create_mock_actors())
+        act:init_scene({ __global_name__ = "メイン" })
 
-        act:choice_timeout(5)
+        act:choice_timeout(20000, "時間切れ")
 
         expect(#act.token):toBe(1)
-        expect(act.token[1].type):toBe("choice_timeout")
-        expect(act.token[1].seconds):toBe(5)
+        local token = act.token[1]
+        expect(token.type):toBe("choice_timeout")
+        expect(token.ms):toBe(20000)
+        expect(token.target):toBe("時間切れ")
+        expect(token.scope):toBe("メイン")
+        expect(token.seconds):toBe(nil)
     end)
 
-    test("seconds が nil の場合はそのまま nil を保持する", function()
+    test("ミリ秒も飛び先も nil ならそのまま nil を保持し、シーンの外では scope も nil", function()
         local ACT = require("pasta.act")
         local act = ACT.new(create_mock_actors())
 
@@ -151,19 +308,21 @@ describe("ACT - choice_timeout()", function()
 
         expect(#act.token):toBe(1)
         expect(act.token[1].type):toBe("choice_timeout")
-        expect(act.token[1].seconds):toBe(nil)
+        expect(act.token[1].ms):toBe(nil)
+        expect(act.token[1].target):toBe(nil)
+        expect(act.token[1].scope):toBe(nil)
     end)
 
-    test("さくらスクリプト文字列を含まず構造化データのみ保持する", function()
+    test("飛び先が文字列でも nil でもなければ Lua のエラー", function()
         local ACT = require("pasta.act")
         local act = ACT.new(create_mock_actors())
 
-        act:choice_timeout(10)
-
-        local token = act.token[1]
-        local field_count = 0
-        for _ in pairs(token) do field_count = field_count + 1 end
-        expect(field_count):toBe(2) -- type, seconds のみ
+        for _, bad in ipairs({ 1, true, {} }) do
+            local ok, err = pcall(act.choice_timeout, act, 10, bad)
+            expect(ok):toBe(false)
+            expect(tostring(err):find("act:choice_timeout: target must be a string", 1, true)):toBeTruthy()
+        end
+        expect(#act.token):toBe(0)
     end)
 
     test("メソッドチェーン用に self を返す", function()

@@ -329,8 +329,14 @@ end
 --- @param self Act アクションオブジェクト
 --- @param target string 選択肢のジャンプ先
 --- @param display string|nil 表示テキスト（nilの場合targetを使用）
+--- @param conds table|nil 生成だけが渡す条件の項目の並び。外れたら積まずに self._choice_unmet へ飛び先を控える
 --- @return Act self メソッドチェーン用
-function ACT_IMPL.choice(self, target, display)
+function ACT_IMPL.choice(self, target, display, conds)
+    if conds and not require("@pasta_search"):choice_conds_met(conds, target, self.var, self.save) then
+        self._choice_unmet = self._choice_unmet or {}
+        table.insert(self._choice_unmet, target)
+        return self
+    end
     -- scope: 選択肢を出した時点の実行中のグローバルシーン名（シーンの外なら nil）
     local scope = self.current_scene and self.current_scene.__global_name__
     table.insert(self.token, { type = "choice", target = target, display = display or target, scope = scope })
@@ -339,10 +345,15 @@ end
 
 --- 選択肢タイムアウトトークン蓄積（構造化データのみ、さくらスクリプト非依存）
 --- @param self Act アクションオブジェクト
---- @param seconds number|nil タイムアウト秒数（nilの場合は引数なし）
+--- @param ms number|nil タイムアウトのミリ秒（nilの場合は 0）
+--- @param target string|nil 時間切れの飛び先のシーン名
 --- @return Act self メソッドチェーン用
-function ACT_IMPL.choice_timeout(self, seconds)
-    table.insert(self.token, { type = "choice_timeout", seconds = seconds })
+function ACT_IMPL.choice_timeout(self, ms, target)
+    if target ~= nil and type(target) ~= "string" then
+        error("act:choice_timeout: target must be a string", 2)
+    end
+    local scope = self.current_scene and self.current_scene.__global_name__
+    table.insert(self.token, { type = "choice_timeout", ms = ms, target = target, scope = scope })
     return self
 end
 
@@ -643,10 +654,22 @@ local function is_all_empty_raw_script(tokens)
     return true
 end
 
+local function has_choice(tokens)
+    for _, t in ipairs(tokens) do
+        if t.type == "choice" then return true end
+    end
+    return false
+end
+
 --- トークン取得とリセット（グループ化・統合済み）
 --- @param self Act アクションオブジェクト
 --- @return table[]|nil グループ化されたトークン配列、またはnil（トークン0件時・すべて空の raw_script の時）
 function ACT_IMPL.build(self)
+    local unmet = self._choice_unmet
+    self._choice_unmet = nil
+    if unmet and not has_choice(self.token) then
+        FAILURE.raise({ label = FAILURE.LABEL.SCENE_UNMET, subject = "＠？" .. table.concat(unmet, "・") })
+    end
     PILLAR.settle(self)
     local tokens = self.token
     self.token = {}

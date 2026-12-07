@@ -354,12 +354,29 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
         let target_lit = StringLiteralizer::literalize_with_span(&choice.target, &choice.span)?;
         let display_lit = StringLiteralizer::literalize_with_span(display, &choice.span)?;
         let out_line_before = self.out_line();
-        self.writeln(&format!("act:choice({}, {})", target_lit, display_lit))?;
+        let mut items = Vec::with_capacity(choice.conds.len());
+        for a in &choice.conds {
+            let key = StringLiteralizer::literalize_with_span(&a.key, &a.span)?;
+            match &a.body {
+                AttrBody::Cond { op, value } => items.push(cond_item(&key, op, value)?),
+                AttrBody::Flag => items.push(flag_item(&key)),
+                AttrBody::Decl(_) => {}
+            }
+        }
+        let conds = if items.is_empty() {
+            String::new()
+        } else {
+            format!(", {{ {} }}", items.join(", "))
+        };
+        self.writeln(&format!(
+            "act:choice({}, {}{})",
+            target_lit, display_lit, conds
+        ))?;
         self.record_span_since(out_line_before, choice.span);
         Ok(())
     }
 
-    /// Generate `act:choice_timeout(seconds)` or `act:choice_timeout(nil)` for `!select` cue command.
+    /// Generate `act:choice_timeout(ms[, "target"])` or `act:choice_timeout(nil)` for `!select` cue command.
     ///
     /// Records the cue command's `.pasta` [`Span`](pasta_dsl::parser::Span) against
     /// the single output line it emits, via `record_span_since`.
@@ -375,8 +392,15 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
             Some(CueArgToken::Float(f)) => (*f + 0.0).to_string(),
             _ => "nil".to_string(),
         };
+        let target = match cmd.args.get(1) {
+            Some(CueArgToken::Ident(s) | CueArgToken::StringLiteral(s)) => format!(
+                ", {}",
+                StringLiteralizer::literalize_with_span(s, &cmd.span)?
+            ),
+            _ => String::new(),
+        };
         let out_line_before = self.out_line();
-        self.writeln(&format!("act:choice_timeout({})", arg))?;
+        self.writeln(&format!("act:choice_timeout({}{})", arg, target))?;
         self.record_span_since(out_line_before, cmd.span);
         Ok(())
     }
@@ -491,13 +515,8 @@ fn append_set_scene_attrs(
                 attr_value_literal(v)?
             ),
             AttrBody::Decl(v) => format!("{{ key = {}, value = {} }}", key, attr_value_literal(v)?),
-            AttrBody::Cond { op, value } => format!(
-                "{{ key = {}, op = \"{}\", value = {} }}",
-                key,
-                op.as_str(),
-                attr_value_literal(value)?
-            ),
-            AttrBody::Flag => format!("{{ key = {} }}", key),
+            AttrBody::Cond { op, value } => cond_item(&key, op, value)?,
+            AttrBody::Flag => flag_item(&key),
         });
     }
     // 受け継ぎと畳みの後の並びなので、受け継いだ重み＋シーンの順番もここで両方見える
@@ -515,6 +534,25 @@ fn append_set_scene_attrs(
         items.join(", ")
     ));
     Ok(())
+}
+
+/// 条件の項目 `{ key = …, op = "…", value = … }`。シーンの属性と選択肢の行で共有する。
+fn cond_item(
+    key: &str,
+    op: &pasta_dsl::parser::CmpOp,
+    value: &AttrValue,
+) -> Result<String, TranspileError> {
+    Ok(format!(
+        "{{ key = {}, op = \"{}\", value = {} }}",
+        key,
+        op.as_str(),
+        attr_value_literal(value)?
+    ))
+}
+
+/// フラグの項目 `{ key = … }`。
+fn flag_item(key: &str) -> String {
+    format!("{{ key = {} }}", key)
 }
 
 /// エラーの文に出す、書いたままの値（引用した文字列は `「」` ごと）

@@ -631,6 +631,16 @@ local function put_break(buffer, column, tag)
     next_column(column, 1)
 end
 
+--- 選択肢の制限時間のミリ秒を 0 へ向けて切り捨てた整数にする（数でない・NaN・無限は 0）
+--- @param ms any
+--- @return integer
+local function timeout_ms(ms)
+    if type(ms) ~= "number" or ms ~= ms or ms == math.huge or ms == -math.huge then
+        return 0
+    end
+    return ms >= 0 and math.floor(ms) or math.ceil(ms)
+end
+
 --- actorグループ内の単一トークンをさくらスクリプト文字列へ変換する
 --- @param actor table|nil グループの発言アクター
 --- @param inner table グループ内トークン
@@ -659,8 +669,7 @@ local function inner_token_to_string(actor, inner, column, line_newlines, ends)
     elseif inner_type == "choice" then
         return choice_to_script(inner)
     elseif inner_type == "choice_timeout" then
-        local ms = inner.seconds and math.floor(inner.seconds * 1000) or 0
-        return "\\![set,choicetimeout," .. ms .. "]"
+        return string.format("\\![set,choicetimeout,%d]", timeout_ms(inner.ms))
     end
     return ""
 end
@@ -765,6 +774,23 @@ function BUILDER.speaks(groups)
         end
     end
     return false
+end
+
+--- まとめたトークン列の最後の choice_timeout トークン。選択肢が 1 つも無ければ nil
+--- @param groups table[] グループ化されたトークン配列（ACT_IMPL.build の戻り値）
+--- @return table|nil
+function BUILDER.last_choice_timeout(groups)
+    local has_choice, last = false, nil
+    for _, token in ipairs(groups) do
+        for _, inner in ipairs(token.type == "actor" and token.tokens or {}) do
+            if inner.type == "choice" then
+                has_choice = true
+            elseif inner.type == "choice_timeout" then
+                last = inner
+            end
+        end
+    end
+    return has_choice and last or nil
 end
 
 --- 組み立ての文脈（無ければ瞬間の命令を出す文脈を作る）

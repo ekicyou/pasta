@@ -112,7 +112,7 @@ VM（`PastaLuaRuntime` を内包する `PastaShiori`）は `!Send` であり、�
 | `pasta.shiori.entry` | グローバルの `SHIORI` 表（`load`・`request`・`unload`）。`GLOBAL.close_ghost`（`GLOBAL["ゴースト終了"]`）・`GLOBAL.pause_auto_talk`（`GLOBAL["自動トーク停止"]`）・`GLOBAL.resume_auto_talk`（`GLOBAL["自動トーク再開"]`）も登録する |
 | `pasta.shiori.event` | `EVENT.fire`（振り分けとコルーチンの再開）と、ハンドラが無いときの `EVENT.no_entry` |
 | `pasta.shiori.event.register` | `REG`。依存を持たない表で、生のキーには代入したハンドラ（鎖の底）だけを置く。鎖はモジュールのローカル変数 `chains` に持ち、登録の口 `REG:register(id, fn)` はメタテーブルの `__index` から、`EVENT.fire` が鎖の写しを取る口は `getmetatable(REG).handlers(id)` から引く（`REG.handlers` からは見えない）。`REG.register` に代入すると、生のキーが先に引かれて登録の口が隠れる |
-| `pasta.shiori.event.boot`・`pasta.shiori.event.choice_select`・`pasta.shiori.event.second_change`・`pasta.shiori.event.mouse` | 既定ハンドラ（OnBoot・OnChoiceSelectEx・OnSecondChange・OnMouseDoubleClick・OnMouseMove）を `REG` に登録する。`pasta.shiori.event.mouse` は、つつき・撫でのショートカットの候補の名前・アクター名の解決・撫での判定も持つ |
+| `pasta.shiori.event.boot`・`pasta.shiori.event.choice_select`・`pasta.shiori.event.choice_timeout`・`pasta.shiori.event.second_change`・`pasta.shiori.event.mouse` | 既定ハンドラ（OnBoot・OnChoiceSelectEx・OnChoiceTimeout・OnSecondChange・OnMouseDoubleClick・OnMouseMove）を `REG` に登録する。`pasta.shiori.event.mouse` は、つつき・撫でのショートカットの候補の名前・アクター名の解決・撫での判定も持つ |
 | `pasta.shiori.event.virtual_dispatcher` | 仮想イベント（OnHour・OnTalk）の判定と発行 |
 | `pasta.shiori.clock` | SSP の仮想時刻と OS の時計のずれ・時刻の飛びを持つ時計。合図の判定・仮想時刻の読み取り・ずれを足した時刻と日付・飛びを差し引いた時計 |
 | `pasta.shiori.event.callback` | 非同期トークのコールバック待ちの登録・ルーティング・タイムアウトの掃引 |
@@ -418,6 +418,7 @@ pasta.shiori.entry
   │     │  pasta.store・pasta.shiori.event.callback・pasta.baseware
   │     ├→ pasta.shiori.event.boot           REG.OnBoot を登録
   │     ├→ pasta.shiori.event.choice_select  REG.OnChoiceSelectEx を登録
+  │     ├→ pasta.shiori.event.choice_timeout REG.OnChoiceTimeout を登録
   │     ├→ pasta.shiori.event.second_change  REG.OnSecondChange を登録
   │     │     └→ pasta.shiori.event.virtual_dispatcher
   │     ├→ pasta.shiori.event.mouse          REG.OnMouseDoubleClick・REG.OnMouseMove を登録
@@ -430,6 +431,7 @@ pasta.shiori.entry
   ├→ pasta.shiori.res
   ├→ pasta.cue_state                       出口の CUE_STATE.commit_returned
   ├→ pasta.pillar                          出口の PILLAR.commit_returned
+  ├→ pasta.choice_timeout                  出口の CHOICE_TIMEOUT.commit_returned
   └→ pasta.global                            close_ghost・ゴースト終了・pause_auto_talk・自動トーク停止・resume_auto_talk・自動トーク再開 を追加
 ```
 
@@ -440,7 +442,7 @@ pasta.shiori.entry
 | 関数 | 動作 |
 | ---- | ---- |
 | `SHIORI.load(hinst, load_dir)` | 何もせず `true` を返す |
-| `SHIORI.request(req)` | `STOP.clear()` で前の要求の控えを空にしてから、`xpcall` の中で `EVENT.fire(req)` を呼ぶ。エラーは、文字列なら最初の 1 行を、そうでなければ `nil` を理由にし、控え（`STOP.take()`・`STOP.take_handler()`）と一緒に `STOP.response` に渡す。表記の応答が返ればそれを、`nil` なら `RES.err` で 500 応答を返す（`nil` の理由は `"Unknown error"` になる。[止まるエラーの控えと応答](#止まるエラーの控えと応答)）。どの応答も 1 つの出口を通り、返す前に `CUE_STATE.commit_returned(req, 応答)` が、その要求で控えた残る命令の値のうち、NOTIFY でない要求の 200 の本文に入ったもの（タグを出さない値だけの控えは 200・204）だけを確定し、控えを空にする（[ト書きの出力](talk-output.md#ト書きの出力)）。続けて `PILLAR.commit_returned(req, 応答)` が、着いたシーンの柱を確定か取り消しにする（[柱](talk-output.md#柱)） |
+| `SHIORI.request(req)` | `STOP.clear()` で前の要求の控えを空にしてから、`xpcall` の中で `EVENT.fire(req)` を呼ぶ。エラーは、文字列なら最初の 1 行を、そうでなければ `nil` を理由にし、控え（`STOP.take()`・`STOP.take_handler()`）と一緒に `STOP.response` に渡す。表記の応答が返ればそれを、`nil` なら `RES.err` で 500 応答を返す（`nil` の理由は `"Unknown error"` になる。[止まるエラーの控えと応答](#止まるエラーの控えと応答)）。どの応答も 1 つの出口を通り、返す前に `CUE_STATE.commit_returned(req, 応答)` が、その要求で控えた残る命令の値のうち、NOTIFY でない要求の 200 の本文に入ったもの（タグを出さない値だけの控えは 200・204）だけを確定し、控えを空にする（[ト書きの出力](talk-output.md#ト書きの出力)）。続けて `PILLAR.commit_returned(req, 応答)` が、着いたシーンの柱を確定か取り消しにする（[柱](talk-output.md#柱)）。最後に `CHOICE_TIMEOUT.commit_returned(req, 応答)` が、時間切れの飛び先を確定か消去にする（[時間切れの飛び先の記憶](internal-modules.md#時間切れの飛び先の記憶pastachoice_timeout)） |
 | `SHIORI.unload()` | 何もしない |
 
 `EVENT.fire(req)` は、振り分けの前に `BASEWARE.observe(req)` を呼ぶ。これは `basewareversion` のときだけ、その Reference0（版）・Reference1（名前）を `pasta.save` の `pasta_baseware_version`・`pasta_baseware_name` に書く。振り分けは変えない（判定の関数は [pasta.baseware](../lua/modules/pasta-baseware.md)）。振り分けは次の順である。
@@ -456,6 +458,7 @@ pasta.shiori.entry
 | -------- | ---- |
 | `REG.OnBoot` | `SCENE.co_exec(act, act.req.id)`。シーン関数フォールバックと同じ |
 | `REG.OnChoiceSelectEx` | イベント名のシーン → 選択 ID のローカルシーン → グローバルシーンの順に探す（表の下の手順） |
+| `REG.OnChoiceTimeout` | 覚えた時間切れの飛び先のローカルシーン → グローバルシーンの順に探し、飛び先が無ければイベント名のシーンを探す（表の下の手順） |
 | `REG.OnMouseDoubleClick` | `act.req.reference[3]`（スコープ番号）からアクター名を、`act.req.reference[4]`（部位）を部位として、ショートカットの 1〜8 段の名前を上から `SCENE.co_exec_exact` で探し、最初に見つかったコルーチンを返す。無ければ `SCENE.co_exec(act, "OnMouseDoubleClick")`。抑止は見ない |
 | `REG.OnMouseMove` | 撫での判定（`check_stroke`）を毎回回す。撫でたと決めた回だけ、アクター名を引いて 1〜8 段を `SCENE.co_exec_exact` で探し、見つかればそのコルーチンを返す。それ以外は `SCENE.co_exec(act, "OnMouseMove")` |
 | `REG.OnSecondChange` | `CALLBACK.sweep` → `virtual_dispatcher.dispatch` → `CLOCK.take_probe` の順に試す（手順は [仮想時刻の時計](#仮想時刻の時計pastashioriclock)） |
@@ -463,19 +466,26 @@ pasta.shiori.entry
 ```text
 REG.OnChoiceSelectEx
  1. SCENE.co_exec(act, "OnChoiceSelectEx") があればそれ
- 2. 探索範囲の親を決める
-      act.req.reference[2]（\q の 3 番目の引数。選択肢を出したグローバルシーンの登録名）が
-      文字列で、SCENE.get_global_table で引ける → それ
-      そうでなければ                               → STORE.last_global_scene
- 3. 選択 ID（act.req.reference[1]）を SCENE.search(選択 ID, 親, act) で探す
-    無ければ SCENE.search(選択 ID, nil, act) でグローバルシーンを探す
+ 2. CHOICE_ROUTE.route(act, act.req.reference[1], act.req.reference[2], "OnChoiceSelectEx")
+      （選択 ID と、\q の 3 番目の引数。選択肢を出したグローバルシーンの登録名）
+
+REG.OnChoiceTimeout
+ 1. CHOICE_TIMEOUT.take() で覚えた飛び先を取り出す（取り出すと消える）
+ 2. 飛び先があれば CHOICE_ROUTE.route(act, 飛び先, 覚えたグローバルシーン名, "OnChoiceTimeout")
+    （nil でも 3 へは進まない）
+ 3. 無ければ SCENE.co_exec(act, "OnChoiceTimeout")
+
+CHOICE_ROUTE.route(act, 名前, 親, 主語)
+ 1. 親が文字列で、SCENE.get_global_table で引ける → それ
+    そうでなければ                               → STORE.last_global_scene
+ 2. SCENE.search(名前, 親, act) で探し、無ければ SCENE.search(名前, nil, act) でグローバルシーンを探す
     見つかった関数をコルーチンに包んで返す
- 4. どちらも見つからない
-      どちらかが "unmet" → FAILURE.raise で SCENE_UNMET（対象 OnChoiceSelectEx ＞選択 ID）
+ 3. どちらも見つからない
+      どちらかが "unmet" → FAILURE.raise で SCENE_UNMET（対象 主語 ＞名前）
       名前が無いだけ     → nil（204）
 ```
 
-- `OnChoiceSelectEx` が検索を直接呼ぶのは、`SCENE.co_exec` が親のグローバルシーンを渡せないためである。
+- `CHOICE_ROUTE.route` が検索を直接呼ぶのは、`SCENE.co_exec` が親のグローバルシーンを渡せないためである。
 - 撫での判定には、部位・スコープ番号・なめらかな時計の時刻（`CLOCK.steady(act.req)` に `act.req.date.ns` を足した小数の秒）と、`virtual_dispatcher.is_blocked(act.req.status)` を渡す。判定の状態はモジュールのローカル変数 1 つで、保存しない。
 - `OnSecondChange` の `CALLBACK.sweep(CLOCK.steady(act.req) or os.time(), act.req)` の応答は、期限切れの待機を再開した結果（出力の 200、止まるエラーの表記の 200、または表記を出さない設定での理由付きタイムアウトの 500）の全文であり、`EVENT.fire` が包まずに返す。
 

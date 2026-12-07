@@ -29,9 +29,15 @@ impl super::AnalysisEngine {
                 }
             }
             LocalSceneItem::Choice(choice) => {
-                // 選択肢の部品の色は足さない。行末のコメントだけ
-                if choice.span.is_valid() {
-                    Self::visit_choice_comment(choice, source, tokens);
+                // 名前と見出しの色は足さない。条件はシーンの条件と同じ色で、行末のコメントは最後の条件の後ろ
+                if choice.conds.is_empty() {
+                    if choice.span.is_valid() {
+                        Self::visit_choice_comment(choice, source, tokens);
+                    }
+                } else {
+                    for cond in &choice.conds {
+                        Self::visit_attr(cond, source, tokens);
+                    }
                 }
             }
         }

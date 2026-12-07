@@ -6,10 +6,10 @@
 //! 3. Builds `SceneRegistry` and `WordDefRegistry` from collected data
 //! 4. Constructs `SearchContext` and registers it as `@pasta_search` module
 
+use crate::search::scene_cond::scene_attr_from_item;
 use mlua::{Function, Lua, Result as LuaResult, Table, Value};
 use pasta_core::registry::{
-    CmpOp, SceneAliasTable, SceneAttr, SceneAttrValue, SceneMatchMode, SceneRegistry,
-    WordDefRegistry,
+    SceneAliasTable, SceneAttr, SceneMatchMode, SceneRegistry, WordDefRegistry,
 };
 use std::collections::HashMap;
 
@@ -173,33 +173,6 @@ pub fn collect_scene_attrs(lua: &Lua) -> LuaResult<HashMap<(String, String), Vec
         }
     }
     Ok(out)
-}
-
-/// 倉の 1 項目を 3 種へ写す。`op` があれば条件、`＄` で始まり `op` が無ければフラグ、
-/// それ以外は宣言。値が数・文字列でない、`op` が正規形でないなどは `None`。
-#[allow(clippy::useless_conversion)] // x86 では mlua::Integer が i32
-fn scene_attr_from_item(item: &Table) -> Option<SceneAttr> {
-    let key = match item.get::<Value>("key").ok()? {
-        Value::String(s) => s.to_str().ok()?.to_string(),
-        _ => return None,
-    };
-    let value = match item.get::<Value>("value").ok()? {
-        Value::Nil => None,
-        Value::Integer(i) => Some(SceneAttrValue::Integer(i64::from(i))),
-        Value::Number(n) => Some(SceneAttrValue::from_f64(n)),
-        Value::String(s) => Some(SceneAttrValue::String(s.to_str().ok()?.to_string())),
-        _ => return None,
-    };
-    match item.get::<Value>("op").ok()? {
-        Value::Nil if key.starts_with('＄') => Some(SceneAttr::Flag { key }),
-        Value::Nil => Some(SceneAttr::Decl { key, value: value? }),
-        Value::String(op) => Some(SceneAttr::Cond {
-            key,
-            op: CmpOp::from_normalized(&op.to_str().ok()?)?,
-            value: value?,
-        }),
-        _ => None,
-    }
 }
 
 /// Build SceneRegistry from collected scene data.
@@ -429,42 +402,5 @@ mod tests {
             registration_order(&build_scene_registry(&reversed, &HashMap::new())),
             expected
         );
-    }
-
-    /// 倉の項目の写し: 3 種に写り、写せない項目は None（飛ばされる）
-    #[test]
-    fn test_scene_attr_from_item_maps_three_kinds_and_rejects_bad_items() {
-        let lua = Lua::new();
-        let item = |src: &str| -> Option<SceneAttr> {
-            let t: Table = lua.load(format!("return {src}")).eval().unwrap();
-            scene_attr_from_item(&t)
-        };
-        assert_eq!(
-            item(r#"{ key = "率", value = 2.0 }"#),
-            Some(SceneAttr::Decl {
-                key: "率".into(),
-                value: SceneAttrValue::Integer(2)
-            })
-        );
-        assert_eq!(
-            item(r#"{ key = "＄x", op = "!=", value = "a" }"#),
-            Some(SceneAttr::Cond {
-                key: "＄x".into(),
-                op: CmpOp::Ne,
-                value: SceneAttrValue::String("a".into())
-            })
-        );
-        assert_eq!(
-            item(r#"{ key = "＄x" }"#),
-            Some(SceneAttr::Flag { key: "＄x".into() })
-        );
-        for bad in [
-            r#"{ key = "＄x", op = "≧", value = 1 }"#,
-            r#"{ key = "k", value = {} }"#,
-            r#"{ key = "k" }"#,
-            r#"{ value = 1 }"#,
-        ] {
-            assert_eq!(item(bad), None, "{bad}");
-        }
     }
 }

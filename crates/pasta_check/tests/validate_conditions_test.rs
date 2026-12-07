@@ -103,6 +103,37 @@ fn unassigned_warning_column_points_at_the_condition() {
     assert_eq!((f.line, f.column), (Some(1), Some(4)));
 }
 
+#[test]
+fn unassigned_save_var_in_choice_line_is_warned_where_written() {
+    let report = validate(&[(
+        "dic/a.pasta",
+        text(concat!(
+            "＊会話\n",
+            "　Alice：やあ\n",
+            "　＠？手を振る「手を振ってみる」　＆＄＊数≧３\n",
+            "　＠？帰る　＆＄＊フラグ\n",
+            "　＠？済み　＆＄＊済\n",
+            "＊手を振る\n",
+            "　Alice：ほい\n",
+            "＊帰る\n",
+            "　Alice：では\n",
+            "＊済み\n",
+            "　＄＊済＝1\n",
+            "　Alice：ん\n",
+        )),
+    )]);
+    assert_eq!(
+        condition_findings(&report),
+        vec![
+            unassigned("dic/a.pasta", 3, "数"),
+            unassigned("dic/a.pasta", 4, "フラグ"),
+        ]
+    );
+    let f = &report.findings[0];
+    assert_eq!((f.line, f.column), (Some(3), Some(18)));
+    assert!(!report.has_errors(), "{:?}", report.findings);
+}
+
 fn shadowed(
     path: &str,
     line: u32,

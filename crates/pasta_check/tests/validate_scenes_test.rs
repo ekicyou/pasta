@@ -954,3 +954,44 @@ fn scenes_dropped_by_uppercase_rule_are_not_reported() {
         assert!(report.findings.is_empty(), "{:?}", report.findings);
     }
 }
+
+/// 時間切れの飛び先の注意だけを (行, 列, 分類, 理由) で返す
+fn timeout_findings(text: &str) -> Vec<(u32, u32, Severity, String)> {
+    report_of(TOML, &[("dic/talk.pasta", text)])
+        .findings
+        .into_iter()
+        .filter(|f| f.code == FindingKind::ChoiceTimeoutTargetMissing)
+        .map(|f| (f.line.unwrap(), f.column.unwrap(), f.severity, f.message))
+        .collect()
+}
+
+#[test]
+fn select_timeout_target_missing_is_warning_at_cue_marker() {
+    let text = "＊会話\n  ＠？はい\n  ！select（２００００、無い先）\n\u{3000}！select（１０、「無い先２」）\n  ・はい\n    さくら：あ。\n";
+    let missing = |name: &str| {
+        format!(
+            "`！select` の時間切れの飛び先「{name}」が辞書のシーンにありません（Lua で定義・振り分けていれば問題ありません）"
+        )
+    };
+    assert_eq!(
+        timeout_findings(text),
+        vec![
+            (3, 3, Severity::Warning, missing("無い先")),
+            (4, 2, Severity::Warning, missing("無い先２")),
+        ]
+    );
+}
+
+#[test]
+fn select_timeout_target_found_in_local_global_and_on_scene() {
+    let text = "＊会話\n  ！select（２００００、時間切れ）\n  ！select（２００００、「挨拶」）\n  ！select（２００００、OnTimeout）\n  ！select（１０）\n  ・時間切れ\n    さくら：あ。\n＊挨拶\n  さくら：い。\n＊OnTimeout\n  さくら：う。\n";
+    assert_eq!(timeout_findings(text), vec![]);
+}
+
+#[test]
+fn select_timeout_target_starting_with_on_is_still_looked_up() {
+    let text = "＊会話\n  ！select（２００００、OnNothing）\n";
+    let found = timeout_findings(text);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].3.contains("「OnNothing」"));
+}

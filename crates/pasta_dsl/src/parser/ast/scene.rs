@@ -183,7 +183,7 @@ pub enum LocalSceneItem {
 ///
 /// # grammar.pest 対応
 ///
-/// `choice_line = { pad ~ word_marker ~ question_marker ~ id ~ choice_label? ~ or_comment_eol }`
+/// `choice_line = { pad ~ word_marker ~ question_marker ~ id ~ choice_label? ~ (s ~ attr+)? ~ or_comment_eol }`
 ///
 /// # 例
 ///
@@ -191,12 +191,14 @@ pub enum LocalSceneItem {
 /// |---------|--------|-------|
 /// | `＠？挨拶` | `"挨拶"` | `None` |
 /// | `＠？挨拶「こんにちはを選ぶ」` | `"挨拶"` | `Some("こんにちはを選ぶ")` |
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct ChoiceNode {
     /// ジャンプ先のシーン名（`id`）
     pub target: String,
     /// 任意の表示テキスト（`「」` 内文字列）。省略時 `None`
     pub label: Option<String>,
+    /// 条件とフラグだけ（`AttrBody::Cond`・`Flag`）。宣言は構文エラーで入らない
+    pub conds: Vec<Attr>,
     /// ソース位置
     pub span: Span,
 }

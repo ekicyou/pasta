@@ -774,6 +774,35 @@ async function runTests(): Promise<void> {
     expect(scopeCoversExactly('　＠？はい「はい」 ＃c', '＃c', COMMENT_SCOPE), 'choice trailing comment');
   });
 
+  test('選択肢の行: 見出し・飛び先の後ろの条件を属性の色にする', () => {
+    for (const [line, cond] of [
+      ['　＠？はい「はい」 ＆＄＊数≧３', '＄＊数≧３'],
+      ['　＠？はい「はい」 ＆＄フラグ', '＄フラグ'],
+      ['　＠？はい ＆＄＊数≧３', '＄＊数≧３'],
+      ['　＠？はい ＆＄フラグ', '＄フラグ'],
+      ['　@?yes「y」 &$x>=3', '$x>=3'],
+    ]) {
+      expect(scopeCoversExactly(line, cond, ATTR_SCOPE), `condition body: ${line}`);
+      expect(scopesAt(line, line.includes('＆') ? '＆' : '&').includes('keyword.other.marker.pasta'), `condition marker: ${line}`);
+    }
+    const two = '　＠？はい「はい」 ＆＄a ＆＄＊b＝１ ＃c';
+    expect(scopeCoversExactly(two, '＄a', ATTR_SCOPE), 'first condition');
+    expect(scopeCoversExactly(two, '＄＊b＝１', ATTR_SCOPE), 'second condition');
+    expect(scopeCoversExactly(two, '＃c', COMMENT_SCOPE), 'comment after conditions');
+    expect(scopeCoversExactly('　＠？はい ＆＄a ＃c', '＃c', COMMENT_SCOPE), 'comment after condition without heading');
+    expect(scopeCoversExactly('　＠？はい「はい」 ＆＄a', 'はい', 'keyword.control.pasta'), 'target keeps its color');
+    expect(scopeCoversExactly('　＠？はい「はい」 ＆＄a', '「はい」', STRING_SCOPE), 'heading keeps its color');
+    expect(!hasScope(tokenizeLine('　＠？はい「はい」 ＆朝：１').tokens, ATTR_SCOPE), 'declaration on a choice line is not attribute-colored');
+    expect(!hasScope(tokenizeLine('　＠？はい ＆朝：１').tokens, ATTR_SCOPE), 'declaration after target is not attribute-colored');
+    const plain = '　＠？はい「はい」';
+    expect(!hasScope(tokenizeLine(plain).tokens, ATTR_SCOPE), 'no condition, no attribute color');
+    expect(scopeCoversExactly(plain, 'はい', 'keyword.control.pasta'), 'plain choice target');
+    expect(scopeCoversExactly(plain, '「はい」', STRING_SCOPE), 'plain choice heading');
+    const sel = '　！select（＠x） ＃c';
+    expect(scopeCoversExactly(sel, 'select', 'entity.name.function.cue.pasta'), '！select stays a cue command');
+    expect(!hasScope(tokenizeLine(sel).tokens, 'meta.choice.pasta'), '！select is not a choice line');
+  });
+
   // --- Lua Code Block Tests ---
   test('Luaコードブロック開始の認識', () => {
     const result = tokenizeLine('```lua');

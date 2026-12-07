@@ -32,8 +32,12 @@ fn unassigned(parsed: &[(String, PastaFile)]) -> Vec<Finding> {
                     for local in &scene.local_scenes {
                         written.extend(local.attrs.iter().map(|a| (path.as_str(), a)));
                         for item in &local.items {
-                            if let LocalSceneItem::VarSet(set) = item {
-                                assigned.extend(global_set(set));
+                            match item {
+                                LocalSceneItem::VarSet(set) => assigned.extend(global_set(set)),
+                                LocalSceneItem::Choice(c) => {
+                                    written.extend(c.conds.iter().map(|a| (path.as_str(), a)));
+                                }
+                                _ => {}
                             }
                         }
                     }

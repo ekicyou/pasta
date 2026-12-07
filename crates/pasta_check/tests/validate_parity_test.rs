@@ -872,6 +872,53 @@ script_wait_normal_eol = \"1200\"
             ],
             true,
         ),
+        // 選択肢の行と ！select
+        (
+            "選択肢の行の正しい条件と ！select の飛び先",
+            &[
+                ("pasta.toml", toml),
+                (
+                    "dic/a.pasta",
+                    "＊場面\n  ＠？帰る　＆＄フラグ\n  ！select（１０００、帰る）\n  ・帰る\n    さくら：はい。\n"
+                        .as_bytes(),
+                ),
+            ],
+            false,
+        ),
+        (
+            "選択肢の行の宣言",
+            &[
+                ("pasta.toml", toml),
+                (
+                    "dic/a.pasta",
+                    "＊場面\n  ＠？帰る　＆優先：1\n  ・帰る\n    さくら：はい。\n".as_bytes(),
+                ),
+            ],
+            true,
+        ),
+        (
+            "選択肢の行の条件の書き間違い",
+            &[
+                ("pasta.toml", toml),
+                (
+                    "dic/a.pasta",
+                    "＊場面\n  ＠？帰る　＆＄x≧＄y\n  ・帰る\n    さくら：はい。\n".as_bytes(),
+                ),
+            ],
+            true,
+        ),
+        (
+            "！select の 2 つ目が数",
+            &[
+                ("pasta.toml", toml),
+                (
+                    "dic/a.pasta",
+                    "＊場面\n  ＠？帰る\n  ！select（１０００、３）\n  ・帰る\n    さくら：はい。\n"
+                        .as_bytes(),
+                ),
+            ],
+            true,
+        ),
     ];
     for (name, files, dll_fails) in cases {
         let temp = ghost(files);
@@ -1229,6 +1276,84 @@ fn cue_literal_args_match_runtime() {
             .iter()
             .any(|f| f.code == FindingKind::CueBadArgs && f.line == Some(line));
         assert_eq!(found, failed, "{cue}（{line} 行）");
+    }
+}
+
+// ---- (f3) 選択肢と時間切れの飛び先 ----
+
+#[test]
+fn choice_and_timeout_targets_match_runtime() {
+    // (書いたグローバルシーン, 名前, 実行時に見つかるか)。1 つの名前に `＠？` と `！select` の 2 行
+    let targets = [
+        ("挨拶", "ローカル", true),
+        ("挨拶", "ロー", true),       // ローカルの前方一致
+        ("挨拶", "会話", true),       // 別名を置き換えたグローバル（既定 OnTalk = ["会話"]）
+        ("挨拶", "挨", true),         // グローバルの前方一致
+        ("挨拶", "OnTa", true),       // On で始まる名前は時間切れだけ探す
+        ("挨拶", "OnNothing", false), // 同上
+        ("挨拶", "無い場面", false),
+        ("挨拶", "内", false), // 別のグローバルシーンの配下のローカルは届かない
+        ("OnTalk", "内", true),
+        ("OnTalk", "挨", true),
+    ];
+    let mut text = String::from("＊挨拶\n  さくら：はい。\n");
+    let mut lines = Vec::new();
+    let mut current = "挨拶";
+    for (global, name, _) in targets {
+        if global != current {
+            text.push_str("  ・ローカル\n    さくら：ローカル。\n＊OnTalk\n  さくら：雑談。\n");
+            current = global;
+        }
+        text.push_str(&format!("  ＠？{name}\n  ！select（１０００、{name}）\n"));
+        let select_line = text.lines().count() as u32;
+        lines.push((select_line - 1, select_line));
+    }
+    text.push_str("  ・内\n    さくら：内。\n");
+
+    let temp = ghost(&[
+        ("pasta.toml", TOML.as_bytes()),
+        ("dic/a.pasta", text.as_bytes()),
+    ]);
+    let report = check(temp.path());
+    let runtime = PastaLoader::load(temp.path()).unwrap();
+    let route = runtime
+        .lua()
+        .load(
+            "local global, name = ...\n\
+             local registered = require('@pasta_search'):search_scene(global, nil)\n\
+             assert(require('pasta.scene').get_global_table(registered), global)\n\
+             local act = require('pasta.shiori.act').new({})\n\
+             return require('pasta.choice_route').route(act, name, registered, 'OnChoiceSelectEx') ~= nil",
+        )
+        .into_function()
+        .unwrap();
+    let reported = |kind: FindingKind, line: u32| {
+        report
+            .findings
+            .iter()
+            .any(|f| f.code == kind && f.line == Some(line))
+    };
+
+    for ((global, name, expected), (choice_line, select_line)) in targets.into_iter().zip(lines) {
+        let found_at_runtime: bool = route.call((global, name)).unwrap();
+        assert_eq!(
+            found_at_runtime, expected,
+            "見本の前提が違う: {global} {name}"
+        );
+        assert_eq!(
+            !reported(FindingKind::ChoiceTimeoutTargetMissing, select_line),
+            found_at_runtime,
+            "{global} ！select（１０００、{name}）（{select_line} 行）"
+        );
+        let choice_missing = reported(FindingKind::ChoiceTargetMissing, choice_line);
+        if name.starts_with("On") {
+            assert!(!choice_missing, "{global} ＠？{name}（{choice_line} 行）");
+        } else {
+            assert_eq!(
+                !choice_missing, found_at_runtime,
+                "{global} ＠？{name}（{choice_line} 行）"
+            );
+        }
     }
 }
 

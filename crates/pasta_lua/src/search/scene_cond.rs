@@ -4,7 +4,7 @@
 //! 選ぶ時点の Lua の変数表（`＄＊` は save、`＄` は var）の値で評価する。
 
 use mlua::{Table, Value};
-use pasta_core::registry::{CmpOp, SceneAttr, SceneAttrValue, SceneInfo, has_conditions};
+use pasta_core::registry::{CmpOp, SceneAttr, SceneAttrValue, SceneInfo};
 
 /// 比べる値。Lua の値と右辺の値を同じ形に揃える
 #[derive(Debug, Clone, PartialEq)]
@@ -148,48 +148,132 @@ fn cond_text(attr: &SceneAttr) -> String {
     }
 }
 
+/// ログの主語
+pub(crate) enum CondSubject<'a> {
+    /// 候補のシーン（name は探した名前、scene は fn_name）
+    Scene { name: &'a str, scene: &'a str },
+    /// 選択肢の行（target は飛び先）
+    Choice { target: &'a str },
+}
+
+/// 書いた順に見て最初の外れで止める（かつ）。宣言は飛ばす
+fn conds_met(
+    attrs: &[SceneAttr],
+    var: Option<&Table>,
+    save: Option<&Table>,
+    subject: CondSubject,
+) -> bool {
+    attrs.iter().all(|attr| {
+        if matches!(attr, SceneAttr::Decl { .. }) {
+            return true;
+        }
+        let value = lookup(attr.key(), var, save);
+        let outcome = evaluate(attr, &value);
+        if outcome == CondOutcome::Pass {
+            return true;
+        }
+        let warn = outcome == CondOutcome::NotNumber;
+        let cond = cond_text(attr);
+        match subject {
+            CondSubject::Scene { name, scene } if warn => tracing::warn!(
+                target: "pasta_lua::search",
+                name,
+                scene = %scene,
+                cond = %cond,
+                value = %value,
+                "Condition compares a non-number with an ordering operator; treated as unmet"
+            ),
+            CondSubject::Scene { name, scene } => tracing::trace!(
+                target: "pasta_lua::search",
+                name,
+                scene = %scene,
+                cond = %cond,
+                value = %value,
+                "Scene candidate excluded by condition"
+            ),
+            CondSubject::Choice { target } if warn => tracing::warn!(
+                target: "pasta_lua::search",
+                choice = %target,
+                cond = %cond,
+                value = %value,
+                "Condition compares a non-number with an ordering operator; treated as unmet"
+            ),
+            CondSubject::Choice { target } => tracing::trace!(
+                target: "pasta_lua::search",
+                choice = %target,
+                cond = %cond,
+                value = %value,
+                "Choice excluded by condition"
+            ),
+        }
+        false
+    })
+}
+
 /// 変数表から述語を作る。`name` はログに出す探した名前。
-/// 条件の無いシーンは表を読まずに真、条件は書いた順に見て最初の外れで止める（かつ）。
+/// 宣言だけのシーンは表を読まずに真。
 pub(crate) fn cond_predicate<'a>(
     name: &'a str,
     var: Option<Table>,
     save: Option<Table>,
 ) -> impl FnMut(&SceneInfo) -> bool + 'a {
     move |scene| {
-        if !has_conditions(&scene.attributes) {
-            return true;
-        }
-        scene.attributes.iter().all(|attr| {
-            if matches!(attr, SceneAttr::Decl { .. }) {
-                return true;
+        conds_met(
+            &scene.attributes,
+            var.as_ref(),
+            save.as_ref(),
+            CondSubject::Scene {
+                name,
+                scene: &scene.fn_name,
+            },
+        )
+    }
+}
+
+/// 選択肢の行の条件を評価する。`conds` は生成の項目の並び、`target` はログに出す飛び先
+pub(crate) fn choice_conds_met(
+    conds: &Table,
+    target: &str,
+    var: Option<&Table>,
+    save: Option<&Table>,
+) -> mlua::Result<bool> {
+    let attrs = conds
+        .sequence_values::<Value>()
+        .map(|item| {
+            match item? {
+                Value::Table(t) => scene_attr_from_item(&t),
+                _ => None,
             }
-            let value = lookup(attr.key(), var.as_ref(), save.as_ref());
-            match evaluate(attr, &value) {
-                CondOutcome::Pass => true,
-                CondOutcome::Fail => {
-                    tracing::trace!(
-                        target: "pasta_lua::search",
-                        name,
-                        scene = %scene.fn_name,
-                        cond = %cond_text(attr),
-                        value = %value,
-                        "Scene candidate excluded by condition"
-                    );
-                    false
-                }
-                CondOutcome::NotNumber => {
-                    tracing::warn!(
-                        target: "pasta_lua::search",
-                        name,
-                        scene = %scene.fn_name,
-                        cond = %cond_text(attr),
-                        value = %value,
-                        "Condition compares a non-number with an ordering operator; treated as unmet"
-                    );
-                    false
-                }
-            }
+            .ok_or_else(|| mlua::Error::RuntimeError("invalid choice condition item".into()))
         })
+        .collect::<mlua::Result<Vec<_>>>()?;
+    Ok(conds_met(&attrs, var, save, CondSubject::Choice { target }))
+}
+
+/// 生成の項目 1 つを 3 種へ写す。`op` があれば条件、`＄` で始まり `op` が無ければフラグ、
+/// それ以外は宣言。値が数・文字列でない、`op` が正規形でないなどは `None`。
+#[allow(clippy::useless_conversion)] // x86 では mlua::Integer が i32
+pub(crate) fn scene_attr_from_item(item: &Table) -> Option<SceneAttr> {
+    let key = match item.get::<Value>("key").ok()? {
+        Value::String(s) => s.to_str().ok()?.to_string(),
+        _ => return None,
+    };
+    let value = match item.get::<Value>("value").ok()? {
+        Value::Nil => None,
+        Value::Integer(i) => Some(SceneAttrValue::Integer(i64::from(i))),
+        Value::Number(n) => Some(SceneAttrValue::from_f64(n)),
+        Value::String(s) => Some(SceneAttrValue::String(s.to_str().ok()?.to_string())),
+        _ => return None,
+    };
+    match item.get::<Value>("op").ok()? {
+        Value::Nil if key.starts_with('＄') => Some(SceneAttr::Flag { key }),
+        Value::Nil => Some(SceneAttr::Decl { key, value: value? }),
+        Value::String(op) => Some(SceneAttr::Cond {
+            key,
+            op: CmpOp::from_normalized(&op.to_str().ok()?)?,
+            value: value?,
+        }),
+        _ => None,
     }
 }
 

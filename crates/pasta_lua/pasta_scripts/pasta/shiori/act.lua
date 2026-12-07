@@ -7,6 +7,7 @@
 local ACT = require("pasta.act")
 local BUILDER = require("pasta.shiori.sakura_builder")
 local CALLBACK = require("pasta.shiori.event.callback")
+local CHOICE_TIMEOUT = require("pasta.choice_timeout")
 local CLOCK = require("pasta.shiori.clock")
 local CONFIG = require("pasta.config")
 local CUE = require("pasta.cue")
@@ -113,6 +114,7 @@ function SHIORI_ACT_IMPL.build(self)
     -- 確定は要求の出口で、返した応答に入った物だけ
     if script then
         CUE_STATE.stage(script, cue_ctx.pending)
+        CHOICE_TIMEOUT.stage(script, BUILDER.last_choice_timeout(token))
     elseif silent and next(cue_ctx.pending) then
         -- タグを出さない値（声の音量）は画面と合わせる物が無いので、何も返さない応答でも確定する
         CUE_STATE.stage("", cue_ctx.pending)

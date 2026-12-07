@@ -111,12 +111,13 @@ off()
 
 ### 既定ハンドラと上書き
 
-次の表のイベントとリソースの ID（14 行）には、pasta が既定のハンドラを `REG` に登録している。ゴーストが `REG` の同じキーにハンドラを代入すると、そのイベントでは既定ハンドラの代わりにゴーストのハンドラが呼ばれる。
+次の表のイベントとリソースの ID（15 行）には、pasta が既定のハンドラを `REG` に登録している。ゴーストが `REG` の同じキーにハンドラを代入すると、そのイベントでは既定ハンドラの代わりにゴーストのハンドラが呼ばれる。
 
 | イベント | 既定ハンドラの動作 |
 | -------- | ------------------ |
 | `OnBoot` | イベント名でシーンを探して実行する（シーン関数フォールバックと同じ動作） |
 | `OnChoiceSelectEx` | 選ばれた選択肢のシーンを実行する（[OnChoiceSelectEx](#onchoiceselectex)） |
+| `OnChoiceTimeout` | 時間切れの飛び先のシーンを実行する。飛び先が無ければイベント名でシーンを探して実行する（[OnChoiceTimeout](#onchoicetimeout)） |
 | `OnMouseDoubleClick` | つつきのショートカットのシーンを探して実行する。無ければイベント名でシーンを探して実行する（[OnMouseDoubleClick](#onmousedoubleclick)） |
 | `OnMouseMove` | 撫でを判定し、撫でたと決めたときは撫でのショートカットのシーンを探して実行する。それ以外はイベント名でシーンを探して実行する（[OnMouseMove](#onmousemove)） |
 | `OnSecondChange` | コールバックのタイムアウト処理と、仮想ディスパッチャによる OnTalk・OnHour の発行を行う（[OnSecondChange](#onsecondchange)） |
@@ -335,6 +336,7 @@ end
 | 起動・終了 | `OnClose` | なし（同名のシーンを実行） |
 | 起動・終了 | `OnGhostChanged` | なし（同名のシーンを実行） |
 | 選択肢 | `OnChoiceSelectEx` | あり（選択肢のルーティング） |
+| 選択肢 | `OnChoiceTimeout` | あり（時間切れの飛び先・同名のシーンを実行） |
 | マウス | `OnMouseDoubleClick` | あり（つつきのショートカット・同名のシーンを実行） |
 | マウス | `OnMouseMove` | あり（撫での判定とショートカット・同名のシーンを実行） |
 | 時間 | `OnSecondChange` | あり（コールバックのタイムアウト処理・仮想ディスパッチャ） |
@@ -491,6 +493,43 @@ REG.OnChoiceSelectEx = function(act)
     return nil
 end
 ```
+
+### OnChoiceTimeout
+
+選択肢を出したまま、`！select` で決めた時間が過ぎたときに送られる（構文は [select](https://ekicyou.github.io/pasta/grammar/block-structure.html#select)）。
+
+| Reference | 内容 |
+| --------- | ---- |
+| `act.req.reference[0]` | 時間切れになったさくらスクリプト |
+
+既定ハンドラは次の順で動く。
+
+1. pasta が最後に返した中身のあるさくらスクリプトに、`！select（ミリ秒、飛び先）` があれば、その飛び先のシーンを実行する。探し方は [OnChoiceSelectEx](#onchoiceselectex) の 2 と同じで、`！select` を実行したグローバルシーンの配下のローカルシーンを先に探し、無ければグローバルシーンを探す。
+2. 飛び先が無ければ、`＊OnChoiceTimeout` という名前のシーンを探して実行する。シーンの探し方は[シーン関数フォールバック](#シーン関数フォールバック)と同じ。無ければ 204 No Content を返す。
+
+- 1 で名前に合うシーンが無ければ、204 No Content を返す。2 へは進まない。
+- 1 で名前に合うシーンはあるが条件を満たす候補が無ければ、止まるエラー `【条件に合うシーンが無い：OnChoiceTimeout ＞飛び先】` になる（[条件に合うシーンが無いとき](https://ekicyou.github.io/pasta/grammar/call-jump.html#条件に合うシーンが無いとき)）。
+- 覚える飛び先は、最後に返したさくらスクリプトの最後の `！select` の 1 つだけである。その後で別の中身のあるさくらスクリプトを返すか、選択肢が選ばれると、飛び先は忘れる。ゴーストの読み込み直しと終了もまたがない。
+- `OnChoiceSelectEx` とは、作者のシーンとの順番が逆である。`OnChoiceSelectEx` は `＊OnChoiceSelectEx` を自動ルーティングより先に探し、`OnChoiceTimeout` は飛び先を `＊OnChoiceTimeout` より先に探す。`＊OnChoiceTimeout` は、飛び先を書かない時間切れの受け皿になる。
+
+```pasta
+＊メニュー
+    ぱすた：どれにする？
+    ＠？挨拶
+    ＠？天気
+    ！select（２００００、時間切れ）
+
+    ・挨拶
+        ぱすた：こんにちは。
+
+    ・天気
+        ぱすた：今日は晴れだよ。
+
+    ・時間切れ
+        ぱすた：決められなかった？
+```
+
+`REG.OnChoiceTimeout` を上書きすると、飛び先も `＊OnChoiceTimeout` シーンも自動では実行されなくなる。
 
 ### OnMouseDoubleClick
 

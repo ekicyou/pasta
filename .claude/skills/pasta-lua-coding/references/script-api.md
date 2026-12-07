@@ -529,18 +529,26 @@ act:choice("挨拶", "挨拶する")
 act:choice("自己紹介")   -- 表示テキストは「自己紹介」
 ```
 
-#### choice_timeout(seconds)
+#### choice_timeout(ms, target)
 
 ```lua
-act:choice_timeout(seconds?) -> act
+act:choice_timeout(ms?, target?) -> act
 ```
 
-- 選択肢のタイムアウトを設定するタグ `\![set,choicetimeout,ミリ秒]` を積む。ミリ秒は `seconds` の 1000 倍を切り捨てた整数で、`seconds` が `nil` なら 0（タイムアウトなし）である。
+| パラメータ | 型 | 説明 |
+| ---------- | -- | ---- |
+| `ms` | number または nil | 制限時間のミリ秒。数でなければ 0（タイムアウトなし） |
+| `target` | string または nil | 時間切れの飛び先のシーン名 |
+
+- 選択肢のタイムアウトを設定するタグ `\![set,choicetimeout,ミリ秒]` を積む。ミリ秒は `ms` を 0 へ向けて切り捨てた整数である。
+- `target` を渡すと、時間切れのときにそのシーンを走らせる。DSL の `！select（ミリ秒、飛び先）` と同じ出力と動きである（[select](https://ekicyou.github.io/pasta/grammar/block-structure.html#select)）。
+- `target` が文字列でも `nil` でもなければ、Lua のエラーになる。
 - `choice` と同じく、1 回の出力の中で `talk`・`sakura_script` より前に積むと、どのアクターにも結び付かず、積んだ位置にそのまま出力される（[表示制御](#表示制御)）。
 
 ```lua
-act:choice_timeout(30)   -- 30 秒でタイムアウト
-act:choice_timeout()     -- タイムアウトなし
+act:choice_timeout(20000, "時間切れ")   -- 20000 ミリ秒で時間切れ、・時間切れ へ進む
+act:choice_timeout(30000)               -- 30000 ミリ秒で時間切れ
+act:choice_timeout()                    -- タイムアウトなし
 ```
 
 ## WORD

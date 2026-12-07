@@ -84,6 +84,7 @@ local BASEWARE = require("pasta.baseware")
 -- デフォルトイベントハンドラをロード
 require("pasta.shiori.event.boot")
 require("pasta.shiori.event.choice_select")
+require("pasta.shiori.event.choice_timeout")
 require("pasta.shiori.event.second_change")
 require("pasta.shiori.event.mouse")
 require("pasta.shiori.event.scene_play")

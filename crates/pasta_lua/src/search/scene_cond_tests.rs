@@ -331,3 +331,156 @@ fn predicate_stops_at_first_failing_condition() {
     assert!(logs_contain("Scene candidate excluded by condition"));
     assert!(!logs_contain("non-number"));
 }
+
+/// 倉の項目の写し: 3 種に写り、写せない項目は None（飛ばされる）
+#[test]
+fn test_scene_attr_from_item_maps_three_kinds_and_rejects_bad_items() {
+    let lua = Lua::new();
+    let item = |src: &str| -> Option<SceneAttr> {
+        let t: mlua::Table = lua.load(format!("return {src}")).eval().unwrap();
+        scene_attr_from_item(&t)
+    };
+    assert_eq!(
+        item(r#"{ key = "率", value = 2.0 }"#),
+        Some(SceneAttr::Decl {
+            key: "率".into(),
+            value: SceneAttrValue::Integer(2)
+        })
+    );
+    assert_eq!(
+        item(r#"{ key = "＄x", op = "!=", value = "a" }"#),
+        Some(SceneAttr::Cond {
+            key: "＄x".into(),
+            op: CmpOp::Ne,
+            value: SceneAttrValue::String("a".into())
+        })
+    );
+    assert_eq!(
+        item(r#"{ key = "＄x" }"#),
+        Some(SceneAttr::Flag { key: "＄x".into() })
+    );
+    for bad in [
+        r#"{ key = "＄x", op = "≧", value = 1 }"#,
+        r#"{ key = "k", value = {} }"#,
+        r#"{ key = "k" }"#,
+        r#"{ value = 1 }"#,
+    ] {
+        assert_eq!(item(bad), None, "{bad}");
+    }
+}
+
+// --- 選択肢の条件 ---
+
+fn items(lua: &Lua, src: &str) -> mlua::Table {
+    lua.load(format!("return {src}")).eval().unwrap()
+}
+
+/// シーンの述語と同じ並び・同じ表で同じ結果になる
+#[test]
+fn choice_conds_met_matches_scene_predicate() {
+    let lua = Lua::new();
+    let var = lua.create_table().unwrap();
+    let save = lua.create_table().unwrap();
+    var.raw_set("季節", "春").unwrap();
+    var.raw_set("段", "500").unwrap();
+    save.raw_set("経験値", 600).unwrap();
+    save.raw_set("初回待ち", false).unwrap();
+    let cases: [(&str, Vec<SceneAttr>); 9] = [
+        (
+            r#"{ { key = "＄＊経験値", op = ">=", value = 500 } }"#,
+            vec![cond("＄＊経験値", CmpOp::Ge, int(500))],
+        ),
+        (
+            r#"{ { key = "＄段", op = "=", value = 500 } }"#,
+            vec![cond("＄段", CmpOp::Eq, int(500))],
+        ),
+        (
+            r#"{ { key = "＄季節", op = "=", value = "春" } }"#,
+            vec![cond("＄季節", CmpOp::Eq, text("春"))],
+        ),
+        (
+            r#"{ { key = "＄無い", op = "=", value = 0 } }"#,
+            vec![cond("＄無い", CmpOp::Eq, int(0))],
+        ),
+        (
+            r#"{ { key = "＄無い", op = "=", value = "" } }"#,
+            vec![cond("＄無い", CmpOp::Eq, text(""))],
+        ),
+        (
+            r#"{ { key = "＄＊初回待ち", op = "=", value = 0 } }"#,
+            vec![cond("＄＊初回待ち", CmpOp::Eq, int(0))],
+        ),
+        (
+            r#"{ { key = "＄＊初回待ち" } }"#,
+            vec![flag("＄＊初回待ち")],
+        ),
+        (
+            r#"{ { key = "＄季節", op = ">=", value = 1 } }"#,
+            vec![cond("＄季節", CmpOp::Ge, int(1))],
+        ),
+        (
+            r#"{ { key = "＄＊経験値", op = ">", value = 500 }, { key = "＄季節", op = "!=", value = "夏" } }"#,
+            vec![
+                cond("＄＊経験値", CmpOp::Gt, int(500)),
+                cond("＄季節", CmpOp::Ne, text("夏")),
+            ],
+        ),
+    ];
+    let mut pred = cond_predicate("告白", Some(var.clone()), Some(save.clone()));
+    for (src, attrs) in cases {
+        let got = choice_conds_met(&items(&lua, src), "行き先", Some(&var), Some(&save)).unwrap();
+        assert_eq!(got, pred(&scene(attrs)), "{src}");
+    }
+}
+
+#[test]
+fn choice_conds_met_rejects_unmappable_item() {
+    let lua = Lua::new();
+    let err = choice_conds_met(
+        &items(&lua, r#"{ { key = "＄x", op = "≧", value = 1 } }"#),
+        "行き先",
+        None,
+        None,
+    )
+    .unwrap_err();
+    assert!(
+        err.to_string().contains("invalid choice condition item"),
+        "{err}"
+    );
+}
+
+#[tracing_test::traced_test]
+#[test]
+fn choice_conds_met_traces_with_choice_field() {
+    let lua = Lua::new();
+    let save = lua.create_table().unwrap();
+    save.raw_set("経験値", 120).unwrap();
+    let conds = items(
+        &lua,
+        r#"{ { key = "＄＊経験値", op = ">=", value = 500 } }"#,
+    );
+    assert!(!choice_conds_met(&conds, "告白", None, Some(&save)).unwrap());
+    assert!(logs_contain("Choice excluded by condition"));
+    assert!(logs_contain("choice=告白"));
+    assert!(logs_contain("＄＊経験値 >= 500"));
+    assert!(logs_contain("value=120"));
+    assert!(!logs_contain("Scene candidate"));
+    assert!(!logs_contain("non-number"));
+}
+
+#[tracing_test::traced_test]
+#[test]
+fn choice_conds_met_warns_on_non_number_ordering() {
+    let lua = Lua::new();
+    let var = lua.create_table().unwrap();
+    var.raw_set("季節", "春").unwrap();
+    let conds = items(&lua, r#"{ { key = "＄季節", op = ">=", value = 1 } }"#);
+    assert!(!choice_conds_met(&conds, "告白", Some(&var), None).unwrap());
+    assert!(logs_contain(
+        "Condition compares a non-number with an ordering operator; treated as unmet"
+    ));
+    assert!(logs_contain("choice=告白"));
+    assert!(logs_contain("＄季節 >= 1"));
+    assert!(logs_contain("value=春"));
+    assert!(!logs_contain("scene="));
+}

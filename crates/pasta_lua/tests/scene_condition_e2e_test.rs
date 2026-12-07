@@ -94,6 +94,11 @@ const FIXTURE: &str = "\
 
 ＊OnUpdateComplete
 　さくら：更新なし
+
+＊OnTestChoiceCond
+　さくら：どうする？
+　＠？手を振る「手を振ってみる」　＆＄＊鍵＝１
+　＠？帰る　＆＄＊鍵＝１
 ";
 
 /// 一時ゴーストを作って読み込み、並びを固定し、続きを流すハンドラを置く。
@@ -418,6 +423,26 @@ fn choice_target_unmet_stops() {
         &["秘密を聞く", "秘密"],
     ));
     assert!(value.contains("秘密の話"), "choice met: {value}");
+}
+
+/// 選択肢の行の条件が全部外れたら止まる表記。満たせば選択肢を出す。
+#[test]
+fn choice_line_conds_all_unmet_stops() {
+    let temp = tempfile::TempDir::new().unwrap();
+    let runtime = load_ghost(temp.path());
+
+    let value = value_of_200(&request(&runtime, "OnTestChoiceCond", &[]));
+    assert!(
+        value.contains("【条件に合うシーンが無い：＠？手を振る・帰る（＊OnTestChoiceCond）】"),
+        "all choices unmet: {value}"
+    );
+
+    set_save(&runtime, "鍵", "1");
+    let value = value_of_200(&request(&runtime, "OnTestChoiceCond", &[]));
+    assert!(
+        value.contains("手を振ってみる") && !value.contains("条件に合うシーンが無い"),
+        "choices met: {value}"
+    );
 }
 
 /// `OnPastaCallFunction` の条件漏れは止めずに条件漏れの表記の応答。満たせば呼ぶ。

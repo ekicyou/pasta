@@ -121,8 +121,13 @@ fn empty_global_scene_is_registered_and_yields_no_output() {
 // 既存の既定ハンドラはゴーストの登録を上書きしない
 // ============================================================================
 
-/// 既定ハンドラを持つ 3 つのイベント。
-const DEFAULT_HANDLER_EVENTS: [&str; 3] = ["OnBoot", "OnChoiceSelectEx", "OnSecondChange"];
+/// 既定ハンドラを持つ 4 つのイベント。
+const DEFAULT_HANDLER_EVENTS: [&str; 4] = [
+    "OnBoot",
+    "OnChoiceSelectEx",
+    "OnChoiceTimeout",
+    "OnSecondChange",
+];
 
 /// `REG.{event}` に、イベント名入りの固定の応答を返すゴーストのハンドラを登録する Lua。
 fn ghost_handler_lua(event: &str) -> String {

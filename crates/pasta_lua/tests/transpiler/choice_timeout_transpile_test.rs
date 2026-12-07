@@ -1,6 +1,6 @@
 //! Integration tests: `!select` cue command transpilation to `act:choice_timeout(...)`.
 //!
-//! Verifies that `!select(秒数)` is transpiled to `act:choice_timeout(秒数)`,
+//! Verifies that `!select(ミリ秒)` is transpiled to `act:choice_timeout(ミリ秒)`,
 //! `!select()` / `!select` is transpiled to `act:choice_timeout(nil)`,
 //! and other cue commands become `act:cue(...)`.
 
@@ -9,7 +9,7 @@ use pasta_lua::LuaTranspiler;
 
 /// `!select` → `act:choice_timeout`
 #[test]
-fn test_select_with_integer_seconds() {
+fn test_select_with_integer_ms() {
     let source = "＊選択シーン\n    !select(5)\n";
     let file = parse_str(source, "test.pasta").unwrap();
     let transpiler = LuaTranspiler::default();
@@ -27,7 +27,7 @@ fn test_select_with_integer_seconds() {
 
 /// `!select` → `act:choice_timeout`
 #[test]
-fn test_select_with_float_seconds() {
+fn test_select_with_float_ms() {
     let source = "＊選択シーン\n    !select(10.0)\n";
     let file = parse_str(source, "test.pasta").unwrap();
     let transpiler = LuaTranspiler::default();

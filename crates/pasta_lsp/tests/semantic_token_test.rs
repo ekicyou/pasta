@@ -403,6 +403,38 @@ fn test_trailing_comment_choice_only() {
     assert_eq!(line_tokens(&format!("＊挨拶\n  ＠？次\n{tail}"), 1), vec![]);
 }
 
+/// 選択肢の行の条件はシーンの条件と同じ色。行末のコメントは 1 回だけ
+#[test]
+fn test_choice_conditions_colored_as_attrs() {
+    let tail = "＊次\n  Alice：OK\n";
+    let line = |choice: &str| line_tokens(&format!("＊挨拶\n{choice}\n{tail}"), 1);
+    assert_eq!(
+        line("  ＠？次「行く」　＆＄＊数≧３ ＃ メモ"),
+        vec![(10, 6, DECORATOR), (17, 4, COMMENT)]
+    );
+    assert_eq!(
+        line("  ＠？次　＆＄フラグ ＃ メモ"),
+        vec![(6, 5, DECORATOR), (12, 4, COMMENT)]
+    );
+    assert_eq!(
+        line("  ＠？次「行く」　＆＄＊数≧３　＆＄フラグ ＃ メモ"),
+        vec![(10, 6, DECORATOR), (17, 5, DECORATOR), (23, 4, COMMENT)]
+    );
+    assert_eq!(line("  ＠？次　＆＄フラグ"), vec![(6, 5, DECORATOR)]);
+}
+
+/// 条件のある選択肢の後ろの `！select` の行は、条件の無いときと同じ
+#[test]
+fn test_select_line_unchanged_by_choice_conditions() {
+    let src = |choice: &str| {
+        format!("＊挨拶\n{choice}\n  ！select（１０００、次） ＃ メモ\n  ・次\n    Alice：OK\n")
+    };
+    assert_eq!(
+        line_tokens(&src("  ＠？次「行く」　＆＄フラグ"), 2),
+        line_tokens(&src("  ＠？次「行く」"), 2)
+    );
+}
+
 /// 閉じのフェンスの CODE_BLOCK は連続する `` ` `` で止め、後ろのコメントを COMMENT にする
 #[test]
 fn test_trailing_comment_close_fence() {

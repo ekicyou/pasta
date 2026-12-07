@@ -22,6 +22,7 @@
 --- @field auto_talk_paused boolean 自動トークを止めている印（セッション常駐・非永続・既定 false）
 --- @field co_preempt table<thread, true> 開発者が指名した再生（シーン再生）のコルーチンの印
 --- @field cue_state table<string, CueValue> 残る命令の確定した値（セッション常駐・非永続）
+--- @field choice_timeout ChoiceTimeoutMemo|nil 選択肢の時間切れの飛び先（pasta.choice_timeout だけが書く・非永続）
 local STORE = {}
 
 --- アクターキャッシュ（名前→アクター）
@@ -109,6 +110,7 @@ function STORE.reset()
     STORE.auto_talk_paused = false
     STORE.co_preempt = setmetatable({}, { __mode = "k" })
     STORE.cue_state = {}
+    STORE.choice_timeout = nil
 end
 
 -- @pasta_config は Rust 組み込みモジュールのため例外扱い（循環参照回避ポリシーの例外）

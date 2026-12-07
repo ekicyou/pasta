@@ -20,7 +20,7 @@
 
 mod context;
 mod error;
-mod scene_cond;
+pub(crate) mod scene_cond;
 
 pub use context::{LocalSceneMatch, SceneLookup, SearchContext};
 pub use error::SearchError;

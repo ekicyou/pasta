@@ -140,7 +140,7 @@
             }
         },
         "choice": {
-            "match": "^(\\s*)([＠@][？?])([\\p{XID_Start}_][\\p{XID_Continue}・･\u200c\u200d]*)?(「[^」]*」)?[\\s　]*([＃#].*)?",
+            "match": "^(\\s*)([＠@][？?])([\\p{XID_Start}_][\\p{XID_Continue}・･\u200c\u200d]*)?(「[^」]*」)?(.*)$",
             "captures": {
                 "2": {
                     "name": "keyword.other.marker.pasta"
@@ -152,7 +152,14 @@
                     "name": "string.quoted.other.pasta"
                 },
                 "5": {
-                    "name": "comment.line.pasta"
+                    "patterns": [
+                        {
+                            "include": "#cond-attr"
+                        },
+                        {
+                            "include": "#line-end-comment"
+                        }
+                    ]
                 }
             },
             "name": "meta.choice.pasta"

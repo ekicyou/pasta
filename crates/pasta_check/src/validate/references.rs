@@ -10,7 +10,7 @@ use pasta_core::{
     SceneTableError,
 };
 use pasta_dsl::PastaFile;
-use pasta_dsl::parser::{CallTarget, Expr, FileItem, LocalSceneItem, Span};
+use pasta_dsl::parser::{CallTarget, CueArgToken, Expr, FileItem, LocalSceneItem, Span};
 
 use super::scenes::SceneModel;
 use super::{FileText, Finding, FindingKind, builtins, col_after_indent, msg};
@@ -92,6 +92,27 @@ pub(crate) fn check(
                             path,
                             span,
                             msg::choice_target_missing(target),
+                        ));
+                    }
+                }
+                LocalSceneItem::CueCommand(cmd) if cmd.command == "select" => {
+                    // 時間切れの飛び先は SSP へ渡さずシーンとして探すので、選択肢と違い `On`・`script:` で始まる名前も探す
+                    let Some(CueArgToken::Ident(name) | CueArgToken::StringLiteral(name)) =
+                        cmd.args.get(1)
+                    else {
+                        continue;
+                    };
+                    let how = mode.for_call(false);
+                    if local_candidates(&model.table, &global.registered, name, how).is_err()
+                        && global_candidates(&model.table, aliases, name, how).is_err()
+                    {
+                        let mut span = cmd.span;
+                        span.start_col = col_after_indent(texts, path, span);
+                        findings.push(finding(
+                            FindingKind::ChoiceTimeoutTargetMissing,
+                            path,
+                            span,
+                            msg::choice_timeout_target_missing(name),
                         ));
                     }
                 }

@@ -64,6 +64,7 @@ pub enum FindingKind {
     CallTargetMissing,
     CallOrderMixed,
     ChoiceTargetMissing,
+    ChoiceTimeoutTargetMissing,
     RecommendItemInvalid,
     RecommendMenuTalk,
     HelloPastaHomeurl,
@@ -86,6 +87,7 @@ impl FindingKind {
             | CondVarUnassigned
             | CallTargetMissing
             | ChoiceTargetMissing
+            | ChoiceTimeoutTargetMissing
             | RecommendItemInvalid
             | RecommendMenuTalk
             | HelloPastaHomeurl => Severity::Warning,
@@ -594,6 +596,11 @@ pub mod msg {
     pub fn choice_target_missing(target: &str) -> String {
         format!(
             "選択肢のジャンプ先「{target}」が辞書のシーンにありません（Lua で定義・振り分けていれば問題ありません）"
+        )
+    }
+    pub fn choice_timeout_target_missing(name: &str) -> String {
+        format!(
+            "`！select` の時間切れの飛び先「{name}」が辞書のシーンにありません（Lua で定義・振り分けていれば問題ありません）"
         )
     }
     /// recommend.lua: 2 個より少なければ項目を外し、5 個目から後は使わない
