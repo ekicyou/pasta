@@ -52,7 +52,7 @@
 | `LoaderError` | `crates/pasta_lua/src/loader/error.rs` | 起動シーケンスのエラー。設定・入出力・検出・モジュール名の衝突・`package.path` に入れられない文字・キャッシュ・自己展開・トランスパイルの部分失敗・ランタイムの構築失敗を区別する |
 | `setup_package_path` | `crates/pasta_lua/src/runtime/module_registry.rs` | `package.path` を設定し、searcher を置換し、読み込んだファイルの表（`@pasta_chunks`）を作る。`@pasta_config` の登録（`register_config_module`）も同じファイルにある |
 | searcher | `crates/pasta_lua/src/runtime/searcher.rs` | `install_module_searcher`。`package.loaders` の 2 番目（Lua ファイルの searcher）を Rust の実装に置き換える。`register_chunk_table` が作る `@pasta_chunks` に、読み込めたファイルを書き足す |
-| `RuntimeConfig`・`lua_require` | `crates/pasta_lua/src/runtime/runtime_config.rs` | VM に入れる標準ライブラリと、シーン名の別名表を持つ設定。`[loader] ffi` が真なら `with_ffi` が `std_ffi` を足す。`lua_require` は Rust から Lua の `require` を呼ぶ |
+| `RuntimeConfig`・`lua_require` | `crates/pasta_lua/src/runtime/runtime_config.rs` | VM に入れる標準ライブラリと、シーン名の別名表・比べ方を持つ設定。`[loader] ffi` が真なら `with_ffi` が `std_ffi` を足す。`lua_require` は Rust から Lua の `require` を呼ぶ |
 | `ffi.load` の置き換え | `crates/pasta_lua/src/runtime/ffi_load/mod.rs` | 設置（`install`）・Lua のラッパ（`WRAPPER_CHUNK`）・`prepare` の組み立て・pasta の理由の文言。`setup_package_path` から呼ばれる。詳細は [ffi.load の置き換え](#ffiload-の置き換え) |
 | 名前を解く規則 | `crates/pasta_lua/src/runtime/ffi_load/resolve.rs` | 名前を読むパスへ解く規則（`resolve`・拡張子の規則・ANSI の往復の確かめ・`\\?\` の形）。`unsafe` を持たない |
 | Windows の呼び出し | `crates/pasta_lua/src/runtime/ffi_load/win32.rs` | `unsafe` の Windows の呼び出し（`LoadLibraryExW`・`GetModuleHandleW`・`FreeLibrary`・`FormatMessageW`）と `DllPins` |
@@ -70,7 +70,7 @@ load_with_config(base_dir, runtime_config)
  0.   基準ディレクトリの存在確認                         … 無ければ DirectoryNotFound（致命）
  1.   PastaConfig::load                                   … pasta.toml の読込と既定値の補完（致命）
  1.5  インスタンスロガーの作成と登録・ログフィルタの更新   … 失敗は既定のログファイルへ切り替えて続行（継続）
-      別名表の info ログ（Scene alias table）
+      別名表の info ログ（Scene alias table）・比べ方の debug ログ（Scene match mode）
  1.6  calendar.csv の読込と検査（ghost/master 直下）        … 致命
  1.7  LoaderContext::from_config・package.path に入るパスの ; と ? の検査 … 致命
  2.   profile/ 配下のディレクトリの作成・キャッシュの版と別名表の確認 … 致命
@@ -90,7 +90,7 @@ load_with_config(base_dir, runtime_config)
 - 2.5 を 3 より前に置くのは、検出とトランスパイルより前、`package.path` を組む 6 より前に、フレームワークスクリプトをディスク上で最新にしておくためである。
 - 4 のトランスパイルでは、`.pasta` をパースした後に `pasta_file.path` をゴーストのフォルダーから見たパス（`CacheManager::get_relative_path`。Windows では `dic\天気.pasta`）に置き換えてからトランスパイラに渡す。このパスは生成コードの行の対応（`init_scene` の 6 つ目の引数。[init_scene の引数](transpiler.md#init_scene-の引数)）を埋めるのにだけ使う。パースのエラー文は置き換える前の絶対パスのままである。
 - 4 の統計（トランスパイル・省略・失敗・コピーの件数）は、`[loader] debug_mode` が `true` のときだけ info ログに出る。孤立キャッシュは `CacheManager::find_orphaned_caches` が `debug_mode` に関わらず件数と各パスを 1 回ずつ警告する。キャッシュへの保存は `debug_mode` に関わらず行う。
-- 4 と 5.5 は、別名表を持たせた同じ 1 つのトランスパイラ（`transpiler_for`）を使う。キャッシュの `.lua` の宣言名と、シーンマップの照合の鍵の宣言名は、常に同じ別名表から決まる。6 では同じ表を `RuntimeConfig.scene_aliases` に入れて `@pasta_search` へ渡すため、宣言と検索にも同じ表が効く（[シーン・単語レジストリとシーン検索](registry-search.md#辞書確定)）。
+- 4 と 5.5 は、別名表を持たせた同じ 1 つのトランスパイラ（`transpiler_for`）を使う。キャッシュの `.lua` の宣言名と、シーンマップの照合の鍵の宣言名は、常に同じ別名表から決まる。6 では同じ表を `RuntimeConfig.scene_aliases` に入れて `@pasta_search` へ渡すため、宣言と検索にも同じ表が効く（[シーン・単語レジストリとシーン検索](registry-search.md#辞書確定)）。比べ方（`scene_match_mode`）も 6 で `RuntimeConfig.scene_match_mode` に入れて `@pasta_search` へ渡す。
 - 5.5 の要否は、環境変数 `PASTA_DEBUG`・保存ファイルの保存変数 `デバッグ`・`debug`・`pasta.toml` の `[debug]` を `resolve_enabled` で判定した 1 回だけで決める。保存ファイルは、`PASTA_DEBUG` で決まらないときだけ、この段階（Lua の起動の前）で読む（[有効化の判定](debug.md#有効化の判定)）。無効なら何も作らず、6 にシーンマップを渡さない。VM はシーンマップの有無でデバッグの有効・無効を知る。
 - 6 の中で VM を作り、モジュールを登録し、`main`・`pasta.shiori.entry`・`pasta.scene_dic` を `require` する。その順序と失敗の扱いは [VM の構築とモジュール登録](execution-model.md#vm-の構築とモジュール登録) が書く。
 
@@ -104,7 +104,7 @@ load_with_config(base_dir, runtime_config)
 
 1. 全体を TOML の表として読む。
 2. `loader` キーを表から取り除き、`LoaderConfig` へ変換する。各キーは serde の既定値の関数で補われ、型の合わない値は解析エラーになる。`loader` キーが無ければ `LoaderConfig::default()` を使う。
-3. `[scene.alias]` から、有効な別名表（`scene_aliases`）とその出どころ（`scene_alias_source`）を決める。無ければ既定の表（`SceneAliasTable::builtin_default` の 7 件）を使う。あれば `SceneAliasTable::with_written` が、書いたキーの既定の別名だけを、書いた配列に置き換える（見出しだけなら既定の表と等しく、出どころも既定になる）。不正な表は解析エラーになり、起動を止める（不正の種類は [不変条件と制約](#不変条件と制約)、利用者向けの説明は [pasta.toml の `[scene]`](../reference/pasta-toml.md#sceneシーン名)）。
+3. `[scene.alias]` から、有効な別名表（`scene_aliases`）とその出どころ（`scene_alias_source`）を決める。無ければ既定の表（`SceneAliasTable::builtin_default` の 7 件）を使う。あれば `SceneAliasTable::with_written` が、書いたキーの既定の別名だけを、書いた配列に置き換える（見出しだけなら既定の表と等しく、出どころも既定になる）。不正な表は解析エラーになり、起動を止める（不正の種類は [不変条件と制約](#不変条件と制約)、利用者向けの説明は [pasta.toml の `[scene]`](../reference/pasta-toml.md#sceneシーン名)）。`[scene] match` は `SceneMatchMode::from_written` で比べ方（`scene_match_mode`）にする。無ければ前方一致。`"prefix"`・`"exact"` 以外は、行番号を入れた解析エラーになり、起動を止める。
 4. `[cue.alias]` を `pasta_core` の `CueAliasTable::from_written` で確かめる（`check_cue_aliases`）。表は作るだけで捨て、書いたとおりの `[cue]` が `custom_fields` に残って Lua へ渡る（読むのは `pasta.cue`）。不正な行は、名前と行番号を入れた解析エラーになり、起動を止める（不正の種類は [不変条件と制約](#不変条件と制約)、利用者向けの説明は [pasta.toml の `[cue]`](../reference/pasta-toml.md#cueト書き)）。
 5. 残りの表をすべて `custom_fields` とする。`[scene]`・`[cue]` も書いたとおりに残り、既定の別名表は書き足さない。`[loader]` 以外のセクションはこの段階では型付きの値にしない。
 6. `[actor."名前"]` の `font` を、`actor_font::apply` が `pasta_core` の `ActorFont` で検査し、`custom_fields` の中で検査済みのタグ列の文字列に置き換える（`font = { color = "90,110,140", bold = true }` は `\f[color,90,110,140]\f[bold,1]`、空の表は空文字列）。属性の書いた順は、同じ内容を `toml::de::DeTable` で読み直して値の位置から取る。不正な `font` は解析エラーになり、起動を止める（不正の種類は [不変条件と制約](#不変条件と制約)）。同じ規則で `pasta_check validate` も `config-actor-font` を報告する（利用者向けの説明は [装い（font）](../reference/pasta-toml.md#装いfont)、出し入れは [トーク出力とアピアランス](talk-output.md#装いの出し入れ)）。
@@ -359,7 +359,7 @@ ffi.load(name, ...)                                  … ラッパ（Lua）
 - 自己展開先は `profile/pasta/pasta_scripts` に固定されており、`lua_search_paths` からは独立している。検索パスからこのディレクトリを外すと、展開は行われてもフレームワークスクリプトは解決されない。
 - キャッシュの出力先（`transpiled_output_dir`）と検索パスも独立している。`pasta.scene.*` と `pasta.scene_dic` は検索パスを通して解決されるため、出力先を変えるときは検索パスにもそれを含める必要がある。また、検索パスで先に来るディレクトリに同じ相対パスのファイルがあれば、そちらが解決される。
 - ファイル検出は `profile/` 配下を常に除く。キャッシュや自己展開先が検出の対象になることはない。
-- 設定読込を失敗させるのは、`[loader]` の型の誤りと、不正な `[scene]`／`[scene.alias]` と、不正な `[cue.alias]` と、不正な `[actor."名前"]` の `font` だけである。`[scene]`／`[scene.alias]` の不正とは、型の合わない値（`scene`・`alias` が表でない、別名が文字列の配列でないなど）・空の名前・別名の重複・置き換え先を別名にも書いた表（連鎖）・既定の別名とのぶつかり・既定の別名を置き換え先に書いた表である。`[cue.alias]` の不正とは、配列でも表でもない値・文字列の配列でない頭の並び・空の頭の並び・空文字列の頭・空の名前・真偽値でない `remain`・`tag` の無い表・予約の名前・`！` 行の名前として書けない名前・表でない `cue`／`alias` である。`font` の不正とは、知らない属性・型の合わない値・空の文字列・`]` か `\` を含む値・表でない `font` である。エラーの文言にはアクター名・属性名と、取れるときは行番号が入る。ほかのセクションの型の誤りは、使う時点でそのセクションが既定値になるだけで、エラーにも警告にもならない。
+- 設定読込を失敗させるのは、`[loader]` の型の誤りと、不正な `[scene]`／`[scene.alias]` と、不正な `[cue.alias]` と、不正な `[actor."名前"]` の `font` だけである。`[scene]`／`[scene.alias]` の不正とは、`"prefix"`・`"exact"` 以外の `match`・型の合わない値（`scene`・`alias` が表でない、別名が文字列の配列でないなど）・空の名前・別名の重複・置き換え先を別名にも書いた表（連鎖）・既定の別名とのぶつかり・既定の別名を置き換え先に書いた表である。`[cue.alias]` の不正とは、配列でも表でもない値・文字列の配列でない頭の並び・空の頭の並び・空文字列の頭・空の名前・真偽値でない `remain`・`tag` の無い表・予約の名前・`！` 行の名前として書けない名前・表でない `cue`／`alias` である。`font` の不正とは、知らない属性・型の合わない値・空の文字列・`]` か `\` を含む値・表でない `font` である。エラーの文言にはアクター名・属性名と、取れるときは行番号が入る。ほかのセクションの型の誤りは、使う時点でそのセクションが既定値になるだけで、エラーにも警告にもならない。
 - ランタイムの構築は `std` のワイド文字 API でモジュールを開くため、`require` の解決は設置パスの長さと文字種に依存しない。ゴースト作者のコードが直接呼ぶ `io.open` などは対象外である（[既知の制限](../reference/startup.md#3-既知の制限)）。
 - `ffi.load` の置き換えは `ffi` の表の `load` の 1 つだけを書き換え、LuaJIT のソースには手を入れない。元の `ffi.load` に渡すファイル名は ANSI で表せるものに限られ、表せなければ読む前に失敗させる。
 
