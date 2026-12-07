@@ -153,7 +153,7 @@
   - _Dispatch: mechanical — 載せる内容は設計が与える_
   - _Requirements: 8.2, 8.3, 8.5_
 
-- [ ] 8.3 (P) Lua の API・内部設計・検査の章を合わせる
+- [x] 8.3 (P) Lua の API・内部設計・検査の章を合わせる
   - `pasta-search.md`（`search_scene` の 5 つ目の引数とモード）、`script-api.md`（`act:call` の `attrs.exact`、`find_scene` はモードどおり、`find_handler`／`find_act_handler` の `how`。3 つの値を載せる）
   - 内部設計の 3 章（`internals/internal-modules.md`・`execution-model.md`・`registry-search.md`。`co_exec` と `find_scene` の探し方の分かれ目、比べ方の鍵、`search_scene` の引数）と `debug/validate.md`（`config-scene-match` と省く理由「設定」）
   - 完了状態: 各章が新しい動きに合い、マニュアルのビルドが通る

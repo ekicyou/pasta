@@ -258,16 +258,17 @@ act:cue("透明度", "うにゅう", { n = 1, 50 })
 
 以下のメソッドは、名前を [スコープ解決アルゴリズム](../grammar/call-jump.md#スコープ解決アルゴリズム) の 5 段で探す。モード（`mode`）によって、2 段目と 5 段目で探す対象が変わる。
 
-| モード | 2 段目（前方一致） | 5 段目（前方一致） | 使うメソッド |
-| ------ | ------------------ | ------------------ | ------------ |
+| モード | 2 段目 | 5 段目 | 使うメソッド |
+| ------ | ------ | ------ | ------------ |
 | `"word"` | 実行中のシーンのローカル単語 | グローバル単語 | `word` |
 | `"scene"` | 実行中のシーンのローカルシーン | グローバルシーン | `find_scene`・`call`・`call_restore` |
 | `"expr"` | 実行中のシーンのローカルシーン | グローバルシーン | `expr_fn`・`expr_fn_var` |
 
 - 以下のメソッドが「失敗を報告する」とは、ログに警告を 1 行出し、失敗表記を act に積むことである（[実行時の失敗の出力](../reference/runtime-failures.md)）。
+- 2 段目と 5 段目の名前の比べ方は、単語は前方一致である。シーンは `[scene] match` で決まり、既定は前方一致、`"exact"` は完全一致である（[match](../reference/pasta-toml.md#match)）。`find_handler`・`find_act_handler` の `how` と、`act:call` の `attrs.exact` で、呼ぶたびに変えられる。
 - 1 段目（実行中のシーンのシーンテーブル）・3 段目（act のメソッド。関数の値だけ）・4 段目（`GLOBAL` テーブル）は、どのモードでも同じである。
 - `@pasta_search` を読み込めない環境（テストなど）では、2 段目と 5 段目を飛ばす。
-- `"scene"`・`"expr"` モードの 2 段目と 5 段目は、その act の `var`・`save` で候補の条件を評価し、優先の段で選ぶ（[SCENE.search](#scenesearchname-global_scene_name-act) に act を渡す。[条件で候補を絞る](../grammar/block-structure.md#条件で候補を絞る)）。名前に合うシーンはあっても条件を満たす候補が無い段（条件漏れ）は、見つからなかったものとして次の段へ進む。
+- `"scene"`・`"expr"` モードの 2 段目と 5 段目は、その act の `var`・`save` で候補の条件を評価し、優先の段で選ぶ（[SCENE.search](#scenesearchname-global_scene_name-act-how) に act を渡す。[条件で候補を絞る](../grammar/block-structure.md#条件で候補を絞る)）。名前に合うシーンはあっても条件を満たす候補が無い段（条件漏れ）は、見つからなかったものとして次の段へ進む。
 - 5 段目でグローバルシーンを探すときは、範囲を指定しない [search_scene](modules/pasta-search.md#search_scenename-global_scene_name) を使うため、検索キーが pasta.toml の別名表の別名と完全に一致すると、置き換え先の名前で探す（[シーン名の別名](../grammar/call-jump.md#シーン名の別名)）。既定の別名表のもとでは、`act:call(nil, "会話", nil)` は `act:call(nil, "OnTalk", nil)` と同じ候補（`＊OnTalk` と `＊会話` で宣言したシーンを含む）から選ぶ。2 段目（ローカルシーン）と単語の検索は置き換えない。
 - `word`・`expr_fn`・`expr_fn_var`・`call_restore` と、アクタープロキシの `word`・`expr_fn`・`expr_fn_var` は、見つけた関数から戻った後、実行中のシーンを呼ぶ前のシーンに戻す。関数の中で別のシーンが `init_scene` を呼んでも、戻った後の名前の検索は呼び出し元のシーンを基準にする。`call` は戻さない（[call](#callglobal_scene_name-key-attrs-)）。
 - 見つけた関数の戻り値は [関数の戻り値の扱い](#関数の戻り値の扱い) のとおりに返す。
@@ -297,11 +298,11 @@ act:word(name, var_path?) -> string | nil
 - 見つからなければ失敗を報告して `nil` を返す。
 - DSL の `＄x＝＠単語` は `var.x = act:word("単語")`、`＄x＝＠＄y` は `var.x = act:word(var.y, "var.y")` になる。アクション行の `＠単語`・`＠＄y` はアクタープロキシの `word` を使う（[DSL と Lua の対応表](../grammar/variables.md#dsl-と-lua-の対応表)）。
 
-#### find_handler(mode, key, skip_methods) と find_act_handler(mode, key, skip_methods)
+#### find_handler(mode, key, skip_methods, how) と find_act_handler(mode, key, skip_methods, how)
 
 ```lua
-act:find_handler(mode, key, skip_methods?) -> any | nil, "unmet"?
-act:find_act_handler(mode, key, skip_methods?) -> any | nil, "unmet"?
+act:find_handler(mode, key, skip_methods?, how?) -> any | nil, "unmet"?
+act:find_act_handler(mode, key, skip_methods?, how?) -> any | nil, "unmet"?
 ```
 
 | パラメータ | 型 | 説明 |
@@ -309,11 +310,13 @@ act:find_act_handler(mode, key, skip_methods?) -> any | nil, "unmet"?
 | `mode` | string | `"word"`・`"scene"`・`"expr"` |
 | `key` | string | 検索する名前 |
 | `skip_methods` | boolean または nil | 真なら動的参照の探し方（3 段目を探さず、1 段目はシーンテーブル自身のキーだけ）にする。省略時は通常の探し方 |
+| `how` | string または nil | 2 段目と 5 段目のシーンの比べ方。`nil`（`[scene] match` のとおり）・`"exact"`（完全一致）・`"event"`（SHIORI イベントの受け口の探し方） |
 
 - 5 段で探し、最初に見つかった値（関数・文字列など）を、呼ばずにそのまま返す。見つからなければ `nil` を返す（失敗は報告しない）。
 - ACT の `find_handler` は `find_act_handler` と同じ結果を返す。アクタープロキシの `find_handler` は、`"word"` モードのときアクター辞書を先に探す。
 - `"word"` モードの 2・5 段目は、単語辞書から候補の値（文字列）を 1 つ返す。候補のシャッフル＆順次消費はこの呼び出しでも 1 つ進む（[シャッフル＆順次消費](../grammar/words.md#シャッフル順次消費)）。
-- `"scene"`・`"expr"` モードの 2・5 段目は、見つかったシーンのシーン関数を返す。
+- `"scene"`・`"expr"` モードの 2・5 段目は、見つかったシーンのシーン関数を返す。`how` はこの 2 つのモードの 2・5 段目にだけ効き、1・3・4 段目と `"word"` モードには効かない。アクタープロキシの `find_handler` も、`how` を ACT へ渡す。
+- `how` の 3 つの値は [search_scene](modules/pasta-search.md#search_scenename-global_scene_name) の `how` と同じである。ほかの値は Lua のエラーになる。
 - どの段にも見つからず、2 段目か 5 段目が条件漏れだったときは、`nil` と 2 つ目の値 `"unmet"` を返す（`"scene"`・`"expr"` モードだけ）。名前に合うシーンが元から無いときは、`nil` だけを返す。
 
 ```lua
@@ -355,9 +358,9 @@ act:expr_fn_var(value, var_path, ...) -> any
 act:find_scene(key) -> function | nil, "unmet"?
 ```
 
-- `"scene"` モードで探し、見つかった値（通常は関数）を呼ばずに返す。`act:find_handler("scene", key)` と同じで、条件漏れなら 2 つ目に `"unmet"` を返す。
+- `"scene"` モードで探し、見つかった値（通常は関数）を呼ばずに返す。`act:find_handler("scene", key)` と同じで、条件漏れなら 2 つ目に `"unmet"` を返す。シーンの比べ方は `[scene] match` どおりである（`how` を渡さない）。
 - 第 2・第 3 引数（`global_scene_name`・`attrs`）は受け取るが使わない。
-- `SCENE.co_exec(act, 名前)` は、この方法で名前を解決する（[REG](shiori-events.md#reg)）。
+- `SCENE.co_exec(act, 名前)` は、`find_scene` を使わず、`act:find_handler("scene", 名前, nil, "event")` で名前を解決する（[REG](shiori-events.md#reg)）。
 
 #### call(global_scene_name, key, attrs, ...)
 
@@ -369,20 +372,22 @@ act:call(global_scene_name, key, attrs, ...) -> any
 | ---------- | -- | ---- |
 | `global_scene_name` | string または nil | 使わない（生成コードは `SCENE.__global_name__` を渡す） |
 | `key` | string または nil | 検索する名前。動的ターゲットの生成コードは [call_key](#call_keyvalue-var_path-desc) の戻り値を渡す |
-| `attrs` | table または nil | 使わない（生成コードは `{}` を渡す） |
+| `attrs` | table または nil | `exact` が真なら完全一致で探す（`＞＞`）。ほかの欄は読まない。生成コードは `＞＞` で `{exact = true}`、`＞` で `{}` を渡す |
 | `...` | any | 呼び出す関数に渡す引数 |
 
 - `"scene"` モードで `key` を探し、見つかったのが関数なら `関数(act, ...)` を呼んでその戻り値を返す。関数は末尾位置で呼ぶ（`return 関数(act, ...)`）ため、`return act:call(…)` の形で呼び出しをつないでも、呼び出しは深くならない。
+- `attrs.exact` が偽か `attrs` が `nil` なら、シーンの比べ方は `[scene] match` どおりである。`[scene] match = "exact"` のときは、`attrs.exact` によらず完全一致になる。
 - 関数以外の値が見つかったとき、または見つからないときは、警告ログ `act:call - handler not found: key='名前', mode='scene', via=act` とともにシーンが見つからない失敗を報告して、`nil` を返す。Lua から直接呼んだ場合も、DSL の Call 行と同じく失敗表記を積む。
-- 名前に合うシーンはあっても条件を満たす候補が無い（`find_handler` の 2 つ目の値が `"unmet"`）ときは、戻らずに止まるエラー「条件に合うシーンが無い」を投げる。表記は `【条件に合うシーンが無い：＞名前（＊止まったシーン）】` になる（[条件に合うシーンが無いとき](../grammar/call-jump.md#条件に合うシーンが無いとき)）。Lua から直接呼んだ場合も同じく止まる。
+- 名前に合うシーンはあっても条件を満たす候補が無い（`find_handler` の 2 つ目の値が `"unmet"`）ときは、戻らずに止まるエラー「条件に合うシーンが無い」を投げる。表記は `【条件に合うシーンが無い：＞名前（＊止まったシーン）】` になる（`attrs.exact` が真なら `＞＞名前`。[条件に合うシーンが無いとき](../grammar/call-jump.md#条件に合うシーンが無いとき)）。Lua から直接呼んだ場合も同じく止まる。
 - `key` が `nil` のときは、検索せずに警告ログ `act:call - nil key (undefined variable?), skipping scene search` とともに名前にならない値の失敗を報告して `nil` を返す。
 - `key` が `call_key` の返した「呼ばない」印のときは、検索も警告もせずに `nil` を返す（警告と失敗表記は `call_key` が出している）。
 - 呼び出しはコルーチンを新しく作らず、実行中のシーンのコルーチンの中で行う。呼んだ先で `yield` すると、呼び出し元のシーンごと中断する。
 - 実行中のシーンは戻さない。呼んだ先のシーン関数が `init_scene` を呼ぶと、戻った後も実行中のシーンは呼んだ先のシーンのままになる。戻った後に呼ぶ前のシーンへ戻す呼び出しは [call_restore](#call_restoreglobal_scene_name-key-attrs-) である。
-- DSL の Call 行は、ローカルシーンの最後の行なら `return act:call(SCENE.__global_name__, "名前", {}, 引数…)`、それ以外の行なら `act:call_restore(SCENE.__global_name__, "名前", {}, 引数…)` になる。動的ターゲット（`＞＄名前` など）では、`"名前"` の代わりに `act:call_key(…)` が入る（[Call](../grammar/call-jump.md)）。
+- DSL の Call 行は、ローカルシーンの最後の行なら `return act:call(SCENE.__global_name__, "名前", {}, 引数…)`、それ以外の行なら `act:call_restore(SCENE.__global_name__, "名前", {}, 引数…)` になる。`＞＞` の行では `{}` が `{exact = true}` になる。動的ターゲット（`＞＄名前` など）では、`"名前"` の代わりに `act:call_key(…)` が入る（[Call](../grammar/call-jump.md)）。
 
 ```lua
-act:call(nil, "挨拶", nil)           -- 「挨拶」で前方一致するシーンを探して呼ぶ
+act:call(nil, "挨拶", nil)                -- 「挨拶」で始まるシーンを探して呼ぶ
+act:call(nil, "挨拶", { exact = true })   -- 「挨拶」と等しい名前のシーンだけを探して呼ぶ
 local fn = act:find_scene("挨拶")    -- 呼ばずに関数だけを得る
 ```
 
@@ -514,7 +519,7 @@ act:choice(target, display?) -> act
 
 - `\![*]\q[表示テキスト,ID,グローバルシーン名]` を出力する選択肢を積む。グローバルシーン名は、`choice` を呼んだ時点の実行中のシーンのグローバルシーンの登録名（`メイン_1` の形）で、選択肢を出したグローバルシーンを表す。表示テキスト・ID・グローバルシーン名の中の `\`・`]`・`,` は `\` でエスケープされる。
 - 実行中のシーンが無いとき（シーンの外で呼んだとき）と、ID が `On` または `script:` で始まるときは、3 番目の引数を付けずに `\![*]\q[表示テキスト,ID]` を出力する。
-- 選ばれると、OnChoiceSelectEx の既定の処理が、ID と前方一致するローカルシーンを、選択肢を出したグローバルシーンの配下から探して実行する。見つからなければ、ID と前方一致するグローバルシーンを探す（[OnChoiceSelectEx](shiori-events.md#onchoiceselectex)）。
+- 選ばれると、OnChoiceSelectEx の既定の処理が、ID に合うローカルシーンを、選択肢を出したグローバルシーンの配下から探して実行する。見つからなければ、ID に合うグローバルシーンを探す。名前の比べ方は `[scene] match` で決まる（[OnChoiceSelectEx](shiori-events.md#onchoiceselectex)）。
 - 表示制御と同じく、1 回の出力の中で `talk`・`sakura_script` より前に積むと、どのアクターにも結び付かず、積んだ位置にそのまま出力される（[表示制御](#表示制御)）。
 - DSL の選択肢行 `＠？行き先` も同じ選択肢を出力する（[選択肢行](../grammar/block-structure.md#選択肢行)）。
 - 選択肢は、選択肢行で出した選択肢と同じ配置で、バルーンの 1 行に 1 つずつ表示される。選択肢の直前と、選択肢の後に続く台詞の直前に出力される改行の条件と幅は、[選択肢行](../grammar/block-structure.md#選択肢行) を参照する。
@@ -778,22 +783,23 @@ if g then
 end
 ```
 
-### SCENE.search(name, global_scene_name, act)
+### SCENE.search(name, global_scene_name, act, how)
 
 ```lua
-SCENE.search(name, global_scene_name?, act?) -> result | nil, "unmet"?
+SCENE.search(name, global_scene_name?, act?, how?) -> result | nil, "unmet"?
 ```
 
 | パラメータ | 型 | 説明 |
 | ---------- | -- | ---- |
-| `name` | string | 探すシーン名（前方一致） |
+| `name` | string | 探すシーン名 |
 | `global_scene_name` | string または nil | グローバルシーンの登録名。渡すとその中のローカルシーンだけを、`nil` ならグローバルシーンだけを探す |
 | `act` | ACT または nil | 渡すと、`act.var`・`act.save` で候補の条件を評価する |
+| `how` | string または nil | 比べ方。`nil`・`"exact"`・`"event"`（[search_scene](modules/pasta-search.md#search_scenename-global_scene_name) の `how` と同じ） |
 
 - [search_scene](modules/pasta-search.md#search_scenename-global_scene_name) で探し、見つかったシーンの関数を結果オブジェクトにして返す。結果オブジェクトは `global_name`・`local_name`・`func` を持ち、`result(act)` と呼ぶと `func(act)` を呼ぶ。
 - `act` を渡すと、DSL の Call と同じく、条件を満たす候補だけから優先の段で選ぶ。**`act` を渡さないと、条件も優先の段も見ない**。条件のある候補も、優先の低い候補も選ばれる。
 - 見つからなければ `nil` を返す。名前に合うシーンはあっても条件を満たす候補が無ければ、`nil` と `"unmet"` を返す（`act` を渡したときだけ）。
-- `global_scene_name` を渡した検索は、ローカルに無くてもグローバルを探さない。ローカル・グローバルの順に探すのは [find_handler](#find_handlermode-key-skip_methods-と-find_act_handlermode-key-skip_methods) の 5 段である。
+- `global_scene_name` を渡した検索は、ローカルに無くてもグローバルを探さない。ローカル・グローバルの順に探すのは [find_handler](#find_handlermode-key-skip_methods-how-と-find_act_handlermode-key-skip_methods-how) の 5 段である。
 - `name` が文字列でなければ `nil` を返す。
 
 ```lua

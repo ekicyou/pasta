@@ -72,7 +72,7 @@ ghost/master/pasta.toml:6: 誤り: [scene.alias] の別名「会話」が OnBoot
 - 次のどれかが 1 つでもあると、飛び先の検査・おすすめメニューの検査・条件と優先の検査をまるごと省く。検査した辞書のシーンが、`pasta.dll` が読み込むシーンと同じとは言えないためである。
   - 構文エラー（`syntax`）
   - 読めない辞書ファイル（`file-not-utf8`・`file-unreadable`）
-  - `pasta.toml` の誤り（`config-syntax`・`config-loader-type`・`config-scene-alias`・`config-cue-alias`・`config-pattern-invalid`、`pasta.toml` の `file-unreadable`）。`pasta.toml` が無いこと（`config-missing`）と、装いの誤り（`config-actor-font`）と、行末のキーの誤り（`config-line-end-wait`）は入らない
+  - `pasta.toml` の誤り（`config-syntax`・`config-loader-type`・`config-scene-alias`・`config-scene-match`・`config-cue-alias`・`config-pattern-invalid`、`pasta.toml` の `file-unreadable`）。`pasta.toml` が無いこと（`config-missing`）と、装いの誤り（`config-actor-font`）と、行末のキーの誤り（`config-line-end-wait`）は入らない
 - 省いたときは、まとめの行の前に、理由を並べた 1 行を出す（「構文エラーがあるため、飛び先の検査をしていません。」「読めない辞書ファイルと pasta.toml の誤りがあるため、飛び先の検査をしていません。」など）。このときまとめの行に最後の項は出ない。
 
 ## 誤りと注意
@@ -90,14 +90,14 @@ ghost/master/pasta.toml:6: 誤り: [scene.alias] の別名「会話」が OnBoot
 
 検査は次の順に進む。
 
-1. **`pasta.toml`**: TOML として読めるか、`[loader]` のキーの型、`[scene.alias]` の別名表、`[cue.alias]` のト書きの別名表、`[actor."名前"]` の `font`（装い）、`[talk]` と `[actor."名前"]` の行末のキー（`script_wait_*_eol`）の型を確かめる（[pasta.toml リファレンス](../reference/pasta-toml.md)）。
+1. **`pasta.toml`**: TOML として読めるか、`[loader]` のキーの型、`[scene] match` の値、`[scene.alias]` の別名表、`[cue.alias]` のト書きの別名表、`[actor."名前"]` の `font`（装い）、`[talk]` と `[actor."名前"]` の行末のキー（`script_wait_*_eol`）の型を確かめる（[pasta.toml リファレンス](../reference/pasta-toml.md)）。
 2. **辞書の集め方**: `[loader]` の [`pasta_patterns`](../reference/pasta-toml.md#pasta_patterns) に一致する `.pasta` を辞書ファイルとして集める。`pasta_patterns` の `.pasta` を `.lua` に替えたパターンに一致する `.lua` を辞書モジュールとして集める。集め方は `pasta.dll` と同じである。`pasta.toml` が無いときも、既定の `dic/**/*.pasta` で集めて検査を続ける。
 3. **ファイル**: 辞書ファイルが UTF-8 として読めるか、使えないファイル名でないか、辞書のパターンに一致するフォルダが無いかを確かめる。
 4. **モジュール名の重なり**: 辞書ファイルと辞書モジュールのファイル名から作られるモジュール名が重ならないかを確かめる。
 5. **構文**: 辞書ファイルを 1 つずつ構文として読む。構文としては読めても Lua への変換で失敗する 7 つの書き方も、ここで見つける。
 6. **シーン名の重なり**: [照合用の名前](../grammar/call-jump.md#シーン名の照合)に揃えると同じになるシーン名と、組み込みの飛び先と同じ名前のシーンと、同じ名前のシーンで重なった `＆順番` の番号を見つける。
 7. **ト書き**: `！` 行（`！select` を除く）の名前と、変数も `＠名前` も含まない引数を確かめる（[キューコマンド行](../grammar/block-structure.md#キューコマンド行)）。
-8. **飛び先**: 静的な飛び先の Call（`＞名前`・`＞「名前」`）と選択肢行のジャンプ先（`＠？名前`）が、辞書のシーンか組み込みの飛び先に見つかるかを確かめる。探し方は実行時の検索（[スコープ解決アルゴリズム](../grammar/call-jump.md#スコープ解決アルゴリズム)）と同じで、別名表（[シーン名の別名](../grammar/call-jump.md#シーン名の別名)）による置き換えと前方一致も同じように効く。名前が決まった Call の候補に `＆順番` の有るものと無いものが混ざっていないかも確かめる。
+8. **飛び先**: 静的な飛び先の Call（`＞名前`・`＞「名前」`・`＞＞名前`）と選択肢行のジャンプ先（`＠？名前`）が、辞書のシーンか組み込みの飛び先に見つかるかを確かめる。探し方は実行時の検索（[スコープ解決アルゴリズム](../grammar/call-jump.md#スコープ解決アルゴリズム)）と同じで、別名表（[シーン名の別名](../grammar/call-jump.md#シーン名の別名)）による置き換えと、名前の比べ方（`＞＞` と `[scene] match`。[完全一致の Call](../grammar/call-jump.md#完全一致の-call)）も同じように効く。名前が決まった Call の候補に `＆順番` の有るものと無いものが混ざっていないかも確かめる。
 9. **おすすめメニュー**: `＞おすすめ項目` の引数の数と 3 つ目の引数のシーン、メニューのシーンの本体の台詞を確かめる（[おすすめメニュー](../grammar/call-jump.md#おすすめメニュー)）。
 10. **条件と優先**: 条件・フラグに書いたグローバル変数に辞書のどこかで代入しているかと、条件の無い `＆優先` の場面に塞がれて選ばれない場面が無いかを確かめる（[条件で候補を絞る](../grammar/block-structure.md#条件で候補を絞る)・[優先](../grammar/block-structure.md#優先)）。
 11. **`descript.txt`**: `ghost/master/descript.txt` の `homeurl` が、hello-pasta の更新の置き場所を指していないかを確かめる。`descript.txt` が無い・読めないときは何も出さない。この検査は `pasta_check validate` と `release` だけが行い、エディタの診断には出ない。
@@ -115,6 +115,7 @@ ghost/master/pasta.toml:6: 誤り: [scene.alias] の別名「会話」が OnBoot
 | `config-loader-type` | 誤り | `[loader]` が表でない、または `pasta_patterns`・`lua_search_paths`（文字列の配列）・`transpiled_output_dir`（文字列）の型が違う | 示されたキーを決まった型で書く |
 | `config-cue-alias` | 誤り | `[cue.alias]` の別名表が正しくない（[[cue]](../reference/pasta-toml.md#cueト書き)）。理由は `pasta.dll` の読み込みの失敗と同じ文言で、名前と行が付く（`cue alias: '曲' is a reserved name; at [cue.alias] 曲 (line 5)`）。行は値の行で、`[cue.alias."名前"]` の形では見出しの行 | 理由に示された名前の行を直す |
 | `config-scene-alias` | 誤り | `[scene.alias]` の別名表が正しくない。同じ別名が 2 つ以上の名前にある（重複）、空の名前、別名を別名で置き換える（連鎖）、型の違い、書いた別名か置き換え先が書かなかったキーの既定の別名と同じ（既定とのぶつかり）のどれか。別名表は `pasta.dll` と同じく、書いたキーだけ既定を置き換えて読む（[[scene]](../reference/pasta-toml.md#sceneシーン名)） | 理由に示された別名・名前を直す。重複は関わる行のすべてに出る。既定とのぶつかりは、理由に相手の既定のキーが出るので、そのキーに空の配列（`OnTalk = []` など）を書いて既定を消すか、書いた名前を変える |
+| `config-scene-match` | 誤り | `[scene]` の `match`（[match](../reference/pasta-toml.md#match)）が `"prefix"` でも `"exact"` でもない。大文字を混ぜた値（`"Exact"`）や、文字列でない値も含む。理由に書かれた値が出て、行が付く。この誤りがあるときは、飛び先の検査を省く | `"prefix"` か `"exact"` を小文字で書く |
 | `config-actor-font` | 誤り | `[actor."名前"]` の `font`（[装い](../reference/pasta-toml.md#装いfont)）が正しくない。12 個に無い属性名、値が文字列・整数・真偽値でない、空の文字列、値に `]` か `\` が含まれる、`font` が表でない、のどれか。`pasta.dll` はゴーストを読み込めない。行は属性の値の行（表でないときは `font` の値の行） | 理由に示された属性と値を直す |
 | `config-line-end-wait` | 誤り | `[talk]` か `[actor."名前"]` の行末のキー（`script_wait_*_eol`。[行末の待ち](../reference/pasta-toml.md#行末の待ち)）が整数でない。`pasta.dll` はゴーストを読み込めない。理由はキーの名前と書いた場所と書かれた型を示す（`[talk] の script_wait_strong_eol は整数（ミリ秒）で書いてください: 浮動小数点数が書かれています`）。行は値の行 | ミリ秒の整数で書く |
 | `calendar-invalid` | 誤り | 行事の表（`ghost/master` 直下の `calendar.csv`。[行事の表](../grammar/variables.md#行事の表calendarcsv)）が正しくない。引用符（`"`）がある、`日付,名前` の 2 欄でない、日付の形が `MMDD`・`MMDD-MMDD`・`YYYYMMDD` のどれでもない、暦にない日付、名前が空、UTF-8 として読めない、読めない、大文字・小文字だけ違う表が 2 つ以上ある、のどれか。`pasta.dll` はゴーストを読み込めない。行は誤りのある行（ファイル全体の誤りは行なし）。この誤りは辞書の検査を省く理由にならず、飛び先と条件の検査も続く | 理由に示された行を直す。表の書き方は[行事の表](../grammar/variables.md#行事の表calendarcsv) |
@@ -208,7 +209,7 @@ ghost/master/pasta.toml:6: 誤り: [scene.alias] の別名「会話」が OnBoot
 
 | code | 分類 | 意味 | 直し方 |
 | ---- | ---- | ---- | ------ |
-| `call-target-missing` | 注意 | Call の飛び先が、辞書のシーンにも組み込みの飛び先にも見つからない。実行すると Call は失敗する（[Call が失敗したとき](../grammar/call-jump.md#call-が失敗したとき)） | 名前の書き間違いなら直す。Lua で定義した飛び先なら、そのままでよい |
+| `call-target-missing` | 注意 | Call の飛び先が、辞書のシーンにも組み込みの飛び先にも見つからない。`＞＞名前` の Call は、理由に `＞＞名前` と出る。実行すると Call は失敗する（[Call が失敗したとき](../grammar/call-jump.md#call-が失敗したとき)） | 名前の書き間違いなら直す。Lua で定義した飛び先なら、そのままでよい |
 | `choice-target-missing` | 注意 | 選択肢行のジャンプ先が、辞書のシーンに見つからない | 名前の書き間違いなら直す。Lua で定義・振り分けているなら、そのままでよい |
 | `call-order-mixed` | 誤り | 名前が決まった Call（`＞名前`・`＞「名前」`）の候補のうち、同じ `＆優先` の値の候補に、`＆順番` の有るものと無いものが混ざっている。実行すると、その Call は順番どおりに選ばれず、注意のログを出してシャッフルで選ばれる。条件は値が分からないので見ない。理由は `Call の飛び先「巡回」の候補に ＆順番 の有るものと無いもの（ghost/master/dic/巡回.pasta:7）が混ざっているため、順番どおりに選ばれずシャッフルで選ばれます` の形で、行は Call の位置、括弧の中は `＆順番` の無い候補の位置である（[順番](../grammar/block-structure.md#順番)） | 同じ名前の全部の候補に `＆順番` の番号を振る。順番で選ばなくてよいなら、全部の `＆順番` を消す |
 

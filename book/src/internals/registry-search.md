@@ -12,7 +12,7 @@
 
 ## 目的と責務
 
-レジストリは、シーンと単語を名前で引ける形に集め、検索表へ変換する。検索表は前方一致で候補を集め、同名・同接頭辞の候補から 1 つを乱数に従って選ぶ。
+レジストリは、シーンと単語を名前で引ける形に集め、検索表へ変換する。検索表は名前の比べ方（既定は前方一致）で候補を集め、名前に合う候補から 1 つを乱数に従って選ぶ。
 
 この章が責務を持つのは次の事項である。
 
@@ -57,7 +57,7 @@
 
 `SearchContext` の 9 メソッドは次のとおりである。引数ごとの呼び分けは [前方一致による候補の収集](#前方一致による候補の収集) で扱う。
 
-- 検索: `search_scene`・`search_scene_exact`・`search_local_scene_exact`・`search_word`。`search_scene` と `search_scene_exact` は本体（`search_scene_by`）を共有し、前方一致か完全一致かだけが異なる。
+- 検索: `search_scene`・`search_scene_exact`・`search_local_scene_exact`・`search_word`。`search_scene` と `search_scene_exact` は本体（`search_scene_by`）を共有し、比べ方（`SceneMatch`）だけが異なる。
 - 数える: `count_scene`・`count_scene_exact`。
 - 乱数の差し替え: `set_scene_selector`・`set_word_selector`。
 - 別名表の読み出し: `scene_aliases`。別名表を「置き換え先 → 別名の配列（辞書順）」の新しい表で返す（読み取り専用）。
@@ -185,20 +185,38 @@ pasta.scene_dic
 
 `SearchContext` の検索メソッドは、第 2 引数（親のグローバル名）の有無で検索表の呼び分けを変える。
 
+シーンの比べ方（`SceneMatch`）は、次の 3 つである。
+
+- `Prefix`: キーが検索キーで始まる。
+- `Exact`: キーが検索キーと等しい。
+- `PrefixNoUpper`: `Prefix` から、検索キーのすぐ後ろが半角英大文字のキーを除く。
+
+`SearchContext::scene_match` が、`search_scene` の第 5 引数 `how` と `[scene] match` のモード（`SceneMatchMode`）から決める。
+
+| `how` | `"prefix"`（既定） | `"exact"` |
+| ----- | ------------------ | --------- |
+| `nil` | `Prefix` | `Exact` |
+| `"exact"` | `Exact` | `Exact` |
+| `"event"` | `PrefixNoUpper` | `Exact` |
+
+- `how` がこの 3 つ以外（文字列でない値を含む）なら、`invalid scene match kind` の `InvalidArgument` を返し、検索しない。
+- `search_scene_exact` は `"exact"` と、`count_scene` は `nil` と、`count_scene_exact` は `"exact"` と同じ決め方である。
+- `PrefixNoUpper` で 1 つも除かなかったときは、`Prefix` と同じ候補であるため、順次消費の記録も `Prefix` と共有する。
+
 | 呼び出し | 検索表の処理 | 候補 |
 | -------- | ------------ | ---- |
-| `search_scene(名前, nil)` | 別名表で `名前` を置き換え → `SceneTable::resolve_scene_id_unified("", サニタイズした名前)` → `collect_scene_candidates` | サニタイズした（置き換えた後の）`名前` で前方一致したキーのうち `:` で始まらないもののシーン |
-| `search_scene(名前, 親)` | `SceneTable::resolve_scene_id_unified(親, サニタイズした名前)` → `collect_scene_candidates` | `:親:サニタイズした名前` で前方一致したローカルシーンだけ |
-| `search_scene_exact(名前, nil)` | 別名表で `名前` を置き換え → `SceneTable::resolve_scene_id_exact("", サニタイズした名前)` | キーがサニタイズした（置き換えた後の）`名前` と等しいシーン。`:` で始まるキーは候補にしない |
-| `search_scene_exact(名前, 親)` | `SceneTable::resolve_scene_id_exact(親, サニタイズした名前)` | キーが `:親:サニタイズした名前` と等しいローカルシーンだけ |
+| `search_scene(名前, nil, …, how)` | 別名表で `名前` を置き換え → `SceneTable::resolve_scene_id_by("", サニタイズした名前, 比べ方)` | サニタイズした（置き換えた後の）`名前` に比べ方で合うキーのうち `:` で始まらないもののシーン |
+| `search_scene(名前, 親, …, how)` | `SceneTable::resolve_scene_id_by(親, サニタイズした名前, 比べ方)` | `:親:サニタイズした名前` に比べ方で合うローカルシーンだけ |
+| `search_scene_exact(名前, nil)` | 別名表で `名前` を置き換え → `SceneTable::resolve_scene_id_by("", サニタイズした名前, Exact)` | キーがサニタイズした（置き換えた後の）`名前` と等しいシーン。`:` で始まるキーは候補にしない |
+| `search_scene_exact(名前, 親)` | `SceneTable::resolve_scene_id_by(親, サニタイズした名前, Exact)` | キーが `:親:サニタイズした名前` と等しいローカルシーンだけ |
 | `search_local_scene_exact(グローバル名, ローカル名)` | 別名表で `グローバル名` を置き換え → `SceneTable::resolve_global_owning_local_exact(サニタイズしたグローバル名, サニタイズしたローカル名)` で親を 1 つ選ぶ → `search_scene_exact(サニタイズしたローカル名, 選んだ親)` | 1 段目はその名前のローカルシーンを持つグローバルシーンだけ。2 段目はそのグローバルシーンの中の、その名前のローカルシーンだけ |
-| `count_scene(名前)`・`count_scene_exact(名前)` | 別名表で `名前` を置き換え → `SceneTable::collect_scene_candidates("", サニタイズした名前)` の候補を数える | `search_scene(名前, nil)`・`search_scene_exact(名前, nil)` が選べる候補と同じ |
+| `count_scene(名前)`・`count_scene_exact(名前)` | 別名表で `名前` を置き換え → `SceneTable::collect_candidates_by("", サニタイズした名前, 比べ方)` の候補を数える | `search_scene(名前, nil)`（`count_scene`。モードどおり）・`search_scene_exact(名前, nil)`（`count_scene_exact`）が選べる候補と同じ |
 | `search_word(名前, nil)` | `WordTable::search_word("", 名前)` → `collect_word_candidates` | `名前` で前方一致したキーのうち `:` で始まらないものの値すべて |
 | `search_word(名前, 親)` | `WordTable::search_word(サニタイズした親, 名前)` → `collect_word_candidates` | `:サニタイズした親:名前` で前方一致したキーの値すべて |
 
 - 第 2 引数なしの `search_scene` は、サニタイズの前に、第 1 引数が別名表の別名に完全一致すれば置き換え先の名前にする（`SceneAliasTable::resolve`）。置き換えた後の名前で見つからなければ、書いた名前と置き換えた後の名前の両方を記した警告ログ（`Scene not found (alias applied)`）を出す。候補のキャッシュのキーは置き換えた後の名前であるため、既定の表のもとで `search_scene("会話")` と `search_scene("OnTalk")` は同じ順次消費の記録を進める。第 2 引数ありの `search_scene` と `search_word` は置き換えない。
-- `search_scene` の第 1 引数は、サニタイズしてからそのまま検索キーと前方一致させる。登録名から通し番号を除くことはしない。検索キーは通し番号を含まないため、登録名を渡してもその登録名のシーンは指さない。`search_scene("メイン_1")` は 1 つ目の `＊メイン`（検索キー `メイン`）ではなく、検索キーが `メイン_1` で始まるシーン（`＊メイン・1` など）を探す。第 2 引数を指定したときの第 1 引数（ローカルシーン名）も同じである。
-- `search_scene_exact` は、索引をキーで直接引き（`prefix_index.get`）、検索キーと等しいキーの項目だけを候補にする。`＊つっつき反応胸` と `＊つっつき反応胸右` があるとき、`search_scene("つっつき反応胸")` は両方を候補にするが、`search_scene_exact("つっつき反応胸")` は `＊つっつき反応胸` だけを候補にする。同じキーの中の順・条件の評価・優先の並び・選択の方式は前方一致と同じである。利用者向けの規則は [search_scene_exact](../lua/modules/pasta-search.md#search_scene_exactname-global_scene_name) が正である。
+- `search_scene` の第 1 引数は、サニタイズしてからそのまま検索キーとし、比べ方で照合する。登録名から通し番号を除くことはしない。検索キーは通し番号を含まないため、登録名を渡してもその登録名のシーンは指さない。`search_scene("メイン_1")` は 1 つ目の `＊メイン`（検索キー `メイン`）ではなく、検索キーが `メイン_1` で始まるシーン（`＊メイン・1` など）を探す。第 2 引数を指定したときの第 1 引数（ローカルシーン名）も同じである。
+- `search_scene_exact` は、`Exact` の比べ方で、検索キーと等しいキーの項目だけを候補にする。`＊つっつき反応胸` と `＊つっつき反応胸右` があるとき、既定のモードの `search_scene("つっつき反応胸")` は両方を候補にするが、`search_scene_exact("つっつき反応胸")` は `＊つっつき反応胸` だけを候補にする。同じキーの中の順・条件の評価・優先の並び・選択の方式は前方一致と同じである。`[scene] match = "exact"` のときは、`search_scene` も同じ候補になる。利用者向けの規則は [search_scene_exact](../lua/modules/pasta-search.md#search_scene_exactname-global_scene_name) が正である。
 - `search_local_scene_exact` の 2 つの引数は、どちらも作者が書く名前としてサニタイズする（第 2 引数ありの `search_scene_exact` のように、親を登録名で受けることはしない）。別名表で置き換えるのはグローバル名だけである。1 段目の候補は、キーがサニタイズした（置き換えた後の）グローバル名と等しいグローバルシーンである。そのうちローカルシーンを持つかの判定は、各候補の関数名から登録名（最初の `::` の前）を取り出し、索引に `:登録名:ローカル名` のキーがあるかを `prefix_index.get` で見る。グローバルシーンが無ければ `SceneNotFound` を返し、`SearchContext` は Lua へ `nil, "global"` を返す（置き換えたときは `search_scene` と同じ警告ログも出す）。グローバルシーンはあるが、どれもローカルシーンを持たなければ `Ok(None)` を返し、`SearchContext` は `nil, "local"` を返す。利用者向けの規則は [search_local_scene_exact](../lua/modules/pasta-search.md#search_local_scene_exactglobal_name-local_name) が正である。
 - `count_scene_exact` は、候補のうち関数名の登録名から通し番号を除いた名前がサニタイズした名前と等しいものだけを数える。`count_scene`・`count_scene_exact` とも、`SceneNotFound` は `0` にし、警告ログは出さない。
 - `count_scene`・`count_scene_exact` は `&self` で読むだけで、候補のキャッシュ（順次消費の記録）に触らず、条件・フラグ・優先も見ない。数えても次の `search_scene` の選びは変わらない。利用者向けの規則は [count_scene](../lua/modules/pasta-search.md#count_scenename--count_scene_exactname) が正である。
@@ -216,7 +234,7 @@ pasta.scene_dic
 
 | | シーン（`SceneTable::select_from_cache`） | 単語（`WordTable::search_word`） |
 | - | ---------------------------------------- | -------------------------------- |
-| キャッシュのキー | `SceneCacheKey`（親のグローバル名・サニタイズした検索キー・完全一致かどうか（`exact`）・ローカルシーンを持つかの判定に使ったローカル名（`owning_local`。`resolve_global_owning_local_exact` だけが持ち、ほかは `None`）。第 2 引数なしは親を空文字列。変数の値（述語）は含めない） | `WordCacheKey`（サニタイズしたスコープ名・検索キー。第 2 引数なしは空文字列） |
+| キャッシュのキー | `SceneCacheKey`（親のグローバル名・サニタイズした検索キー・比べ方（`how`。`PrefixNoUpper` は 1 つでも除いたときだけで、除かなければ `Prefix`）・ローカルシーンを持つかの判定に使ったローカル名（`owning_local`。`resolve_global_owning_local_exact` だけが持ち、ほかは `None`）。第 2 引数なしは親を空文字列。変数の値（述語）は含めない） | `WordCacheKey`（サニタイズしたスコープ名・検索キー。第 2 引数なしは空文字列） |
 | 初回 | 候補の ID をシャッフルし、優先の降順に安定に並べ替えた並びと次の位置 0 をキャッシュし、先頭から選ぶ | 候補を集めてシャッフルし、先頭を返して残りをキャッシュする |
 | 2 回目以降 | 次の位置から選ぶ | 候補を集め直さず、キャッシュの次の値を返す |
 | 一巡した後 | その呼び出しで集めた候補（収集した順）をシャッフルし直し、優先の降順に並べ替えて先頭から使う | 候補を集め直してシャッフルし、新しいキャッシュで置き換える |
@@ -225,7 +243,7 @@ pasta.scene_dic
 
 - 一巡するまで同じ候補は選ばれない。一巡の境目では、前の巡の最後と次の巡の最初が同じになりうる。
 - キャッシュは `SearchContext` の寿命の間、イベントをまたいで保たれる。辞書確定で `SearchContext` が作り直されると消える。
-- キャッシュのキーが違えば、選択状態は独立に進む。前方一致と完全一致は `exact` で、`resolve_global_owning_local_exact` は `owning_local` で、第 2 引数あり・なしは親の名前でキーが異なる。同じ名前を `search_scene` と `search_scene_exact` で引いても、ローカル名の違う `search_local_scene_exact` で引いても、ローカル優先の検索順でローカル・グローバルの順に引いても、互いの巡は進まない。
+- キャッシュのキーが違えば、選択状態は独立に進む。`Prefix`・`Exact`・除いた `PrefixNoUpper` は `how` で、`resolve_global_owning_local_exact` は `owning_local` で、第 2 引数あり・なしは親の名前でキーが異なる。同じ名前を `search_scene` と `search_scene_exact` で引いたとき、比べ方が同じ（`[scene] match = "exact"`）なら同じ巡を進め、違えば互いの巡は進まない。ローカル名の違う `search_local_scene_exact` で引いても、ローカル優先の検索順でローカル・グローバルの順に引いても、互いの巡は進まない。
 
 #### 条件と優先の段
 
@@ -302,34 +320,34 @@ filter = "info,pasta_lua::search=trace"
 
 ### ローカル優先の検索順
 
-Rust 側は 1 回の呼び出しで 1 つのスコープしか検索しないため、利用者向け章が定める検索順は Lua 側の検索手順が組み立てる。単語参照・Call・式関数の呼び出しは、いずれも `ACT_IMPL.find_act_handler(mode, key, skip_methods)` を通る（`mode` は `"word"`・`"scene"`・`"expr"`。`skip_methods` は後述「動的参照の検索」）。
+Rust 側は 1 回の呼び出しで 1 つのスコープしか検索しないため、利用者向け章が定める検索順は Lua 側の検索手順が組み立てる。単語参照・Call・式関数の呼び出しは、いずれも `ACT_IMPL.find_act_handler(mode, key, skip_methods, how)` を通る（`mode` は `"word"`・`"scene"`・`"expr"`。`skip_methods` は後述「動的参照の検索」。`how` は L2・L5 のシーンの検索へ渡す比べ方で、`nil`・`"exact"`・`"event"`）。
 
 ```text
-ACT_IMPL.find_act_handler(mode, key, skip_methods)
+ACT_IMPL.find_act_handler(mode, key, skip_methods, how)
   L1  current_scene[key]                             完全一致
-  L2  ローカル辞書の前方一致                         @pasta_search があり、実行中のシーンがあるとき
+  L2  ローカル辞書の検索                             @pasta_search があり、実行中のシーンがあるとき
         word        → SEARCH:search_word(key, グローバル名)
-        scene/expr  → SCENE.search(key, グローバル名, self) → .func
+        scene/expr  → SCENE.search(key, グローバル名, self, how) → .func
   L3  self[key] が関数なら採用                       ACT のメソッド
   L4  GLOBAL[key]                                    完全一致
-  L5  グローバル辞書の前方一致                       @pasta_search があるとき
+  L5  グローバル辞書の検索                           @pasta_search があるとき
         word        → SEARCH:search_word(key, nil)
-        scene/expr  → SCENE.search(key, nil, self) → .func
+        scene/expr  → SCENE.search(key, nil, self, how) → .func
 
-PROXY_IMPL.find_handler(mode, key, skip_methods)     act:actor_proxy("アクター"):word(…) など
+PROXY_IMPL.find_handler(mode, key, skip_methods, how) act:actor_proxy("アクター"):word(…) など
   A1  actor[key]                                     word モードだけ。完全一致
   A2  SEARCH:search_word(key, "__actor_" .. アクター名 .. "__")
                                                      word モードだけ
-  →   act:find_act_handler(mode, key, skip_methods)  L1〜L5 へ委譲
+  →   act:find_act_handler(mode, key, skip_methods, how)  L1〜L5 へ委譲
 ```
 
-- L2 のグローバル名は、実行中のシーンテーブルの `__global_name__`（`メイン_1` の形の登録名）である。`ACT_IMPL.init_scene` がシーン関数の先頭で `current_scene` を設定し、途中の Call（`act:call_restore`）と関数を呼ぶメソッドが、戻った後に呼ぶ前の値へ戻す（[シーン文脈の復元](internal-modules.md#シーン文脈の復元call_restorerestore_scene)）。これがローカルキー `:メイン_1:…` の前方一致になる。
+- L2 のグローバル名は、実行中のシーンテーブルの `__global_name__`（`メイン_1` の形の登録名）である。`ACT_IMPL.init_scene` がシーン関数の先頭で `current_scene` を設定し、途中の Call（`act:call_restore`）と関数を呼ぶメソッドが、戻った後に呼ぶ前の値へ戻す（[シーン文脈の復元](internal-modules.md#シーン文脈の復元call_restorerestore_scene)）。これがローカルキー `:メイン_1:…` の検索になる。
 - A2 のスコープ名は、`search_word` の入口でサニタイズされて `register_actor` のキーと一致する（[照合規則の共有](#照合規則の共有)）。
 - `@pasta_search` の取得は、`find_act_handler`・`find_actor_handler` とも呼び出しごとの `pcall(require, "@pasta_search")` で行う。
 - 見つかった値の後処理（関数なら呼ぶ、それ以外は文字列にする、見つからなければ失敗の報告）は `ACT_IMPL.word`・`ACT_IMPL.call`・`ACT_IMPL.expr_fn`・`ACT_IMPL.expr_fn_var` と、PROXY 側の `word`・`expr_fn`・`expr_fn_var` が行う（[名前の解決のメソッド](internal-modules.md#名前の解決のメソッド)）。
 - グローバル関数の呼び出し（`＠＊名前（…）`）の生成コード `act:global_fn("名前", …)` は、この検索手順を通らず `GLOBAL[名前]` だけを引く（[生成コード用のメソッド](internal-modules.md#生成コード用のメソッドactor_proxyglobal_fn)）。
 
-`ACT_IMPL.find_scene` は第 2 引数のグローバル名を使わず `find_handler("scene", key)` に委ねる。そのため、親を指定してローカルシーンを引く必要がある選択肢イベント（`crates/pasta_lua/pasta_scripts/pasta/shiori/event/choice_select.lua`）は、`SCENE.search(名前, 親)` を直接呼んでコルーチンを作る（親の決め方は [既定ハンドラ](shiori.md#lua-側の-shiori-エントリとイベント配送)）。`OnPastaSceneAt` の既定ハンドラは検索を使わず、位置から引いた登録名の組で `SCENE.co_exec_registered` を呼ぶ（[位置でのシーンの再生](debug.md#位置でのシーンの再生)）。
+`ACT_IMPL.find_scene` は第 2 引数のグローバル名を使わず `find_handler("scene", key)` に委ねる（`how` は渡さず、モードどおり）。そのため、親を指定してローカルシーンを引く必要がある選択肢イベント（`crates/pasta_lua/pasta_scripts/pasta/shiori/event/choice_select.lua`）は、`SCENE.search(名前, 親)` を直接呼んでコルーチンを作る（親の決め方は [既定ハンドラ](shiori.md#lua-側の-shiori-エントリとイベント配送)）。`OnPastaSceneAt` の既定ハンドラは検索を使わず、位置から引いた登録名の組で `SCENE.co_exec_registered` を呼ぶ（[位置でのシーンの再生](debug.md#位置でのシーンの再生)）。`SCENE.co_exec` は `find_handler("scene", key, nil, "event")` で探すので、受け口の探し方（`PrefixNoUpper`、`"exact"` のモードでは `Exact`）になり、ここが `find_scene` との分かれ目である。`act:call` は `attrs.exact` が真のとき `"exact"` を渡す。
 
 ### 動的参照の検索
 
@@ -348,11 +366,11 @@ skip_methods が真のとき（動的参照）
 
 - L3 を飛ばすのは、変数の値が ACT のメソッド名（`talk`・`yield` など）と一致しても、そのメソッドを呼ばないためである。L1・A1 を `rawget` で引くのは、シーンテーブルの `SCENE_TABLE_IMPL`・アクターオブジェクトの `ACTOR_IMPL` からメタテーブル経由で継承した `create_word` などに一致させないためである。
 - `GLOBAL` はメタテーブルを持たない表として、静的と同じく `GLOBAL[key]` で引く。値が `GLOBAL` のキー（ランタイムが登録する `yield`・`チェイントーク`・`close_ghost`・`ゴースト終了`・`pause_auto_talk`・`自動トーク停止`・`resume_auto_talk`・`自動トーク再開` を含む）と一致すれば、その値が見つかる。
-- 前方一致の段（L2・L5・A2）に渡すキーは、静的な参照で同じ名前を書いた場合と同じ文字列である。選択状態のキャッシュのキーも同じになるため、`＠＄x`（値が `挨拶`）と `＠挨拶` は同じスコープでは 1 つの巡回を共有する。
+- 名前を探す段（L2・L5・A2）に渡すキーは、静的な参照で同じ名前を書いた場合と同じ文字列である。選択状態のキャッシュのキーも同じになるため、`＠＄x`（値が `挨拶`）と `＠挨拶` は同じスコープでは 1 つの巡回を共有する。
 
 ### 検索結果からシーン関数へ
 
-`SCENE.search(name, global_scene_name, act)` は、`act` があれば `act.var`・`act.save` を添えて `@pasta_search` の `search_scene` を呼び、返った `(グローバル名, ローカル名)` で Lua 側のシーンテーブルから関数を引き、結果オブジェクトにして返す（手順と結果オブジェクトの形は [search と結果オブジェクト](internal-modules.md#search-と結果オブジェクト)）。Rust 側が返すのは名前だけであり、シーン関数そのものは Rust を通らない。`SCENE.co_exec` は `act:find_scene` で得た関数をコルーチンで包む。`SCENE.co_exec_exact(name, local_name)` は `search_scene_exact(name, nil)` か `search_local_scene_exact(name, local_name)` の結果で `SCENE.get` を引く `SCENE.get_exact` の関数を、`SCENE.wrap` でコルーチンにする（[co_exec_exact](internal-modules.md#co_exec_exact)）。コルーチンの実行は [ランタイム実行モデル](execution-model.md) で扱う。
+`SCENE.search(name, global_scene_name, act, how)` は、`act` があれば `act.var`・`act.save` を添え、`how` も渡して `@pasta_search` の `search_scene` を呼び、返った `(グローバル名, ローカル名)` で Lua 側のシーンテーブルから関数を引き、結果オブジェクトにして返す（手順と結果オブジェクトの形は [search と結果オブジェクト](internal-modules.md#search-と結果オブジェクト)）。Rust 側が返すのは名前だけであり、シーン関数そのものは Rust を通らない。`SCENE.co_exec` は `act:find_handler("scene", 名前, nil, "event")` で得た関数をコルーチンで包む。`SCENE.co_exec_exact(name, local_name)` は `search_scene_exact(name, nil)` か `search_local_scene_exact(name, local_name)` の結果で `SCENE.get` を引く `SCENE.get_exact` の関数を、`SCENE.wrap` でコルーチンにする（[co_exec_exact](internal-modules.md#co_exec_exact)）。コルーチンの実行は [ランタイム実行モデル](execution-model.md) で扱う。
 
 ## 境界の受け渡し
 
