@@ -1,4 +1,4 @@
-//! 既定のモードの受け口の英大文字の規則と `＞＞` の完全一致を、辞書から SHIORI の応答まで確かめる結合テスト。
+//! 既定のモードの受け口の英大文字の規則と `＞＞` の完全一致と `match = "exact"` を、辞書から SHIORI の応答まで確かめる結合テスト。
 //!
 //! 一時ゴーストを `PastaLoader::load_with_config` で読み込み、`SHIORI.request` に GET を渡して応答を見る。
 //! 候補の選び方はシャッフルのまま、何度も送って誤った候補が混ざらないことを確かめる。
@@ -88,10 +88,18 @@ const FIXTURE: &str = "\
 ";
 
 fn load_ghost(base: &Path, pasta: &str) -> PastaLuaRuntime {
+    load_ghost_with(base, pasta, "")
+}
+
+fn load_ghost_with(base: &Path, pasta: &str, toml: &str) -> PastaLuaRuntime {
     let pasta_file = base.join("dic/test/scene_exact_match.pasta");
     std::fs::create_dir_all(pasta_file.parent().unwrap()).unwrap();
     std::fs::write(&pasta_file, pasta).unwrap();
-    std::fs::write(base.join("pasta.toml"), "[loader]\ndebug_mode = true\n").unwrap();
+    std::fs::write(
+        base.join("pasta.toml"),
+        format!("[loader]\ndebug_mode = true\n{toml}"),
+    )
+    .unwrap();
 
     let crate_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     for sub in ["pasta_scripts", "scriptlibs"] {
@@ -104,6 +112,16 @@ fn load_ghost(base: &Path, pasta: &str) -> PastaLuaRuntime {
 }
 
 fn request(runtime: &PastaLuaRuntime, id: &str) -> String {
+    request_at(runtime, id, &[], None)
+}
+
+/// `date` を渡すと、その Unix 時刻と時を `X-Pasta-Time` 付きで載せる。
+fn request_at(
+    runtime: &PastaLuaRuntime,
+    id: &str,
+    refs: &[&str],
+    date: Option<(i64, i64)>,
+) -> String {
     let lua = runtime.lua();
     let req = lua.create_table().unwrap();
     req.set("id", id).unwrap();
@@ -111,8 +129,34 @@ fn request(runtime: &PastaLuaRuntime, id: &str) -> String {
     req.set("version", 30).unwrap();
     req.set("security_level", "local").unwrap();
     req.set("status", "idle").unwrap();
-    req.set("reference", lua.create_table().unwrap()).unwrap();
-    req.set("dic", lua.create_table().unwrap()).unwrap();
+    let reference = lua.create_table().unwrap();
+    for (i, value) in refs.iter().enumerate() {
+        reference.set(i, *value).unwrap();
+    }
+    req.set("reference", reference).unwrap();
+    let dic = lua.create_table().unwrap();
+    if let Some((unix, hour)) = date {
+        dic.set("X-Pasta-Time", "1").unwrap();
+        let d = lua.create_table().unwrap();
+        for (k, v) in [
+            ("unix", unix),
+            ("year", 2023),
+            ("month", 12),
+            ("day", 15),
+            ("hour", hour),
+            ("min", 0),
+            ("sec", 0),
+            ("ns", 0),
+            ("yday", 349),
+            ("ordinal", 349),
+            ("wday", 5),
+            ("num_days_from_sunday", 5),
+        ] {
+            d.set(k, v).unwrap();
+        }
+        req.set("date", d).unwrap();
+    }
+    req.set("dic", dic).unwrap();
 
     let shiori: Table = lua
         .load(r#"return require("pasta.shiori.entry")"#)
@@ -140,9 +184,18 @@ fn value_of_200(response: &str) -> String {
 
 /// `id` を `REPEAT` 回送り、応答に現れた `labels` を集める。どの応答にも 1 つは現れることも確かめる。
 fn picked_labels(runtime: &PastaLuaRuntime, id: &str, labels: &[&str]) -> BTreeSet<String> {
+    picked_labels_with(runtime, id, &[], labels)
+}
+
+fn picked_labels_with(
+    runtime: &PastaLuaRuntime,
+    id: &str,
+    refs: &[&str],
+    labels: &[&str],
+) -> BTreeSet<String> {
     let mut seen = BTreeSet::new();
     for _ in 0..REPEAT {
-        let value = value_of_200(&request(runtime, id));
+        let value = value_of_200(&request_at(runtime, id, refs, None));
         let hits: Vec<&str> = labels
             .iter()
             .copied()
@@ -294,4 +347,222 @@ fn exact_call_unmet_stops() {
         value.contains("秘密の話") && value.contains("後の行"),
         "met call: {value}"
     );
+}
+
+const EXACT_FIXTURE: &str = "\
+＠果物：りんご
+＠果物大：すいか
+
+＊OnBoot
+　さくら：起動の受け口
+
+＊OnBoot朝
+　さくら：朝の起動
+
+＊OnMouseDoubleClick
+　さくら：つつきの受け口
+
+＊OnMouseDoubleClick頭
+　さくら：頭のつつき
+
+＊OnTalk
+　さくら：会話A
+
+＊会話
+　さくら：会話B
+
+＊OnTalk朝
+　さくら：会話の朝
+
+＊時報12朝
+　さくら：朝の時報
+
+＊OnHour12
+　さくら：正午の時報
+
+＊第1章
+　さくら：一章本編
+
+＊第1章後半
+　さくら：一章後半
+
+＊第10章
+　さくら：十章本編
+
+＊OnTestCall
+　さくら：前の行
+　＞第1章
+
+＊OnTestCount
+　さくら：数は＠シーン数（「第1章」）、完全一致は＠シーン数完全一致（「第1章」）
+
+＊OnTestWord
+　さくら：＠果物
+";
+
+const EXACT_TOML: &str = "[scene]\nmatch = \"exact\"\n";
+
+/// 同じ辞書を完全一致のモード・既定のモードで読み込む。既定のモードは長い名前を選ぶ対照に使う。
+fn load_both(exact: &Path, default: &Path) -> (PastaLuaRuntime, PastaLuaRuntime) {
+    (
+        load_ghost_with(exact, EXACT_FIXTURE, EXACT_TOML),
+        load_ghost(default, EXACT_FIXTURE),
+    )
+}
+
+const CHAPTERS: [&str; 3] = ["一章本編", "一章後半", "十章本編"];
+
+#[test]
+fn exact_mode_call_does_not_pick_longer_name() {
+    let (t1, t2) = (
+        tempfile::TempDir::new().unwrap(),
+        tempfile::TempDir::new().unwrap(),
+    );
+    let (exact, default) = load_both(t1.path(), t2.path());
+
+    assert_eq!(
+        picked_labels(&exact, "OnTestCall", &CHAPTERS),
+        set(&["一章本編"])
+    );
+    assert_eq!(
+        picked_labels(&default, "OnTestCall", &CHAPTERS),
+        set(&["一章本編", "一章後半"])
+    );
+}
+
+#[test]
+fn exact_mode_call_function_matches_exactly() {
+    let (t1, t2) = (
+        tempfile::TempDir::new().unwrap(),
+        tempfile::TempDir::new().unwrap(),
+    );
+    let (exact, default) = load_both(t1.path(), t2.path());
+
+    assert_eq!(
+        picked_labels_with(&exact, "OnPastaCallFunction", &["第1章"], &CHAPTERS),
+        set(&["一章本編"])
+    );
+    assert_eq!(
+        picked_labels_with(&exact, "OnPastaCallFunction", &["第10章"], &CHAPTERS),
+        set(&["十章本編"])
+    );
+    assert_eq!(
+        picked_labels_with(&default, "OnPastaCallFunction", &["第1章"], &CHAPTERS),
+        set(&["一章本編", "一章後半"])
+    );
+}
+
+#[test]
+fn exact_mode_choice_target_matches_exactly() {
+    let (t1, t2) = (
+        tempfile::TempDir::new().unwrap(),
+        tempfile::TempDir::new().unwrap(),
+    );
+    let (exact, default) = load_both(t1.path(), t2.path());
+    let refs = ["一章を読む", "第1章"];
+
+    assert_eq!(
+        picked_labels_with(&exact, "OnChoiceSelectEx", &refs, &CHAPTERS),
+        set(&["一章本編"])
+    );
+    assert_eq!(
+        picked_labels_with(&default, "OnChoiceSelectEx", &refs, &CHAPTERS),
+        set(&["一章本編", "一章後半"])
+    );
+}
+
+#[test]
+fn exact_mode_boot_and_mouse_ninth_stage_match_exactly() {
+    let (t1, t2) = (
+        tempfile::TempDir::new().unwrap(),
+        tempfile::TempDir::new().unwrap(),
+    );
+    let (exact, default) = load_both(t1.path(), t2.path());
+    let boot = ["起動の受け口", "朝の起動"];
+    let mouse = ["つつきの受け口", "頭のつつき"];
+    let mouse_refs = ["0", "0", "0", "0", "Head"];
+
+    assert_eq!(
+        picked_labels(&exact, "OnBoot", &boot),
+        set(&["起動の受け口"])
+    );
+    assert_eq!(picked_labels(&default, "OnBoot", &boot), set(&boot));
+
+    assert_eq!(
+        picked_labels_with(&exact, "OnMouseDoubleClick", &mouse_refs, &mouse),
+        set(&["つつきの受け口"])
+    );
+    assert_eq!(
+        picked_labels_with(&default, "OnMouseDoubleClick", &mouse_refs, &mouse),
+        set(&mouse)
+    );
+}
+
+#[test]
+fn exact_mode_ontalk_matches_exactly_with_alias() {
+    let (t1, t2) = (
+        tempfile::TempDir::new().unwrap(),
+        tempfile::TempDir::new().unwrap(),
+    );
+    let (exact, default) = load_both(t1.path(), t2.path());
+    let labels = ["会話A", "会話B", "会話の朝"];
+
+    assert_eq!(
+        picked_labels(&exact, "OnTalk", &labels),
+        set(&["会話A", "会話B"])
+    );
+    assert_eq!(picked_labels(&default, "OnTalk", &labels), set(&labels));
+}
+
+#[test]
+fn exact_mode_hour_signal_skips_longer_name() {
+    // 2023-12-15 の正時の Unix 時刻とその 1 時間後。時は `date.hour` で 12 を渡す
+    const T0: i64 = 1_702_648_800;
+    const T1: i64 = T0 + 3600;
+
+    let (t1, t2) = (
+        tempfile::TempDir::new().unwrap(),
+        tempfile::TempDir::new().unwrap(),
+    );
+    let (exact, default) = load_both(t1.path(), t2.path());
+
+    for (runtime, want, not) in [
+        (&exact, "正午の時報", "朝の時報"),
+        (&default, "朝の時報", "正午の時報"),
+    ] {
+        // 1 回目は次の正時を決めるだけ
+        request_at(runtime, "OnSecondChange", &[], Some((T0, 12)));
+        let value = value_of_200(&request_at(runtime, "OnSecondChange", &[], Some((T1, 12))));
+        assert!(
+            value.contains(want) && !value.contains(not),
+            "{want}: {value}"
+        );
+    }
+}
+
+#[test]
+fn exact_mode_scene_count_is_exact_and_word_stays_prefix() {
+    let (t1, t2) = (
+        tempfile::TempDir::new().unwrap(),
+        tempfile::TempDir::new().unwrap(),
+    );
+    let (exact, default) = load_both(t1.path(), t2.path());
+
+    let value = value_of_200(&request(&exact, "OnTestCount"));
+    assert!(
+        value.contains("数は1") && value.contains("完全一致は1"),
+        "exact mode: {value}"
+    );
+    let value = value_of_200(&request(&default, "OnTestCount"));
+    assert!(
+        value.contains("数は2") && value.contains("完全一致は1"),
+        "default mode: {value}"
+    );
+
+    for runtime in [&exact, &default] {
+        assert_eq!(
+            picked_labels(runtime, "OnTestWord", &["りんご", "すいか"]),
+            set(&["りんご", "すいか"])
+        );
+    }
 }
