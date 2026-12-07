@@ -361,6 +361,61 @@ fn choice_timeout_keeps_fractional_float_and_defaults_to_nil() {
     assert_eq!(ident_arg, "act:choice_timeout(nil)\n");
 }
 
+#[test]
+fn choice_line_emits_conds_as_third_argument() {
+    use pasta_dsl::parser::{AttrBody, AttrValue, CmpOp};
+    let cond_choice = |conds| {
+        let LocalSceneItem::Choice(mut c) = choice_item("手を振る", Some("手を振ってみる"))
+        else {
+            unreachable!()
+        };
+        c.conds = conds;
+        gen_to_string(|cg| cg.generate_local_scene_items(&[LocalSceneItem::Choice(c)]))
+    };
+    let cond = attr(
+        "＄＊スロット訪ねた数",
+        AttrBody::Cond {
+            op: CmpOp::Ge,
+            value: AttrValue::Integer(3),
+        },
+    );
+    assert_eq!(
+        cond_choice(vec![cond.clone()]),
+        "act:choice(\"手を振る\", \"手を振ってみる\", { { key = \"＄＊スロット訪ねた数\", op = \">=\", value = 3 } })\n"
+    );
+    assert_eq!(
+        cond_choice(vec![attr("＄済み", AttrBody::Flag)]),
+        "act:choice(\"手を振る\", \"手を振ってみる\", { { key = \"＄済み\" } })\n"
+    );
+    assert_eq!(
+        cond_choice(vec![cond, attr("＄済み", AttrBody::Flag)]),
+        "act:choice(\"手を振る\", \"手を振ってみる\", { { key = \"＄＊スロット訪ねた数\", op = \">=\", value = 3 }, { key = \"＄済み\" } })\n"
+    );
+}
+
+#[test]
+fn choice_timeout_second_argument_is_the_target_name() {
+    for second in [
+        CueArgToken::Ident("時間切れ".to_string()),
+        CueArgToken::StringLiteral("時間切れ".to_string()),
+    ] {
+        let out = gen_to_string(|cg| {
+            cg.generate_local_scene_items(&[select_cmd(
+                "select",
+                vec![CueArgToken::Integer(20000), second.clone()],
+            )])
+        });
+        assert_eq!(out, "act:choice_timeout(20000, \"時間切れ\")\n");
+    }
+    let none = gen_to_string(|cg| {
+        cg.generate_local_scene_items(&[select_cmd("select", vec![CueArgToken::Integer(20000)])])
+    });
+    assert_eq!(none, "act:choice_timeout(20000)\n");
+    let no_args =
+        gen_to_string(|cg| cg.generate_local_scene_items(&[select_cmd("select", vec![])]));
+    assert_eq!(no_args, "act:choice_timeout(nil)\n");
+}
+
 /// `!select` float seconds use one format without an i64 cast:
 /// no saturation for huge values, and `-0.0` stays `0`.
 #[test]
