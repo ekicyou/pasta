@@ -489,9 +489,9 @@ function ACT_IMPL.choice(self, target, display, conds) end
 function ACT_IMPL.choice_timeout(self, ms, target) end
 ```
 
-- `choice`: `conds` が nil なら今のまま。`conds` があれば `SEARCH:choice_conds_met(conds, target, self.var, self.save)` を呼び、偽なら積まずに `self._choice_unmet = self._choice_unmet or { scope = scope }` を立てて `self` を返す。`scope` は今の `choice` トークンと同じ `self.current_scene.__global_name__`。
+- `choice`: `conds` が nil なら今のまま。`conds` があれば `SEARCH:choice_conds_met(conds, target, self.var, self.save)` を呼び、偽なら積まずに、外した印の並び `self._choice_unmet`（無ければ作る）の末尾に `target` を足して `self` を返す。
 - `choice_timeout`: `{ type = "choice_timeout", ms = ms, target = target, scope = scope }` を積む。`target` が文字列でも nil でもなければ Lua のエラー（`act:choice_timeout: target must be a string`）。
-- `build` の頭（`PILLAR.settle` の前）: `self._choice_unmet` を取り出して消す。印があり、`self.token` に `choice` が 1 つも無ければ `FAILURE.raise({ label = FAILURE.LABEL.SCENE_UNMET, subject = 主語 })`。主語は `＊{scope}の選択肢`（scope が無ければ `選択肢`）〔仮定 A1〕。
+- `build` の頭（`PILLAR.settle` の前）: `self._choice_unmet` を取り出して消す。印があり、`self.token` に `choice` が 1 つも無ければ `FAILURE.raise({ label = FAILURE.LABEL.SCENE_UNMET, subject = 主語 })`。主語は、外した選択肢の飛び先を書いた順に `＠？` を頭に付けて `・` でつないだ文字（例 `＠？手を振る・帰る`）。止まった場所は今の仕組み（`STOP.subject`）が括弧で足すので、表記は `【条件に合うシーンが無い：＠？手を振る・帰る（＊放課後）】` になる。
 - 不変: 外した選択肢は `self.token` に何も残さない（行の閉じ方・台詞の数え方・`_spoke` は書かなかったときと同じ）。
 
 #### TimeoutRender（`sakura_builder.lua`）
@@ -607,7 +607,7 @@ function CHOICE_ROUTE.route(act, id, scope, event) end
 | 条件の項目（生成） | `{ key = "＄＊名前", op = ">=", value = 3 }`・`{ key = "＄名前" }` | 生成 | Lua のソース |
 | `choice` トークン | `{ type, target, display, scope }`（今のまま） | `act.lua` | 1 回の出力 |
 | `choice_timeout` トークン | `{ type = "choice_timeout", ms = number|nil, target = string|nil, scope = string|nil }`（`seconds` は無くなる） | `act.lua` | 1 回の出力 |
-| act の外した印 | `self._choice_unmet = { scope = string|nil }` | `act.lua` | 次の `build` まで |
+| act の外した印 | `self._choice_unmet = { 飛び先, … }`（書いた順） | `act.lua` | 次の `build` まで |
 | 控え | `{ script, target, scope }[]` | `pasta.choice_timeout` | 1 回の要求 |
 | `STORE.choice_timeout` | `ChoiceTimeoutMemo|nil` | `pasta.choice_timeout` | 次の確定・取り出し・reload まで |
 
@@ -671,7 +671,4 @@ function CHOICE_ROUTE.route(act, id, scope, event) end
 - 負の小数は 0 へ向けて切り捨て、`string.format("%d")` で文字にする。
 - 選択肢の trace の文は `Choice excluded by condition`。`！select` の 2 つ目の空の `「」` は誤り。Lua の `act:choice_timeout` の飛び先が文字列でも nil でもなければ Lua のエラー。VSCode では宣言に属性の色を付けない。
 - 振り分けの取り出しの特性化テストは、今ある `choice_select_test.lua` に置く。
-
-### 議題（確定待ち）
-
-- **A1** 選択肢が全部外れたときの失敗表記の主語（本文の〔仮定 A1〕）。
+- 選択肢が全部外れたときの失敗表記の主語は、外した選択肢の飛び先を `＠？` 付きで `・` でつないだ文字（`【条件に合うシーンが無い：＠？手を振る・帰る（＊放課後）】`）。通し番号の付いた登録名は見せない。
