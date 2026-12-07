@@ -197,6 +197,16 @@
 - 文法は `choice_cond`（条件とフラグだけ）を足す。宣言の専用のエラー文にするかは議題 1 で決める。
 - `ACT_IMPL.choice` に第 3 引数（条件の項目）を足す。条件の無い生成は変えない。
 
+### 設計で決める事（要件ディスカッションで設計へ回した物）
+
+1. 条件を量る口の形（口 1 の項目の表を渡す形を推奨。`scene_attr_from_item` を `search` 側からも使える所へ出す）。`act:choice` の第 3 引数（条件の項目）は生成の内部の形で、作者向けの Lua API として文書に載せない。
+2. 選択肢の振り分け（`choice_select.lua` 49〜67 行）を関数として取り出し、`OnChoiceSelectEx` と `OnChoiceTimeout` の両方から呼ぶ（案 B の方向。取り出しは特性化テストを先に置く）。置き場と、失敗表記の主語の作り方。
+3. 時間切れの飛び先の覚え方: (a) 組み立てで控えて出口で確定（`cue_state.lua`・`pillar.lua` の型）、(b) Reference0 と突き合わせる、(c) 両方。「中身のある別のさくらスクリプト」の線引き（NOTIFY・204・空の Value）。
+4. 選択肢が全部条件で外れたことを判定する段（組み立て）と、数える範囲（1 回の出力。チェイントークで分かれた出力ごと）。
+5. 負の小数のミリ秒の丸め（`math.floor` か 0 への切り捨てか）と、トークンの欄の名前（`seconds` → ミリ秒の名前）。
+6. LSP で `visit_attr` を使い回すときの行末のコメントの二重、`ChoiceNode` の `Eq` の derive、`partial.rs` の `shift_choice` で条件の span をずらすこと。
+7. `.claude/skills/*/references/` の再生成のコミットが分類器に拒まれたときは、入った分と残りを示して開発者の許可を求める。
+
 ### 調べが要る事（Research Needed）
 
 1. SSP の `OnChoiceTimeout` の Reference0 の中身（pasta が返した Value とどこまで同じか）。覚え方 (b)・(c) を選ぶなら必須。
