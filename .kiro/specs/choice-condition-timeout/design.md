@@ -145,7 +145,7 @@ crates/pasta_lua/pasta_scripts/pasta/
 ├── choice_timeout.lua               # 時間切れの飛び先の記憶（stage・commit_returned・take）
 └── shiori/event/choice_timeout.lua  # OnChoiceTimeout の既定の受け口
 crates/pasta_lua/tests/
-├── lua_specs/choice_route_test.lua      # 振り分けの単体テスト（取り出し前の特性化を兼ねる）
+├── lua_specs/choice_route_test.lua      # 取り出した振り分けの関数の単体テスト（event が主語に入る・スコープの確かめ）
 ├── lua_specs/choice_timeout_test.lua    # 記憶の控え・確定・取り出しの単体テスト
 └── choice_condition_timeout_e2e_test.rs # 辞書 → 絞り込み → ミリ秒 → OnChoiceTimeout の端から端
 crates/pasta_dsl/tests/
@@ -259,8 +259,9 @@ sequenceDiagram
 | 要求・応答 | 記憶 |
 |---|---|
 | NOTIFY | 変えない（控えは捨てる） |
-| `req.id` が `OnChoiceSelect`・`OnChoiceSelectEx` | 消す（その後で、下の 200 の規則を当てる）〔仮定 A3〕 |
-| NOTIFY でない 200 | 応答に入った控え（`CUE_STATE.returned` で判定）の飛び先とスコープに置き換える。入った控えが無い、または飛び先が無ければ消す |
+| ID が `On` で始まらない要求（`recommend.lua` のメニューの値・`EVENT.no_entry` の同名シーンなど。`STOP.response` の `shown` と同じ判定） | 変えない（控えは捨てる。さくらスクリプトでない 200 で記憶を消さない） |
+| `req.id` が `OnChoiceSelect`・`OnChoiceSelectEx` | 消す（選んだ後でその選択肢の時間切れは起きない。その後で、下の 200 の規則を当てる） |
+| ID が `On` で始まる要求の、NOTIFY でない 200 | 応答に入った控え（`CUE_STATE.returned` で判定）の飛び先とスコープに置き換える。入った控えが無い、または飛び先が無ければ消す |
 | 204・200 以外 | 変えない |
 
 ## Requirements Traceability
@@ -411,7 +412,7 @@ pub(crate) fn parse_choice_line(pair: Pair<Rule>, filename: &str) -> Result<Choi
 - `parse_cue_cmd_line` の最後で、`command == "select"` かつ 2 つ目の引数が `CueArgToken::Ident` でも空でない `CueArgToken::StringLiteral` でもなければ、その引数の開始位置で `syntax_error` を返す（文: 「`！select` の 2 つ目の引数には時間切れの飛び先のシーンの名前を書きます」）。
 - 引数の位置は `parse_cue_cmd_args` が読む `Pair` から取る（`CueArgToken` に span は足さない）。
 - 1 つ目の引数と 3 つ目以降は検査しない（要件 5.5）。
-- 〔仮定 A5〕空の `「」` も名前でない物として誤りにする。
+- 空の `「」` も名前でない物として誤りにする。
 
 ### pasta_lua（生成）
 
@@ -464,7 +465,7 @@ Lua の口（`@pasta_search`）:
 
 - ログ（`target: "pasta_lua::search"`）:
   - シーン: 今のまま（trace `Scene candidate excluded by condition`・warn `Condition compares a non-number with an ordering operator; treated as unmet`、欄 `name`・`scene`・`cond`・`value`）。
-  - 選択肢: trace `Choice excluded by condition`〔仮定 A4〕、warn はシーンと同じ文。欄は `choice`（飛び先）・`cond`・`value`。
+  - 選択肢: trace `Choice excluded by condition`、warn はシーンと同じ文。欄は `choice`（飛び先）・`cond`・`value`。
 - `cond_predicate` は `conds_met(&scene.attributes, …, CondSubject::Scene { … })` を呼ぶだけになる（振る舞いは変えない。`scene_cond_tests.rs` の今のテストが特性化テスト）。
 - x86 と x64: 値の写しは今の `scene_attr_from_item`（`i64::from(mlua::Integer)`）をそのまま使う。
 
@@ -489,7 +490,7 @@ function ACT_IMPL.choice_timeout(self, ms, target) end
 ```
 
 - `choice`: `conds` が nil なら今のまま。`conds` があれば `SEARCH:choice_conds_met(conds, target, self.var, self.save)` を呼び、偽なら積まずに `self._choice_unmet = self._choice_unmet or { scope = scope }` を立てて `self` を返す。`scope` は今の `choice` トークンと同じ `self.current_scene.__global_name__`。
-- `choice_timeout`: `{ type = "choice_timeout", ms = ms, target = target, scope = scope }` を積む。`target` が文字列でも nil でもなければ Lua のエラー（`act:choice_timeout: target must be a string`）〔仮定 A6〕。
+- `choice_timeout`: `{ type = "choice_timeout", ms = ms, target = target, scope = scope }` を積む。`target` が文字列でも nil でもなければ Lua のエラー（`act:choice_timeout: target must be a string`）。
 - `build` の頭（`PILLAR.settle` の前）: `self._choice_unmet` を取り出して消す。印があり、`self.token` に `choice` が 1 つも無ければ `FAILURE.raise({ label = FAILURE.LABEL.SCENE_UNMET, subject = 主語 })`。主語は `＊{scope}の選択肢`（scope が無ければ `選択肢`）〔仮定 A1〕。
 - 不変: 外した選択肢は `self.token` に何も残さない（行の閉じ方・台詞の数え方・`_spoke` は書かなかったときと同じ）。
 
@@ -500,8 +501,8 @@ function ACT_IMPL.choice_timeout(self, ms, target) end
 | Intent | `choice_timeout` をミリ秒のタグにし、1 回の出力の最後のトークンを取り出す |
 | Requirements | 4.1, 4.2, 4.3, 4.4, 4.5, 4.7, 5.3, 5.4 |
 
-- 組み立て: `ms` が数なら 0 へ向けて切り捨てた整数（-0 は 0）、数でなければ 0。`"\\![set,choicetimeout," .. ms .. "]"`。`target`・`scope` は出さない。位置・行の閉じ方・台詞の数え方の扱いは今のまま（`choice_timeout` はどちらにも数えない）。
-- `BUILDER.last_choice_timeout(token) -> table|nil`: `BUILDER.speaks` と同じく組み分けた並びを走査し、最後の `choice_timeout` トークンを返す。
+- 組み立て: `ms` が数なら 0 へ向けて切り捨てた整数（-1.5 → -1・-0.5 → 0。0 と -1 は正典で意味が決まった値）、数でなければ 0。文字にするのは `string.format("%d", ms)`（LuaJIT の `..` は -0 を `-0`、大きな数を `1e+15` と書くため）。`"\\![set,choicetimeout," .. ms .. "]"`。`target`・`scope` は出さない。位置・行の閉じ方・台詞の数え方の扱いは今のまま（`choice_timeout` はどちらにも数えない）。
+- `BUILDER.last_choice_timeout(token) -> table|nil`: `BUILDER.speaks` と同じく組み分けた並びを走査し、同じ出力に `choice` トークンが 1 つ以上あるときだけ、最後の `choice_timeout` トークンを返す（選択肢の無い出力は nil。全部外れて止まった出力も、`STOP.response` が組み立て直す出力も選択肢を持たないので控えない。SSP が選択肢の無いスクリプトで `OnChoiceTimeout` を起こすかに頼らない）。
 
 #### ShioriActStage（`shiori/act.lua`）
 
@@ -594,7 +595,7 @@ function CHOICE_ROUTE.route(act, id, scope, event) end
 #### LspChoice・TmChoice（summary）
 
 - LSP: `LocalSceneItem::Choice` で、`conds` が空なら今の `visit_choice_comment`、あれば条件ごとに `visit_attr`（`DECORATOR`。行末のコメントは最後の属性の後ろで `visit_attr` が積む）。二重に積まない。
-- VSCode: `#choice` の正規表現を `^(\s*)([＠@][？?])(名前)?(「[^」]*」)?(.*)$` にし、5 番目の捕まえに `patterns: [#cond-attr, #line-end-comment]` を当てる。宣言は色を付けない〔仮定 A7〕。`！select` の行は今の `#cue-command` のまま。
+- VSCode: `#choice` の正規表現を `^(\s*)([＠@][？?])(名前)?(「[^」]*」)?(.*)$` にし、5 番目の捕まえに `patterns: [#cond-attr, #line-end-comment]` を当てる。宣言（構文エラー）には属性の色を付けない。`！select` の行は今の `#cue-command` のまま。
 
 ## Data Models
 
@@ -630,8 +631,8 @@ function CHOICE_ROUTE.route(act, id, scope, event) end
 - `choice_condition_parse_test.rs`: 条件 1 つ・2 つ・フラグ・見出しなし・全角半角の演算子と `＄＊`／`＄` で `conds` の中身。`＆優先：1` が専用の文と属性の列の構文エラーになる（1.1〜1.4）。`！select（２００００、時間切れ）`・`！select（２００００、「時間切れ」）` は通り、`！select（２００００、３）`・`＄x`・`＠名前`・`「」` は 2 つ目の位置の構文エラー（5.1・5.6）。
 - `scope_gen_tests.rs`: 条件の無い選択肢の生成が今と同じ文字列（12.2）、条件のある行の第 3 引数、`act:choice_timeout(20000, "時間切れ")`・`act:choice_timeout(nil)`（4.3・5.1・5.2）。
 - `scene_cond_tests.rs`: `choice_conds_met` がシーンの条件と同じ値で同じ結果（数と文字列・nil・真偽値・数でない値の大小で warn）を返し、ログの欄が `choice`（2.3・2.5）。今のシーンのテストは変えずに通る（特性化）。
-- `choice_route_test.lua`: 取り出しの前に今の `OnChoiceSelectEx` の振る舞い（Reference2 の有無・ローカル優先・条件漏れの文・204）を固定し、取り出し後も同じ。`event` が主語に入る（2.7・6.2〜6.4）。
-- `choice_timeout_test.lua`: 控え → 200 で確定・別の 200 で消える・204 と NOTIFY で残る・選択のイベントで消える・`take` で消える・飛び先の無い最後の `！select` で消える（5.4・6.6）。
+- 特性化: 取り出しの前に、今ある `choice_select_test.lua` に今の `OnChoiceSelectEx` の振る舞い（Reference2 の有無・ローカル優先・条件漏れの文・204）を足して固定し、取り出し後も同じに通す。`choice_route_test.lua`: 取り出した関数で `event` が主語に入る（2.7・6.2〜6.4）。
+- `choice_timeout_test.lua`: 控え → 200 で確定・別の 200 で消える・204 と NOTIFY と `On` で始まらない要求の 200 で残る・選択のイベントで消える・`take` で消える・飛び先の無い最後の `！select` で消える・選択肢の無い出力は控えない（5.4・6.6）。
 - `sakura_builder_test.lua`・`act_choice_test.lua`: `ms` の組み立て（20000・10・10.9 → 10・-1.5 → -1・-0.5 → 0・0・-1・nil・文字列 → 0）、外した選択肢で行の閉じ方と `BUILDER.speaks` が変わらない（2.4・4.1〜4.4）。
 
 ### Integration Tests
@@ -662,15 +663,15 @@ function CHOICE_ROUTE.route(act, id, scope, event) end
 - 同じ変更で見本・入門・マニュアルを直す。完了の作業（`/kiro-complete`）で、`.kiro/steering/roadmap.md` の「次のリリースへの申し送り」に、`v{最新の版}` の後の 1 項目として、破壊的変更であること・前後の例（`！select（１０）` → `！select（１００００）`、`act:choice_timeout(10)` → `act:choice_timeout(10000)`）・PR の番号・見どころの候補（選択肢の行の条件・時間切れの飛び先）を書く（11.1〜11.3）。
 - 進め方: 特性化テストを先に置き、1 抽出 = 1 検証 = 1 コミット（振り分けの取り出し・`scene_cond.rs` の芯の寄せ・`scene_attr_from_item` の移動は、それぞれ振る舞いを変えないコミットにする）。
 
-## Open Questions / Assumptions
+## 設計ディスカッションで閉じた事（2026-12-07）
 
-設計ディスカッションで確かめる仮定（本文の〔仮定 An〕）:
+- 時間切れの記憶を変えるのは、ID が `On` で始まる要求だけ（さくらスクリプトでない 200 で消さない）。
+- 控えるのは、同じ出力に選択肢がある `！select` だけ（選択肢の無い出力の飛び先は覚えない。マニュアルに「時間切れの飛び先は選択肢と一緒に使う」と書く）。
+- `OnChoiceSelect`・`OnChoiceSelectEx` が届いたら記憶を消す。
+- 負の小数は 0 へ向けて切り捨て、`string.format("%d")` で文字にする。
+- 選択肢の trace の文は `Choice excluded by condition`。`！select` の 2 つ目の空の `「」` は誤り。Lua の `act:choice_timeout` の飛び先が文字列でも nil でもなければ Lua のエラー。VSCode では宣言に属性の色を付けない。
+- 振り分けの取り出しの特性化テストは、今ある `choice_select_test.lua` に置く。
 
-- **A1** 全部外れたときの失敗表記の主語は `＊{登録名}の選択肢`（例 `【条件に合うシーンが無い：＊放課後_1の選択肢】`）。
-- **A2** 負の小数は 0 へ向けて切り捨てる（-1.5 → -1、-0.5 → 0）。
-- **A3** `OnChoiceSelect`・`OnChoiceSelectEx` が届いたら時間切れの記憶を消す（pasta 以外の選択肢の時間切れで古い飛び先が走るのを減らす。要件にない足し）。
-- **A4** 選択肢の trace の文は `Choice excluded by condition`（warn はシーンと同じ文）。
-- **A5** `！select` の 2 つ目の空の `「」` は誤り。
-- **A6** Lua の `act:choice_timeout` の飛び先が文字列でも nil でもなければ Lua のエラー。
-- **A7** VSCode では選択肢の行の宣言（構文エラー）に属性の色を付けない。
-- 選択肢の無い出力に `！select` の飛び先があるとき、SSP が `OnChoiceTimeout` を起こすかは確かめていない。設計はこれに頼らない（覚えはするが、起きなければ走らない）。マニュアルには「時間切れの飛び先は選択肢と一緒に使う」と書く。
+### 議題（確定待ち）
+
+- **A1** 選択肢が全部外れたときの失敗表記の主語（本文の〔仮定 A1〕）。
