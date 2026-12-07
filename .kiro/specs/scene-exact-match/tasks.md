@@ -121,7 +121,7 @@
   - _Requirements: 7.1_
 
 - [ ] 7. 辞書から SHIORI までの結合テスト
-- [ ] 7.1 既定のモードと `＞＞` の結合テスト
+- [x] 7.1 既定のモードと `＞＞` の結合テスト
   - 新しい結合テストファイルで、一時ゴーストを実物のランタイムで読む（デバッグ用環境変数を中和する既存のガードを効かせる）
   - 既定のモード: `＊OnInstallComplete`・`＊OnInstallCompleteAll` で `OnInstallComplete` を何度送っても自分のシーンだけ／`OnInstallCompleteAll` は自分のシーン／`＊OnInstallCompleteAll` だけなら今の「シーンが無い」と同じ応答／OnTalk が `＊OnTalkMorning` を選ばない／`＞OnInstallComplete` は今どおり両方を候補にする
   - `＞＞`: `＞＞インストール完了` が `＊インストール完了All` を選ばない（途中・末尾・動的・引数つき）／`＞＞会話` の別名／見つからない表記 `＞＞名前`／条件漏れの止まるエラー
