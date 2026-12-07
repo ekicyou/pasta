@@ -416,20 +416,20 @@ fn choice_timeout_second_argument_is_the_target_name() {
     assert_eq!(no_args, "act:choice_timeout(nil)\n");
 }
 
-/// `!select` float seconds use one format without an i64 cast:
+/// `!select` float milliseconds use one format without an i64 cast:
 /// no saturation for huge values, and `-0.0` stays `0`.
 #[test]
-fn choice_timeout_float_seconds_do_not_saturate() {
-    for (secs, expected) in [
+fn choice_timeout_float_ms_do_not_saturate() {
+    for (ms, expected) in [
         (10.0, "10"),
         (2.5, "2.5"),
         (1e19, "10000000000000000000"),
         (-0.0, "0"),
     ] {
         let out = gen_to_string(|cg| {
-            cg.generate_local_scene_items(&[select_cmd("select", vec![CueArgToken::Float(secs)])])
+            cg.generate_local_scene_items(&[select_cmd("select", vec![CueArgToken::Float(ms)])])
         });
-        assert_eq!(out, format!("act:choice_timeout({expected})\n"), "{secs}");
+        assert_eq!(out, format!("act:choice_timeout({expected})\n"), "{ms}");
     }
 }
 

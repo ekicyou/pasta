@@ -255,7 +255,7 @@ end
 <a id="s6-11"></a>
 ## 6.11 選択肢メニュー（Choice Menu）
 
-選択肢を出して、選ばれた項目のローカルシーンへ進む作例。構文は [block-structure.md](block-structure.md#選択肢行)、`!select(秒数)` は [block-structure.md](block-structure.md#キューコマンド行)、選択後に実行されるシーンの決まり方は [SHIORI イベントとハンドラ](https://ekicyou.github.io/pasta/lua/shiori-events.html#onchoiceselectex) を参照。
+選択肢を出して、選ばれた項目のローカルシーンへ進む作例。構文は [block-structure.md](block-structure.md#選択肢行)、`!select(ミリ秒)` は [block-structure.md](block-structure.md#キューコマンド行)、選択後に実行されるシーンの決まり方は [SHIORI イベントとハンドラ](https://ekicyou.github.io/pasta/lua/shiori-events.html#onchoiceselectex) を参照。
 
 ```pasta
 ＊つっつき反応その他
@@ -264,7 +264,7 @@ end
 　＠？挨拶「挨拶する」
 　＠？自己紹介
 　＠？終了「さよなら」
-　!select(30)
+　!select(30000)
 
 　・挨拶
 　　女の子：＠笑顔　こんにちは！
