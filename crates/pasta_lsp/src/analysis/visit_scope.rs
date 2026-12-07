@@ -85,7 +85,7 @@ impl super::AnalysisEngine {
         }
     }
 
-    fn visit_attr(attr: &Attr, source: &str, tokens: &mut Vec<RawToken>) {
+    pub(super) fn visit_attr(attr: &Attr, source: &str, tokens: &mut Vec<RawToken>) {
         if attr.span.is_valid() {
             // 文法の attr は後ろの空白まで含むので、色は空白の手前まで
             let end_byte = source
