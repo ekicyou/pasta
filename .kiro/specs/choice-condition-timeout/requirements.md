@@ -74,7 +74,7 @@ brief が決めていない所は、仮定（**仮定**と書いた所）を置�
 
 1. When シーンの実行が条件付きの選択肢の行に着いた, the pasta ランタイム shall その時点の変数の値で条件とフラグを評価し、全部を満たすときだけ、その選択肢を出す（かつ）。
 2. The pasta ランタイム shall 選択肢の行の条件の変数を、`＄＊名前` はグローバル（保存）変数、`＄名前` は選択肢の行を実行しているシーンのローカル変数として読む。同じシーンの前の行で入れた値は、評価に効く。
-3. The pasta ランタイム shall 条件とフラグの評価の規則（数と文字列の比べ方・値の無い変数・真偽値・数として読めない値を大小で比べたときの注意のログ）を、`scene-condition-attributes` のシーンの条件と同じにし、同じ値に対して同じ結果と同じログを出す（**仮定**: 比べ方を 1 か所にまとめる形は設計で決める。議題 1）。
+3. The pasta ランタイム shall 条件とフラグの評価の規則（数と文字列の比べ方・値の無い変数・真偽値・数として読めない値を大小で比べたときの注意のログ）を、`scene-condition-attributes` のシーンの条件と同じにし、同じ値に対して同じ結果を出す。ログの文はシーンの条件と同じにし、どの選択肢かを示す欄はシーンの名前でなく選択肢の飛び先にする（比べ方を 1 か所にまとめる形は設計で決める）。
 4. When 条件を満たさない選択肢がある, the pasta ランタイム shall そのシーンのさくらスクリプトを、その選択肢の行を書かなかったときと同じにする（選択肢の並び・改行・行の閉じ方・台詞の数え方（チェイントークの中断の判定）を含む）。
 5. The pasta ランタイム shall 条件を満たさなかった選択肢を、trace のログに残す（選択肢の飛び先と、満たさなかった条件）。
 6. The pasta ランタイム shall 選択肢の飛び先の種類（シーンの名前・`On` で始まるイベント・`script:`）にかかわらず、同じ規則で絞る。
@@ -173,11 +173,11 @@ brief が決めていない所は、仮定（**仮定**と書いた所）を置�
 
 1. The 見本ゴースト hello-pasta shall `dic/09-choice.pasta` を `！select` のミリ秒に直す（`!select(10)` を `!select(10000)` に、4 行目の注記を「`!select(ミリ秒)`」の意味に）。辞書の改行は今のまま（CRLF）に保つ。
 2. The 見本ゴースト hello-pasta shall `STAGES.md` の 9 段目の `!select(秒)` を、ミリ秒の書き方に直す。
-3. The 入門 9 章（`getting-started/09-choice.md`）shall 辞書の写し・表（「10 秒にする」）・目次を、ミリ秒の書き方に直す。
-4. The マニュアル shall `！select` の記述（`grammar/block-structure.md` のキューコマンド行・`lua/script-api.md`・`lua/patterns.md`・`internals/talk-output.md`、ほかに秒と書いた所）を、ミリ秒と時間切れの飛び先に直す。
+3. The 入門 9 章（`getting-started/09-choice.md`）shall 辞書の写し・表（「10 秒にする」）・`(10)` の説明・目次を、ミリ秒の書き方に直す。辞書と章の写しは、逐語一致の検査（`book/tools/tutorial-check.mjs`）が通るよう、同じ変更で直す。
+4. The マニュアル shall `！select` の記述（`grammar/block-structure.md` のキューコマンド行と「`！select` だけは秒」の記述・`grammar/index.md` の例・`lua/script-api.md`・`lua/patterns.md`・`internals/talk-output.md`（トークンの欄）・`internals/transpiler.md`（`act:choice_timeout(秒数)`）・`reference/pasta-toml.md`、ほかに秒と書いた所）を、ミリ秒と時間切れの飛び先に直す。
 5. The マニュアル shall `grammar/block-structure.md` の選択肢行に、条件とフラグの書き方・書けない物（宣言）・条件を満たす選択肢が無いときの動きを、例つきで書く。
-6. The マニュアル shall `lua/shiori-events.md` に、`OnChoiceTimeout` の既定の受け口の動き（Requirement 6）を書く。
-7. The 文法ステアリング（`.kiro/steering/grammar.md`）shall `！select` と選択肢行の早見表の記述を、マニュアルと食い違わないように直す。
+6. The マニュアル shall `lua/shiori-events.md` に、`OnChoiceTimeout` の既定の受け口の動き（Requirement 6）を書き、既定の受け口の一覧（`lua/shiori-events.md`・`internals/execution-model.md`・`internals/shiori.md`）に足す。
+7. The 文法ステアリング（`.kiro/steering/grammar.md`）shall `！select` と選択肢行の早見表の記述（`choice_timeout` の欄・「`!select` だけが…他は何もしない」の古い記述を含む）を、マニュアルと食い違わないように直す。
 8. When マニュアルを変えた, the 生成スキル shall `references/` を再生成し、マニュアルと一致する。
 9. The 見本ゴースト hello-pasta と入門 9 章 shall 単位の直しのほかに、選択肢の条件と時間切れの飛び先の作例を足さない（作例は `hello-novel-sample`・`manual-novel-guide` が持つ。**仮定**。議題 8）。
 
@@ -187,7 +187,7 @@ brief が決めていない所は、仮定（**仮定**と書いた所）を置�
 
 #### Acceptance Criteria
 
-1. When この spec を完了する, the spec の完了の作業 shall `/release` が読む申し送り（`.kiro/steering/roadmap.md` の「次のリリースへの申し送り」）に、`！select` と Lua の `act:choice_timeout` のミリ秒化を、変更の前後の書き方の例（`！select（１０）` → `！select（１００００）`）と PR の番号つきで足す（**仮定**。議題 6）。
+1. When この spec を完了する, the spec の完了の作業 shall `/release` が読む申し送り（`.kiro/steering/roadmap.md` の「次のリリースへの申し送り」）に、`！select` と Lua の `act:choice_timeout` のミリ秒化を、変更の前後の書き方の例（`！select（１０）` → `！select（１００００）`）と PR の番号つきで足す（`/release` が段 3 の手順 0 で読む、今ある申し送りの置き場。リリースノートの見どころのファイルは `/release` が書く）。
 2. The 申し送り shall リリースノートの見どころの「動きが変わる点（破壊的変更）」に載せるべき項目であることを、はっきり書く。
 3. The 申し送り shall 選択肢の行の条件と時間切れの飛び先を、見どころの候補として書く。
 
