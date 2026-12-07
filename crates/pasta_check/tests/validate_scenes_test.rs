@@ -884,3 +884,73 @@ fn folder_error_alone_still_checks_references() {
     assert!(report.stats.skip_reasons.is_empty(), "{lines:?}");
     assert_eq!(missing_targets(&report), 2, "{lines:?}");
 }
+
+const EXACT_TOML: &str =
+    "[loader]\npasta_patterns = [\"dic/**/*.pasta\"]\n[scene]\nmatch = \"exact\"\n";
+
+fn call_missing(line: u32, shown: &str) -> (u32, FindingKind, String) {
+    (
+        line,
+        FindingKind::CallTargetMissing,
+        format!(
+            "Call の飛び先「{shown}」が辞書のシーンにありません（Lua で定義していれば問題ありません）"
+        ),
+    )
+}
+
+#[test]
+fn exact_call_needs_scene_of_exact_name() {
+    let text = "＊会話\n  ＞＞名前\n  ＞名前\n  ・選択肢A\n    さくら：あ。\n  ＞＞選択肢\n＊名前All\n  さくら：い。\n";
+    let report = report_of(TOML, &[("dic/talk.pasta", text)]);
+    assert!(report.stats.skip_reasons.is_empty());
+    assert_eq!(
+        reference_findings(TOML, text),
+        vec![call_missing(2, "＞＞名前"), call_missing(6, "＞＞選択肢")]
+    );
+}
+
+#[test]
+fn exact_call_found_in_local_global_and_builtin() {
+    let text = "＊会話\n  ＞＞名前\n  ＞＞選択肢\n  ＞＞yield\n  ＞＞「名前」\n  ・選択肢\n    さくら：あ。\n＊名前\n  さくら：い。\n＊名前All\n  さくら：う。\n";
+    assert_eq!(reference_findings(TOML, text), vec![]);
+}
+
+#[test]
+fn exact_mode_checks_call_and_choice_by_exact_name() {
+    let text = "＊会話\n  ＞挨\n  ＞挨拶\n  ＠？挨\n  ＠？挨拶\n  ＠？選\n  ・選択\n    さくら：あ。\n＊挨拶\n  さくら：い。\n";
+    assert_eq!(
+        reference_findings(EXACT_TOML, text),
+        vec![
+            call_missing(2, "挨"),
+            (
+                4,
+                FindingKind::ChoiceTargetMissing,
+                "選択肢のジャンプ先「挨」が辞書のシーンにありません（Lua で定義・振り分けていれば問題ありません）".into()
+            ),
+            (
+                6,
+                FindingKind::ChoiceTargetMissing,
+                "選択肢のジャンプ先「選」が辞書のシーンにありません（Lua で定義・振り分けていれば問題ありません）".into()
+            ),
+        ]
+    );
+    assert_eq!(reference_findings(TOML, text), vec![]);
+}
+
+#[test]
+fn dynamic_exact_calls_are_counted_not_reported() {
+    let text = "＊会話\n  ＄変数＝「無い」\n  ＞＞＄変数\n  ＞＄変数\n";
+    let report = report_of(TOML, &[("dic/talk.pasta", text)]);
+    assert_eq!(reference_findings(TOML, text), vec![]);
+    assert_eq!(report.stats.unchecked_dynamic_calls, 2);
+}
+
+/// 英大文字の規則で受け口から外れるシーンも、検査は名前から見分けないので何も言わない
+#[test]
+fn scenes_dropped_by_uppercase_rule_are_not_reported() {
+    let text = "＊OnMouseClick\n  さくら：あ。\n＊OnMouseClickEx\n  さくら：い。\n＊OnTalkMorning\n  さくら：う。\n";
+    for toml in [TOML, EXACT_TOML] {
+        let report = report_of(toml, &[("dic/talk.pasta", text)]);
+        assert!(report.findings.is_empty(), "{:?}", report.findings);
+    }
+}

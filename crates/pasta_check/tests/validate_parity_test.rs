@@ -331,6 +331,7 @@ fn stops_loading(kind: FindingKind) -> bool {
             | ConfigSyntax
             | ConfigLoaderType
             | ConfigSceneAlias
+            | ConfigSceneMatch
             | ConfigCueAlias
             | ConfigActorFont
             | ConfigLineEndWait

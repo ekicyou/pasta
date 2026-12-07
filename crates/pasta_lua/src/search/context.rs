@@ -8,7 +8,8 @@ use super::scene_cond::cond_predicate;
 use mlua::{IntoLuaMulti, MultiValue, Table, UserData, UserDataMethods};
 use pasta_core::registry::{
     CondFn, DefaultRandomSelector, MockRandomSelector, PickWarning, RandomSelector,
-    SceneAliasTable, SceneRegistry, SceneTable, WordDefRegistry, WordTable,
+    SceneAliasTable, SceneMatch, SceneMatchMode, SceneRegistry, SceneTable, WordDefRegistry,
+    WordTable,
 };
 
 /// [`SearchContext::search_scene_where`] の結果。
@@ -72,6 +73,7 @@ pub struct SearchContext {
     scene_table: SceneTable,
     word_table: WordTable,
     scene_aliases: SceneAliasTable,
+    match_mode: SceneMatchMode,
 }
 
 impl SearchContext {
@@ -102,6 +104,23 @@ impl SearchContext {
             scene_table,
             word_table,
             scene_aliases,
+            match_mode: SceneMatchMode::default(),
+        }
+    }
+
+    /// `[scene] match` のモードを決めた文脈を返す。
+    pub fn with_match_mode(mut self, mode: SceneMatchMode) -> Self {
+        self.match_mode = mode;
+        self
+    }
+
+    /// 呼び方の種類（`None`・`"exact"`・`"event"`）とモードから比べ方を決める
+    fn scene_match(&self, how: Option<&str>) -> Result<SceneMatch, SearchError> {
+        match how {
+            None => Ok(self.match_mode.for_call(false)),
+            Some("exact") => Ok(self.match_mode.for_call(true)),
+            Some("event") => Ok(self.match_mode.for_event()),
+            Some(other) => Err(invalid_match_kind(&format!("{other:?}"))),
         }
     }
 
@@ -118,7 +137,7 @@ impl SearchContext {
     ///
     /// In the global search only, a `name` that exactly matches an alias is
     /// first replaced by its target (e.g. `会話` → `OnTalk`), then sanitized
-    /// and prefix-matched as usual. A miss after replacement is logged at
+    /// and matched by the `[scene] match` mode. A miss after replacement is logged at
     /// warn level with both names.
     ///
     /// # Arguments
@@ -140,7 +159,8 @@ impl SearchContext {
         name: &str,
         global_scene_name: Option<&str>,
     ) -> Result<Option<(String, String)>, SearchError> {
-        self.search_scene_by(name, global_scene_name, false, None)
+        let how = self.match_mode.for_call(false);
+        self.search_scene_by(name, global_scene_name, how, None)
             .map(SceneLookup::into_option)
     }
 
@@ -155,11 +175,12 @@ impl SearchContext {
         name: &str,
         global_scene_name: Option<&str>,
     ) -> Result<Option<(String, String)>, SearchError> {
-        self.search_scene_by(name, global_scene_name, true, None)
+        let how = self.match_mode.for_call(true);
+        self.search_scene_by(name, global_scene_name, how, None)
             .map(SceneLookup::into_option)
     }
 
-    /// 条件つきの [`Self::search_scene`]（`exact` なら [`Self::search_scene_exact`]）。
+    /// 条件つきの、比べ方を指定するシーン検索。
     ///
     /// `cond` を満たす候補だけから、優先の段で 1 つ選ぶ。名前に合うシーンはあるが
     /// 満たす候補が無ければ [`SceneLookup::Unmet`]。
@@ -167,27 +188,20 @@ impl SearchContext {
         &mut self,
         name: &str,
         global_scene_name: Option<&str>,
-        exact: bool,
+        how: SceneMatch,
         cond: CondFn<'_>,
     ) -> Result<SceneLookup, SearchError> {
-        self.search_scene_by(name, global_scene_name, exact, Some(cond))
+        self.search_scene_by(name, global_scene_name, how, Some(cond))
     }
 
-    /// Shared body of `search_scene` (`exact = false`, prefix match),
-    /// `search_scene_exact` (`exact = true`) and `search_scene_where`.
+    /// Shared body of `search_scene`, `search_scene_exact` and `search_scene_where`.
     fn search_scene_by(
         &mut self,
         name: &str,
         global_scene_name: Option<&str>,
-        exact: bool,
+        how: SceneMatch,
         cond: Option<CondFn<'_>>,
     ) -> Result<SceneLookup, SearchError> {
-        let resolve = if exact {
-            SceneTable::resolve_scene_id_exact
-        } else {
-            SceneTable::resolve_scene_id_unified
-        };
-
         // Global search only when there is no parent (local keys starting with
         // ':' are excluded); an exact alias match is replaced before sanitizing.
         // With a parent, local-only search within it (no global fallback).
@@ -196,12 +210,9 @@ impl SearchContext {
             None => self.scene_aliases.resolve(name),
         };
         let key = SceneRegistry::sanitize_name(alias.unwrap_or(name));
-        let result = resolve(
-            &mut self.scene_table,
-            global_scene_name.unwrap_or(""),
-            &key,
-            cond,
-        );
+        let result =
+            self.scene_table
+                .resolve_scene_id_by(global_scene_name.unwrap_or(""), &key, how, cond);
         Self::warn_pick_fallback(&mut self.scene_table, name);
         match result {
             Ok(scene_id) => {
@@ -242,42 +253,29 @@ impl SearchContext {
         }
     }
 
-    /// `＞名前` のグローバル検索（`search_scene(name, None)`）が選べる候補の数。
+    /// `＞名前` のグローバル検索（`search_scene(name, None)`、モードどおり）が選べる候補の数。
     ///
     /// 別名を当ててから揃える順は `search_scene_by` のグローバルの枝と同じ。
     /// 読むだけで、巡回の控えも属性の絞り込みも通さない。無ければ `0`
     /// （警告なし）。空の名前はエラー。
     pub fn count_scene(&self, name: &str) -> Result<usize, SearchError> {
-        self.count_scene_by(name, false)
+        self.count_scene_by(name, self.match_mode.for_call(false))
     }
 
     /// グローバルの完全一致の検索（`search_scene_exact(name, None)`）が選べる
     /// 候補の数。規則は [`Self::count_scene`] と同じ。
     pub fn count_scene_exact(&self, name: &str) -> Result<usize, SearchError> {
-        self.count_scene_by(name, true)
+        self.count_scene_by(name, self.match_mode.for_call(true))
     }
 
-    /// `count_scene`（`exact = false`）と `count_scene_exact`（`exact = true`）の本体。
-    fn count_scene_by(&self, name: &str, exact: bool) -> Result<usize, SearchError> {
+    fn count_scene_by(&self, name: &str, how: SceneMatch) -> Result<usize, SearchError> {
         let alias = self.scene_aliases.resolve(name);
         let key = SceneRegistry::sanitize_name(alias.unwrap_or(name));
-        let ids = match self.scene_table.collect_scene_candidates("", &key) {
-            Ok(ids) => ids,
-            Err(pasta_core::SceneTableError::SceneNotFound { .. }) => return Ok(0),
-            Err(e) => return Err(SearchError::SceneTableError(e)),
-        };
-        if !exact {
-            return Ok(ids.len());
+        match self.scene_table.collect_candidates_by("", &key, how) {
+            Ok(ids) => Ok(ids.len()),
+            Err(pasta_core::SceneTableError::SceneNotFound { .. }) => Ok(0),
+            Err(e) => Err(SearchError::SceneTableError(e)),
         }
-        // 完全一致: 登録名（例 "雑談_1"）から通し番号を外した名前がキーと等しいもの
-        Ok(ids
-            .into_iter()
-            .filter_map(|id| self.scene_table.get_scene(id))
-            .filter(|scene| {
-                let (global_name, _) = Self::parse_fn_name(&scene.fn_name);
-                SceneRegistry::split_registered_name(&global_name).0 == key
-            })
-            .count())
     }
 
     /// 大域とローカルの書いた名前から、そのローカルを持つ大域を順送りで選び、
@@ -458,20 +456,33 @@ impl SearchContext {
     fn search_scene_lua(
         &mut self,
         (name, gsn, var, save): SceneSearchArgs,
-        exact: bool,
+        how: SceneMatch,
     ) -> mlua::Result<SceneLookup> {
         let result = if var.is_none() && save.is_none() {
-            self.search_scene_by(&name, gsn.as_deref(), exact, None)
+            self.search_scene_by(&name, gsn.as_deref(), how, None)
         } else {
             let mut cond = cond_predicate(&name, var, save);
-            self.search_scene_where(&name, gsn.as_deref(), exact, &mut cond)
+            self.search_scene_where(&name, gsn.as_deref(), how, &mut cond)
         };
         result.map_err(mlua::Error::from)
     }
 }
 
-/// Lua の `search_scene(name, gsn?, var?, save?)` の引数
+/// Lua の `search_scene_exact(name, gsn?, var?, save?)` の引数
 type SceneSearchArgs = (String, Option<String>, Option<Table>, Option<Table>);
+
+/// Lua の `search_scene(name, gsn?, var?, save?, how?)` の引数
+type SceneSearchHowArgs = (
+    String,
+    Option<String>,
+    Option<Table>,
+    Option<Table>,
+    Option<mlua::Value>,
+);
+
+fn invalid_match_kind(found: &str) -> SearchError {
+    SearchError::InvalidArgument(format!("invalid scene match kind: {found}"))
+}
 
 /// Parse Lua varargs into a selector sequence (all arguments must be
 /// non-negative integers). Values beyond `usize` become `usize::MAX`, which
@@ -494,15 +505,26 @@ fn parse_selector_args(args: &MultiValue) -> mlua::Result<Vec<usize>> {
 
 impl UserData for SearchContext {
     fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
-        // search_scene(name, global_scene_name?, var?, save?)
+        // search_scene(name, global_scene_name?, var?, save?, how?)
         //   -> (global_name, local_name) or nil / nil, "unmet"
-        methods.add_method_mut("search_scene", |lua, this, args: SceneSearchArgs| {
-            this.search_scene_lua(args, false)?.into_lua(lua)
-        });
+        //   how: nil（モードどおり）| "exact" | "event"
+        methods.add_method_mut(
+            "search_scene",
+            |lua, this, (name, gsn, var, save, how): SceneSearchHowArgs| {
+                let how = match how {
+                    None => this.scene_match(None),
+                    Some(mlua::Value::String(s)) => this.scene_match(Some(&s.to_str()?)),
+                    Some(other) => Err(invalid_match_kind(other.type_name())),
+                }?;
+                this.search_scene_lua((name, gsn, var, save), how)?
+                    .into_lua(lua)
+            },
+        );
 
         // search_scene_exact(name, global_scene_name?, var?, save?) -> search_scene と同じ
         methods.add_method_mut("search_scene_exact", |lua, this, args: SceneSearchArgs| {
-            this.search_scene_lua(args, true)?.into_lua(lua)
+            let how = this.scene_match(Some("exact"))?;
+            this.search_scene_lua(args, how)?.into_lua(lua)
         });
 
         // search_local_scene_exact(global_name, local_name)
@@ -522,7 +544,7 @@ impl UserData for SearchContext {
             },
         );
 
-        // count_scene(name) -> integer（＞名前 のグローバル検索の候補の数）
+        // count_scene(name) -> integer（＞名前 のグローバル検索の候補の数、モードどおり）
         methods.add_method("count_scene", |_lua, this, name: String| {
             this.count_scene(&name).map_err(mlua::Error::from)
         });

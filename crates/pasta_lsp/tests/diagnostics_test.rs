@@ -28,13 +28,13 @@ const EXPECTED_ID: &str = "構文エラー: expected id or call_target_expr";
 #[test]
 fn test_requirement_1_2_five_lines() {
     let source = "＊挨拶\n  さくら：やあ\n  うにゅう：おう\n  ＞＞\n  さくら：ね\n";
-    assert_one(source, 3, 3, EXPECTED_ID);
+    assert_one(source, 3, 4, EXPECTED_ID);
 }
 
 #[test]
 fn test_crlf() {
     let source = "＊挨拶\r\n  さくら：やあ\r\n  ＞＞\r\n  さくら：ね\r\n";
-    assert_one(source, 2, 3, EXPECTED_ID);
+    assert_one(source, 2, 4, EXPECTED_ID);
 }
 
 #[test]
@@ -49,12 +49,12 @@ fn test_first_line() {
 
 #[test]
 fn test_last_line() {
-    assert_one("＊挨拶\n  さくら：やあ\n  ＞＞\n", 2, 3, EXPECTED_ID);
+    assert_one("＊挨拶\n  さくら：やあ\n  ＞＞\n", 2, 4, EXPECTED_ID);
 }
 
 #[test]
 fn test_last_line_without_newline() {
-    assert_one("＊挨拶\n  さくら：やあ\n  ＞＞", 2, 3, EXPECTED_ID);
+    assert_one("＊挨拶\n  さくら：やあ\n  ＞＞", 2, 4, EXPECTED_ID);
 }
 
 #[test]
@@ -162,4 +162,10 @@ fn test_matches_validate_ghost_syntax_finding() {
         );
         assert_eq!(d.message, f.message, "{source:?}");
     }
+}
+
+#[test]
+fn test_exact_call_has_no_diagnostics() {
+    let result = AnalysisEngine::analyze("＊挨拶\n  さくら：やあ\n  ＞＞名前\n");
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
 }

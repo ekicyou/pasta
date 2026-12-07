@@ -356,13 +356,14 @@ end
 --- @param key string 検索キー
 --- @param scene_name string|nil ローカル検索時のシーン名（nil でグローバル検索）
 --- @param act Act scene/expr モードで条件の評価に使う act
+--- @param how nil|"exact"|"event" scene/expr モードで SCENE.search へ渡す呼び方の種類
 --- @return any|nil 見つかったハンドラー、またはnil
 --- @return "unmet"|nil miss scene/expr モードで条件漏れのとき "unmet"
-local function search_dictionary(SEARCH, mode, key, scene_name, act)
+local function search_dictionary(SEARCH, mode, key, scene_name, act, how)
     if mode == "word" then
         return SEARCH:search_word(key, scene_name)
     end
-    local result, miss = SCENE.search(key, scene_name, act)
+    local result, miss = SCENE.search(key, scene_name, act, how)
     if result then return result.func end
     return nil, miss
 end
@@ -371,10 +372,10 @@ end
 ---
 --- 検索レベル:
 --- L1: current_scene[key] 完全一致（全モード共通）
---- L2: ローカル辞書前方一致（word: search_word(key, scene_name)、scene/expr: SCENE.search(key, scene_name)）
+--- L2: ローカル辞書（word: 前方一致の search_word(key, scene_name)、scene/expr: how とモードどおりの SCENE.search(key, scene_name)）
 --- L3: self[key] function型のみ（ACT_IMPL・SHIORI_ACT_IMPL の継承チェーン。全モード共通）
 --- L4: GLOBAL[key] 完全一致（全モード共通）
---- L5: グローバル辞書前方一致（word: search_word(key, nil)、scene/expr: SCENE.search(key, nil)）
+--- L5: グローバル辞書（word: 前方一致の search_word(key, nil)、scene/expr: how とモードどおりの SCENE.search(key, nil)）
 --- @pasta_search は呼び出し毎に pcall(require) で取得し、取得できないときは全モードで L2・L5 をスキップする
 --- （scene/expr モードの SCENE.search も内部で @pasta_search を使う）
 ---
@@ -385,9 +386,10 @@ end
 --- @param mode string "word" | "scene" | "expr"
 --- @param key string 検索キー
 --- @param skip_methods boolean|nil true で継承したメソッドに届かせない。nil/false は既存どおり
+--- @param how nil|"exact"|"event" L2・L5 のシーンの検索へ渡す呼び方の種類（nil はモードどおり）
 --- @return any|nil 見つかったハンドラー（関数または値）、またはnil
 --- @return "unmet"|nil miss どの段にも無く、L2・L5 のどちらかが条件漏れだったとき "unmet"
-function ACT_IMPL.find_act_handler(self, mode, key, skip_methods)
+function ACT_IMPL.find_act_handler(self, mode, key, skip_methods, how)
     local ok, SEARCH = pcall(require, "@pasta_search")
     if not ok then SEARCH = nil end
 
@@ -402,7 +404,7 @@ function ACT_IMPL.find_act_handler(self, mode, key, skip_methods)
     local scene_name = self.current_scene and self.current_scene.__global_name__
     local result, unmet
     if SEARCH and scene_name then
-        result, unmet = search_dictionary(SEARCH, mode, key, scene_name, self)
+        result, unmet = search_dictionary(SEARCH, mode, key, scene_name, self, how)
         if result ~= nil then return result end
     end
 
@@ -419,7 +421,7 @@ function ACT_IMPL.find_act_handler(self, mode, key, skip_methods)
 
     if SEARCH then
         local miss
-        result, miss = search_dictionary(SEARCH, mode, key, nil, self)
+        result, miss = search_dictionary(SEARCH, mode, key, nil, self, how)
         if result ~= nil then return result end
         unmet = unmet or miss
     end
@@ -686,7 +688,6 @@ end
 ---
 --- キーに対応するハンドラー関数を検索して返す（実行しない）。
 --- find_handler("scene", key) に委譲する。
---- コルーチン化は呼び出し元 SCENE.co_exec の責務。
 ---
 --- @param self Act アクションオブジェクト
 --- @param key string 検索キー（シーン名/関数名）
@@ -705,7 +706,7 @@ end
 --- @param self Act アクションオブジェクト
 --- @param global_scene_name string|nil グローバルシーン名（互換性のため残す・未使用）
 --- @param key string|table 検索キー、または act:call_key が返した「呼ばない」印（検索せず nil）
---- @param attrs table|nil 属性テーブル（互換性のため残す・未使用）
+--- @param attrs table|nil { exact = true } なら完全一致の Call（＞＞）。ほかの欄は読まない
 --- @param ... any 可変長引数（ハンドラーに渡す）
 --- @return any ハンドラーの戻り値、またはnil
 function ACT_IMPL.call(self, global_scene_name, key, attrs, ...)
@@ -721,19 +722,21 @@ function ACT_IMPL.call(self, global_scene_name, key, attrs, ...)
         return nil
     end
 
-    local handler, miss = self:find_handler("scene", key)
+    local how = attrs and attrs.exact and "exact" or nil
+    local handler, miss = self:find_handler("scene", key, nil, how)
 
     if type(handler) == "function" then
         return handler(self, ...)
     end
+    local subject = (how and "＞＞" or "＞") .. tostring(key)
     if miss == "unmet" then
-        FAILURE.raise({ label = FAILURE.LABEL.SCENE_UNMET, subject = "＞" .. tostring(key) })
+        FAILURE.raise({ label = FAILURE.LABEL.SCENE_UNMET, subject = subject })
     end
 
     -- key は書いた名前（別名の置き換えは検索の中で行い、両名のログはそこで出す）
     return FAILURE.report(self, {
         label = FAILURE.LABEL.SCENE_NOT_FOUND,
-        subject = "＞" .. tostring(key),
+        subject = subject,
         warning = string.format("act:call - handler not found: key='%s', mode='scene', via=act",
             tostring(key)),
     })

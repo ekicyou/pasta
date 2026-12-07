@@ -133,7 +133,8 @@ pub fn validate_ghost(input: &GhostInput, files: &BTreeMap<String, FileText>) ->
     let skip_reasons = report::skip_reasons(&findings);
     let mut unchecked_dynamic_calls = 0;
     if skip_reasons.is_empty() {
-        let (found, dynamic) = references::check(&scenes, &config.aliases, &parsed, &texts);
+        let (found, dynamic) =
+            references::check(&scenes, &config.aliases, config.match_mode, &parsed, &texts);
         findings.extend(found);
         unchecked_dynamic_calls = dynamic;
         findings.extend(recommend::check(&scenes, &config.aliases, &parsed, &texts));

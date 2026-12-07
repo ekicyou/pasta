@@ -517,3 +517,10 @@ areka へ返す形: `\![parallel,1]\p[0]\s[12]\_w[200]\s[10]\_w[200]\s[12]\![par
 - `scene-stage-attributes` が触る所が増えた: `grammar.pest` の `attr_value` 1 か所（数字で始まる属性の値を囲まない文字列として読む）と、`act.lua` の `ACT_IMPL.line`（アクション行の頭の位置を控える 1 行）。ほかに `act.lua` の `init_scene`（引数に登録名と `args` を足す。行の対応は最後のまま）・`restore_scene`（深さ）・`ACT_IMPL.build`（頭で柱を差し込む）、`shiori/act.lua`・`shiori/entry.lua` の入口、`scope_gen.rs` の `init_scene` の行と属性の `quoted` の欄。同じウェーブに置かない。
 - 登録された柱の受け手（`PILLAR.register(name, fn(act, args, ctx))`）は、組み立ての中の差し込みの時に呼ばれる。後で捨てられる 1 本（メニュー・差し替えた割り込み）でも呼ばれるので、渡された値は「この 1 本の仮の値」として扱い、残す状態は着いた時の知らせの「確定」で改める。ロードの口では `ctx.load = true` で呼ばれ、階層に無い時は `args = nil`。
 - 着いた時の知らせ（`PILLAR.on_arrive`）の欄は phase（仮・確定・取り消し）・id・global・local_key・scene_name・local_scene_name・args・act。確定と取り消しは要求の出口（`shiori/entry.lua`）で出る。
+
+## 申し送り（scene-exact-match より、2026-12-07）
+
+- 完全一致の場面選びの切り替えが入った。`pasta.toml` の `[scene] match = "prefix" | "exact"`（既定 `"prefix"`）で、Call・選択肢の飛び先・`OnPastaCallFunction`・`＠関数（）` のシーンの L2/L5 が完全一致になる。辞書では `＞＞名前` で 1 か所だけ完全一致の Call が書ける。
+- イベントの受け口（`SCENE.co_exec`）は `find_handler("scene", name, nil, "event")` で探す。既定のモードでは前方一致だが、キーの直後が英大文字の候補を外す（`OnNovelClick` は `OnNovelClickEx` に当たらない）。完全一致のモードでは完全一致。
+- 公開の引数 `how`（`nil`／`"exact"`／`"event"`）が `SEARCH:search_scene` の 5 つ目・`SCENE.search` の 4 つ目・`find_handler` の 5 つ目に入った。順送りの鍵 `SceneCacheKey` は `exact: bool` から `how: SceneMatch` に変わった。
+- 見直しが要る論点: 上の「前方一致」「完全一致」の現状の記述と、論点「完全一致の場面選び」は、この切り替えを前提に決め直す（ノベル向けの設定で `match = "exact"` を使うか、`＞＞` で書くか）。参照: `.kiro/specs/completed/scene-exact-match/design.md` の Revalidation Triggers、マニュアル `book/src/reference/pasta-toml.md` の `match`・`book/src/grammar/call-jump.md` の「完全一致の Call」。

@@ -7,9 +7,11 @@ pub(crate) fn parse_call_scene(pair: Pair<Rule>, filename: &str) -> Result<CallS
     let span = Span::from_pair(&pair);
     let mut target = None;
     let mut args = None;
+    let mut exact = false;
 
     for inner in pair.into_inner() {
         match inner.as_rule() {
+            Rule::call_exact_marker => exact = true,
             Rule::id => {
                 target = Some(CallTarget::Static(inner.as_str().to_string()));
             }
@@ -28,6 +30,7 @@ pub(crate) fn parse_call_scene(pair: Pair<Rule>, filename: &str) -> Result<CallS
     Ok(CallScene {
         target: target.unwrap_or(CallTarget::Static(String::new())),
         args,
+        exact,
         span,
     })
 }

@@ -232,6 +232,55 @@ fn scene_type_errors_are_scene_alias_errors() {
 }
 
 #[test]
+fn scene_match_errors_report_value_line_with_shared_wording() {
+    for (text, line, found) in [
+        ("[scene]\nmatch = \"Exact\"\n", 2, "\"Exact\""),
+        ("[scene]\nfoo = 1\nmatch = 1\n", 3, "整数"),
+        ("[scene]\nmatch = [\"exact\"]\n", 2, "配列"),
+    ] {
+        let found_findings = toml_findings(text);
+        assert_eq!(
+            codes_lines(&found_findings),
+            vec![(FindingKind::ConfigSceneMatch, Some(line))],
+            "{text}"
+        );
+        assert_eq!(
+            found_findings[0].message,
+            pasta_core::SceneMatchError {
+                found: found.into()
+            }
+            .to_string()
+        );
+    }
+    for text in [
+        "[scene]\nmatch = \"exact\"\n",
+        "[scene]\nmatch = \"prefix\"\n",
+    ] {
+        assert!(toml_findings(text).is_empty(), "{text}");
+    }
+}
+
+#[test]
+fn scene_match_error_skips_reference_check_for_config() {
+    let input = GhostInput {
+        pasta_toml: TomlSource::Text {
+            text: "[scene]\nmatch = \"x\"\n".into(),
+        },
+        entries: vec!["dic/a.pasta".into()],
+        dirs: vec![],
+    };
+    let files = BTreeMap::from([(
+        "dic/a.pasta".to_string(),
+        FileText::Text { text: TALK.into() },
+    )]);
+    let report = validate_ghost(&input, &files);
+    assert_eq!(
+        report.stats.skip_reasons,
+        vec![pasta_check::validate::SkipReason::Config]
+    );
+}
+
+#[test]
 fn cue_alias_errors_report_value_line_and_same_wording() {
     for (text, line, message) in [
         (
@@ -502,6 +551,10 @@ fn same_strictness_as_pasta_dll() {
         "[scene.alias]\nOnTalk = [\"会話\"]\n\"会話\" = [\"雑談\"]\n",
         "[scene.alias]\nOnTalk = [\"\"]\n",
         "[scene.alias]\n\"\" = [\"a\"]\n",
+        "[scene]\nmatch = \"exact\"\n",
+        "[scene]\nmatch = \"prefix\"\n",
+        "[scene]\nmatch = \"Exact\"\n",
+        "[scene]\nmatch = true\n",
         "[actor.\"おじさん\"]\nfont = { color = \"1\", bold = true }\n",
         "[actor.\"おじさん\"]\nfont = { colour = \"1\" }\n",
         "[actor.\"おじさん\".font]\ncolor = []\n",

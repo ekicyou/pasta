@@ -153,7 +153,7 @@ end
 
 - トランスパイラは、すべてのシーン関数の先頭に `local save, var = act:init_scene(SCENE, 書いた名前 2 つ, 登録名, args, 行の対応)` を生成する（[init_scene の引数](transpiler.md#init_scene-の引数)）。作者が Lua で書いたシーン関数のように引数を省いた呼び出しでは、3 つのフィールドは `nil` になり、着かない。
 - `scene_name`・`local_scene_name`・`line_map` は、[止まるエラーの表記](../reference/runtime-failures.md#止まるエラーの表記)にだけ使う。出力・名前の検索には使わない。止まったときに `pasta.shiori.stop` が、名前から止まった場所（`＊天気・雨の日`）を作り、行の対応で変換した Lua の行を `.pasta` の行に直す（[止まるエラーの控えと応答](shiori.md#止まるエラーの控えと応答)・[止まるエラーの場所](debug.md#止まるエラーの場所)）。名前が `nil` のときは、`current_scene.__global_name__` から通し番号を落とした名前を使う。
-- `current_scene` は、単語参照・Call・式関数の名前の解決のうち、L1（`current_scene[key]` の完全一致）と L2（`current_scene.__global_name__` をスコープとするローカル辞書の前方一致）が使う（[ローカル優先の検索順](registry-search.md#ローカル優先の検索順)）。`init_scene` を呼ばない関数の中では、`current_scene` は直前に `init_scene` したシーンのままである。
+- `current_scene` は、単語参照・Call・式関数の名前の解決のうち、L1（`current_scene[key]` の完全一致）と L2（`current_scene.__global_name__` をスコープとするローカル辞書の検索）が使う（[ローカル優先の検索順](registry-search.md#ローカル優先の検索順)）。`init_scene` を呼ばない関数の中では、`current_scene` は直前に `init_scene` したシーンのままである。
 - `init_scene` は `current_scene`・書いた名前と行の対応・`last_global_scene` を上書きするだけで、自分では元へ戻さない。呼び出し元へ戻ったときに `current_scene` などを戻すのは呼ぶ側である（次節）。`last_global_scene` は戻さない。
 
 ### シーン文脈の復元（call_restore・restore_scene）
@@ -204,7 +204,7 @@ ACT の `word`・`expr_fn`・`expr_fn_var`・`find_scene`・`call`・`call_resto
 - `call_expr` は `find_handler("expr", key, skip_methods)` が関数なら、`restore_scene` で `h(self, ...)` を呼び、実行中のシーンの文脈を呼ぶ前の値に戻してから戻り値を返す。関数が戻った後に「報告済み」の印（`FAILURE.set_fn_failed`）を偽にする。
 - 関数でなければ、印を真にし、接頭辞 `act:expr_fn` の警告（`handler not found`）とともに「関数が見つからない」を `FAILURE.report` で報告して `nil` を返す。
 - アクタープロキシは `pasta.actor` に同じ形の別の局所関数を持つ（[PROXY_IMPL のメソッド](#proxy_impl-のメソッド)）。
-- `skip_methods` を真にするのは、`var_path` を受け取った `word` と `expr_fn_var`（生成コードの動的参照）だけである。`find_scene`・`call` と、`var_path` の無い `word`・`expr_fn` は `skip_methods` を渡さない。`find_handler` は `find_act_handler` と同じ関数である（`ACT_IMPL.find_handler = ACT_IMPL.find_act_handler`）。呼ぶ側は `self:find_handler` で引くので、インスタンスに `find_handler` を置けばその上書きが効く。
+- `skip_methods` を真にするのは、`var_path` を受け取った `word` と `expr_fn_var`（生成コードの動的参照）だけである。`find_scene`・`call` と、`var_path` の無い `word`・`expr_fn` は `skip_methods` を渡さない。`find_handler` の第 4 引数 `how` を渡すのは `call`（`attrs.exact` が真のとき `"exact"`）と `SCENE.co_exec`（`"event"`）だけで、`find_scene` は渡さない。`find_handler` は `find_act_handler` と同じ関数である（`ACT_IMPL.find_handler = ACT_IMPL.find_act_handler`）。呼ぶ側は `self:find_handler` で引くので、インスタンスに `find_handler` を置けばその上書きが効く。
 
 ### 生成コード用のメソッド（actor_proxy・global_fn）
 
@@ -283,7 +283,7 @@ act:actor_proxy("さくら"):talk(act:actor_proxy("さくら"):word(var.x, "var.
 | `talk(self, text, var_name)` | `self.act:talk(self.actor, text, var_name)` | `nil`（メソッドチェーンはできない） |
 | `sakura_script(self, text)` | `self.act:sakura_script(self.actor, text)` | `nil` |
 | `find_actor_handler(self, mode, key, skip_methods)` | `mode` が `"word"` でなければ `nil`。`self.actor[key]`（`skip_methods` が真なら `rawget(self.actor, key)`）が `nil` でなければそれ（A1）。次に `@pasta_search` を `pcall(require, …)` で得られれば `SEARCH:search_word(key, "__actor_" .. アクター名 .. "__")`（A2） | 見つかった値、または `nil` |
-| `find_handler(self, mode, key, skip_methods)` | `find_actor_handler` で見つからなければ `self.act:find_act_handler(mode, key, skip_methods)` に委ねる。`skip_methods` は両方に渡す | 見つかった値、または `nil` |
+| `find_handler(self, mode, key, skip_methods, how)` | `find_actor_handler` で見つからなければ `self.act:find_act_handler(mode, key, skip_methods, how)` に委ねる。`skip_methods` は両方に渡し、`how` は ACT の段にだけ渡す | 見つかった値、または `nil` |
 | `word(self, name, var_path)` | キーを決め、アクターの段 → ACT の段の順に引く（表の下の手順） | 単語の文字列、関数の戻り値（正規化後）、または `nil` |
 | `expr_fn(self, key, ...)` | 局所関数 `call_expr(self, key, nil, ...)` | 関数の戻り値、または `nil` |
 | `expr_fn_var(self, value, var_path, ...)` | `value` を `WORD.dynamic_key(value, var_path, "proxy:expr_fn", self.act)` でキーにし（`nil` ならそこで `nil` を返す）、`call_expr(self, キー, true, ...)` | 関数の戻り値、または `nil` |
@@ -345,9 +345,9 @@ STORE.scenes = {
 | `get_all_scenes()` | `STORE.scenes` そのもの（複製しない）を返す |
 | `set_attrs(scene_table, local_name, items)` | `STORE.scene_attrs[scene_table.__global_name__][local_name] = items` とする。項目の欄は `key`、条件だけの `op`、宣言と条件の `value`、値を「」で囲んだ宣言だけ `true` の `quoted` である。`pasta` の `set_scene_attrs` はこの関数そのもので、生成コードが `create_scene` の行に続けて呼ぶ（[属性の文](transpiler.md#属性の文)） |
 | `attrs(global_name, local_name)` | `STORE.scene_attrs` の項目を、新しい配列と新しい項目の表に写して返す。`quoted` は写さない。登録の無いシーンは `nil`、属性の無いシーンは `{}`（[SCENE.attrs](../lua/script-api.md#sceneattrsglobal_name-local_name)） |
-| `search(name, global_scene_name, act)` | 前方一致の検索でシーンを探し、結果オブジェクトを返す。`act` を渡せば条件で絞る（後述） |
+| `search(name, global_scene_name, act, how)` | 名前でシーンを探し、結果オブジェクトを返す。`act` を渡せば条件で絞る。`how` で比べ方を選ぶ（後述） |
 | `wrap(fn)` | シーン関数をコルーチンに包んで返す（後述） |
-| `co_exec(act, name, global_scene_name, attrs)` | `act:find_scene` で探したシーン関数をコルーチンに包んで返す（後述） |
+| `co_exec(act, name, global_scene_name, attrs)` | 受け口の探し方で探したシーン関数をコルーチンに包んで返す（後述） |
 | `get_exact(name, local_name)` | 完全一致の検索でグローバルシーンかローカルシーンの関数を引く（後述） |
 | `co_exec_exact(name, local_name)` | `get_exact` で引いた関数をコルーチンに包んで返す（後述） |
 | `co_exec_registered(global_name, local_name)` | 登録名の組で引いたシーン関数をコルーチンに包んで返す（後述） |
@@ -357,10 +357,10 @@ STORE.scenes = {
 
 ### search と結果オブジェクト
 
-`SCENE.search(name, global_scene_name, act)` は次の順に処理する。
+`SCENE.search(name, global_scene_name, act, how)` は次の順に処理する。
 
 1. `name` が文字列でなければ `nil` を返す。
-2. `@pasta_search` を `require` し（呼び出し時に読み込む）、`SEARCH:search_scene(name, global_scene_name, act and act.var, act and act.save)` を呼ぶ。`global_scene_name` が `nil` ならグローバルシーンだけを探してローカル名 `"__start__"` を、文字列ならそのグローバルシーンの中のローカルシーンだけを探す。`act` が `nil` なら 2 つの表も `nil` になり、Rust 側は述語を作らない（条件も優先の段も見ない）。
+2. `@pasta_search` を `require` し（呼び出し時に読み込む）、`SEARCH:search_scene(name, global_scene_name, act and act.var, act and act.save, how)` を呼ぶ。`how` は `nil`・`"exact"`・`"event"` で、Rust 側が `[scene] match` のモードと合わせて比べ方を決める（[候補の集め方](registry-search.md#前方一致による候補の収集)）。`global_scene_name` が `nil` ならグローバルシーンだけを探してローカル名 `"__start__"` を、文字列ならそのグローバルシーンの中のローカルシーンだけを探す。`act` が `nil` なら 2 つの表も `nil` になり、Rust 側は述語を作らない（条件も優先の段も見ない）。
 3. 見つからなければ `nil` と、`search_scene` の 2 つ目の値（条件漏れなら `"unmet"`、名前が無ければ `nil`）を返す。見つかった `(グローバルシーン名, ローカル名)` で `SCENE.get` を引き、関数が無ければ `nil` を返す。
 4. 次の結果オブジェクトを返す。
 
@@ -372,7 +372,7 @@ STORE.scenes = {
 -- メタテーブルの __call により result(...) は result.func(...) と同じ
 ```
 
-前方一致の候補の集め方と選び方は [シーン・単語レジストリとシーン検索](registry-search.md#前方一致による候補の収集) で扱う。ACT の名前の解決（L2・L5）は、自分の ACT を渡して呼び、結果オブジェクトの `func` を使う。どの段にも見つからず L2 か L5 が `"unmet"` だったときは、`find_act_handler` が 2 つ目の値として `"unmet"` を返す。`ACT_IMPL.call` はそれを見て `FAILURE.raise({ label = FAILURE.LABEL.SCENE_UNMET, subject = "＞名前" })` で止まるエラーを投げ（[止まるエラーの控えと応答](shiori.md#止まるエラーの控えと応答)）、`expr_fn` 系は見つからないときと同じ「関数が見つからない」を報告する。
+候補の集め方と選び方は [シーン・単語レジストリとシーン検索](registry-search.md#前方一致による候補の収集) で扱う。ACT の名前の解決（L2・L5）は、自分の ACT と `how` を渡して呼び、結果オブジェクトの `func` を使う。どの段にも見つからず L2 か L5 が `"unmet"` だったときは、`find_act_handler` が 2 つ目の値として `"unmet"` を返す。`ACT_IMPL.call` はそれを見て `FAILURE.raise({ label = FAILURE.LABEL.SCENE_UNMET, subject = "＞名前" })`（`attrs.exact` が真なら `"＞＞名前"`）で止まるエラーを投げ（[止まるエラーの控えと応答](shiori.md#止まるエラーの控えと応答)）、`expr_fn` 系は見つからないときと同じ「関数が見つからない」を報告する。
 
 ### wrap
 
@@ -380,7 +380,7 @@ STORE.scenes = {
 
 ### co_exec
 
-`SCENE.co_exec(act, name, global_scene_name, attrs)` は、`act:find_scene(name, global_scene_name, attrs)` でシーン関数を探し、関数でなければ `nil` を、関数なら `SCENE.wrap` で包んだコルーチンを返す。条件漏れ（`"unmet"`）も `nil` にするので、イベントは 204 になる。`act:find_scene` は `global_scene_name` と `attrs` を使わず `find_handler("scene", name)` に委ねるため、`co_exec` で親のグローバルシーンを指定してローカルシーンを引くことはできない。第 1 引数の `act` は名前の解決にだけ使い、シーン関数には `coroutine.resume` で渡された ACT が渡る。コルーチンの包み方と再開は [シーンコルーチンの作り方](execution-model.md#シーンコルーチンの作り方) で扱う。
+`SCENE.co_exec(act, name, global_scene_name, attrs)` は、`act:find_handler("scene", name, nil, "event")` でシーン関数を探し、関数でなければ `nil` を、関数なら `SCENE.wrap` で包んだコルーチンを返す。条件漏れ（`"unmet"`）も `nil` にするので、イベントは 204 になる。`global_scene_name` と `attrs` は使わないため、`co_exec` で親のグローバルシーンを指定してローカルシーンを引くことはできない。`"event"` は受け口の探し方で、`[scene] match` が `"prefix"` のときは名前のすぐ後ろが半角英大文字のシーンを候補から外し、`"exact"` のときは完全一致にする。`act:find_scene` は `how` を渡さず `[scene] match` のとおりに探すので、`co_exec` とは探し方が分かれる。第 1 引数の `act` は名前の解決にだけ使い、シーン関数には `coroutine.resume` で渡された ACT が渡る。コルーチンの包み方と再開は [シーンコルーチンの作り方](execution-model.md#シーンコルーチンの作り方) で扱う。
 
 ### co_exec_exact
 

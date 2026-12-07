@@ -5,7 +5,10 @@
 use std::collections::BTreeMap;
 
 use pasta_core::registry::{scene_order, scene_priority};
-use pasta_core::{SceneAliasTable, SceneId, SceneRegistry, SceneTable, SceneTableError};
+use pasta_core::{
+    SceneAliasTable, SceneId, SceneMatch, SceneMatchMode, SceneRegistry, SceneTable,
+    SceneTableError,
+};
 use pasta_dsl::PastaFile;
 use pasta_dsl::parser::{CallTarget, Expr, FileItem, LocalSceneItem, Span};
 
@@ -16,6 +19,7 @@ use super::{FileText, Finding, FindingKind, builtins, col_after_indent, msg};
 pub(crate) fn check(
     model: &SceneModel,
     aliases: &SceneAliasTable,
+    mode: SceneMatchMode,
     parsed: &[(String, PastaFile)],
     texts: &[(String, FileText)],
 ) -> (Vec<Finding>, usize) {
@@ -43,12 +47,13 @@ pub(crate) fn check(
                             }
                         },
                     };
-                    match call_candidates(model, &global.registered, aliases, key) {
+                    let how = mode.for_call(call.exact);
+                    match call_candidates(model, &global.registered, aliases, key, how) {
                         None => findings.push(finding(
                             FindingKind::CallTargetMissing,
                             path,
                             call.span,
-                            msg::call_target_missing(key),
+                            msg::call_target_missing(key, call.exact),
                         )),
                         Some(ids) => {
                             for unordered in order_mixed(&model.table, &ids) {
@@ -75,8 +80,9 @@ pub(crate) fn check(
                     if not_scene_choice(target) {
                         continue;
                     }
-                    if local_candidates(&model.table, &global.registered, target).is_err()
-                        && global_candidates(&model.table, aliases, target).is_err()
+                    let how = mode.for_call(false);
+                    if local_candidates(&model.table, &global.registered, target, how).is_err()
+                        && global_candidates(&model.table, aliases, target, how).is_err()
                     {
                         // 選択肢の行の span は字下げから始まるので、Call と同じく `＠？` の列にする
                         let mut span = choice.span;
@@ -104,14 +110,15 @@ fn call_candidates(
     registered: &str,
     aliases: &SceneAliasTable,
     key: &str,
+    how: SceneMatch,
 ) -> Option<Vec<SceneId>> {
-    if let Ok(ids) = local_candidates(&model.table, registered, key) {
+    if let Ok(ids) = local_candidates(&model.table, registered, key, how) {
         return Some(ids);
     }
     if builtins::is_builtin(key) {
         return Some(Vec::new());
     }
-    global_candidates(&model.table, aliases, key).ok()
+    global_candidates(&model.table, aliases, key, how).ok()
 }
 
 /// 候補を ＆優先 の値で組に分け、＆順番 の有るものと無いものが混ざる組の、順番の無い候補（SceneId の順）。
@@ -139,23 +146,25 @@ fn order_mixed(table: &SceneTable, ids: &[SceneId]) -> Vec<Vec<SceneId>> {
         .collect()
 }
 
-/// pasta_lua の search_scene（ローカル）と同じ: 照合用の名前でそのグローバルシーンの配下を前方一致
+/// pasta_lua の search_scene（ローカル）と同じ: 照合用の名前でそのグローバルシーンの配下を `how` で比べる
 fn local_candidates(
     table: &SceneTable,
     registered: &str,
     key: &str,
+    how: SceneMatch,
 ) -> Result<Vec<SceneId>, SceneTableError> {
-    table.collect_scene_candidates(registered, &SceneRegistry::sanitize_name(key))
+    table.collect_candidates_by(registered, &SceneRegistry::sanitize_name(key), how)
 }
 
-/// pasta_lua の search_scene（グローバル）と同じ: 別名を置き換えてから照合用の名前で前方一致
+/// pasta_lua の search_scene（グローバル）と同じ: 別名を置き換えてから照合用の名前を `how` で比べる
 fn global_candidates(
     table: &SceneTable,
     aliases: &SceneAliasTable,
     key: &str,
+    how: SceneMatch,
 ) -> Result<Vec<SceneId>, SceneTableError> {
     let key = aliases.resolve(key).unwrap_or(key);
-    table.collect_scene_candidates("", &SceneRegistry::sanitize_name(key))
+    table.collect_candidates_by("", &SceneRegistry::sanitize_name(key), how)
 }
 
 /// 文字列リテラルだけの式（括弧で囲んだものも）。実行時は書いた名前で `act:call_key` になる

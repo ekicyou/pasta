@@ -29,6 +29,7 @@ pub enum FindingKind {
     ConfigSyntax,
     ConfigLoaderType,
     ConfigSceneAlias,
+    ConfigSceneMatch,
     ConfigCueAlias,
     ConfigActorFont,
     ConfigLineEndWait,
@@ -170,7 +171,7 @@ pub(crate) fn skip_reasons(findings: &[Finding]) -> Vec<SkipReason> {
             FileUnreadable if f.path == super::input::PASTA_TOML => Some(SkipReason::Config),
             FileNotUtf8 | FileUnreadable => Some(SkipReason::UnreadableFile),
             ConfigSyntax | ConfigLoaderType | ConfigPatternInvalid | ConfigSceneAlias
-            | ConfigCueAlias => Some(SkipReason::Config),
+            | ConfigSceneMatch | ConfigCueAlias => Some(SkipReason::Config),
             _ => None,
         })
         .collect();
@@ -568,7 +569,13 @@ pub mod msg {
             "条件の変数 ＄＊{name} に辞書のどこでも代入していません（Lua で代入していれば問題ありません）"
         )
     }
-    pub fn call_target_missing(key: &str) -> String {
+    /// `exact` は `＞＞` で書いた Call
+    pub fn call_target_missing(key: &str, exact: bool) -> String {
+        let key = if exact {
+            format!("＞＞{key}")
+        } else {
+            key.to_string()
+        };
         format!(
             "Call の飛び先「{key}」が辞書のシーンにありません（Lua で定義していれば問題ありません）"
         )

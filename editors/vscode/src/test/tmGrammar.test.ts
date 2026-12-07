@@ -643,6 +643,13 @@ async function runTests(): Promise<void> {
     expect(scopeCoversExactly(f, '#c', COMMENT_SCOPE), 'comment after mid-value 「');
   });
 
+  test('＞＞名前・>>名前 は ＞名前 と同じ印・名前のスコープ', () => {
+    for (const [line, mark] of [['　＞＞次の会話 #c', '＞＞'], ['>>次の会話', '>>'], ['　＞次の会話', '＞']]) {
+      expect(scopeCoversExactly(line, mark, 'keyword.other.marker.pasta'), `marker ${mark}`);
+      expect(scopeCoversExactly(line, '次の会話', 'keyword.control.pasta'), `name after ${mark}`);
+    }
+  });
+
   test('変数・Call・キューの行: 行末のコメントを本体から分ける', () => {
     const v = '　＄x＝「#」 ＃c';
     expect(scopeCoversExactly(v, 'x＝「#」', 'variable.other.pasta'), 'variable body');

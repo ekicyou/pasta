@@ -139,6 +139,7 @@ impl PastaLuaRuntime {
             scene_registry,
             word_registry,
             config.scene_aliases.clone(),
+            config.scene_match_mode,
         )?;
 
         // Always registered, independent of RuntimeConfig.libs. The calendar table is

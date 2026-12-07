@@ -228,6 +228,7 @@ fn expected(kind: FindingKind) -> (Severity, &'static str) {
         ConfigSyntax => (Error, "config-syntax"),
         ConfigLoaderType => (Error, "config-loader-type"),
         ConfigSceneAlias => (Error, "config-scene-alias"),
+        ConfigSceneMatch => (Error, "config-scene-match"),
         ConfigCueAlias => (Error, "config-cue-alias"),
         ConfigActorFont => (Error, "config-actor-font"),
         ConfigLineEndWait => (Error, "config-line-end-wait"),
@@ -277,6 +278,7 @@ fn every_kind_has_fixed_severity_and_code() {
         ConfigSyntax,
         ConfigLoaderType,
         ConfigSceneAlias,
+        ConfigSceneMatch,
         ConfigCueAlias,
         ConfigActorFont,
         ConfigLineEndWait,
@@ -318,7 +320,7 @@ fn every_kind_has_fixed_severity_and_code() {
     let mut codes: Vec<&str> = kinds.iter().map(|k| expected(*k).1).collect();
     codes.sort();
     codes.dedup();
-    assert_eq!(codes.len(), 41);
+    assert_eq!(codes.len(), 42);
     for kind in kinds {
         let (sev, code) = expected(kind);
         assert_eq!(kind.severity(), sev, "{code}");
@@ -440,7 +442,7 @@ fn messages_follow_wording_table() {
         "シーン「yield」は組み込みの飛び先と同じ名前のため、＞yield では呼ばれません"
     );
     assert_eq!(
-        msg::call_target_missing("寄り道x"),
+        msg::call_target_missing("寄り道x", false),
         "Call の飛び先「寄り道x」が辞書のシーンにありません（Lua で定義していれば問題ありません）"
     );
     assert_eq!(

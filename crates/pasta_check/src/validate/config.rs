@@ -4,7 +4,8 @@ use std::collections::BTreeMap;
 
 use pasta_core::{
     ActorFont, ActorFontError, CueAliasTable, FontInput, FontValue, FontValueProblem,
-    LINE_END_WAIT_KEYS, SceneAliasError, SceneAliasTable, WrittenCueAlias, WrittenValue,
+    LINE_END_WAIT_KEYS, SceneAliasError, SceneAliasTable, SceneMatchMode, WrittenCueAlias,
+    WrittenValue,
 };
 use serde::Deserialize;
 use toml::Spanned;
@@ -17,6 +18,8 @@ use super::{Finding, FindingKind, TomlSource, msg};
 pub(crate) struct GhostConfig {
     pub pasta_patterns: Vec<String>,
     pub aliases: SceneAliasTable,
+    /// `[scene] match`。誤りのときは前方一致
+    pub match_mode: SceneMatchMode,
     /// `[cue.alias]` の表。pasta.toml が読めない・表に誤りがあるときは None
     pub cue_aliases: Option<CueAliasTable>,
 }
@@ -26,6 +29,7 @@ impl Default for GhostConfig {
         GhostConfig {
             pasta_patterns: vec!["dic/**/*.pasta".to_string()],
             aliases: SceneAliasTable::builtin_default(),
+            match_mode: SceneMatchMode::default(),
             cue_aliases: None,
         }
     }
@@ -81,6 +85,10 @@ pub(crate) fn read_config(src: &TomlSource) -> (GhostConfig, Vec<Finding>) {
         Ok(Some(aliases)) => config.aliases = aliases,
         Ok(None) => {}
         Err(found) => findings.extend(found),
+    }
+    match read_match_mode(text) {
+        Ok(mode) => config.match_mode = mode,
+        Err(found) => findings.push(found),
     }
     match read_cue_aliases(text) {
         Ok(table) => config.cue_aliases = Some(table),
@@ -159,6 +167,28 @@ struct SceneProbe {
 #[derive(Deserialize)]
 struct SceneSection {
     alias: Option<BTreeMap<String, Vec<Spanned<String>>>>,
+    #[serde(rename = "match")]
+    match_mode: Option<Spanned<toml::Value>>,
+}
+
+/// `[scene] match` を読む。書かなければ前方一致。`[scene]` の型の誤りは別名の読みが報告する
+fn read_match_mode(text: &str) -> Result<SceneMatchMode, Finding> {
+    let Some(v) = toml::from_str::<SceneProbe>(text)
+        .ok()
+        .and_then(|p| p.scene)
+        .and_then(|s| s.match_mode)
+    else {
+        return Ok(SceneMatchMode::default());
+    };
+    SceneMatchMode::from_written(&written_cue_value(v.get_ref())).map_err(|e| {
+        Finding::new(
+            FindingKind::ConfigSceneMatch,
+            PATH,
+            Some(line_of(text, v.span().start)),
+            None,
+            e.to_string(),
+        )
+    })
 }
 
 /// 書いた別名表を返す（`[scene.alias]` が無ければ None）。拒むときは該当する別名の行を全部返す

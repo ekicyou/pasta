@@ -1,4 +1,5 @@
 use super::*;
+use pasta_core::SceneMatchError;
 
 /// 既定の探索パターンは慣例 dic 配置（直下・一階層・多階層）を網羅する
 /// 再帰形 glob を返す。
@@ -468,4 +469,61 @@ fn loader_ffi_non_bool_is_error() {
             .to_string();
         assert!(err.contains("ffi"), "error should name the key: {err}");
     }
+}
+
+// ---------------------------------------------------------------------------
+// [scene] match
+// ---------------------------------------------------------------------------
+
+/// 書かない・`[scene]` が無い・見出しだけ・`alias` だけは前方一致。
+#[test]
+fn scene_match_unwritten_is_prefix() {
+    for toml in [
+        "[actor]\nname = \"sakura\"\n",
+        "[scene]\n",
+        "[scene]\nother = 1\n",
+        "[scene.alias]\n",
+        "[scene.alias]\nOnBoot = [\"起動\"]\n",
+    ] {
+        let config = PastaConfig::from_str(toml).unwrap();
+        assert_eq!(config.scene_match_mode, SceneMatchMode::Prefix, "{toml:?}");
+    }
+    assert_eq!(
+        PastaConfig::default().scene_match_mode,
+        SceneMatchMode::Prefix
+    );
+}
+
+#[test]
+fn scene_match_reads_prefix_and_exact() {
+    let prefix = PastaConfig::from_str("[scene]\nmatch = \"prefix\"\n").unwrap();
+    assert_eq!(prefix.scene_match_mode, SceneMatchMode::Prefix);
+    let exact = PastaConfig::from_str("[scene]\nmatch = \"exact\"\n").unwrap();
+    assert_eq!(exact.scene_match_mode, SceneMatchMode::Exact);
+}
+
+/// 誤った値は読み込みのエラーで、共有の文言に行番号が付く。
+#[test]
+fn scene_match_invalid_value_is_error_with_line() {
+    let msg = scene_alias_err("[actor]\nname = \"a\"\n[scene]\nmatch = \"Exact\"\n");
+    let shared = SceneMatchError {
+        found: "\"Exact\"".into(),
+    };
+    assert!(msg.contains(&shared.to_string()), "{msg}");
+    assert!(msg.contains("; at [scene] match (line 4)"), "{msg}");
+
+    let msg = scene_alias_err("[scene]\nmatch = 1\n");
+    assert!(msg.contains("整数"), "{msg}");
+    assert!(msg.contains("(line 2)"), "{msg}");
+}
+
+/// `alias` と同居しても別名表は変わらない。
+#[test]
+fn scene_match_with_alias_keeps_alias_table() {
+    let alias_only = PastaConfig::from_str("[scene.alias]\nOnBoot = [\"起動\"]\n").unwrap();
+    let both =
+        PastaConfig::from_str("[scene]\nmatch = \"exact\"\n[scene.alias]\nOnBoot = [\"起動\"]\n")
+            .unwrap();
+    assert_eq!(both.scene_aliases, alias_only.scene_aliases);
+    assert_eq!(both.scene_alias_source, alias_only.scene_alias_source);
 }

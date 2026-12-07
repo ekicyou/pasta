@@ -53,6 +53,7 @@ pub fn create_runtime_with_finalize() -> mlua::Result<Lua> {
     pasta_lua::runtime::finalize::register_finalize_scene(
         &lua,
         pasta_core::registry::SceneAliasTable::empty(),
+        pasta_core::registry::SceneMatchMode::default(),
     )?;
 
     Ok(lua)
@@ -95,6 +96,7 @@ pub fn create_runtime_with_search(ctx: TranspileContext) -> mlua::Result<Lua> {
     pasta_lua::runtime::finalize::register_finalize_scene(
         &lua,
         pasta_core::registry::SceneAliasTable::empty(),
+        pasta_core::registry::SceneMatchMode::default(),
     )?;
 
     Ok(lua)

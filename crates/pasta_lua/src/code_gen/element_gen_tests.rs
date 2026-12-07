@@ -219,6 +219,7 @@ fn call_scene(target: CallTarget, args: Option<Args>) -> CallScene {
     CallScene {
         target,
         args,
+        exact: false,
         span: Span::default(),
     }
 }
@@ -278,6 +279,29 @@ fn call_scene_emits_positional_and_keyword_args_before_unpack() {
     assert_eq!(
         text,
         "act:call_restore(SCENE.__global_name__, \"次\", {}, 1, \"さくら\", table.unpack(args))\n"
+    );
+}
+
+/// 完全一致の Call は末尾・途中とも 3 つ目の引数が `{exact = true}`、そうでなければ `{}`。
+#[test]
+fn call_scene_exact_emits_exact_attrs_in_tail_and_mid() {
+    let exact = |target: CallTarget, tail: bool| {
+        let mut c = call_scene(target, None);
+        c.exact = true;
+        gen_to_string(|cg| cg.generate_call_scene(&c, tail))
+    };
+    let st = || CallTarget::Static("次".to_string());
+    assert_eq!(
+        exact(st(), true),
+        "return act:call(SCENE.__global_name__, \"次\", {exact = true}, table.unpack(args))\n"
+    );
+    assert_eq!(
+        exact(st(), false),
+        "act:call_restore(SCENE.__global_name__, \"次\", {exact = true}, table.unpack(args))\n"
+    );
+    assert_eq!(
+        exact(CallTarget::Dynamic(var_ref("x", VarScope::Local)), false),
+        "act:call_restore(SCENE.__global_name__, act:call_key(var.x, \"var.x\"), {exact = true}, table.unpack(args))\n"
     );
 }
 

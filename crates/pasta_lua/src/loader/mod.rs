@@ -125,6 +125,7 @@ impl PastaLoader {
             table = %config.scene_aliases,
             "Scene alias table"
         );
+        debug!(mode = ?config.scene_match_mode, "Scene match mode");
 
         // Stage 1.6: Read the event table (calendar.csv); errors fail the load
         debug!("Stage 1.6: Loading calendar table");
@@ -239,6 +240,7 @@ impl PastaLoader {
         // Search side gets the same table as the declaration side.
         let runtime_config = runtime_config
             .with_scene_aliases(config.scene_aliases.clone())
+            .with_scene_match_mode(config.scene_match_mode)
             .with_ffi(config.loader.ffi)
             .with_calendar(calendar);
         let runtime = PastaLuaRuntime::from_loader_with_scene_dic(
