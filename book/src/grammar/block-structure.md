@@ -563,7 +563,7 @@ end
 - 飛び先は、さくらスクリプトに出力しない。
 - 1 回の出力に `！select` が 2 つ以上あれば、最後の 1 つの時間と飛び先を使う。
 - 飛び先が効くのは、pasta が最後に返したさくらスクリプトの選択肢だけである。選択肢の無い出力の `！select` の飛び先は使わない。
-- 時間切れになると、ベースウェアが `OnChoiceTimeout` を送り、pasta が飛び先のシーンを走らせる（[SHIORI イベントとハンドラ](../lua/shiori-events.md)）。名前に合うシーンが無ければ何も返さない（204）。条件を満たす候補が無ければ、失敗表記 `【条件に合うシーンが無い：OnChoiceTimeout ＞飛び先の名前】` を出して止まる。
+- 時間切れになると、ベースウェアが `OnChoiceTimeout` を送り、pasta が飛び先のシーンを走らせる（[OnChoiceTimeout](../lua/shiori-events.md#onchoicetimeout)）。
 
 ## Lua ブロックの配置
 

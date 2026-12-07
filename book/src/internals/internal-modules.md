@@ -36,9 +36,10 @@ local STORE = require("pasta.store")
 | `app_ctx` | `table` | セッション中の汎用の表 | ACT の生成時に同じ表が `act.app_ctx` に入る |
 | `co_scene` | `thread\|nil` | 中断中の継続待ちのコルーチン。台詞を出さない割り込みでは残り、台詞を出した割り込み・指名した再生・エラーで捨てられる | ランタイムの中では `pasta.shiori.event` の `set_co_scene` だけが書き、`EVENT.drive` が種類と台詞の印で呼ぶ。`STORE.reset` も `nil` に戻す（[継続トーク（チェイントーク）と co_scene の更新](execution-model.md#継続トークチェイントークと-co_scene-の更新)） |
 | `co_preempt` | `table<thread, true>` | 開発者が指名した再生（シーン再生）のコルーチンの印（はっきり捨てる）。キーを弱い参照にした表で、捨てたコルーチンは GC で消える | `pasta.shiori.event.scene_play` の `OnPastaScene`・`OnPastaSceneAt` が付ける。読むのは `pasta.shiori.event` の `drive_kind` だけ。`STORE.reset` が作り直す |
-| `last_global_scene` | `string\|nil` | 最後に `init_scene` したシーンテーブルの `__global_name__` | `ACT_IMPL.init_scene` だけが書く（Call から戻っても戻さない）。OnChoiceSelectEx の既定ハンドラが、Reference2 から選択肢を出したグローバルシーンが得られないときの、選択 ID の検索の親に使う |
+| `last_global_scene` | `string\|nil` | 最後に `init_scene` したシーンテーブルの `__global_name__` | `ACT_IMPL.init_scene` だけが書く（Call から戻っても戻さない）。`CHOICE_ROUTE.route` が、選択肢を出したグローバルシーンが得られないときの、検索の親に使う |
 | `auto_talk_paused` | `boolean` | 自動トークを止めている印（既定 `false`）。回数は数えず、永続化しない | `GLOBAL.pause_auto_talk` が立て、`GLOBAL.resume_auto_talk` と `STORE.reset` が下ろす。仮想イベントの `dispatch`・`ACT_IMPL.yield`・つつき撫での既定ハンドラが読む（[自動トークを止めている間](../lua/shiori-events.md#自動トークを止めている間)） |
 | `cue_state` | `table<string, CueValue>` | 残る命令の確定した値（鍵 → タグの頭・対象・引数）。セッション中だけ保持し、永続化しない（読み込みのたびに空） | `pasta.cue_state` だけが読み書きする。書くのは `SHIORI.request` の出口の `CUE_STATE.commit_returned` の確定だけ。`STORE.reset` が空にする（[ト書きの出力](talk-output.md#ト書きの出力)） |
+| `choice_timeout` | `ChoiceTimeoutMemo\|nil` | 時間切れの飛び先 `{ target, scope }`（飛び先の名前・`！select` を実行したグローバルシーンの登録名）。セッション中だけ保持し、永続化しない（読み込みのたびに空） | `pasta.choice_timeout` だけが読み書きする。書くのは `SHIORI.request` の出口の `CHOICE_TIMEOUT.commit_returned` と、OnChoiceTimeout の既定ハンドラが呼ぶ `CHOICE_TIMEOUT.take` だけ。`STORE.reset` が空にする（[時間切れの飛び先の記憶](#時間切れの飛び先の記憶pastachoice_timeout)） |
 
 単語の 3 つのフィールドの値の形は [finalize_scene](#finalize_scene) の「単語収集データ構造」で扱う。
 
@@ -240,7 +241,7 @@ ACT の `word`・`expr_fn`・`expr_fn_var`・`find_scene`・`call`・`call_resto
 - `FAILURE.reply(act, record)` は `FAILURE.report` と同じく報告してから `act:build()` の結果を返す（`OnPastaScene`・`OnPastaSceneAt`・`OnPastaCallFunction`・`OnPastaSetSaveVariable`・`OnRecommendsiteChoice` の失敗の応答）。
 - `FAILURE.is_name(v)` は空でない文字列かを、`FAILURE.quoted(v)` はログの警告に出す引数の値（`nil` は `nil`、それ以外は `'値'`）を返す。`FAILURE.bad_reference0(act, event, value)` は `Reference0` が名前にならないときの失敗（種類は名前にならない値、対象は `イベント名 Reference0`）を `reply` で返す。SHIORI のイベントの言い回し（`Reference0`）が入るのは、名前の検査と失敗の表記を 1 か所にするためである。
 - `FAILURE.fn_succeeded(act, ...)` は、関数の参照が成功して呼んだ関数が戻った後に「報告済み」の印を偽にし、残りの引数をそのまま返す（`pasta.act`・`pasta.actor` の関数の呼び出しが使う）。act はメソッドを呼ぶだけで、`require` はしない。
-- `FAILURE.raise(record)` は、記録の表にメタ表を付けて `error` で投げる（戻らない）。止まるエラーのうち「条件に合うシーンが無い」（`FAILURE.LABEL.SCENE_UNMET`）がこれを使う（`act:call` と既定の OnChoiceSelectEx）。`FAILURE.is_raised(v)` はその値かを見分け、`STOP.response` は記録の種類と対象を表記に、止まった場所を説明に使う。`tostring` は表記の中身（`種類：対象`）になる。
+- `FAILURE.raise(record)` は、記録の表にメタ表を付けて `error` で投げる（戻らない）。止まるエラーのうち「条件に合うシーンが無い」（`FAILURE.LABEL.SCENE_UNMET`）がこれを使う（`act:call` と `CHOICE_ROUTE.route`）。`FAILURE.is_raised(v)` はその値かを見分け、`STOP.response` は記録の種類と対象を表記に、止まった場所を説明に使う。`tostring` は表記の中身（`種類：対象`）になる。
 - `act:cue` の失敗は、種類 `FAILURE.LABEL.BAD_CUE_ARGS`（ト書きの引数が合わない）を `pasta.cue` が、`FAILURE.LABEL.CUE_NO_SPOT`（対象のアクターが割り当てに無い）を `pasta.shiori.cue_render` が報告する。
 - `FAILURE.enabled()` は報告のたびに `pasta.config` の `get("logging", "balloon_warning", true)` を読み、真偽値でなければ `true` を返す。`@pasta_log` と `pasta.config` は報告の時点で `require` するため、`pasta.failure` は読み込みの時点では他のモジュールを `require` しない。そのため `pasta.act`・`pasta.actor`・`pasta.word`・`pasta.shiori.sakura_builder` のどれから `require` しても循環は生じない。
 - 状態は弱参照の表 3 つで持ち、永続化しない。`RUNNING`（スレッド → 実行中の act。`init_scene` が `FAILURE.bind` で書き、`ACT.num`・`ACT.str` が `FAILURE.running_act` で引く）、`FN_FAILED`（act → 直前の関数の参照が報告済みか。`set_fn_failed`・`take_fn_failed`）、`UNREGISTERED`（アクターの表 → 未登録の印。`mark_unregistered_actor`・`is_unregistered_actor`。`sakura_builder` の `emit_actor_switch` が、印のあるアクターでは立ち位置の警告を出さないために読む）である。
@@ -376,7 +377,7 @@ STORE.scenes = {
 
 ### wrap
 
-`SCENE.wrap(fn)` は、最初の `resume` で受けた ACT と残りの引数で `fn` を呼び、最後に `act:build()` の結果を返すコルーチンを返す。作るだけで、`fn` は動かさない。`fn` の戻り値は捨てる。`co_exec`・`co_exec_exact`・`co_exec_registered` と、既定の OnChoiceSelectEx・OnPastaCallFunction がこれで包む。おすすめメニューを積むときの `run_menu`（`pasta.shiori.event.recommend`）は組み立てを呼ばないため、包まずに `coroutine.create` する。
+`SCENE.wrap(fn)` は、最初の `resume` で受けた ACT と残りの引数で `fn` を呼び、最後に `act:build()` の結果を返すコルーチンを返す。作るだけで、`fn` は動かさない。`fn` の戻り値は捨てる。`co_exec`・`co_exec_exact`・`co_exec_registered` と、`CHOICE_ROUTE.route`・既定の OnPastaCallFunction がこれで包む。おすすめメニューを積むときの `run_menu`（`pasta.shiori.event.recommend`）は組み立てを呼ばないため、包まずに `coroutine.create` する。
 
 ### co_exec
 
@@ -396,6 +397,25 @@ STORE.scenes = {
 ### co_exec_registered
 
 `SCENE.co_exec_registered(global_name, local_name)` は、登録名の組で `SCENE.get(global_name, local_name)` を引き、関数なら `SCENE.wrap` で包んだコルーチンを返す。関数でなければ `nil` を返す。検索をしないため、シャッフル＆順次消費の記録は進まない。`local_name` に `"__start__"` を渡すと、グローバルシーンの本体を引く。`OnPastaSceneAt` の既定ハンドラは、位置から引いた登録名の組を渡す（[OnPastaSceneAt](../lua/shiori-events.md#onpastasceneat位置でシーンを再生)）。
+
+### 選択肢の振り分け（pasta.choice_route）
+
+`CHOICE_ROUTE.route(act, name, scope, event)` は、OnChoiceSelectEx と OnChoiceTimeout の既定ハンドラが共有する検索である。`scope` が `SCENE.get_global_table` で引けるグローバルシーンの登録名でなければ `STORE.last_global_scene` を親にし、`SCENE.search(name, 親, act)`、無ければ `SCENE.search(name, nil, act)` で探して、見つかった関数を `SCENE.wrap` で包んだコルーチンを返す。名前に合うシーンが無ければ `nil` を、どちらかが条件漏れなら `FAILURE.raise` で `SCENE_UNMET`（対象 `event ＞name`）を投げる。手順は [既定ハンドラ](shiori.md#lua-側の-shiori-エントリとイベント配送) が正である。
+
+### 時間切れの飛び先の記憶（pasta.choice_timeout）
+
+`pasta.choice_timeout`（`CHOICE_TIMEOUT`）は、pasta が最後に返したさくらスクリプトの `！select` の飛び先を `STORE.choice_timeout` に覚える。組み立てで控え、`SHIORI.request` の出口で返した応答に入った物だけを確定する（`pasta.cue_state`・`pasta.pillar` と同じ型）。
+
+- `CHOICE_TIMEOUT.stage(script, tok)` は、`pasta.shiori.act` の `build` が、組み立てた 1 本と、そのトークン列の最後の `choice_timeout` トークン（`BUILDER.last_choice_timeout`。選択肢が無ければ `nil`）を控える。`nil` なら控えない。
+- `CHOICE_TIMEOUT.commit_returned(req, response)` は、控えを空にしてから次の表で確定する。
+- `CHOICE_TIMEOUT.take()` は確定した値を返して消す。OnChoiceTimeout の既定ハンドラが呼ぶ。
+
+| 要求・応答 | 記憶 |
+| ---------- | ---- |
+| NOTIFY・ID が `On` で始まらない要求 | 変えない |
+| ID が `OnChoiceSelect`・`OnChoiceSelectEx` | 消す。続けて下の行を当てる |
+| ID が `On` で始まる要求の 200 | 応答に入った控え（`CUE_STATE.returned` で判定）の最後の 1 つの飛び先とグローバルシーン名に置き換える。入った控えが無いか、飛び先が無ければ消す |
+| 200 以外 | 変えない |
 
 ### DSL の Lua ブロックとの接続
 

@@ -169,7 +169,7 @@
   - _Dispatch: standard — 文面を設計が与えていない文書の書き直し_
   - _Requirements: 4.6, 10.4, 10.5, 10.7_
 
-- [ ] 10.3 マニュアルに `OnChoiceTimeout` の既定の受け口と新しい検査の報告を書く
+- [x] 10.3 マニュアルに `OnChoiceTimeout` の既定の受け口と新しい検査の報告を書く
   - SHIORI イベントの章に `OnChoiceTimeout` の既定の受け口の動きを書き、`OnChoiceSelectEx` と作者のシーンとの順番が逆であることを書く。既定の受け口の一覧（イベントの章・実行モデル・SHIORI の内部）と内部モジュール・探し方の章に足す
   - 検査の章に `choice-timeout-target-missing` の名前・重さ・意味・直し方を載せ、選択肢の行の条件にも `cond-var-unassigned` が出ることを書く
   - マニュアルの組み立てと自己テストが通る

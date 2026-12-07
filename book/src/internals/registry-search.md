@@ -52,15 +52,16 @@
 | 要素 | 所在 | 役割 |
 | ---- | ---- | ---- |
 | `register`・`loader` | `crates/pasta_lua/src/search/mod.rs` | 2 つのレジストリから `SearchContext` を作り、Lua のユーザーデータとして `package.loaded["@pasta_search"]` に置く |
-| `SearchContext` | `crates/pasta_lua/src/search/context.rs` | `SceneTable`・`WordTable`・別名表（`SceneAliasTable`）を 1 つずつ所有し、Lua へ 9 メソッドを公開する（下の箇条書き） |
+| `SearchContext` | `crates/pasta_lua/src/search/context.rs` | `SceneTable`・`WordTable`・別名表（`SceneAliasTable`）を 1 つずつ所有し、Lua へ 10 メソッドを公開する（下の箇条書き） |
 | `SearchError` | `crates/pasta_lua/src/search/error.rs` | `pasta_core` のエラーを包み、Lua の `RuntimeError` に変換する |
 
-`SearchContext` の 9 メソッドは次のとおりである。引数ごとの呼び分けは [前方一致による候補の収集](#前方一致による候補の収集) で扱う。
+`SearchContext` の 10 メソッドは次のとおりである。引数ごとの呼び分けは [前方一致による候補の収集](#前方一致による候補の収集) で扱う。
 
 - 検索: `search_scene`・`search_scene_exact`・`search_local_scene_exact`・`search_word`。`search_scene` と `search_scene_exact` は本体（`search_scene_by`）を共有し、比べ方（`SceneMatch`）だけが異なる。
 - 数える: `count_scene`・`count_scene_exact`。
 - 乱数の差し替え: `set_scene_selector`・`set_word_selector`。
 - 別名表の読み出し: `scene_aliases`。別名表を「置き換え先 → 別名の配列（辞書順）」の新しい表で返す（読み取り専用）。
+- 選択肢の条件: `choice_conds_met(conds, target, var, save)`。選択肢行の条件とフラグを、シーンの条件と同じ比べ方で評価して真偽を返す。`act:choice` が生成の渡す条件で呼び、偽なら選択肢を積まない。`target` はログに出す飛び先である。
 
 `SearchContext` は Lua VM ごとに 1 つであり、複数のランタイムの間で共有しない。
 
@@ -347,7 +348,7 @@ PROXY_IMPL.find_handler(mode, key, skip_methods, how) act:actor_proxy("アクタ
 - 見つかった値の後処理（関数なら呼ぶ、それ以外は文字列にする、見つからなければ失敗の報告）は `ACT_IMPL.word`・`ACT_IMPL.call`・`ACT_IMPL.expr_fn`・`ACT_IMPL.expr_fn_var` と、PROXY 側の `word`・`expr_fn`・`expr_fn_var` が行う（[名前の解決のメソッド](internal-modules.md#名前の解決のメソッド)）。
 - グローバル関数の呼び出し（`＠＊名前（…）`）の生成コード `act:global_fn("名前", …)` は、この検索手順を通らず `GLOBAL[名前]` だけを引く（[生成コード用のメソッド](internal-modules.md#生成コード用のメソッドactor_proxyglobal_fn)）。
 
-`ACT_IMPL.find_scene` は第 2 引数のグローバル名を使わず `find_handler("scene", key)` に委ねる（`how` は渡さず、モードどおり）。そのため、親を指定してローカルシーンを引く必要がある選択肢イベント（`crates/pasta_lua/pasta_scripts/pasta/shiori/event/choice_select.lua`）は、`SCENE.search(名前, 親)` を直接呼んでコルーチンを作る（親の決め方は [既定ハンドラ](shiori.md#lua-側の-shiori-エントリとイベント配送)）。`OnPastaSceneAt` の既定ハンドラは検索を使わず、位置から引いた登録名の組で `SCENE.co_exec_registered` を呼ぶ（[位置でのシーンの再生](debug.md#位置でのシーンの再生)）。`SCENE.co_exec` は `find_handler("scene", key, nil, "event")` で探すので、受け口の探し方（`PrefixNoUpper`、`"exact"` のモードでは `Exact`）になり、ここが `find_scene` との分かれ目である。`act:call` は `attrs.exact` が真のとき `"exact"` を渡す。
+`ACT_IMPL.find_scene` は第 2 引数のグローバル名を使わず `find_handler("scene", key)` に委ねる（`how` は渡さず、モードどおり）。そのため、親を指定してローカルシーンを引く必要がある OnChoiceSelectEx と OnChoiceTimeout の既定ハンドラは、共通の `CHOICE_ROUTE.route`（`crates/pasta_lua/pasta_scripts/pasta/choice_route.lua`）で `SCENE.search(名前, 親)` を直接呼んでコルーチンを作る（親の決め方は [既定ハンドラ](shiori.md#lua-側の-shiori-エントリとイベント配送)）。`OnPastaSceneAt` の既定ハンドラは検索を使わず、位置から引いた登録名の組で `SCENE.co_exec_registered` を呼ぶ（[位置でのシーンの再生](debug.md#位置でのシーンの再生)）。`SCENE.co_exec` は `find_handler("scene", key, nil, "event")` で探すので、受け口の探し方（`PrefixNoUpper`、`"exact"` のモードでは `Exact`）になり、ここが `find_scene` との分かれ目である。`act:call` は `attrs.exact` が真のとき `"exact"` を渡す。
 
 ### 動的参照の検索
 
