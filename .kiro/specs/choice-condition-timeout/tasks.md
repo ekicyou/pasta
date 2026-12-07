@@ -42,7 +42,7 @@
   - _Dispatch: mechanical — 生成の形を設計が与えている_
   - _Requirements: 1.1, 4.3, 5.1, 5.2, 5.5, 12.2_
 
-- [ ] 4. (P) 選択肢の条件を評価する Lua の口
+- [x] 4. (P) 選択肢の条件を評価する Lua の口
   - 条件の項目の並び・飛び先・変数表・保存の表を受けて真偽を返す関数を評価のモジュールに足し、検索の UserData に `choice_conds_met` として出す。項目を写せないときは Lua のエラー `invalid choice condition item`
   - ログは主語が選択肢のとき trace `Choice excluded by condition`、warn はシーンと同じ文で、欄は `choice`（飛び先）・`cond`・`value`
   - 評価のテストで、シーンの条件と同じ値で同じ結果（数と文字列・値の無い変数・真偽値・数でない値の大小で warn）とログの欄が確かめられて通る

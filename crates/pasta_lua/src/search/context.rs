@@ -4,7 +4,7 @@
 //! scene and word search state for each Lua runtime instance.
 
 use super::SearchError;
-use super::scene_cond::cond_predicate;
+use super::scene_cond::{choice_conds_met, cond_predicate};
 use mlua::{IntoLuaMulti, MultiValue, Table, UserData, UserDataMethods};
 use pasta_core::registry::{
     CondFn, DefaultRandomSelector, MockRandomSelector, PickWarning, RandomSelector,
@@ -570,6 +570,14 @@ impl UserData for SearchContext {
         methods.add_method("scene_aliases", |lua, this, ()| {
             lua.create_table_from(this.scene_aliases.entries())
         });
+
+        // choice_conds_met(conds, target, var?, save?) -> boolean
+        methods.add_method(
+            "choice_conds_met",
+            |_lua, _this, (conds, target, var, save): (Table, String, Option<Table>, Option<Table>)| {
+                choice_conds_met(&conds, &target, var.as_ref(), save.as_ref())
+            },
+        );
 
         // set_scene_selector(n1, n2, ...) or set_scene_selector() to reset
         methods.add_method_mut("set_scene_selector", |_lua, this, args: MultiValue| {
@@ -1159,6 +1167,37 @@ mod tests {
             .exec()
             .unwrap_err();
         assert!(err.to_string().contains("Invalid scene name"), "{err}");
+    }
+
+    #[test]
+    fn test_choice_conds_met_lua_method() {
+        let lua = mlua::Lua::new();
+        lua.globals()
+            .set(
+                "SEARCH",
+                lua.create_userdata(create_test_search_context()).unwrap(),
+            )
+            .unwrap();
+        let met: bool = lua
+            .load(
+                r#"
+                local conds = { { key = "＄＊経験値", op = ">=", value = 500 }, { key = "＄初回" } }
+                return SEARCH:choice_conds_met(conds, "告白", { ["初回"] = true }, { ["経験値"] = 600 })
+                    and not SEARCH:choice_conds_met(conds, "告白", nil, { ["経験値"] = 600 })
+                "#,
+            )
+            .eval()
+            .unwrap();
+        assert!(met);
+
+        let err = lua
+            .load(r#"return SEARCH:choice_conds_met({ { key = "＄x", op = "≧", value = 1 } }, "告白")"#)
+            .exec()
+            .unwrap_err();
+        assert!(
+            err.to_string().contains("invalid choice condition item"),
+            "{err}"
+        );
     }
 
     #[test]
