@@ -145,7 +145,7 @@
   - _Dispatch: mechanical — 載せる内容は設計が与える_
   - _Requirements: 8.1_
 
-- [ ] 8.2 (P) `pasta.toml` の章と SHIORI イベントの章を書き直す
+- [x] 8.2 (P) `pasta.toml` の章と SHIORI イベントの章を書き直す
   - `pasta-toml.md`: `[scene] match` の値・既定・完全一致になる範囲・誤りの扱い、`[scene]` の `match` を `[scene.alias]` より先に書く例
   - `shiori-events.md`: 「イベント名で始まる名前のシーンも候補になる」を英大文字の規則（外れる例・残る例・`OnChoiceSelect` が `＊OnChoiceSelectEx` を拾わない）と完全一致のモードに書き直し、`SCENE.co_exec` の説明をそろえ、変化のシーンの直し方（英大文字以外で続ける・`＞＞`・モード）を書く
   - 完了状態: 2 つの章に上の内容があり、マニュアルのビルドが通る
