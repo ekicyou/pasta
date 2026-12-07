@@ -284,18 +284,23 @@ end)
 -- ============================================================================
 
 describe("ACT - choice_timeout()", function()
-    test("秒数を指定して構造化トークンを蓄積する", function()
+    test("ミリ秒と飛び先とシーン名をトークンに積む", function()
         local ACT = require("pasta.act")
         local act = ACT.new(create_mock_actors())
+        act:init_scene({ __global_name__ = "メイン" })
 
-        act:choice_timeout(5)
+        act:choice_timeout(20000, "時間切れ")
 
         expect(#act.token):toBe(1)
-        expect(act.token[1].type):toBe("choice_timeout")
-        expect(act.token[1].seconds):toBe(5)
+        local token = act.token[1]
+        expect(token.type):toBe("choice_timeout")
+        expect(token.ms):toBe(20000)
+        expect(token.target):toBe("時間切れ")
+        expect(token.scope):toBe("メイン")
+        expect(token.seconds):toBe(nil)
     end)
 
-    test("seconds が nil の場合はそのまま nil を保持する", function()
+    test("ミリ秒も飛び先も nil ならそのまま nil を保持し、シーンの外では scope も nil", function()
         local ACT = require("pasta.act")
         local act = ACT.new(create_mock_actors())
 
@@ -303,19 +308,21 @@ describe("ACT - choice_timeout()", function()
 
         expect(#act.token):toBe(1)
         expect(act.token[1].type):toBe("choice_timeout")
-        expect(act.token[1].seconds):toBe(nil)
+        expect(act.token[1].ms):toBe(nil)
+        expect(act.token[1].target):toBe(nil)
+        expect(act.token[1].scope):toBe(nil)
     end)
 
-    test("さくらスクリプト文字列を含まず構造化データのみ保持する", function()
+    test("飛び先が文字列でも nil でもなければ Lua のエラー", function()
         local ACT = require("pasta.act")
         local act = ACT.new(create_mock_actors())
 
-        act:choice_timeout(10)
-
-        local token = act.token[1]
-        local field_count = 0
-        for _ in pairs(token) do field_count = field_count + 1 end
-        expect(field_count):toBe(2) -- type, seconds のみ
+        for _, bad in ipairs({ 1, true, {} }) do
+            local ok, err = pcall(act.choice_timeout, act, 10, bad)
+            expect(ok):toBe(false)
+            expect(tostring(err):find("act:choice_timeout: target must be a string", 1, true)):toBeTruthy()
+        end
+        expect(#act.token):toBe(0)
     end)
 
     test("メソッドチェーン用に self を返す", function()

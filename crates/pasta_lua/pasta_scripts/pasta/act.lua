@@ -345,10 +345,15 @@ end
 
 --- 選択肢タイムアウトトークン蓄積（構造化データのみ、さくらスクリプト非依存）
 --- @param self Act アクションオブジェクト
---- @param seconds number|nil タイムアウト秒数（nilの場合は引数なし）
+--- @param ms number|nil タイムアウトのミリ秒（nilの場合は 0）
+--- @param target string|nil 時間切れの飛び先のシーン名
 --- @return Act self メソッドチェーン用
-function ACT_IMPL.choice_timeout(self, seconds)
-    table.insert(self.token, { type = "choice_timeout", seconds = seconds })
+function ACT_IMPL.choice_timeout(self, ms, target)
+    if target ~= nil and type(target) ~= "string" then
+        error("act:choice_timeout: target must be a string", 2)
+    end
+    local scope = self.current_scene and self.current_scene.__global_name__
+    table.insert(self.token, { type = "choice_timeout", ms = ms, target = target, scope = scope })
     return self
 end
 

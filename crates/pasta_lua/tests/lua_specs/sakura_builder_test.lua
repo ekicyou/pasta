@@ -1754,56 +1754,61 @@ describe("SAKURA_BUILDER - choiceトークンの scope（\\q 第 3 引数）", f
 end)
 
 describe("SAKURA_BUILDER - choice_timeoutトークン処理", function()
-    test("choice_timeoutトークンを \\![set,choicetimeout,<ms>] に変換する", function()
+    local function build_timeout(token)
         local BUILDER, actors = setup()
+        return BUILDER.build({
+            { type = "actor", actor = actors.sakura, tokens = { token } },
+        }, {})
+    end
 
-        local tokens = {
-            {
-                type = "actor",
-                actor = actors.sakura,
-                tokens = {
-                    { type = "choice_timeout", seconds = 5 },
-                }
-            },
+    test("ms を 0 へ向けて切り捨てた整数で \\![set,choicetimeout,<ms>] に組み立て、数でなければ 0", function()
+        local cases = {
+            { 20000, "20000" }, { 10, "10" }, { 10.9, "10" }, { -1.5, "-1" }, { -0.5, "0" },
+            { 0, "0" }, { -1, "-1" }, { nil, "0" }, { "10", "0" },
         }
-        local result = BUILDER.build(tokens, {})
-
-        expect(result:find("\\!%[set,choicetimeout,5000%]")):toBeTruthy()
-        expect(result:sub(-2)):toBe("\\e")
+        for _, c in ipairs(cases) do
+            local out = build_timeout({ type = "choice_timeout", ms = c[1] })
+            expect(out):toBe("\\p[0]\\![set,choicetimeout," .. c[2] .. "]\\e")
+        end
     end)
 
-    test("choice_timeout seconds=nil の場合は 0 を出力する", function()
-        local BUILDER, actors = setup()
+    test("飛び先とスコープはバルーンに出さない", function()
+        local out = build_timeout({ type = "choice_timeout", ms = 10, target = "時間切れ", scope = "メイン" })
+        expect(out):toBe("\\p[0]\\![set,choicetimeout,10]\\e")
+    end)
+end)
 
-        local tokens = {
-            {
-                type = "actor",
-                actor = actors.sakura,
-                tokens = {
-                    { type = "choice_timeout", seconds = nil },
-                }
-            },
-        }
-        local result = BUILDER.build(tokens, {})
+describe("SAKURA_BUILDER - last_choice_timeout", function()
+    local function grouped(...)
+        local _, actors = setup()
+        return { { type = "actor", actor = actors.sakura, tokens = { ... } } }
+    end
 
-        expect(result:find("\\!%[set,choicetimeout,0%]")):toBeTruthy()
+    test("選択肢の無い出力は nil", function()
+        local BUILDER = setup()
+        expect(BUILDER.last_choice_timeout(grouped({ type = "choice_timeout", ms = 10 }))):toBe(nil)
+        expect(BUILDER.last_choice_timeout({})):toBe(nil)
     end)
 
-    test("choice_timeout 小数秒をミリ秒に変換し floor する", function()
-        local BUILDER, actors = setup()
-
-        local tokens = {
+    test("選択肢のある出力は最後の choice_timeout トークンを返す", function()
+        local BUILDER = setup()
+        local first = { type = "choice_timeout", ms = 10, target = "一" }
+        local last = { type = "choice_timeout", ms = 20, target = "二" }
+        local _, actors = setup()
+        local token = {
             {
-                type = "actor",
-                actor = actors.sakura,
-                tokens = {
-                    { type = "choice_timeout", seconds = 2.5 },
-                }
+                type = "actor", actor = actors.sakura,
+                tokens = { first, { type = "choice", display = "は", target = "t" } },
             },
+            { type = "spot", actor = actors.kero, spot = 1 },
+            { type = "actor", actor = actors.kero, tokens = { last } },
         }
-        local result = BUILDER.build(tokens, {})
+        expect(BUILDER.last_choice_timeout(token)):toBe(last)
+    end)
 
-        expect(result:find("\\!%[set,choicetimeout,2500%]")):toBeTruthy()
+    test("選択肢があっても choice_timeout が無ければ nil", function()
+        local BUILDER = setup()
+        expect(BUILDER.last_choice_timeout(grouped({ type = "choice", display = "は", target = "t" }))):toBe(nil)
     end)
 end)
 
@@ -1817,7 +1822,7 @@ describe("SAKURA_BUILDER - choice統合シナリオ", function()
                 actor = actors.sakura,
                 tokens = {
                     { type = "talk",           actor = actors.sakura, text = "選んでね" },
-                    { type = "choice_timeout", seconds = 10 },
+                    { type = "choice_timeout", ms = 10000 },
                     { type = "choice",         display = "はい",  target = "yes_route" },
                     { type = "choice",         display = "いいえ", target = "no_route" },
                 }
@@ -2512,7 +2517,7 @@ describe("SAKURA_BUILDER - choice-line-layout: 選択肢の行の配置", functi
         local a = actors.sakura
         local function noise()
             return { type = "surface", id = 5 }, { type = "wait", ms = 100 },
-                { type = "choice_timeout", seconds = 10 }, { type = "raw_script", text = "\\![open,notepad]" }
+                { type = "choice_timeout", ms = 10000 }, { type = "raw_script", text = "\\![open,notepad]" }
         end
         local NOISE = "\\s[5]\\_w[100]\\![set,choicetimeout,10000]\\![open,notepad]"
 
@@ -2992,7 +2997,7 @@ describe("SAKURA_BUILDER - vertical-balloon-lines: 列の持ち越し", function
                 talk(a, "あい"),
                 { type = "surface", id = 1 },
                 { type = "wait", ms = 100 },
-                { type = "choice_timeout", seconds = 1 },
+                { type = "choice_timeout", ms = 1000 },
                 talk(a, "う"),
             }),
         })
@@ -3254,7 +3259,7 @@ describe("SAKURA_BUILDER - vertical-balloon-lines: 単独の \\ の後の区切�
         local cases = {
             { { type = "surface", id = 5 }, "\\s[5]" },
             { { type = "wait", ms = 300 }, "\\_w[300]" },
-            { { type = "choice_timeout", seconds = 5 }, "\\![set,choicetimeout,5000]" },
+            { { type = "choice_timeout", ms = 5000 }, "\\![set,choicetimeout,5000]" },
         }
         for _, c in ipairs(cases) do
             local out = BUILDER.build({ group(a, { talk(a, "天気\\"), c[1] }) }, {}, spots())

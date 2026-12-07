@@ -376,7 +376,7 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
         Ok(())
     }
 
-    /// Generate `act:choice_timeout(seconds)` or `act:choice_timeout(nil)` for `!select` cue command.
+    /// Generate `act:choice_timeout(ms[, "target"])` or `act:choice_timeout(nil)` for `!select` cue command.
     ///
     /// Records the cue command's `.pasta` [`Span`](pasta_dsl::parser::Span) against
     /// the single output line it emits, via `record_span_since`.
