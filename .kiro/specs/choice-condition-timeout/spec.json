@@ -1,16 +1,16 @@
 {
   "feature_name": "choice-condition-timeout",
   "created_at": "2026-12-07T09:50:09Z",
-  "updated_at": "2026-12-07T09:51:47Z",
+  "updated_at": "2026-12-07T12:00:00Z",
   "language": "ja",
-  "phase": "requirements-generated",
+  "phase": "design-generated",
   "approvals": {
     "requirements": {
       "generated": true,
-      "approved": false
+      "approved": true
     },
     "design": {
-      "generated": false,
+      "generated": true,
       "approved": false
     },
     "tasks": {

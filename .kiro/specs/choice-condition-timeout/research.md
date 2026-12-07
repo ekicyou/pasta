@@ -217,3 +217,118 @@
 6. `.claude/skills/*/references/` の再生成のコミットに開発者の許可が要るか（分類器の拒否の前例あり）。
 
 ---
+
+# 設計フェーズの調べと決定（2026-12-07）
+
+## Summary
+
+- **Feature**: `choice-condition-timeout`
+- **Discovery Scope**: Extension（今ある文法・生成・実行時・検査・エディタに足す。新しい依存は無い）。手順は light discovery。調べは本体で行い、サブエージェントは使わなかった（触る所がギャップ分析で行番号まで測ってあり、残りは数ファイルの読み直しで足りたため）。
+- **Key Findings**:
+  - 宣言を専用の文の構文エラーにするのは、文法で `attr`（宣言を含む）を一度受け、`parse_choice_line` で `AttrBody::Decl` を `syntax_error`（`parser/mod.rs` の既存の関数）にすれば足りる。`pasta_check` の `Syntax` と実行時の読み込みは同じ `pasta_dsl` を通るので、一致は構造で保たれる。
+  - 時間切れの飛び先の覚え方は、`cue_state.lua`・`pillar.lua` と同じ「組み立てで控え、`SHIORI.request` の出口で返した応答に入った物だけ確定」の型で書ける。`RES.ok` は空の Value を 204 にするので、「中身のある別のさくらスクリプト」は「NOTIFY でない要求の 200 の応答」と同じ意味になる。SSP の Reference0 の中身に頼らずに要件 6.6 を満たせる。
+  - 選択肢が全部外れた判定は、`ACT_IMPL.build`（1 回の出力ごとに呼ばれる。`SCENE.wrap` とチェイントークの `yield` の両方）の頭で、外した印と `choice` トークンの有無を見れば足りる。`FAILURE.raise` はコルーチンの中で投げられ、今の条件漏れと同じ止まり方になる。
+
+## Research Log
+
+### 正典（ukadoc）の `OnChoiceTimeout` と `\![set,choicetimeout]`
+
+- **Sources**: ukadoc `list/shiori-event/choice/OnChoiceTimeout`・`list/sakura-script/choice/bang-set-choicetimeout`（ukadoc MCP で引いた）
+- **Findings**:
+  - `OnChoiceTimeout` の Reference0 は「タイムアウトしたスクリプト」とだけ書かれている。どこまで pasta が返した Value と同じかは書かれていない。
+  - `\![set,choicetimeout,時間]` は単位がミリ秒・そのスクリプトの中だけ有効・選択肢より後ろに書いても有効・0 か -1 でタイムアウトしない・省略でデフォルト値。
+  - 選択肢の無いスクリプトに `choicetimeout` を書いたときに `OnChoiceTimeout` が起きるかは、正典に書かれていない（「選択肢がタイムアウトした場合」とだけある）。
+- **Implications**: Reference0 と選択肢の無いスクリプトの扱いは確かめられないので、設計はどちらにも頼らない。覚え方は pasta が返した物だけから決め、選択肢が全部外れたときは失敗表記で止める（要件 3。選択肢の無い出力を返さない）。SSP を起動しての確かめはしない。
+
+### 「中身のある別のさくらスクリプト」の線引き（調べが要る事 3）
+
+- **Sources**: `pasta/shiori/res.lua` `RES.ok`（Value が nil・空なら 204）、`pasta/cue_state.lua` `returned`・`commit_returned`、`pasta/shiori/entry.lua` 出口
+- **Findings**: pasta の 200 の応答はいつも空でない Value を持つ。NOTIFY の応答はベースウェアが表示しない。
+- **Implications**: 確定の規則を「NOTIFY でない要求の 200 なら、その応答に入った控えの飛び先に置き換える（入った控えが無い・飛び先が無いなら消す）。204・NOTIFY・200 以外は触らない」と決められる。
+
+### 負の小数のミリ秒の丸め（調べが要る事 4）
+
+- **Findings**: 正典で意味が決まっているのは正の数・0・-1 だけ。`math.floor` は -1.5 を -2（意味の決まっていない値）にする。0 へ向けた切り捨ては -0.5 を 0、-1.5 を -1 にし、どちらも正典の「タイムアウトしない」に入る。
+- **Implications**: 0 へ向けた切り捨てを採る（-0 は 0 と書く）。決定ではなく仮定として設計ディスカッションに回す。
+
+### 色付けの自己テスト（調べが要る事 5）
+
+- **Findings**: `book/tools/highlight/highlight-html.mjs`・`tokenizer-test.mjs` は `editors/vscode/syntaxes/pasta.tmLanguage.json` をそのまま読む。選択肢の行の期待値を持つのは `editors/vscode/src/test/tmGrammar.test.ts` と `crates/pasta_lsp/tests/semantic_token_test.rs`（`test_trailing_comment_choice_only`）。
+- **Implications**: 文法定義を直せばマニュアルの色付けも追従する。期待値は上の 2 ファイルに足す。
+
+### 既定の受け口の一覧を持つテストと文書
+
+- **Findings**: `crates/pasta_lua/tests/shiori/mouse_event_test.rs` の `DEFAULT_HANDLER_EVENTS`、`book/src/internals/shiori.md`（115・420 行）・`execution-model.md`（193 行）・`internal-modules.md`（STORE の欄と `STORE.reset`）・`registry-search.md`（350 行。選択肢の振り分けの説明）が既定の受け口と STORE を列挙している。Lua の単体テストは `crates/pasta_lua/tests/lua_specs/init.lua` の一覧に 1 行ずつ足す。
+- **Implications**: 要件 10.6 の一覧に、`internal-modules.md`・`registry-search.md` を加える。
+
+### 参照したスキル
+
+- `pasta-ghost-authoring`・`pasta-lua-coding` は、マニュアルから再生成される references の置き場としてだけ見た（設計の判断には使っていない。文法の権威はマニュアル）。
+
+## Architecture Pattern Evaluation
+
+| 案 | 中身 | 長所 | 短所 | 採否 |
+|---|---|---|---|---|
+| A 足すだけ | 振り分けを `OnChoiceTimeout` に書き写す | 触るファイルが少ない | 振り分けが 2 か所。下流 2 本が 3 か所目を書く | 不採用 |
+| B 取り出す | 振り分けを `pasta.choice_route` に取り出し、両方の受け口から呼ぶ。覚え方は `pasta.choice_timeout`（`cue_state` と同じ顔） | 要件 6.2 の「同じ規則」がコードで 1 か所。下流が同じ関数を使える | `choice_select.lua` を触る（特性化テストで守る） | **採用** |
+| C 生成で `if` に書き下す | 比べ方を Lua に写す | Rust の口が要らない | 要件 2.3 を 2 か所で守ることになる | 不採用 |
+
+## Design Decisions
+
+### Decision: 選択肢の行の条件の文法とエラー
+
+- **Context**: 要件 1.1〜1.3。宣言は「選択肢の行には条件とフラグだけを書ける」と分かる専用の文の構文エラー。
+- **Alternatives**: (1) 文法を `attr_cond | attr_flag` だけにする（pest の一般のエラーになる）。(2) 文法は `attr`（宣言を含む）を受け、パーサーで宣言を専用の文のエラーにする。
+- **Selected**: (2)。`choice_line` の見出しの後ろに `(s ~ attr+)?` を足し、`parse_choice_line` が `AttrBody::Decl` を見たら、その属性の位置で `syntax_error` を返す。
+- **Rationale**: 1 規則の追加と数行で、要件 1.3 の文と位置が出る。検査と実行時は同じパーサーを通るので一致テストを足さなくても一致する（要件 8.1）。
+
+### Decision: 比べ方の口（Rust の 1 か所）
+
+- **Context**: 要件 2.3（同じ値で同じ結果・同じ warn の文・欄は選択肢の飛び先）。
+- **Selected**: `search/scene_cond.rs` の評価の芯を「条件の並び・変数表・ログの主語」を受ける関数に寄せ、シーンの述語（`cond_predicate`）と選択肢の口（`choice_conds_met`）の両方から呼ぶ。Lua の口は `@pasta_search` の新しいメソッド `choice_conds_met(conds, target, var, save) -> boolean`。項目の表から `SceneAttr` へ写す `scene_attr_from_item` は `runtime/finalize.rs` から `scene_cond.rs` へ移して共有する。
+- **Rationale**: 比べ方の写しを作らない。ログの欄は `tracing` のマクロで静的に決まるので、主語の種類ごとに 2 つの呼び出しを持つ小さな分岐にする。
+- **Trade-offs**: trace の文は選択肢用に `Choice excluded by condition` とする（要件 2.5 は文を縛らない）。warn の文はシーンと同じ（要件 2.3）。仮定として議題に回す。
+
+### Decision: 選択肢が全部外れたときの判定の段
+
+- **Context**: 要件 3.1・3.2。「1 回の出力」はチェイントークで分かれた出力ごと。
+- **Selected**: `ACT_IMPL.choice` は外した選択肢を積まず、act に「外した印」（最初に外した選択肢のスコープ）を立てる。`ACT_IMPL.build` の頭で印を取り出して消し、印があり出力のトークンに `choice` が 1 つも無ければ `FAILURE.raise(SCENE_UNMET)` を投げる。
+- **Rationale**: `build` は 1 回の出力ごとに必ず通る（`SCENE.wrap` の最後・`ACT_IMPL.yield`）。トークンを積まないので行の閉じ方と台詞の数え方は自然に「書かなかったとき」と同じ（要件 2.4）。
+- **Follow-up**: 失敗表記の主語の文面は仮定（`＊{登録名}の選択肢`）として議題に回す。
+
+### Decision: 時間切れの飛び先の覚え方
+
+- **Context**: 要件 5.4・6.5・6.6・6.10。Reference0 の中身は確かめられない。
+- **Alternatives**: (a) 控えて出口で確定、(b) Reference0 と突き合わせ、(c) 両方。
+- **Selected**: (a)。`SHIORI_ACT_IMPL.build` が組み立てた文字列と、その出力の最後の `choice_timeout` トークン（飛び先・スコープ）を `CHOICE_TIMEOUT.stage` で控える。`SHIORI.request` の出口の `CHOICE_TIMEOUT.commit_returned` が、NOTIFY でない 200 の応答なら、応答に入った控えの飛び先に置き換える（入った控えが無い・飛び先が無ければ消す）。確定した値は `STORE.choice_timeout`（`STORE.reset` で消える）。受け口は `CHOICE_TIMEOUT.take` で取り出して消す。
+- **Rationale**: 今ある型（`cue_state`・`pillar`）と同じで、SSP の未確認の動きに頼らない。
+- **Trade-offs**: pasta 以外が出した選択肢（SSTP など）の時間切れでも、覚えた飛び先が走りうる。和らげるため、`OnChoiceSelect`・`OnChoiceSelectEx` が届いたら（選択肢の待ちが終わったので）記憶を消す（仮定として議題に回す）。
+
+### Decision: 振り分けの取り出し
+
+- **Context**: 要件 6.2〜6.4・2.7。研究の「設計で決める事」2。
+- **Selected**: `choice_select.lua` の 49〜67 行を `pasta/choice_route.lua` の `CHOICE_ROUTE.route(act, id, scope, event)` に取り出す。スコープの確かめ（既知のグローバルシーンでなければ `STORE.last_global_scene`）も中へ入れる。失敗表記の主語は `{event} ＞{id}`。`choice_select.lua` は明示シーンの優先と Reference の読み取りだけを残す。
+- **Rationale**: `OnChoiceSelectEx` の今の振る舞い（特性化テスト `choice_select_test.lua`・`scene_condition_e2e_test.rs` の条件漏れの文）を変えずに、時間切れと下流の spec が同じ関数を使える。置き場は SHIORI に依存しないので `pasta/` 直下。
+
+### Decision: `！select` の 2 つ目の引数の誤り
+
+- **Context**: 要件 5.6・8.1（実行時の読み込みと同じ誤り）。`pasta_check` は `pasta_lua` に依存しないので、生成（`pasta_lua`）で弾くと検査と一致しない。
+- **Selected**: `parse_cue_cmd_line` が、名前 `select` の行の 2 つ目の引数が `Ident`・空でない `StringLiteral` でなければ、その引数の位置で `syntax_error` を返す。
+- **Rationale**: 検査と実行時が同じパーサーを通る（要件 8.1 が構造で守られる）。`cues.rs` が `select` を除いているのとも食い違わない。
+
+### Decision: ミリ秒の丸めとトークンの欄
+
+- **Selected**: トークン `choice_timeout` の欄は `ms`・`target`・`scope`（`wait` の `ms` と揃える）。組み立ては、数なら 0 へ向けて切り捨て（-0 は 0）、数でなければ 0。生成は今のまま（整数・小数をそのまま、ほかは `nil`）。
+
+## Synthesis
+
+- **Generalization**: 「選ばれた・時間切れになった名前を、出したグローバルシーンから探して走らせる」を 1 つの関数（`CHOICE_ROUTE.route`）にした。下流の `scene-anchor-link`（アンカーの選択）も同じ形で使える。インターフェースは一般化し、実装は今の要件の 2 か所だけ。
+- **Build vs Adopt**: 新しい依存は無い。比べ方（`scene_cond.rs`）・控えて確定の型（`cue_state.lua`）・構文エラーの関数（`syntax_error`）・条件の項目の形（`set_scene_attrs`）を使い回す。
+- **Simplification**: 条件の登録・番号引き（口 2）は採らない（選択肢の行は少なく、表の写しで足りる）。Reference0 の突き合わせは採らない。`act:choice` の第 3 引数は文書に載せない内部の形。`＆再生モード` は無いので何も足さない（要件 6.9）。
+
+## Risks & Mitigations
+
+- `choice_select.lua` の取り出しで今の振り分けを壊す — 取り出しの前に特性化テスト（`choice_select_test.lua` に、Reference2 の有無・条件漏れの文・204 を固定するケースを足す）を置き、1 抽出 = 1 検証 = 1 コミットで進める。
+- ミリ秒化でテストの期待値が 20 ファイル余り変わる — 同じタスクで `choicetimeout`・`seconds` を grep して全部直す（要件 12.3）。
+- pasta 以外の選択肢の時間切れで覚えた飛び先が走る — 選択のイベントで記憶を消す。残る隙間は文書に書く（Reference0 の突き合わせは、SSP の動きが確かめられた後の別の話）。
+- `.claude/skills/*/references/` の再生成が分類器に拒まれる — 入った分と残りを示して開発者の許可を求める（研究の「設計で決める事」7）。
