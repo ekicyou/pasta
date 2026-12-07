@@ -315,6 +315,7 @@ fn choice_item(target: &str, label: Option<&str>) -> LocalSceneItem {
     LocalSceneItem::Choice(ChoiceNode {
         target: target.to_string(),
         label: label.map(|s| s.to_string()),
+        conds: vec![],
         span: Span::new(1, 1, 1, 5, 0, 9),
     })
 }

@@ -284,7 +284,7 @@ fn parse_local_scene_item(
         Rule::choice_line => {
             scope
                 .items
-                .push(LocalSceneItem::Choice(parse_choice_line(inner)?));
+                .push(LocalSceneItem::Choice(parse_choice_line(inner, filename)?));
         }
         Rule::code_block => {
             scope.code_blocks.push(parse_code_block(inner)?);
@@ -301,12 +301,16 @@ fn parse_local_scene_item(
 /// Parse a `choice_line` pair into a `ChoiceNode`.
 ///
 /// grammar.pest:
-/// `choice_line = { pad ~ word_marker ~ question_marker ~ id ~ choice_label? ~ or_comment_eol }`
+/// `choice_line = { pad ~ word_marker ~ question_marker ~ id ~ choice_label? ~ (s ~ attr+)? ~ or_comment_eol }`
 /// `choice_label = { slfence_ja1 ~ string_contents ~ strclose }`
-pub(crate) fn parse_choice_line(pair: Pair<Rule>) -> Result<ChoiceNode, ParseError> {
+pub(crate) fn parse_choice_line(
+    pair: Pair<Rule>,
+    filename: &str,
+) -> Result<ChoiceNode, ParseError> {
     let span = Span::from_pair(&pair);
     let mut target = String::new();
     let mut label = None;
+    let mut conds = Vec::new();
 
     for inner in pair.into_inner() {
         match inner.as_rule() {
@@ -320,6 +324,18 @@ pub(crate) fn parse_choice_line(pair: Pair<Rule>) -> Result<ChoiceNode, ParseErr
                     }
                 }
             }
+            Rule::attr => {
+                let line_col = inner.line_col();
+                let attr = parse_attr(inner, filename)?;
+                if matches!(attr.body, AttrBody::Decl(_)) {
+                    return Err(syntax_error(
+                        filename,
+                        line_col,
+                        "選択肢の行には条件とフラグだけを書けます（宣言 ＆名前：値 は書けません）",
+                    ));
+                }
+                conds.push(attr);
+            }
             _ => {}
         }
     }
@@ -327,6 +343,7 @@ pub(crate) fn parse_choice_line(pair: Pair<Rule>) -> Result<ChoiceNode, ParseErr
     Ok(ChoiceNode {
         target,
         label,
+        conds,
         span,
     })
 }

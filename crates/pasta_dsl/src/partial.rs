@@ -204,6 +204,9 @@ fn shift_cue(cue: &mut CueCommandNode, b: usize, l: usize) {
 
 fn shift_choice(choice: &mut ChoiceNode, b: usize, l: usize) {
     shift_span(&mut choice.span, b, l);
+    for attr in &mut choice.conds {
+        shift_attr(attr, b, l);
+    }
 }
 
 fn shift_action_line(al: &mut ActionLine, b: usize, l: usize) {
