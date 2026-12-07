@@ -3,7 +3,7 @@
 
 # @pasta_search
 
-`@pasta_search` は、シーンと単語を前方一致で検索するモジュールである。ランタイムが持つ検索コンテキスト（シーン表と単語表）をユーザーデータとして公開し、メソッドを `:` で呼ぶ。
+`@pasta_search` は、シーンと単語を名前で検索するモジュールである。シーンの名前の比べ方は、既定では前方一致で、`[scene] match` と引数で変わる（[search_scene](#search_scenename-global_scene_name)）。ランタイムが持つ検索コンテキスト（シーン表と単語表）をユーザーデータとして公開し、メソッドを `:` で呼ぶ。
 
 ```lua
 local SEARCH = require "@pasta_search"
@@ -30,16 +30,16 @@ DSL の単語参照（`act:word(name)`）、Call（`＞`）のシーン解決、
 
 ## 候補の選び方
 
-前方一致した候補が複数あるとき、DSL の単語参照と同じシャッフル＆順次消費で 1 つを選ぶ（[シャッフル＆順次消費](https://ekicyou.github.io/pasta/grammar/words.html#シャッフル順次消費)）。
+名前に合った候補が複数あるとき、DSL の単語参照と同じシャッフル＆順次消費で 1 つを選ぶ（[シャッフル＆順次消費](https://ekicyou.github.io/pasta/grammar/words.html#シャッフル順次消費)）。
 
 - 候補を一巡するまで、同じ候補は選ばれない。一巡すると並べ直して最初から使う。
-- 並び順の記録は、検索の範囲（第 2 引数）と検索に使った名前の組ごとに持つ。照合用の名前に揃える引数（`search_scene` の第 1 引数、`search_word` の第 2 引数）は、揃えた後の名前で組を作る。グローバル単語に解決される DSL の `＠挨拶`（Lua の `act:word("挨拶")`）と `SEARCH:search_word("挨拶")` は、同じ記録を進める。
+- 並び順の記録は、検索の範囲（第 2 引数）・検索に使った名前・シーンの比べ方の組ごとに持つ。照合用の名前に揃える引数（`search_scene` の第 1 引数、`search_word` の第 2 引数）は、揃えた後の名前で組を作る。グローバル単語に解決される DSL の `＠挨拶`（Lua の `act:word("挨拶")`）と `SEARCH:search_word("挨拶")` は、同じ記録を進める。
 - 記録はゴーストの実行中、イベントをまたいで保たれ、辞書の再読込で消える。
 - シーンの検索に `var`・`save` を渡したときは、条件を満たさない候補を見ただけで使ったものにし、優先の段より低い候補を出さない。並びの記録は表を渡したかどうかで分けない（[候補の選択](https://ekicyou.github.io/pasta/grammar/call-jump.html#候補の選択)）。
 - シーンの検索では、`＆重み：N` のシーンを並びに N 回乗せる。一巡の中で、そのシーンは N 回選ばれる（[重み](https://ekicyou.github.io/pasta/grammar/block-structure.html#重み)）。
 - シーンの検索で、抽出した候補（条件と `＆優先` で絞った後の候補。条件の表を渡さないときは名前に合う候補の全部）の全部に `＆順番` があるときは、シャッフルの代わりに番号の順に選び、いちばん大きい番号の次はいちばん小さい番号へ戻る。最後に選んだ番号は並びの記録と同じ組ごとにメモリの中に覚え、辞書の再読込とゴーストの終了で消える。`＆順番` の有る候補と無い候補が混ざっているときと、同じ番号が 2 つ以上あるときは、注意のログを出してシャッフル＆順次消費で選ぶ（[順番](https://ekicyou.github.io/pasta/grammar/block-structure.html#順番)）。
 
-前方一致で集まった候補を次の順に並べたものを、**候補の並び**と呼ぶ。`set_scene_selector`・`set_word_selector` に渡す整数は、候補の並びの位置を指す（[set_scene_selector(...) / set_word_selector(...)](#set_scene_selector--set_word_selector)）。
+集まった候補を次の順に並べたものを、**候補の並び**と呼ぶ。`set_scene_selector`・`set_word_selector` に渡す整数は、候補の並びの位置を指す（[set_scene_selector(...) / set_word_selector(...)](#set_scene_selector--set_word_selector)）。
 
 - 候補の検索キーの文字コード順（バイト順）である。検索キーは、単語では単語キー、シーンでは照合の相手（通し番号を除いた名前。[search_scene](#search_scenename-global_scene_name)）である。定義を読み込んだ順ではない。たとえば `＠挨拶朝：朝1、朝2` を `＠挨拶昼：昼1` より先に定義しても、`search_word("挨拶")` の候補の並びは `昼1`・`朝1`・`朝2` になる（「昼」の文字コードが「朝」より小さい）。
 - 同じ単語キーの値どうしは、定義した順に並ぶ。
@@ -49,26 +49,37 @@ DSL の単語参照（`act:word(name)`）、Call（`＞`）のシーン解決、
 
 ### search_scene(name, global_scene_name?)
 
-シーンを前方一致で検索する。
+シーンを名前で検索する。比べ方は、既定では前方一致である。
 
 ```lua
-SEARCH:search_scene(name, global_scene_name?, var?, save?) -> global_name, local_name | nil | nil, "unmet"
+SEARCH:search_scene(name, global_scene_name?, var?, save?, how?) -> global_name, local_name | nil | nil, "unmet"
 ```
 
 | パラメータ | 型 | 必須 | 説明 |
 | ---- | ---- | ---- | ---- |
-| `name` | string | ✅ | 検索するシーン名（照合用の名前に揃えてから前方一致） |
+| `name` | string | ✅ | 検索するシーン名（照合用の名前に揃えてから照合） |
 | `global_scene_name` | string | ❌ | 指定すると、そのグローバルシーンのローカルシーンだけを検索する |
 | `var` | table | ❌ | 条件の `＄名前` を読む表（ふつうは `act.var`） |
 | `save` | table | ❌ | 条件の `＄＊名前` を読む表（ふつうは `act.save`） |
+| `how` | string | ❌ | 比べ方。`nil`・`"exact"`・`"event"` |
 
-`name` は、DSL の Call と同じく、照合用の名前（名前の中の文字と数字と `_` 以外の文字を `_` に置き換えた名前。[シーン名の照合](https://ekicyou.github.io/pasta/grammar/call-jump.html#シーン名の照合)）に揃えてから、シーン名の照合用の名前と前方一致させる。`"挨拶・朝"` も `"挨拶_朝"` も、照合用の名前 `挨拶_朝` で探す。照合用の名前が同じになるグローバルシーンは区別されず、同じ名前の候補になる。第 2 引数 `global_scene_name` には `global_name`（登録名）を渡す。第 2 引数は照合用の名前に揃えずに使う。
+`name` は、DSL の Call と同じく、照合用の名前（名前の中の文字と数字と `_` 以外の文字を `_` に置き換えた名前。[シーン名の照合](https://ekicyou.github.io/pasta/grammar/call-jump.html#シーン名の照合)）に揃えてから、シーン名の照合用の名前と比べる。`"挨拶・朝"` も `"挨拶_朝"` も、照合用の名前 `挨拶_朝` で探す。照合用の名前が同じになるグローバルシーンは区別されず、同じ名前の候補になる。第 2 引数 `global_scene_name` には `global_name`（登録名）を渡す。第 2 引数は照合用の名前に揃えずに使う。
 
-第 2 引数を省略したとき（グローバルシーンの検索）は、照合用の名前に揃える前に、`name` を pasta.toml の別名表で置き換える（[シーン名の別名](https://ekicyou.github.io/pasta/grammar/call-jump.html#シーン名の別名)・[pasta.toml の `[scene]`](https://ekicyou.github.io/pasta/reference/pasta-toml.html#sceneシーン名)）。`name` が別名と完全に一致するときだけ置き換え先の名前にし、その名前を照合用の名前に揃えて前方一致させる。既定の別名表（`OnTalk = ["会話"]` を含む）のもとでは、`search_scene("会話")` は `search_scene("OnTalk")` と同じ候補から選び、同じ順次消費の記録を進める。`"会話・朝"` は別名と完全一致しないため置き換えない。第 2 引数を指定したとき（ローカルシーンの検索）は、`name` を置き換えない。`search_word` は別名表を使わない。
+第 2 引数を省略したとき（グローバルシーンの検索）は、照合用の名前に揃える前に、`name` を pasta.toml の別名表で置き換える（[シーン名の別名](https://ekicyou.github.io/pasta/grammar/call-jump.html#シーン名の別名)・[pasta.toml の `[scene]`](https://ekicyou.github.io/pasta/reference/pasta-toml.html#sceneシーン名)）。`name` が別名と完全に一致するときだけ置き換え先の名前にし、その名前を照合用の名前に揃えて比べる。既定の別名表（`OnTalk = ["会話"]` を含む）のもとでは、`search_scene("会話")` は `search_scene("OnTalk")` と同じ候補から選び、同じ順次消費の記録を進める。`"会話・朝"` は別名と完全一致しないため置き換えない。第 2 引数を指定したとき（ローカルシーンの検索）は、`name` を置き換えない。`search_word` は別名表を使わない。
 
 照合の相手は、シーン名の照合用の名前である。登録名（後述の `global_name`・`local_name`）の末尾の `_` と通し番号は照合に使わない。`name` は作者が書くシーン名として扱うため、登録名を渡しても、その登録名のシーンは指さない。たとえば `"メイン_1"` は、1 つ目の `＊メイン` ではなく、照合用の名前が `メイン_1` で始まるシーン（`＊メイン・1` など）を探す。第 2 引数を指定したときの第 1 引数（ローカルシーン名）も同じである。
 
 Lua ブロックで定義したシーン関数（`function SCENE.名前(act)`）も、そのグローバルシーンのローカルシーンとして検索される。照合の相手は関数名の全体である（`SCENE.加算ループ` なら `加算ループ`）。ただし、関数名が `_` と半角数字（`0`〜`9`）で終わるときは、生成されたローカルシーンの登録名と見分けず、最後の `_` と数字を除いた部分が照合の相手になる（`SCENE.step_2` なら `step`）。全角数字で終わる名前は、関数名の全体が照合の相手である。
+
+**比べ方 `how`**:
+
+| `how` | 比べ方 |
+| ---- | ---- |
+| `nil`（省略） | `[scene] match` のとおり。`"prefix"`（既定）なら前方一致、`"exact"` なら完全一致 |
+| `"exact"` | `[scene] match` によらず完全一致 |
+| `"event"` | SHIORI イベントの受け口の探し方。`"prefix"` なら前方一致から、名前のすぐ後ろが半角英大文字のシーンを除く。`"exact"` なら完全一致 |
+
+この 3 つ以外の値（文字列でない値を含む）を渡すと、Lua のエラー（`invalid scene match kind`）になる。比べ方が違えば、並び順の記録も別になる。
 
 **戻り値**:
 
@@ -80,7 +91,7 @@ Lua ブロックで定義したシーン関数（`function SCENE.名前(act)`）
 
 **条件で絞る**: `var`・`save` のどちらかに表を渡すと、候補の条件とフラグをその表の値で評価し、満たす候補だけから優先の段で 1 つ選ぶ（[条件で候補を絞る](https://ekicyou.github.io/pasta/grammar/block-structure.html#条件で候補を絞る)・[優先](https://ekicyou.github.io/pasta/grammar/block-structure.html#優先)・[候補の選択](https://ekicyou.github.io/pasta/grammar/call-jump.html#候補の選択)）。渡さない方は空の表として扱う。
 
-**`var` と `save` の両方を渡さない（`nil`）と、条件も優先の段も見ない**。条件のある候補も、優先の低い候補も、条件の無い候補と同じに選ばれる。DSL の Call と同じ選び方にするときは、`act.var` と `act.save` を渡す（[SCENE.search](script-api.md#scenesearchname-global_scene_name-act) に act を渡すのと同じ）。
+**`var` と `save` の両方を渡さない（`nil`）と、条件も優先の段も見ない**。条件のある候補も、優先の低い候補も、条件の無い候補と同じに選ばれる。DSL の Call と同じ選び方にするときは、`act.var` と `act.save` を渡す（[SCENE.search](script-api.md#scenesearchname-global_scene_name-act-how) に act を渡すのと同じ）。
 
 `name` に空文字列を渡すと、Lua のエラー（`Scene search error: Invalid scene name: ''`）になる。
 
@@ -118,7 +129,7 @@ print(g2, miss)  -- nil, "unmet"
 SEARCH:search_scene_exact(name, global_scene_name?, var?, save?) -> global_name, local_name | nil | nil, "unmet"
 ```
 
-引数（`var`・`save` による条件の絞り込みを含む）、照合用の名前への揃え方、別名表での置き換え、戻り値は [search_scene](#search_scenename-global_scene_name) と同じである。違うのは候補だけで、照合用の名前が `name`（揃えた後）と完全に等しいシーンだけが候補になる。`search_scene_exact("つっつき反応女")` は `＊つっつき反応女の子Head` を選ばない。候補が複数あれば `search_scene` と同じくシャッフル＆順次消費で 1 つを選ぶ。並び順の記録は `search_scene` とは別に持つ。
+引数（`var`・`save` による条件の絞り込みを含む）、照合用の名前への揃え方、別名表での置き換え、戻り値は [search_scene](#search_scenename-global_scene_name) と同じである。違うのは候補だけで、照合用の名前が `name`（揃えた後）と完全に等しいシーンだけが候補になる。`search_scene_exact("つっつき反応女")` は `＊つっつき反応女の子Head` を選ばない。`how` の引数は無く、`[scene] match` によらずつねに完全一致である。候補が複数あれば `search_scene` と同じくシャッフル＆順次消費で 1 つを選ぶ。並び順の記録は、比べ方が前方一致の `search_scene` とは別に持つ。`[scene] match = "exact"` のときの `search_scene`（`how` が `nil` か `"exact"`）とは同じ記録を進める。
 
 つつき・撫での既定ハンドラは、この関数でショートカットのシーンを探す（[つつき・撫でのショートカット](shiori-events.md#つつき撫でのショートカット)）。
 
@@ -175,7 +186,7 @@ end
 
 ### count_scene(name) / count_scene_exact(name)
 
-グローバルシーンの数を返す。`count_scene` は `search_scene(name)` が選べる候補の数、`count_scene_exact` は `search_scene_exact(name)` が選べる候補の数である。DSL の `＠シーン数（名前）`・`＠シーン数完全一致（名前）` は、この 2 つで数える（[シーン数・シーン数完全一致](https://ekicyou.github.io/pasta/grammar/call-jump.html#シーン数シーン数完全一致)）。
+グローバルシーンの数を返す。`count_scene` は `search_scene(name)`（`[scene] match` どおり）が選べる候補の数、`count_scene_exact` は `search_scene_exact(name)` が選べる候補の数である。DSL の `＠シーン数（名前）`・`＠シーン数完全一致（名前）` は、この 2 つで数える（[シーン数・シーン数完全一致](https://ekicyou.github.io/pasta/grammar/call-jump.html#シーン数シーン数完全一致)）。
 
 ```lua
 SEARCH:count_scene(name) -> integer
@@ -186,7 +197,7 @@ SEARCH:count_scene_exact(name) -> integer
 | ---- | ---- | ---- | ---- |
 | `name` | string | ✅ | 数えるシーン名（別名表で置き換え、照合用の名前に揃えてから照合する） |
 
-- `name` の扱いは、第 2 引数を省いた [search_scene](#search_scenename-global_scene_name) と同じである。別名と完全に一致すれば置き換え先の名前にし、照合用の名前に揃える。そのうえで `count_scene` は前方一致、`count_scene_exact` は完全一致で照合する。
+- `name` の扱いは、第 2 引数を省いた [search_scene](#search_scenename-global_scene_name) と同じである。別名と完全に一致すれば置き換え先の名前にし、照合用の名前に揃える。そのうえで `count_scene` は `[scene] match` どおり（既定は前方一致）、`count_scene_exact` はつねに完全一致で照合する。
 - 数えるのはグローバルシーンだけである。ローカルシーンは数えない。第 2 引数は無い。
 - 一致するシーンが無ければ `0` を返す。警告ログ（`Scene not found`）も出さない。
 - 読むだけで、並び順の記録（[候補の選び方](#候補の選び方)）を変えない。数えた後の `search_scene` は、数えなかったときと同じ候補を選ぶ。
@@ -196,7 +207,7 @@ SEARCH:count_scene_exact(name) -> integer
 ```lua
 local SEARCH = require "@pasta_search"
 
--- ＊雑談 が 3 本、＊雑談_朝 が 2 本のとき
+-- ＊雑談 が 3 本、＊雑談_朝 が 2 本で、`[scene] match` が既定のとき
 print(SEARCH:count_scene("雑談"))        -- 5
 print(SEARCH:count_scene_exact("雑談"))  -- 3
 print(SEARCH:count_scene("無い名前"))    -- 0
