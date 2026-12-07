@@ -331,3 +331,40 @@ fn predicate_stops_at_first_failing_condition() {
     assert!(logs_contain("Scene candidate excluded by condition"));
     assert!(!logs_contain("non-number"));
 }
+
+/// 倉の項目の写し: 3 種に写り、写せない項目は None（飛ばされる）
+#[test]
+fn test_scene_attr_from_item_maps_three_kinds_and_rejects_bad_items() {
+    let lua = Lua::new();
+    let item = |src: &str| -> Option<SceneAttr> {
+        let t: mlua::Table = lua.load(format!("return {src}")).eval().unwrap();
+        scene_attr_from_item(&t)
+    };
+    assert_eq!(
+        item(r#"{ key = "率", value = 2.0 }"#),
+        Some(SceneAttr::Decl {
+            key: "率".into(),
+            value: SceneAttrValue::Integer(2)
+        })
+    );
+    assert_eq!(
+        item(r#"{ key = "＄x", op = "!=", value = "a" }"#),
+        Some(SceneAttr::Cond {
+            key: "＄x".into(),
+            op: CmpOp::Ne,
+            value: SceneAttrValue::String("a".into())
+        })
+    );
+    assert_eq!(
+        item(r#"{ key = "＄x" }"#),
+        Some(SceneAttr::Flag { key: "＄x".into() })
+    );
+    for bad in [
+        r#"{ key = "＄x", op = "≧", value = 1 }"#,
+        r#"{ key = "k", value = {} }"#,
+        r#"{ key = "k" }"#,
+        r#"{ value = 1 }"#,
+    ] {
+        assert_eq!(item(bad), None, "{bad}");
+    }
+}
