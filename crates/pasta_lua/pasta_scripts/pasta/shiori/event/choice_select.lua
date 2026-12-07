@@ -9,8 +9,7 @@
 
 local REG = require("pasta.shiori.event.register")
 local SCENE = require("pasta.scene")
-local STORE = require("pasta.store")
-local FAILURE = require("pasta.failure")
+local CHOICE_ROUTE = require("pasta.choice_route")
 
 --- 選択IDの Reference インデックス
 --- ukadoc 仕様: \q[title,id] → Reference0=title, Reference1=id
@@ -39,32 +38,7 @@ REG.OnChoiceSelectEx = REG.OnChoiceSelectEx or function(act)
         return nil
     end
 
-    -- 選択IDでシーンを前方一致検索（ローカル→グローバル）。
-    -- co_exec/find_scene は global_scene_name を透過しないため SCENE.search を直接呼ぶ。
-    -- シャッフル＆順次消費は SCENE.search 内部で処理される。
-    --    最初の探索範囲は Reference2（選択肢を出したグローバルシーン）。既知のグローバルシーン名で
-    --    なければ（手書きの \q・Reference2 を返さないベースウェアなど）最後にシーン文脈となった
-    --    グローバルシーンを使う
-    local scope = ref[CHOICE_SCOPE_REF_INDEX]
-    if not (type(scope) == "string" and SCENE.get_global_table(scope)) then
-        scope = STORE.last_global_scene
-    end
-    --    act を渡して条件で絞る。どちらにも無く、どちらかが条件漏れなら止まるエラー（名前が無ければ 204）
-    local result, miss = SCENE.search(choice_id, scope, act)
-    if not result then
-        local global_miss
-        result, global_miss = SCENE.search(choice_id, nil, act)
-        miss = miss or global_miss
-    end
-    if not result and miss == "unmet" then
-        FAILURE.raise({ label = FAILURE.LABEL.SCENE_UNMET, subject = "OnChoiceSelectEx ＞" .. choice_id })
-    end
-    if not result or type(result.func) ~= "function" then
-        return nil
-    end
-
-    -- act は EVENT.fire の初回 resume 時に渡される
-    return SCENE.wrap(result.func)
+    return CHOICE_ROUTE.route(act, choice_id, ref[CHOICE_SCOPE_REF_INDEX], "OnChoiceSelectEx")
 end
 
 return REG

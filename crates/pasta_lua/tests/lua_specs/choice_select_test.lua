@@ -491,6 +491,62 @@ describe("OnChoiceSelectEx auto-routing handler", function()
     end)
 
     -- ================================================================
+    -- 特性化: ローカル優先・Reference2 のスコープでの条件漏れ・関数でない結果
+    -- ================================================================
+    test("local hit wins and global is not searched", function()
+        setup()
+        local calls = {}
+        stub_search({ ["c@Scope"] = hit("local ok"), ["c@<global>"] = hit("global ng") }, calls)
+        STORE.last_global_scene = "Scope"
+        local act = SHIORI_ACT.new(make_actors(), make_req("c"))
+        local err, co = raised_by(act)
+
+        expect(err):toBe(nil)
+        local scopes = {}
+        for _, c in ipairs(calls) do
+            if c.name == "c" then scopes[#scopes + 1] = c.scope end
+        end
+        expect(table.concat(scopes, ",")):toBe("Scope")
+        local ok, value = coroutine.resume(co, act)
+        expect(ok):toBe(true)
+        expect(value:find("local ok")):toBeTruthy()
+        teardown()
+    end)
+
+    test("Reference2 scope unmet and global not found raises with the choice name", function()
+        setup()
+        STORE.scenes["出したシーン"] = {}
+        STORE.last_global_scene = "最後のシーン"
+        stub_search({ ["c@出したシーン"] = UNMET })
+        local req = make_req("c")
+        req.reference[2] = "出したシーン"
+        local err = raised_by(SHIORI_ACT.new(make_actors(), req))
+
+        expect(require("pasta.failure").is_raised(err)):toBe(true)
+        expect(err.subject):toBe("OnChoiceSelectEx ＞c")
+        teardown()
+    end)
+
+    test("non-string Reference2 falls back to last_global_scene", function()
+        setup()
+        STORE.last_global_scene = "最後のシーン"
+
+        expect(capture_scopes(42)):toBe("最後のシーン,<global>")
+
+        teardown()
+    end)
+
+    test("result without a function stays 204", function()
+        setup()
+        stub_search({ ["c@<global>"] = { { func = "not a function" } } })
+        local err, result = raised_by(SHIORI_ACT.new(make_actors(), make_req("c")))
+
+        expect(err):toBe(nil)
+        expect(result):toBe(nil)
+        teardown()
+    end)
+
+    -- ================================================================
     -- Handler registration
     -- ================================================================
     test("handler is registered as REG.OnChoiceSelectEx", function()

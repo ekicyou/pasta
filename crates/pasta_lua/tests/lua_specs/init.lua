@@ -45,6 +45,7 @@ local specs = {
     "act_choice_test",                   -- act:choice / act:choice_timeout トークン蓄積テスト
     "act_init_scene_global_record_test",  -- init_scene グローバルシーン名記録テスト
     "choice_select_test",                 -- OnChoiceSelectEx 自動ルーティングハンドラテスト
+    "choice_route_test",                  -- pasta.choice_route 選択肢の振り分け（失敗表記の主語・スコープ・名前の探し方）テスト
     "config_get_test",                    -- pasta.config PASTA_CONFIG.get テスト
     "scene_registry_test",                -- pasta.scene レジストリ・search ガード・co_exec テスト
     "word_builder_test",                  -- pasta.word ビルダー境界・resolve_value テスト
