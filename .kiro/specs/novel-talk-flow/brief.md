@@ -524,3 +524,10 @@ areka へ返す形: `\![parallel,1]\p[0]\s[12]\_w[200]\s[10]\_w[200]\s[12]\![par
 - イベントの受け口（`SCENE.co_exec`）は `find_handler("scene", name, nil, "event")` で探す。既定のモードでは前方一致だが、キーの直後が英大文字の候補を外す（`OnNovelClick` は `OnNovelClickEx` に当たらない）。完全一致のモードでは完全一致。
 - 公開の引数 `how`（`nil`／`"exact"`／`"event"`）が `SEARCH:search_scene` の 5 つ目・`SCENE.search` の 4 つ目・`find_handler` の 5 つ目に入った。順送りの鍵 `SceneCacheKey` は `exact: bool` から `how: SceneMatch` に変わった。
 - 見直しが要る論点: 上の「前方一致」「完全一致」の現状の記述と、論点「完全一致の場面選び」は、この切り替えを前提に決め直す（ノベル向けの設定で `match = "exact"` を使うか、`＞＞` で書くか）。参照: `.kiro/specs/completed/scene-exact-match/design.md` の Revalidation Triggers、マニュアル `book/src/reference/pasta-toml.md` の `match`・`book/src/grammar/call-jump.md` の「完全一致の Call」。
+
+## 申し送り（choice-condition-timeout より、2026-12-07 の要件ディスカッション）
+
+- 時間切れの飛び先が効くのは、pasta が最後に返した中身のあるさくらスクリプトの `！select` だけ。1 回の出力に 2 つあれば最後の 1 つ。reload をまたがない。演劇の間の分岐として時間切れを扱うときは、この覚え方の上に建てる。
+- `！select` に飛び先を書いたときは、作者の `＊OnChoiceTimeout` より飛び先が先（`＊OnChoiceTimeout` は飛び先の無い時間切れの受け皿）。`OnChoiceSelectEx` の既定（作者のシーンが先）とは順番が逆。
+- 選択肢が全部条件で外れた出力は、条件漏れの失敗表記で止まる。
+- 選択肢の振り分け（`choice_select.lua`）は、設計で関数として取り出す方向（選ばれたときと時間切れの両方から呼ぶ）。取り出せば、こちらと `scene-anchor-link` も同じ関数を使える。
