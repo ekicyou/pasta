@@ -218,3 +218,8 @@
 - **変わった事実（変換）**: `talk_to_script` に 4 つ目の引数 `line_ends` がある。省くと最後の見える字が行末になる。行末のキー（`script_wait_*_eol`）を書いたアクターだけ、行末の待ちが変わる。
 - 見直しが要る論点: この spec がまとまりの切れ目・台詞の結合・トークンの種類を変える、または台詞の外に字を出すトークンを足すなら、行末の位置が変わるか（`find_line_ends` が閉じる所と読み飛ばす型）。
 - 参照: `.kiro/specs/completed/line-end-wait/design.md` の「LineEndFinder」「Revalidation Triggers」、マニュアル `book/src/internals/talk-output.md` の「行末の待ち」。
+
+## 申し送り（choice-condition-timeout より、2026-12-07 の設計ディスカッション）
+
+- 選択肢の振り分け（`choice_select.lua` の、出したグローバルシーンのローカル → グローバルの順に探す手順）を `pasta/choice_route.lua` の `CHOICE_ROUTE.route(act, id, scope, event)` に取り出す（見つかればコルーチン、名前が無ければ nil、条件漏れは `event ＞id` の失敗表記）。アンカーの振り分けも、これを使える。
+- 選択肢の行の文法（`choice_line`）は、見出しの後ろに `(s ~ attr+)?`（条件とフラグ。宣言は専用の文の構文エラー）を足す。

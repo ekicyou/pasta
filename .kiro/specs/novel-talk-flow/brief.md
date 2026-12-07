@@ -531,3 +531,4 @@ areka へ返す形: `\![parallel,1]\p[0]\s[12]\_w[200]\s[10]\_w[200]\s[12]\![par
 - `！select` に飛び先を書いたときは、作者の `＊OnChoiceTimeout` より飛び先が先（`＊OnChoiceTimeout` は飛び先の無い時間切れの受け皿）。`OnChoiceSelectEx` の既定（作者のシーンが先）とは順番が逆。
 - 選択肢が全部条件で外れた出力は、条件漏れの失敗表記で止まる。
 - 選択肢の振り分け（`choice_select.lua`）は、設計で関数として取り出す方向（選ばれたときと時間切れの両方から呼ぶ）。取り出せば、こちらと `scene-anchor-link` も同じ関数を使える。
+- 設計（2026-12-07）: 振り分けは `pasta/choice_route.lua` の `CHOICE_ROUTE.route(act, id, scope, event)`（見つかればコルーチン、名前が無ければ nil、条件漏れは `event ＞id` の失敗表記）。時間切れの記憶は `pasta/choice_timeout.lua`（`STORE.choice_timeout`）で、記憶を変えるのは ID が `On` で始まる要求の NOTIFY でない 200 だけ・控えるのは同じ出力に選択肢がある `！select` だけ・`OnChoiceSelect`／`OnChoiceSelectEx` で消える。
