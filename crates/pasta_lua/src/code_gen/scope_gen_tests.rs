@@ -290,7 +290,7 @@ fn line_marker_only_on_action_and_continuation_lines() {
     });
     let lines: Vec<&str> = text.lines().collect();
     let markers: Vec<usize> = (0..lines.len())
-        .filter(|&i| lines[i] == "act:line()")
+        .filter(|&i| lines[i].starts_with("act:line("))
         .collect();
     assert_eq!(
         markers.len(),

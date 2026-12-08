@@ -237,8 +237,9 @@ end
 --- 行の頭の印（トランスパイラがアクション行と継続行の頭に出す）
 --- 改行の設定によらず、次に積む台詞に継ぎ目を付ける
 --- @param self Act アクションオブジェクト
+--- @param _continued boolean|nil 継続行なら true
 --- @return Act self メソッドチェーン用
-function ACT_IMPL.line(self)
+function ACT_IMPL.line(self, _continued)
     self._seam_next = true
     if self._line_buf ~= self.token then self._line_heads = {} end
     self._line_buf = self.token
