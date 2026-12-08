@@ -312,6 +312,8 @@ local function confirm(req, unit)
         play.wait = {
             id = unit.id,
             kind = unit.kind,
+            raw = unit.raw,
+            next_ms = unit.next_ms,
             actors = CUE_STATE.snapshot(true),
             cues = CUE_STATE.snapshot(false),
             here = unit.here,

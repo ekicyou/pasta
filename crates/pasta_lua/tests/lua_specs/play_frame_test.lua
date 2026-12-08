@@ -208,6 +208,34 @@ describe("pasta.play_frame - 既読スキップの形", function()
     end)
 end)
 
+describe("pasta.play_frame - 出し直しの形", function()
+    case("頭に \\_q\\__v[disable]、末尾は \\__v とクリック待ち、自動の待ちも瞬間の命令も出さない", function()
+        local out = build(unit("演劇", { kind = "click", form = "again" }), function(act)
+            act:cue("効果音", nil, { n = 1, "se.ogg" })
+        end, WAITER)
+        expect(out):toBe("\\_q\\__v[disable]\\p[0]あ。い。\\__v" .. TAIL)
+    end)
+
+    case("設定の出し直しも \\__v[disable] は 1 つ", function()
+        local out = build(unit("設定", { kind = "click", form = "again" }))
+        expect(out):toBe("\\_q\\__v[disable]\\p[0]あ。\\__v" .. TAIL)
+    end)
+
+    case("選択肢待ちの出し直しは、選択肢を付けて末尾に待ちを足さない", function()
+        local out = build(unit("演劇", { kind = "choice", form = "again" }), function(a) a:choice("はい", "Yes") end)
+        expect(out:sub(1, 17)):toBe("\\_q\\__v[disable]\\")
+        expect(has(out, "\\q[")):toBe(true)
+        expect(has(out, "\\x")):toBe(false)
+        expect(ends_with(out, "]\\__v\\e")):toBe(true)
+    end)
+
+    case("出し直しの 1 本にも頭の口が渡る", function()
+        FRAME.on_head(function(_, frame) frame.head[#frame.head + 1] = "<M" .. frame.form .. ">" end)
+        local out = build(unit("演劇", { kind = "click", form = "again" }))
+        expect(out):toBe("\\_q\\__v[disable]<Magain>\\p[0]あ。\\__v" .. TAIL)
+    end)
+end)
+
 describe("pasta.play_frame - パラレルの印", function()
     local OPEN = "\\![parallel,1]"
 

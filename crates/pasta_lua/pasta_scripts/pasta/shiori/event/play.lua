@@ -63,6 +63,18 @@ function PLAY_EVENT.advance(act)
     return resume_click(true)
 end
 
+--- 待っている 1 本が外から消された時の出し直し（OnSecondChange から）。
+--- 待ちが在り、Status に talking も choosing も無ければ、出し直しの 1 本を返す。続きは進めない
+---@param act ShioriAct
+---@return string|nil
+function PLAY_EVENT.reshow(act)
+    local wait = STORE.play.wait
+    if wait == nil or wait.raw == nil then return nil end
+    local status = act.req and act.req.status or ""
+    if status:find("talking", 1, true) or status:find("choosing", 1, true) then return nil end
+    return (require("pasta.play_frame").reshow(wait, act.req))
+end
+
 ---OnPlayNext デフォルトハンドラ
 ---@param act ShioriAct
 ---@return thread|nil

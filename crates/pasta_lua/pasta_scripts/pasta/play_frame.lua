@@ -15,6 +15,7 @@
 ---@field line integer|nil      N 行目
 ---@field read boolean|nil      組む前に既読だったか（演劇だけ）
 ---@field advance boolean|nil   進めた続きの最初の 1 本か（形 advance を足す）
+---@field raw table[]|nil       待つ 1 本の素のトークン（パラレルの区間は縮めた物。出し直しで組み直す）
 ---@field head string[]         頭に足す字（on_head の受け手が足す）
 
 local FRAME = {}
@@ -104,15 +105,28 @@ function FRAME.open(act, config, tokens)
         advance = act._play_advance,
         head = {},
     }
+    unit.frame = frame
     act._play_advance = nil
     if frame.mode == TALK or unit.kind == "none" then return frame end
+    if unit.form == "return" then
+        frame.kind, frame.form, frame.id = "click", "return", play().next_id()
+        return frame
+    end
+    frame.raw = unit.raw or FRAME.strip_parallel(tokens, true)
+    if unit.form == "again" then
+        frame.form = "again"
+        config.no_wait = true
+        config.cue_instant = false
+    end
     if has_choice(tokens) then
         frame.kind = "choice"
         return frame
     end
     frame.kind = "click"
     frame.id = play().next_id()
-    if unit.form == "read_skip" and frame.mode == STAGE then
+    if frame.form == "again" then
+        frame.next_ms = unit.next_ms
+    elseif unit.form == "read_skip" and frame.mode == STAGE then
         frame.form = "read_skip"
         config.no_wait = true
         config.cue_instant = false
@@ -148,7 +162,16 @@ function FRAME.close(act, frame, script)
         local ok, err = pcall(fn, act, frame)
         if not ok then warn("FRAME.close - head receiver failed: " .. tostring(err)) end
     end
-    local tail, head = FRAME.form(frame.form == "read_skip" and "read_skip" or "tail", frame)
+    local tail, head
+    if frame.form == "return" then
+        tail, head = raise(frame.id), ""
+    else
+        tail, head = FRAME.form(frame.form == "read_skip" and "read_skip" or "tail", frame)
+    end
+    if frame.form == "again" then
+        if frame.mode ~= SETTING then head, tail = "\\__v[disable]" .. head, "\\__v" .. tail end
+        head = "\\_q" .. head
+    end
     if frame.advance then
         local t, h = FRAME.form("advance", frame)
         head, tail = h .. head, tail .. t
@@ -216,6 +239,45 @@ function FRAME.strip_parallel(tokens, collapse_section)
         out[i] = t
     end
     return out
+end
+
+--- 出し直しの 1 本（待っている 1 本の時点のアクター状態を全部書き、素のトークンを新しい ID で組み直す）。
+--- 控えは PLAY.stage に入り、応答に入った時の確定で新しい ID が待ちになる
+---@param wait PlayWait
+---@param req table|nil
+---@return string|nil script
+---@return PlayFrame|nil frame
+function FRAME.reshow(wait, req)
+    local STORE = require("pasta.store")
+    local CUE = require("pasta.cue")
+    local now = CUE.snapshot_actor()
+    CUE.restore_actor(wait.actors or {})
+    local state = CUE.push_actor_state({ token = {} }).token
+    CUE.restore_actor(now)
+    local tokens = {}
+    if #state > 0 then tokens[1] = { type = "actor", tokens = state } end
+    for _, t in ipairs(wait.raw or {}) do tokens[#tokens + 1] = t end
+    local act = require("pasta.shiori.act").new(STORE.actors, req)
+    local unit = {
+        mode = wait.mode, here = wait.here, line = wait.line, kind = wait.kind, form = "again", raw = wait.raw,
+        next_ms = wait.next_ms,
+    }
+    act._play_tokens = tokens
+    act._play_unit = unit
+    local script = act:build()
+    return script, unit.frame
+end
+
+--- 戻る時の 1 本目（字も \x も無く、末尾で raise を打つ）。中身は後の spec が渡す
+---@param act table
+---@param tokens table[] 積むトークン
+---@param here PlayHere
+---@param line integer
+---@return string|nil
+function FRAME.return_script(act, tokens, here, line)
+    for _, t in ipairs(tokens) do act.token[#act.token + 1] = t end
+    act._play_unit = { mode = STAGE, here = here, line = line, form = "return" }
+    return act:build()
 end
 
 --- 形の差し替えの口。fn(frame) は (末尾, 頭) を返す

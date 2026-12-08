@@ -432,6 +432,7 @@ sequenceDiagram
 ---@field id string            十進の文字列
 ---@field kind WaitKind
 ---@field raw table[]          素のトークン（パラレルの区間は縮めた物）
+---@field next_ms integer|nil  その 1 本が末尾に使った時間（印の時間かオートの時間。引数の無い `！クリック待ち` と時間の無い待ちは nil）。出し直しは決め直さずこの値で組み、出し直しの確定でも引き継ぐ
 ---@field actors table         CUE.snapshot_actor() の写し
 ---@field cues table           その 1 本の時点の残る命令の写し（曲・環境音など。演劇再開で戻す）
 ---@field here PlayHere

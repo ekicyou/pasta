@@ -85,7 +85,9 @@ end
 --- @return string|nil さくらスクリプト文字列、またはnil（トークン0件時・出さなかったト書きだけの時）
 function SHIORI_ACT_IMPL.build(self)
     local mark = PILLAR.mark()
-    local token = ACT.IMPL.build(self)
+    -- 出し直しは組み立て済みのトークン列をそのまま組み直す
+    local token = self._play_tokens or ACT.IMPL.build(self)
+    self._play_tokens = nil
     local config = {
         spot_newlines = self._spot_newlines,
         choice_newlines = self._choice_newlines,

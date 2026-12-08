@@ -136,7 +136,7 @@
   - _Dispatch: standard — 受け口とイベントの入口の配線_
   - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 7.9, 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 13.5_
 
-- [ ] 3.2 待っている 1 本を出し直し、戻る時の 1 本を組めるようにする
+- [x] 3.2 待っている 1 本を出し直し、戻る時の 1 本を組めるようにする
   - `OnSecondChange` で、待ちが在り Status に talking も choosing も無ければ、出し直しの 1 本を返す
   - 出し直しは、外見を全部書き、字を一度に出し、瞬間の命令を出さず、バックログに貯めず、もとと同じ待ちの末尾を新しい ID で付ける。続きは進めず、変数と再生位置を戻さない
   - 出し直しの 1 本も控え、確定で新しい ID を待ちに置く
@@ -208,3 +208,4 @@
 - 2.6: 区切りの間は `SCENE.co_exec` が `PLAY.event_scene(act, name, "event")` へ、近道は `SCENE.co_exec_event_exact` へ回る。設計の `local_name` 引数は呼ぶ所が無いので置いていない（2.7 で要れば足す）。`run_interrupt_scene` はまだ絞らない `co_exec_exact` のまま（2.7）。区切りの間は `speaks(frame, token)` が `frame.action` で台詞を判定し、`_on_speech` もこれに従う
 - 2.7: 中断は `SCENE.co_exec_event_exact(iact, "チェイントーク中断")` で探し、区切りの間は `PLAY.drive(iact)`。残りは `act._interrupt_co` を経て `STORE.co_scene` へ。差し替えは `FRAME.open` の前で、`cue_marks` と `_play_unit` を中断のものにする（トークでも割り込まれた側の印は捨てる）
 - 3.1: 受け口は `pasta/shiori/event/play.lua`（PLAY_EVENT: `observe`・`advance`・既定の `REG.OnPlayNext`）。進めるは `EVENT.no_entry` の `SCENE.co_exec(...) or PLAY_EVENT.advance(act)` だけから（mouse.lua に `OnMouseClick`・`OnKeyPress` の既定は無い）。形 advance は続きの act の `_play_advance` を `FRAME.open` が写す
+- 3.2: 待ちに `raw`（組み立て済みのまとまりの列）と `next_ms`（末尾に使った時間。引数の無い印は nil）を持たせる。出し直しは `FRAME.reshow(wait, req)` が `_play_tokens` で組み、決め直さない。戻る時の 1 本は `FRAME.return_script(act, tokens, here, line)`。出し直しの確定は未読扱いで、演劇のクリック待ちなら既読スキップモードを切にする（3.5 で動きを確かめる）
