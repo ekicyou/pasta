@@ -17,7 +17,7 @@
   - _Dispatch: mechanical — 設計が文言を与えている文書の書き換え_
   - _Requirements: 2.1, 2.2_
 
-- [ ] 3. 作業のブランチで main の CI を手動で起こし、arm64 の行を含めて緑になることを確かめる
+- [x] 3. 作業のブランチで main の CI を手動で起こし、arm64 の行を含めて緑になることを確かめる
   - タスク 1・2 をコミットした作業のブランチを push し、`gh workflow run build.yml --ref <ブランチ>` で起こす（PR は作らない）。
   - 実行の記録で、`build-arm64` が成功し「Build pasta_shiori (arm64)」が走り、「Build pasta_shiori」「Run tests」「Run FFI tests with LongPathsEnabled=0」が skipped であることを確かめる。
   - `build-x86`・`build-x64` が成功し、step の並びが今と同じ（clippy・版 3 の 1 往復は x64 で走る）ことを確かめる。
@@ -26,3 +26,8 @@
   - _Depends: 1, 2_
   - _Dispatch: standard — CI の実行の読み取りと、赤のときの直しが要る_
   - _Requirements: 1.1, 1.2, 1.4, 1.5, 1.6, 1.7_
+
+## Implementation Notes
+
+- タスク 3 の実行: https://github.com/ekicyou/pasta/actions/runs/47978235367 （workflow_dispatch、ee804d78）。`build-arm64`・`build-x86`・`build-x64` を含む 13 job が成功。`build-arm64` は「Build pasta_shiori (arm64)」が走り、「Build pasta_shiori」「Run tests」「Run FFI tests with LongPathsEnabled=0」は skipped。
+- spec の外: `cargo-deny` が advisories で赤（serde_json 1.0.154 の RUSTSEC-2026-0649・RUSTSEC-2026-0650、1.0.157 以上が要る）。main の 676bd124（run 47966627094）でも同じく赤で、この spec の変更とは関係ない。`/kiro-complete` の棚卸で扱う。
