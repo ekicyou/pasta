@@ -31,3 +31,4 @@
 
 - タスク 3 の実行: https://github.com/ekicyou/pasta/actions/runs/47978235367 （workflow_dispatch、ee804d78）。`build-arm64`・`build-x86`・`build-x64` を含む 13 job が成功。`build-arm64` は「Build pasta_shiori (arm64)」が走り、「Build pasta_shiori」「Run tests」「Run FFI tests with LongPathsEnabled=0」は skipped。
 - spec の外: `cargo-deny` が advisories で赤（serde_json 1.0.154 の RUSTSEC-2026-0649・RUSTSEC-2026-0650、1.0.157 以上が要る）。main の 676bd124（run 47966627094）でも同じく赤で、この spec の変更とは関係ない。`/kiro-complete` の棚卸で扱う。
+- 完了時にその場で解決: serde_json を 1.0.154 → 1.0.157 に上げた（`Cargo.lock` と `editors/recipe/src-tauri/Cargo.lock`）。手元の `cargo deny check advisories` が両方で ok。
