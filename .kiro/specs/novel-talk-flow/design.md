@@ -49,9 +49,9 @@
 - 演劇と設定の間のイベントのシーンの探し方（今のシーンのローカル → 走り方で絞ったグローバル）。
 - 状態 `STORE.play`（走り方・今のシーン・N 行目・待っている 1 本・演劇中断で取っておいた演劇・ID の通し番号）。
 - 保存する値: `save["クリック待ちモード"]`（値）・`save["クリック待ち時間"]`（オートの時間）・`save.pasta_read`（既読）。保存しない値: `save["既読スキップモード"]`（読み込みで消す）。
-- 組み込みの呼び出し `演劇再開`／`play_resume`・`クリック待ちモード`／`click_wait_mode`・`既読スキップモード`／`read_skip_mode`（2026-12-08 の用語表で決めた。B-3）。
+- 組み込みの呼び出し `演劇再開`／`stage_resume`・`クリック待ちモード`／`click_wait_mode`・`既読スキップモード`／`read_skip_mode`（2026-12-08 の用語表で決めた。B-3）。
 - ト書き `！クリック待ち`（`！時間で次へ` からの改名。引数は 0 個か 1 個）。
-- 後の spec への口: `FRAME.define_form`・`FRAME.on_head`・`FRAME.return_script`・`PLAY.on_seek`・`PLAY.on_story_start`・`PLAY.mode_for_restore`・`STORE.play` を読むこと。
+- 後の spec への口: `FRAME.define_form`・`FRAME.on_head`・`FRAME.return_script`・`PLAY.on_seek`・`PLAY.on_stage_start`・`PLAY.mode_for_restore`・`STORE.play` を読むこと。
 
 ### Out of Boundary
 
@@ -72,7 +72,7 @@
 ### Revalidation Triggers
 
 - `STORE.play` の欄の形・`wait` の種類・ID の書式が変わる（後の 3 つの spec が読む）。
-- 口（`define_form`・`on_head`・`on_seek`・`return_script`・`on_story_start`）の引数か呼ぶ時が変わる。
+- 口（`define_form`・`on_head`・`on_seek`・`return_script`・`on_stage_start`）の引数か呼ぶ時が変わる。
 - 柱の着いた時の知らせ（仮・確定・取り消し）の呼ばれ方か、`PILLAR.settle` の差し込みの決まりが変わる。
 - `talk_to_script` の引数・`SEARCH:search_scene`／`search_scene_exact` の引数が変わる。
 - `EVENT.drive` の続きの置き換え（`set_co_scene`）か、チェイントーク中断の決まりが変わる。
@@ -125,7 +125,7 @@ graph TB
 
 | モジュール | 持つ物 | 持たない物 |
 | ---------- | ------ | ---------- |
-| `pasta/play.lua`（PLAY） | 状態の読み書き・走り方の受け取り・区切り・シーンの終わり・イベントのシーンの探し方・控えと確定・口（`on_seek`・`on_story_start`） | さくらスクリプトの字の組み立て |
+| `pasta/play.lua`（PLAY） | 状態の読み書き・走り方の受け取り・区切り・シーンの終わり・イベントのシーンの探し方・控えと確定・口（`on_seek`・`on_stage_start`） | さくらスクリプトの字の組み立て |
 | `pasta/play_frame.lua`（FRAME） | 枠の種類と形・頭と末尾の字・パラレルの印の読み取り・出し直しと戻る時の 1 本・口（`define_form`・`on_head`） | 状態の確定・コルーチン |
 | `pasta/shiori/event/play.lua`（PLAY_EVENT） | `OnPlayNext` の既定・進める・入力で既読スキップモードを切にする所・出し直しの受け口・組み込みの呼び出し 3 組 | 区切りの決まり |
 
@@ -169,8 +169,8 @@ crates/pasta_lua/tests/
 | `crates/pasta_lua/pasta_scripts/pasta/cue.lua` | ト書きの表の `["時間で次へ"]` を `["クリック待ち"]` にし、引数を省ける形（`kind = "millis_opt"`。0 個か 1 個）にする。印の分岐の名前を直し、`cue_marks.next_ms_at = #act.token + 1` を 1 行、引数が無ければ `cue_marks.click_only = true` を 1 行 |
 | `crates/pasta_lua/pasta_scripts/pasta/store.lua` | `STORE.play` の欄と、リセットで初めに戻す行 |
 | `crates/pasta_lua/pasta_scripts/pasta/shiori/act.lua` | `build` の中で `FRAME.open`（`BUILDER.build` の前）と `FRAME.close`（`CUE.finish_built` の後・`PILLAR.stage` の前）。割り込みの印と素のトークンの差し替え。注釈の `時間で次へ` を `クリック待ち` に |
-| `crates/pasta_lua/pasta_scripts/pasta/shiori/event/init.lua` | `require`。`EVENT.fire` の頭で `PLAY_EVENT.observe(req)`。`no_entry` を `SCENE.co_exec(...) or PLAY_EVENT.fallback(act)` に。`drive` で `PLAY.drive(target)`・失敗で `PLAY.abort(scene_act)`・最後に `PLAY.after_drive(scene_act)`。`run_interrupt_scene` に印を付け、印と素のトークンも返す。区切りの間は、その探し方を `SCENE.co_exec_event_exact` に替え、選ばれた中断のコルーチンを続きに置く |
-| `crates/pasta_lua/pasta_scripts/pasta/shiori/event/mouse.lua` | 近道と 9 段目を `SCENE.co_exec_event_exact`・`SCENE.co_exec` に。誰も拾わなければ `PLAY_EVENT.fallback(act)` |
+| `crates/pasta_lua/pasta_scripts/pasta/shiori/event/init.lua` | `require`。`EVENT.fire` の頭で `PLAY_EVENT.observe(req)`。`no_entry` を `SCENE.co_exec(...) or PLAY_EVENT.advance(act)` に。`drive` で `PLAY.drive(target)`・失敗で `PLAY.abort(scene_act)`・最後に `PLAY.after_drive(scene_act)`。`run_interrupt_scene` に印を付け、印と素のトークンも返す。区切りの間は、その探し方を `SCENE.co_exec_event_exact` に替え、選ばれた中断のコルーチンを続きに置く |
+| `crates/pasta_lua/pasta_scripts/pasta/shiori/event/mouse.lua` | 近道と 9 段目を `SCENE.co_exec_event_exact`・`SCENE.co_exec` に。誰も拾わなければ `PLAY_EVENT.advance(act)` |
 | `crates/pasta_lua/pasta_scripts/pasta/shiori/event/second_change.lua` | `dispatcher.dispatch` の後に `PLAY_EVENT.reshow(act)` |
 | `crates/pasta_lua/pasta_scripts/pasta/shiori/event/virtual_dispatcher.lua` | 門の条件に `PLAY.stepping_now()` を足す（雑談・時報・続き・スリープ明けの予約） |
 | `crates/pasta_lua/pasta_scripts/pasta/shiori/entry.lua` | `PILLAR.commit_returned` の後に `PLAY.commit_returned(req, response)` |
@@ -180,7 +180,7 @@ crates/pasta_lua/tests/
 | `crates/pasta_lua/src/code_gen/scope_gen.rs`・`crates/pasta_lua/src/error.rs` | `append_set_scene_attrs` に再生モードの値の検査。`TranspileError::invalid_play_mode` |
 | `crates/pasta_lua/src/search/context.rs` | `search_scene`・`search_scene_exact` の省ける引数 `staged`（グローバルの検索の述語に重ねる） |
 | `crates/pasta_lua/src/sakura_script/mod.rs` | `talk_to_script` の 5 つ目の省ける表 `{ no_wait = true }` |
-| `crates/pasta_check/src/validate/report.rs`・`transpile_rules.rs`・`builtins.rs` | `FindingKind::TranspileInvalidPlayMode`（`transpile-invalid-play-mode`）・`GLOBAL_NAMES` を 16 から 22 へ（`演劇再開`・`play_resume`・`クリック待ちモード`・`click_wait_mode`・`既読スキップモード`・`read_skip_mode` の 6 つ） |
+| `crates/pasta_check/src/validate/report.rs`・`transpile_rules.rs`・`builtins.rs` | `FindingKind::TranspileInvalidPlayMode`（`transpile-invalid-play-mode`。誤り）・`FindingKind::SceneShadowsBuiltin`（`scene-shadows-builtin`。注意。組み込みの名前と同じ名前か、組み込みの名前を頭に持つシーンを知らせる。今ある組み込みも含めて `GLOBAL_NAMES` 全部で見る。16.7）・`GLOBAL_NAMES` を 16 から 22 へ（`演劇再開`・`stage_resume`・`クリック待ちモード`・`click_wait_mode`・`既読スキップモード`・`read_skip_mode` の 6 つ） |
 | `crates/pasta_check/tests/validate_parity_test.rs` | 再生モードの値の誤りの一致。ト書きの例の `！時間で次へ（3000）`・`！時間で次へ` を `！クリック待ち` に |
 | 生成の期待（継続行を含む入力） | `act:line(true)` の期待: `crates/pasta_lua/src/code_gen/` の `element_gen_tests.rs`・`scope_gen_tests.rs`、insta のスナップショット（`r7_1_off_path__*` ほか、継続行を含む物）、`tests/fixtures/sample.expected.lua`・`sample.generated.lua`、`tests/transpiler/cue_command_codegen_test.rs`、`tests/choice_condition_timeout_e2e_test.rs` |
 | `crates/pasta_lua/tests/lua_specs/cue_test.lua` | `cue_marks` を表ごと比べる期待（391 行）に `next_ms_at` を足す。`時間で次へ` の 3 か所を `クリック待ち` に |
@@ -190,7 +190,7 @@ crates/pasta_lua/tests/
 | `book/src/internals/talk-output.md` | 区切りと枠・既読スキップ・既読。`時間で次へ` の 2 か所を `クリック待ち` に |
 | `book/src/internals/internal-modules.md` | `cue_marks` の説明の `！時間で次へ` を `！クリック待ち` に |
 | `book/src/lua/script-api.md` | 組み込みの呼び出し 3 組と、読める変数 |
-| `book/src/debug/validate.md` | 新しい誤り `transpile-invalid-play-mode` |
+| `book/src/debug/validate.md` | 新しい誤り `transpile-invalid-play-mode` と注意 `scene-shadows-builtin` |
 | スキル references | `book/tools/gen-skill-refs.mjs` で再生成 |
 
 ## System Flows
@@ -234,7 +234,7 @@ graph TB
     Local -->|found| Run[wrap and run]
     Local -->|none| Global[global scenes filtered by play mode]
     Global -->|found| Run
-    Global -->|none| Fallback[advance fallback]
+    Global -->|none| Advance[advance]
 ```
 
 - 選択肢と時間切れの飛び先・おすすめメニューの項目・開発の操作は、この図を通らない（7.4・7.11）。
@@ -246,17 +246,17 @@ sequenceDiagram
     participant SSP
     participant Play as PLAY
     participant Set as settings scene
-    participant Story as story coroutine
+    participant Held as held stage coroutine
     SSP->>Play: button event arrives at settings scene
-    Play->>Play: temp notice stages story hold
+    Play->>Play: temp notice stages hold
     Set-->>SSP: settings line with tail
-    Play->>Play: commit holds story co wait here actors
+    Play->>Play: commit holds stage co wait here actors
     SSP->>Set: OnPlayNext
-    Set->>Play: play_resume
+    Set->>Play: stage_resume
     Play->>Play: flush pending settings unit
-    Play-->>SSP: reshow of story wait unit with new ID
-    Play->>Story: after_drive puts story co back
-    SSP->>Story: OnPlayNext resumes story
+    Play-->>SSP: reshow of held wait unit with new ID
+    Play->>Held: after_drive puts held co back
+    SSP->>Held: OnPlayNext resumes held stage
 ```
 
 ## Requirements Traceability
@@ -315,12 +315,12 @@ sequenceDiagram
 | 7.11 | おすすめと開発の操作は絞りの外 | `scene.lua`（変えない） | `co_exec_exact` のまま |
 | 7.12 | `REG` のハンドラは今のまま | `event/init.lua`（変えない） | 絞りはシーンの探し方だけ |
 | 7.13 | `＊OnClose` に例外を作らない | PLAY | 同じ探し方 |
-| 8.1 | 拾わなかった左クリックで進める | PLAY_EVENT | `PLAY_EVENT.fallback` |
+| 8.1 | 拾わなかった左クリックで進める | PLAY_EVENT | `PLAY_EVENT.advance` |
 | 8.2 | 選択肢待ちでは進めない | PLAY_EVENT | 同上 |
 | 8.3 | 拾ったシーンが出さなければ待たせる | `event/init.lua`・PLAY | 台詞の無い割り込みは続きを残す・待ちは消さない |
-| 8.4 | Enter とスペースで進める | PLAY_EVENT | `fallback` のキーの判定 |
+| 8.4 | Enter とスペースで進める | PLAY_EVENT | `advance` のキーの判定 |
 | 8.5 | ほかのキーは何も返さない | PLAY_EVENT | 同上 |
-| 8.6 | トークでは今のまま | PLAY_EVENT | `fallback` はトークで nil |
+| 8.6 | トークでは今のまま | PLAY_EVENT | `advance` はトークで nil |
 | 9.1 | Status に talking も choosing も無ければ出し直す | PLAY_EVENT | `PLAY_EVENT.reshow` |
 | 9.2 | 続きを進めず、変数と位置を戻さない | FRAME | 新しい act で組むだけ |
 | 9.3 | 全部書き・一度に・瞬間の命令なし・バックログなし | FRAME | `FRAME.reshow` |
@@ -331,15 +331,15 @@ sequenceDiagram
 | 10.3 | トークへ確定で時計を決め直す | PLAY | `commit_returned` が `restart_timers` |
 | 10.4 | `＞自動トーク再開` は門を開けない | `virtual_dispatcher.lua` | 門は走り方を先に見る |
 | 10.5 | `＞yield` は何もしない | `act.lua` | `ACT_IMPL.yield` の入口 |
-| 11.1 | 設定へ着いたら演劇中断（取っておく） | PLAY | 仮で控え、確定で `STORE.play.story` |
+| 11.1 | 設定へ着いたら演劇中断（取っておく） | PLAY | 仮で控え、確定で `STORE.play.held` |
 | 11.2 | 今のシーンを設定のシーンに | PLAY | 確定で `here` |
 | 11.3 | 設定を記録しない | PLAY・FRAME | 目印の口を呼ばない・既読にしない・頭出しを聞かない |
-| 11.4 | `＞演劇再開` で出し直しの形・走り方を戻す | PLAY_EVENT・PLAY | `GLOBAL.play_resume` |
+| 11.4 | `＞演劇再開` で変数は戻さず、待っていた 1 本の時点の画面と音で出し直す・走り方を戻す | PLAY_EVENT・PLAY | `GLOBAL.stage_resume`・確定で外見と残る命令を戻す（B-1） |
 | 11.5 | 進めたら演劇の続き | PLAY | `PLAY.after_drive` が続きを戻す |
-| 11.6 | 演劇が待っていなければ前の走り方へ | PLAY | `story.wait` が無い時 |
+| 11.6 | 演劇が待っていなければ前の走り方へ | PLAY | `held.wait` が無い時 |
 | 11.7 | 最後の `＞` で抜けたら取っておいた演劇を捨てる | PLAY | 確定で設定以外になれば捨てる |
 | 11.8 | `＞` で設定へ入ったら演劇中断にしない | PLAY | 最初の着地だけを控える |
-| 11.9 | 設定の画面を演劇に入れない | PLAY・FRAME | 演劇の外見の写しを戻して全部書く |
+| 11.9 | 設定の画面と音を演劇に入れない | PLAY・FRAME | 外見と残る命令の写しで全部書く |
 | 11.10 | `＞自動トーク停止` と同じ作り | PLAY_EVENT | `GLOBAL` の関数 |
 | 12.1 | `！クリック待ち（ミリ秒）` の SSP の形 | FRAME | 形 `tail` の時間付き |
 | 12.2 | クリック待ちモードがオートなら同じ形 | FRAME | `save["クリック待ちモード"]`・`save["クリック待ち時間"]` |
@@ -367,7 +367,7 @@ sequenceDiagram
 | 14.5 | 頭出しかを聞く口 | PLAY | `PLAY.on_seek` |
 | 14.6 | 頭出しなら捨てて N 行目だけ進める | PLAY | 区切りで yield しない |
 | 14.7 | 戻る時の 1 本目 | FRAME | `FRAME.return_script` |
-| 14.8 | 演劇が始まった知らせ | PLAY | `PLAY.on_story_start` |
+| 14.8 | 演劇が始まった知らせ | PLAY | `PLAY.on_stage_start` |
 | 14.9 | 後の spec を呼ばない | 全部 | 口だけを置く |
 | 15.1 | 状態はメモリだけ | `store.lua` | `STORE.play` |
 | 15.2 | 終了と切り替えで捨てる | `store.lua` | 実行環境ごと作り直す |
@@ -376,6 +376,7 @@ sequenceDiagram
 | 15.5 | 選ばれて走るシーンは区切る・捨てる走りは区切らない | PLAY | `PLAY.drive` の印 |
 | 16.1 | 組み込みを知っている名前に | `builtins.rs` | `GLOBAL_NAMES` |
 | 16.2 | 一致テストを通る | `validate_parity_test.rs` | 再生モードの誤り |
+| 16.7 | 組み込みとぶつかるシーン名を注意で知らせる | `pasta_check` | `SceneShadowsBuiltin`（設計の議題 3） |
 | 16.3 | マニュアル | `book/src/…` | 5 ページ |
 | 16.4 | スキル references を再生成 | `book/tools/gen-skill-refs.mjs` | 生成 |
 | 16.5 | 見本とリリースの席を変えない | 持ち場 | Modified Files に入れない |
@@ -432,11 +433,12 @@ sequenceDiagram
 ---@field kind WaitKind
 ---@field raw table[]          素のトークン（パラレルの区間は縮めた物）
 ---@field actors table         CUE.snapshot_actor() の写し
+---@field cues table           その 1 本の時点の残る命令の写し（曲・環境音など。演劇再開で戻す）
 ---@field here PlayHere
 ---@field line integer       N 行目
 ---@field mode PlayMode
 
----@class PlayStory           演劇中断で取っておいた演劇
+---@class PlayHeld           演劇中断で取っておいた演劇
 ---@field mode PlayMode        設定へ入る前の走り方
 ---@field co thread|nil        演劇中断で取っておいた続き（演劇が待っていた時だけ）
 ---@field wait PlayWait|nil
@@ -519,14 +521,14 @@ function PLAY.on_seek(fn) end
 
 --- 演劇が始まった知らせ（トークから演劇へ確定した時）
 ---@param fn fun(here: PlayHere)
-function PLAY.on_story_start(fn) end
+function PLAY.on_stage_start(fn) end
 
 return PLAY
 ```
 
 - 事前の条件: `PLAY.line`・`PLAY.finish` はシーンのコルーチンの中で呼ばれる。
 - 事後の条件: `PLAY.commit_returned` の後、`STORE.play.wait` は返した 1 本の待ちか nil である。
-- 不変: `STORE.play.mode` がトークなら、`wait` と `story` は nil である。
+- 不変: `STORE.play.mode` がトークなら、`wait` と `held` は nil である。
 
 **区切りの決まり（`PLAY.line`）**
 
@@ -549,7 +551,7 @@ return PLAY
 **走り方の受け取り（`PLAY.on_mode_arrive`）**
 
 - 仮: 着地の柱（`PILLAR.collect(global, local_key)`）から、最後に宣言された `再生モード`／`play_mode` の値を読む。値が在れば `act._play_mode` に置く。どちらでも、`act._play_here` を着地のシーンにし、`act._play_line = 0` に戻す。
-- 設定へ入る仮（前の走り方が設定以外）: `act._play_story_op = { mode = 前の走り方 }` を置く。この act の最初の着地（イベントで選ばれた時）で、演劇が待っていれば `co`・`wait`・`here`（と `wait.actors`）も控える（演劇中断）。最後の行の `＞` で入った時は控えない（11.8）。
+- 設定へ入る仮（前の走り方が設定以外）: `act._play_held_op = { mode = 前の走り方 }` を置く。この act の最初の着地（イベントで選ばれた時）で、演劇が待っていれば `co`・`wait`・`here`（と `wait.actors`）も控える（演劇中断）。最後の行の `＞` で入った時は控えない（11.8）。
 - 確定・取り消し: 何もしない（確定は枠の側で行う）。
 
 **確定（`PLAY.commit_returned`）**
@@ -562,11 +564,11 @@ return PLAY
 | 待つ 1 本 | `wait` を置く。待たない 1 本なら `wait = nil` |
 | 演劇のクリック待ち | 既読に印（`save.pasta_read`） |
 | 既読スキップモードを切にする印 | `save["既読スキップモード"] = "切"` |
-| 演劇中断の控え（`story_op`） | `STORE.play.story` に置く |
-| 演劇再開 | `story = nil`。`mode`・`here` は取っておいた演劇の値 |
-| 設定から設定以外へ（演劇再開でない） | `story = nil`（11.7） |
-| 演劇か設定からトークへ | `wait = nil`・`story = nil`・`restart_timers`（10.3） |
-| トークから演劇へ | `on_story_start` の受け手へ知らせる（14.8） |
+| 演劇中断の控え（`held_op`） | `STORE.play.held` に置く |
+| 演劇再開 | `held = nil`。`mode`・`here` は取っておいた演劇の値。外見と残る命令の状態を写しの値へ戻す（B-1） |
+| 設定から設定以外へ（演劇再開でない） | `held = nil`（11.7） |
+| 演劇か設定からトークへ | `wait = nil`・`held = nil`・`restart_timers`（10.3） |
+| トークから演劇へ | `on_stage_start` の受け手へ知らせる（14.8） |
 
 **イベントのシーンの探し方（`PLAY.event_scene`）**
 
@@ -668,8 +670,8 @@ function FRAME.reshow(wait, req) end
 ---@return string
 function FRAME.return_script(act, tokens, here, line) end
 
---- 形の差し替えの口（"tail"・"read_skip"・"click"）
----@param name "tail"|"read_skip"|"click"
+--- 形の差し替えの口（"tail"・"read_skip"・"advance"）
+---@param name "tail"|"read_skip"|"advance"
 ---@param fn fun(frame: PlayFrame): string
 function FRAME.define_form(name, fn) end
 
@@ -712,7 +714,7 @@ return FRAME
 | イベント | 受け口 | 返す物 |
 | -------- | ------ | ------ |
 | `OnPlayNext`（Reference0＝ID） | `REG.OnPlayNext = REG.OnPlayNext or …`（`second_change.lua` と同じ作り） | ID が合うクリック待ちなら、待ちを消して `STORE.co_scene`。ほかは nil |
-| 拾わなかった `OnMouseClick`（Reference5＝"0"） | `PLAY_EVENT.fallback(act)`（`mouse.lua` の最後と `EVENT.no_entry`） | クリック待ちなら、形 `click` で待ちを消して続き。ほかは nil |
+| 拾わなかった `OnMouseClick`（Reference5＝"0"） | `PLAY_EVENT.advance(act)`（`mouse.lua` の最後と `EVENT.no_entry`） | クリック待ちなら、形 `advance` で待ちを消して続き。ほかは nil |
 | 拾わなかった `OnKeyPress`（Enter・スペース） | 同上 | 同上 |
 | `OnMouseClick`・`OnMouseDoubleClick`・`OnKeyPress` | `PLAY_EVENT.observe(req)`（`EVENT.fire` の頭） | 既読スキップモードを切にする（13.5） |
 | `OnChoiceSelect`・`OnChoiceTimeout` など選択肢のイベント | 同上 | 選択肢の待ちを消す（7.9） |
@@ -725,8 +727,8 @@ return FRAME
 ```lua
 --- 演劇再開: 演劇中断で取っておいた演劇の待っていた 1 本を出し直しの形で返し、走り方を戻す
 ---@param act table
-function GLOBAL.play_resume(act) end
-GLOBAL["演劇再開"] = GLOBAL.play_resume
+function GLOBAL.stage_resume(act) end
+GLOBAL["演劇再開"] = GLOBAL.stage_resume
 
 --- クリック待ちモード: 値は "オート"（2 つ目にミリ秒）か "クリック"。
 --- 値は save["クリック待ちモード"]、オートの時間は save["クリック待ち時間"]（B-10）
@@ -746,12 +748,12 @@ GLOBAL["既読スキップモード"] = GLOBAL.read_skip_mode
 - 値が 2 つのどれでもない時と、覚えた時間が無いのにオートの時間を省いた時は、`FAILURE.report` の使い方の誤りで出す（B-5 と同じ表記）。
 - 辞書からは同じ名前の変数（`＄＊クリック待ちモード`・`＄＊クリック待ち時間`・`＄＊既読スキップモード`）で読む。変えるのは呼び出しで行う。
 
-**`GLOBAL.play_resume` の流れ**
+**`GLOBAL.stage_resume` の流れ**
 
 1. 確定した走り方が設定でなければ、`FAILURE.report` で今の出口へ出して終わる（15.4。表記は仮定 B-5）。
 2. `PLAY.flush(act)` で、設定の待っていた 1 本を先に区切って返す。
-3. `story.wait` が在れば: `CUE.restore_actor(story.wait.actors)`、`PILLAR.apply(act, story.here.global, story.here.local_key)`、`CUE.push_actor_state`、素のトークンを積む。`act._play_resume = story` を置き、出し直しの形で区切って返す。
-4. `story.wait` が無ければ（11.6）: `act._play_mode = story.mode` と `act._play_resume = story` を置き、何も積まない。
+3. `held.wait` が在れば: 演劇の待っていた 1 本の時点の外見（`held.wait.actors`）と残る命令（`held.wait.cues`。曲・環境音など、柱でもト書きでも鳴らして残っている物）を、全部書きの 1 本として積む。設定の場面で鳴らして残っている音は止める。柱は `PILLAR.apply(act, held.here.global, held.here.local_key)` で打ち直す。その後に素のトークンを積み、`act._stage_resume = held` を置いて、出し直しの形で区切って返す。外見と残る命令の状態（`STORE.appearance`・`CUE_STATE`）を写しの値へ戻すのは、この 1 本が応答に入った時の確定（`PLAY.commit_returned`）で行う。入らなかった時は何も戻さない。変数は戻さない（11.4）。
+4. `held.wait` が無ければ（11.6）: `act._play_mode = held.mode` と `act._stage_resume = held` を置き、何も積まない。
 
 ### 入口の数行（既存のファイル）
 
@@ -764,8 +766,8 @@ GLOBAL["既読スキップモード"] = GLOBAL.read_skip_mode
 | `store.lua` | `STORE.play` とリセット | 1.7・14.1・15.1 |
 | `shiori/act.lua` | `FRAME.open`・`FRAME.close`。割り込みで印と素のトークンを差し替える。区切りの間は `_spoke` を `frame.action` にする | 4・7.6・12.7 |
 | `sakura_builder.lua` | `config.no_wait` を `talk_to_script` へ | 9.3・13.2 |
-| `event/init.lua` | `observe`・`fallback`・`PLAY.drive`・`PLAY.abort`・`PLAY.after_drive`・中断の act に印・`run_interrupt_scene` の戻り値 | 5・8・11.5・12.7・15.3・15.5 |
-| `mouse.lua` | `co_exec_event_exact`・最後に `fallback` | 7.3・8.1 |
+| `event/init.lua` | `observe`・`advance`・`PLAY.drive`・`PLAY.abort`・`PLAY.after_drive`・中断の act に印・`run_interrupt_scene` の戻り値 | 5・8・11.5・12.7・15.3・15.5 |
+| `mouse.lua` | `co_exec_event_exact`・最後に `advance` | 7.3・8.1 |
 | `second_change.lua` | `reshow` | 9.1 |
 | `virtual_dispatcher.lua` | 門に `PLAY.stepping_now()` | 10.1・10.2・10.4 |
 | `entry.lua` | `PLAY.commit_returned(req, response)` | 1.2・4.7 |
@@ -825,7 +827,7 @@ KnownCue {
 
 - **1 本**: 1 回の応答で返すさくらスクリプト。枠（種類・形・ID・時間・今のシーン・N 行目）を 1 つ持つ。
 - **待っている 1 本**: 返した 1 本のうち、クリックか選択肢を待つ物。ゴーストに 1 つ。
-- **演劇中断で取っておいた演劇**（`story`）: 設定のシーンに着いた時に取っておく、演劇の続きと待っていた 1 本。ゴーストに 1 つ。
+- **演劇中断で取っておいた演劇**（`held`）: 設定のシーンに着いた時に取っておく、演劇の続きと待っていた 1 本。ゴーストに 1 つ。
 - **既読**: 書いた名前と N 行目の組の集合。
 
 ### Logical Data Model
@@ -836,7 +838,7 @@ KnownCue {
 ---@field here PlayHere|nil
 ---@field line integer           N 行目。既定 0
 ---@field wait PlayWait|nil
----@field story PlayStory|nil
+---@field held PlayHeld|nil
 ---@field seq integer            ID の通し番号。既定 0
 STORE.play = { mode = "トーク", line = 0, seq = 0 }
 ```
@@ -873,7 +875,7 @@ STORE.play = { mode = "トーク", line = 0, seq = 0 }
 | 設定でない時の `＞演劇再開` | `FAILURE.report` の失敗の表記。続きは走る |
 | `＞クリック待ちモード`・`＞既読スキップモード` の値の誤り | `FAILURE.report` の使い方の誤り。モードは変えない |
 | 遅れた `OnPlayNext` | 何も返さない（204） |
-| 受け手（`on_seek`・`on_story_start`・`on_head`）のエラー | `pcall` で受け、ログに出して既定どおり進む（`PILLAR` の受け手と同じ） |
+| 受け手（`on_seek`・`on_stage_start`・`on_head`）のエラー | `pcall` で受け、ログに出して既定どおり進む（`PILLAR` の受け手と同じ） |
 
 ### Monitoring
 
@@ -897,17 +899,17 @@ STORE.play = { mode = "トーク", line = 0, seq = 0 }
 
 | 番号 | 仮定（推奨の形で書いた） | 書いた所 |
 | ---- | ------------------------ | -------- |
-| B-1 | 演劇再開は、取っておいた演劇の外見の写しを戻してから全部書き、演劇のシーンの柱を `PILLAR.apply` で打ち直す。11.4 の「何も戻さず」は変数の話、11.9 の「画面を全部書き直す」は外見の写しを戻す話と読んだ | PLAY_EVENT |
-| B-2 | 既読スキップモードの値は `save["既読スキップモード"]` に置き、読み込みで消す（`＄＊既読スキップモード` で読めて、保存はされない） | Data Models |
-| B-3 | 組み込みの名前は `演劇再開`／`play_resume`・`クリック待ちモード`／`click_wait_mode`・`既読スキップモード`／`read_skip_mode`。**確定**（2026-12-08 の用語表 `.kiro/steering/novel-terms.md` で決めた。初めの下書きの組み込みの名前は改めた）。ローカルシーンに同じ前方の名前があると、そちらが先に選ばれうる（今の組み込みと同じ弱み） | PLAY_EVENT |
+| B-1 | 演劇再開は、変数を戻さない。画面と音は、演劇の待っていた 1 本の時点に戻す（外見の写しと残る命令の写しで全部書く。柱でもト書きでも鳴らして残っていた音は鳴らし直し、設定の場面で鳴らした物は止める。柱は打ち直す）。状態を戻すのは、その 1 本が応答に入った時の確定で行う。**確定**（2026-12-08 の設計の議題 1。11.4 を「変数は戻さない」に直した） | PLAY_EVENT・PLAY |
+| B-2 | 既読スキップモードの値は `save["既読スキップモード"]` に置き、読み込みで消す（`＄＊既読スキップモード` で読めて、保存はされない）。**確定**（設計の議題 4） | Data Models |
+| B-3 | 組み込みの名前は `演劇再開`／`stage_resume`・`クリック待ちモード`／`click_wait_mode`・`既読スキップモード`／`read_skip_mode`。**確定**（用語表と設計の議題 2）。ローカルシーンやグローバルシーンの名前とぶつかった時の決まりは足さず、`pasta_check validate` の注意 `scene-shadows-builtin` で知らせる。**確定**（設計の議題 3） | PLAY_EVENT・`pasta_check` |
 | B-4 | 区切りの間のイベントの探し方でも、Lua の `GLOBAL` の関数と act のメソッドは今の段の順で見る（絞らない）。**確定**（初めの下書きの「見ない」は、7.12 の「Lua は絞り込みの外」と食い違うので改めた） | PLAY |
-| B-5 | 設定でない時の `＞演劇再開` の表記は、今の失敗の種類（使い方の誤り）に「演劇再開は設定の間だけ」を添えた物 | Error Handling |
+| B-5 | 設定でない時の `＞演劇再開` の表記は、今の失敗の種類（使い方の誤り）に「演劇再開は設定の間だけ」を添えた物。**確定**（設計の議題 4） | Error Handling |
 | B-6 | N 行目は、着いたシーンの頭から走ったアクション行を数える（継続行・ト書き・空行・注釈は数えない。途中の `＞` で呼んだ先のアクション行も続けて数える）。パラレルの印で 2 行を 1 本にした時、その 1 本は最初の行の番号で指す。出し直しは新しい ID を使う。**確定**（2026-12-08 の用語表。初めの下書きの「1 本の通し番号」は改めた） | PLAY・FRAME |
-| B-7 | 既読は行ごとの集合で持つ | Data Models |
+| B-7 | 既読は行ごとの集合で持つ。**確定**（設計の議題 4） | Data Models |
 | B-8 | 演劇と設定の間の中断のシーンは、走り方で絞って探し、選ばれたらほかのシーンと同じに区切って、残りを続きに置く。**確定**（初めの下書きの「最初の 1 本だけ返して残りを捨てる」は、要件 7.3・15.5 と食い違うので改めた。トークでは今のまま） | 入口の数行・PLAY |
-| B-9 | 進めるキーは、Reference0 の `return`・`enter`・`space` か、Reference1 の `13`・`32` | PLAY_EVENT |
-| B-10 | オートの時間を読む変数は `＄＊クリック待ち時間`（値は `save["クリック待ち時間"]`）。`！クリック待ち（ミリ秒）` の時間と同じ物を指す名前にした。モードの値は `save["クリック待ちモード"]`（既定 `"クリック"`）。`＞クリック待ちモード（オート）` のように時間を省くと、覚えている時間を使う（無ければ使い方の誤り） | PLAY_EVENT・Data Models |
-| B-11 | 用語表に合わせて、後の spec への口と形の名前を改めた: 頭出しの口は `PLAY.on_seek`（旧 `on_skip`。「スキップ」は既読スキップと重なる）、既読スキップの形は `"read_skip"`（旧 `"fast"`） | PLAY・FRAME |
+| B-9 | 進めるキーは、Reference0 の `return`・`enter`・`space` か、Reference1 の `13`・`32`。**確定**（設計の議題 4） | PLAY_EVENT |
+| B-10 | オートの時間を読む変数は `＄＊クリック待ち時間`（値は `save["クリック待ち時間"]`）。`！クリック待ち（ミリ秒）` の時間と同じ物を指す名前にした。モードの値は `save["クリック待ちモード"]`（既定 `"クリック"`）。`＞クリック待ちモード（オート）` のように時間を省くと、覚えている時間を使う（無ければ使い方の誤り）。**確定**（設計の議題 4） | PLAY_EVENT・Data Models |
+| B-11 | 英字は用語表の決まり 4 にそろえる: 再生＝`play`（`play_mode`・`PLAY`・`OnPlayNext`）、演劇＝`stage`（`stage_resume`・`PLAY.on_stage_start`）、演劇中断で取っておいた演劇＝`held`（`STORE.play.held`・`PlayHeld`）、進める＝`advance`（形の名前 `"advance"`・`PLAY_EVENT.advance`）、頭出し＝`seek`（`PLAY.on_seek`）、既読スキップ＝`read_skip`（形の名前）、1 行ずつの走り方（演劇と設定）＝`stepping`。**確定**（設計の議題 2） | PLAY・FRAME・PLAY_EVENT |
 
 ### リスク
 
@@ -917,7 +919,7 @@ STORE.play = { mode = "トーク", line = 0, seq = 0 }
 - 柱の受け手を登録すると、柱の無いシーンにも着地の控えが作られる。差し込まれる字は無いが、特性化テストで出力が変わらないことを確かめる。
 - 設定で変えた表面（外見でない絵）は写しに入らない。演劇再開の全部書きで上書きされる物だけが戻る。
 - 選択肢待ちの出し直しでは、SSP の選択肢の時間切れが数え直しになる。
-- 演劇再開の応答が返らなかった時（割り込みに差し替えられた時など）、続きは演劇へ戻るが、走り方は設定のまま残る。次の確定で直る。
+- 演劇再開の応答が返らなかった時（割り込みに差し替えられた時など）、状態は何も戻らず、設定のまま残る（確定で戻すため）。
 
 ## Supporting References
 
