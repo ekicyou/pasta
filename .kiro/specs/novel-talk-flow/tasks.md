@@ -107,7 +107,7 @@
   - _Dispatch: standard — 判定と確定の順を持つ新しい分岐_
   - _Requirements: 13.3, 13.4, 13.6, 13.7, 13.8, 13.9_
 
-- [ ] 2.6 演劇と設定の間のイベントのシーンの探し方を作る
+- [x] 2.6 演劇と設定の間のイベントのシーンの探し方を作る
   - 今のシーンのグローバルのローカルを先に探し（絞らない）、無ければ再生モードが演劇か設定のグローバルだけを探す。条件は今と同じ変数で見る。Lua の関数とメソッドは今の段の順で見る
   - いつものイベントの道・完全一致の道（近道と当たり判定）を同じ決まりにそろえ、トークでは今のまま通す
   - 選択肢と時間切れの飛び先・おすすめメニュー・開発の操作は絞りの外のまま
@@ -205,3 +205,4 @@
 - 2.3: 特性化テストは PLAY の受け手を登録した状態で走らせる（`PILLAR._reset()` の後に `PLAY._register()`）
 - 2.4: 確定は `PLAY.commit_returned(req, response)`（entry.lua の `PILLAR.commit_returned` の後）。待ちは `{id, kind, actors, cues, here, line, mode}` で、写しは確定の時に取る。区切る act の `＞yield` は `PLAY.build_yield` でトークの枠を付けて控える。テストは `PLAY._reset()` で控えを空にする。設定を抜けた時の held=nil・演劇再開・held_op は 3.4、`raw` は 3.2、既読は 2.5
 - 2.5: 既読は `save.pasta_read[書いた名前(・ローカル)][tostring(N)] = true`。判定は `unit_of` で組む前に `unit.read` に置き、FRAME が枠の `read` へ写す。設定の 1 本では既読スキップモードを切にしない
+- 2.6: 区切りの間は `SCENE.co_exec` が `PLAY.event_scene(act, name, "event")` へ、近道は `SCENE.co_exec_event_exact` へ回る。設計の `local_name` 引数は呼ぶ所が無いので置いていない（2.7 で要れば足す）。`run_interrupt_scene` はまだ絞らない `co_exec_exact` のまま（2.7）。区切りの間は `speaks(frame, token)` が `frame.action` で台詞を判定し、`_on_speech` もこれに従う

@@ -1,0 +1,307 @@
+-- 演劇と設定の間のイベント（シーンの探し方・続き・進める・出し直し）のテスト
+--
+-- STORE.scenes はスイート間で共有されるため、衝突しない接頭辞 "pev_" を使う。
+local describe = require("lua_test.test").describe
+local test = require("lua_test.test").test
+local expect = require("lua_test.test").expect
+
+local RELOAD = {
+    "pasta.shiori.entry",
+    "pasta.shiori.event",
+    "pasta.shiori.event.register",
+    "pasta.shiori.event.callback",
+    "pasta.shiori.event.boot",
+    "pasta.shiori.event.choice_select",
+    "pasta.shiori.event.choice_timeout",
+    "pasta.shiori.event.second_change",
+    "pasta.shiori.event.sys_resume",
+    "pasta.shiori.event.mouse",
+    "pasta.shiori.event.scene_play",
+    "pasta.shiori.event.external_control",
+    "pasta.shiori.event.virtual_dispatcher",
+    "pasta.shiori.res",
+    "pasta.shiori.stop",
+    "pasta.shiori.act",
+    "pasta.shiori.sakura_builder",
+    "pasta.act",
+    "pasta.actor",
+    "pasta.scene",
+    "pasta.word",
+    "pasta.global",
+    "pasta.store",
+    "pasta.config",
+    "pasta.save",
+}
+for _, name in ipairs(RELOAD) do
+    package.loaded[name] = nil
+end
+
+local ENTRY = require("pasta.shiori.entry")
+local CALLBACK = require("pasta.shiori.event.callback")
+local DISPATCHER = require("pasta.shiori.event.virtual_dispatcher")
+local MOUSE = require("pasta.shiori.event.mouse")
+local CLOCK = require("pasta.shiori.clock")
+local CHOICE_TIMEOUT = require("pasta.choice_timeout")
+local SCENE = require("pasta.scene")
+local STORE = require("pasta.store")
+local PILLAR = require("pasta.pillar")
+local PLAY = require("pasta.play")
+
+local PREFIX = "pev_"
+
+-- 登録名 → { written, mode, cond, locals = { 書いた名前 → 登録名 } }。globals は登録した順
+local defs, globals = {}, {}
+
+local function staged_mode(mode)
+    return mode == "演劇" or mode == "設定"
+end
+
+-- @pasta_search の代役。ローカルは書いた名前どおり、グローバルは cond と staged の絞りを Rust と同じに見る
+local function pick(name, gsn, var, staged)
+    if gsn then
+        local d = defs[gsn]
+        local key = d and d.locals[name]
+        if key then return gsn, key end
+        return nil
+    end
+    for _, global in ipairs(globals) do
+        local d = defs[global]
+        if d.written == name
+            and (not staged or staged_mode(d.mode))
+            and (d.cond == nil or (var ~= nil and d.cond(var))) then
+            return global, "__start__"
+        end
+    end
+    return nil
+end
+
+local SEARCH = {
+    search_scene = function(_, name, gsn, var, _save, _how, staged)
+        return pick(name, gsn, var, staged)
+    end,
+    search_scene_exact = function(_, name, gsn, var, _save, staged)
+        return pick(name, gsn, var, staged)
+    end,
+}
+
+local count = 0
+
+--- 生成コードと同じ形でグローバルシーンを作る
+--- @param written string 書いた名前
+--- @param mode string|nil ＆再生モード の値
+--- @param body fun(act: table)
+--- @param cond fun(var: table): boolean|nil 条件（＆＄ｒ４＝「ドア」 など）
+--- @return string 登録名
+local function scene(written, mode, body, cond)
+    count = count + 1
+    local global = PREFIX .. written .. "_" .. count
+    local SCN = SCENE.create_global_table(global)
+    SCENE.register(global, "__start__", function(act, ...)
+        act:init_scene(SCN, written, nil, "__start__", { ... }, nil)
+        act:clear_spot()
+        act:set_spot("さくら", 0)
+        act:set_spot("うにゅう", 1)
+        return body(act)
+    end)
+    SCENE.set_attrs(SCN, "__start__", mode and { { key = "再生モード", value = mode } } or {})
+    defs[global] = { written = written, mode = mode, cond = cond, locals = {} }
+    globals[#globals + 1] = global
+    return global
+end
+
+--- グローバルにローカルシーンを足す
+local function local_scene(global, written, body)
+    local key = written .. "_1"
+    local SCN = SCENE.create_global_table(global)
+    SCENE.register(global, key, function(act, ...)
+        act:init_scene(SCN, defs[global].written, written, key, { ... }, nil)
+        return body(act)
+    end)
+    SCENE.set_attrs(SCN, key, {})
+    defs[global].locals[written] = key
+    return key
+end
+
+local function say(act, actor, text)
+    act:line()
+    act:actor_proxy(actor):talk(text)
+end
+
+local function reset_state()
+    STORE.reset()
+    CALLBACK.reset()
+    DISPATCHER._reset()
+    MOUSE._reset()
+    CLOCK._reset()
+    PILLAR._reset()
+    PLAY._register()
+    PLAY._reset()
+    CHOICE_TIMEOUT.take()
+    STORE.actors = {
+        ["さくら"] = { name = "さくら", spot = 0 },
+        ["うにゅう"] = { name = "うにゅう", spot = 1 },
+    }
+    defs, globals = {}, {}
+end
+
+local function with_env(fn)
+    local saved = package.loaded["@pasta_search"]
+    package.loaded["@pasta_search"] = SEARCH
+    reset_state()
+    local ok, err = pcall(fn)
+    reset_state()
+    package.loaded["@pasta_search"] = saved
+    if not ok then error(err, 0) end
+end
+
+--- 確定した走り方を、global の頭のシーンで置く
+local function stepping_at(mode, global)
+    STORE.play.mode = mode
+    STORE.play.here = { global = global, local_key = "__start__", scene_name = defs[global].written }
+end
+
+local function request(id, reference)
+    return ENTRY.request({
+        id = id, method = "get", version = 30, reference = reference or {},
+        security_level = "local", dic = { ["X-Pasta-Time"] = "1" },
+    })
+end
+
+local function has(response, text)
+    return response:find(text, 1, true) ~= nil
+end
+
+local NO_CONTENT = "SHIORI/3.0 204 No Content\r\nCharset: UTF-8\r\nSender: Pasta\r\nSecurityLevel: local\r\n\r\n"
+
+describe("演劇と設定の間のイベントのシーンの探し方", function()
+    test("今のシーンのグローバルのローカルを、グローバルより先に選ぶ", function()
+        with_env(function()
+            local stage = scene("第一章", "演劇", function(act) say(act, "さくら", "むかしむかし。") end)
+            local_scene(stage, "OnMouseClick", function(act) say(act, "さくら", "ローカルの反応。") end)
+            scene("OnMouseClick", "演劇", function(act) say(act, "さくら", "グローバルの反応。") end)
+            stepping_at("演劇", stage)
+            local res = request("OnMouseClick")
+            expect(has(res, "ローカルの反応。")):toBe(true)
+            expect(has(res, "グローバルの反応。")):toBe(false)
+        end)
+    end)
+
+    test("今のシーンのローカルは、＆再生モードを書いていなくても選ぶ（設定の間も）", function()
+        with_env(function()
+            local setting = scene("設定画面", "設定", function(act) say(act, "さくら", "設定です。") end)
+            local_scene(setting, "OnPevKey", function(act) say(act, "さくら", "キーの反応。") end)
+            stepping_at("設定", setting)
+            expect(has(request("OnPevKey"), "キーの反応。")):toBe(true)
+        end)
+    end)
+
+    test("＆再生モードの無いグローバルは選ばれず、演劇か設定のグローバルだけが選ばれる", function()
+        with_env(function()
+            local stage = scene("第一章", "演劇", function(act) say(act, "さくら", "むかしむかし。") end)
+            scene("OnPevPlain", nil, function(act) say(act, "さくら", "トークの反応。") end)
+            stepping_at("演劇", stage)
+            expect(request("OnPevPlain")):toBe(NO_CONTENT)
+            scene("OnPevPlain", "設定", function(act) say(act, "さくら", "設定の反応。") end)
+            local res = request("OnPevPlain")
+            expect(has(res, "設定の反応。")):toBe(true)
+            expect(has(res, "トークの反応。")):toBe(false)
+        end)
+    end)
+
+    test("OnMouseClick は Reference4 を条件（＆＄ｒ４＝「ドア」）で見て選ぶ", function()
+        with_env(function()
+            local stage = scene("第一章", "演劇", function(act) say(act, "さくら", "むかしむかし。") end)
+            scene("OnMouseClick", "演劇", function(act) say(act, "さくら", "ドアを開けた。") end,
+                function(var) return var["ｒ４"] == "ドア" end)
+            stepping_at("演劇", stage)
+            expect(request("OnMouseClick", { [3] = "0", [4] = "窓" })):toBe(NO_CONTENT)
+            expect(has(request("OnMouseClick", { [3] = "0", [4] = "ドア" }), "ドアを開けた。")):toBe(true)
+        end)
+    end)
+
+    test("トークの間は、今のまま＆再生モードの無いグローバルを選ぶ", function()
+        with_env(function()
+            scene("OnPevPlain", nil, function(act) say(act, "さくら", "トークの反応。") end)
+            expect(has(request("OnPevPlain"), "トークの反応。")):toBe(true)
+        end)
+    end)
+
+    test("完全一致の道（近道）も、ローカル → 絞ったグローバルの順で探す", function()
+        with_env(function()
+            local stage = scene("第一章", "演劇", function(act) say(act, "さくら", "むかしむかし。") end)
+            scene("つっつき反応その他", nil, function(act) say(act, "さくら", "トークのつつき。") end)
+            stepping_at("演劇", stage)
+            local act = require("pasta.shiori.act").new(STORE.actors, { id = "OnMouseDoubleClick" })
+            expect(SCENE.co_exec_event_exact(act, "つっつき反応その他")):toBeNil()
+            local_scene(stage, "つっつき反応その他", function(a) say(a, "さくら", "場面のつつき。") end)
+            expect(type(SCENE.co_exec_event_exact(act, "つっつき反応その他"))):toBe("thread")
+            local res = request("OnMouseDoubleClick", { [4] = "" })
+            expect(has(res, "場面のつつき。")):toBe(true)
+        end)
+    end)
+
+    test("おすすめメニューと開発の操作の完全一致の引き方は、演劇の間も絞らない", function()
+        with_env(function()
+            local stage = scene("第一章", "演劇", function(act) say(act, "さくら", "むかしむかし。") end)
+            scene("おすすめの飛び先", nil, function(act) say(act, "さくら", "飛んだ。") end)
+            stepping_at("演劇", stage)
+            expect(type(SCENE.co_exec_exact("おすすめの飛び先"))):toBe("thread")
+        end)
+    end)
+
+    test("選択肢の飛び先は、演劇の間も＆再生モードの無いグローバルへ飛ぶ", function()
+        with_env(function()
+            local stage = scene("第一章", "演劇", function(act) say(act, "さくら", "むかしむかし。") end)
+            scene("選んだ先", nil, function(act) say(act, "さくら", "選ばれた。") end)
+            stepping_at("演劇", stage)
+            expect(has(request("OnChoiceSelectEx", { [0] = "選ぶ", [1] = "選んだ先" }), "選ばれた。")):toBe(true)
+        end)
+    end)
+end)
+
+describe("演劇の間のイベントで選ばれたシーン", function()
+    test("アクション行の 1 本を返したローカルが今のシーンになる", function()
+        with_env(function()
+            local stage = scene("第一章", "演劇", function(act) say(act, "さくら", "むかしむかし。") end)
+            local key = local_scene(stage, "OnMouseClick", function(act) say(act, "さくら", "ローカルの反応。") end)
+            stepping_at("演劇", stage)
+            request("OnMouseClick")
+            expect(STORE.play.here.global):toBe(stage)
+            expect(STORE.play.here.local_key):toBe(key)
+        end)
+    end)
+
+    test("字の無いアクション行（表情だけ）の 1 本でも、待っていた続きを置き換える", function()
+        with_env(function()
+            local stage = scene("第一章", "演劇", function(act) say(act, "さくら", "むかしむかし。") end)
+            local_scene(stage, "OnMouseClick", function(act)
+                act:line()
+                act:actor_proxy("さくら"):sakura_script("\\s[5]")
+                say(act, "さくら", "続き。")
+            end)
+            stepping_at("演劇", stage)
+            local old = coroutine.create(function() coroutine.yield("x") end)
+            coroutine.resume(old)
+            STORE.co_scene = old
+            local res = request("OnMouseClick")
+            expect(has(res, "\\s[5]")):toBe(true)
+            expect(STORE.co_scene ~= old):toBe(true)
+            expect(type(STORE.co_scene)):toBe("thread")
+        end)
+    end)
+
+    test("同じローカルのイベントがもう一度届くと、頭から走らせる", function()
+        with_env(function()
+            local stage = scene("第一章", "演劇", function(act) say(act, "さくら", "むかしむかし。") end)
+            local_scene(stage, "OnMouseClick", function(act)
+                say(act, "さくら", "一行目。")
+                say(act, "さくら", "二行目。")
+            end)
+            stepping_at("演劇", stage)
+            expect(has(request("OnMouseClick"), "一行目。")):toBe(true)
+            local res = request("OnMouseClick")
+            expect(has(res, "一行目。")):toBe(true)
+            expect(has(res, "二行目。")):toBe(false)
+        end)
+    end)
+end)

@@ -11,7 +11,7 @@ local CLOCK = require("pasta.shiori.clock")
 local SHORTCUT = { ["つっつき反応その他"] = true, ["さわり反応その他"] = true }
 
 --- 既定のハンドラを持つ mouse を読み直して body(M) を回し、必ず元に戻す
---- シーンはスタブ: co_exec はイベント名を、co_exec_exact は "exact:" ＋名前を返す
+--- シーンはスタブ: co_exec はイベント名を、co_exec_event_exact は "exact:" ＋名前を返す
 ---@param paused boolean 止めている印
 ---@param preset table|nil 先に置く自前のハンドラ { OnMouseDoubleClick = fn, OnMouseMove = fn }
 local function with_mouse(paused, preset, body)
@@ -22,7 +22,7 @@ local function with_mouse(paused, preset, body)
     local saved_paused = STORE.auto_talk_paused
     package.loaded["pasta.scene"] = {
         co_exec = function(_, event) return event end,
-        co_exec_exact = function(name)
+        co_exec_event_exact = function(_, name)
             if SHORTCUT[name] then return "exact:" .. name end
             return nil
         end,

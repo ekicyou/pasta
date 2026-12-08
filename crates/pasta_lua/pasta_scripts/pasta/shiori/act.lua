@@ -73,6 +73,12 @@ local function frame_tokens(frame, token)
     return token
 end
 
+--- 台詞を出した 1 本か。区切りの間は字の無いアクション行（表情だけ）も数える
+local function speaks(frame, token)
+    if token ~= nil and frame and frame.mode ~= "トーク" then return frame.action end
+    return token ~= nil and BUILDER.speaks(token)
+end
+
 --- build()オーバーライド: さくらスクリプト生成
 --- 親のbuild()でトークン取得＆リセット後、sakura_builderで変換
 --- @param self ShioriAct アクションオブジェクト
@@ -92,7 +98,7 @@ function SHIORI_ACT_IMPL.build(self)
     self.cue_marks = nil
 
     -- 台詞の印: 同じ再開の中では一度立てたら落とさない
-    local spoke = token ~= nil and BUILDER.speaks(token)
+    local spoke = speaks(frame, token)
     self._spoke = self._spoke or spoke
 
     if token == nil then

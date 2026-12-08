@@ -88,6 +88,7 @@ local specs = {
     "pillar_test",                        -- pasta.pillar 柱の引き方・値の読み方・名前の絞り込み・登録の口のテスト
     "talk_output_characterization_test",  -- 柱を書かない辞書のトークの出力（イベント・チェイントーク・中断・近道・時報・選択肢・時間切れ）の特性化テスト
     "play_state_test",                    -- pasta.play 走り方の状態・柱からの受け取り・区切る act の印・ID・口のテスト
+    "play_event_test",                    -- 演劇と設定の間のイベントのシーンの探し方・選ばれたシーンの続きのテスト
     -- 将来のテストスイートをここに追加
     -- "code_generator_test",
     -- "context_test",
