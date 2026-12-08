@@ -445,7 +445,7 @@ function PLAY.mode_for_restore(declared)
     return declared or PLAY.MODE.STAGE
 end
 
---- 頭出しの間かを聞く口（後の spec が登録する。真なら 1 本を捨てて先へ走る）
+--- 頭出しの間かを聞く口（真なら 1 本を捨てて先へ走る）
 ---@param fn fun(act: table, here: PlayHere, line: integer): boolean
 function PLAY.on_seek(fn)
     seek_receivers[#seek_receivers + 1] = fn

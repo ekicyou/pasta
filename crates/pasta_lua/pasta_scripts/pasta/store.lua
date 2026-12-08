@@ -91,7 +91,7 @@ STORE.auto_talk_paused = false
 --- @type table<string, CueValue>
 STORE.cue_state = {}
 
---- 再生の状態（pasta.play が書き、後の spec は読むだけ）。保存しない
+--- 再生の状態。保存しない
 --- @type table
 STORE.play = { mode = "トーク", line = 0, seq = 0 }
 

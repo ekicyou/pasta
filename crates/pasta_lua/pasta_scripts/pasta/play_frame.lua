@@ -275,7 +275,7 @@ function FRAME.reshow(wait, req)
     return script, unit.frame
 end
 
---- 戻る時の 1 本目（字も \x も無く、末尾で raise を打つ）。中身は後の spec が渡す
+--- 戻る時の 1 本目（字も \x も無く、末尾で raise を打つ）。中身は呼び手が渡す
 ---@param act table
 ---@param tokens table[] 積むトークン
 ---@param here PlayHere
