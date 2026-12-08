@@ -171,7 +171,7 @@ areka へ返す形: `\![parallel,1]\p[0]\s[12]\_w[200]\s[10]\_w[200]\s[12]\![par
 
 - **話者の名前は、この spec へ移した**（開発者の承認）。取り決めでは、話者の名前は areka への `\![play,speaker,名前]` だけで、SSP へ出す形は「決めていない」（フェーズ 2）。SSP の形を作る `novel-talk-flow` が出す物は無いので、話者の名前の出力（名前の出どころ・1 本の中の置き場・既定）は、この spec の要件で扱う。
 - 出す所は `novel-talk-flow` の 1 本の枠の頭の口（後の spec が中身を足せる口）か、1 本の末尾の差し替えの口かを、この spec の設計で選ぶ。取り決めの並び順は「アクターごとの状態 → 話者の名前 → 字」（`book/src/reference/baseware-contract.md` の「さくらスクリプト 1 本の形」）。
-- 参照: `.kiro/specs/novel-talk-flow/requirements.md` の仮定 A-12 と Requirement 14。
+- 参照: `.kiro/specs/completed/novel-talk-flow/requirements.md` の仮定 A-12 と Requirement 14。
 
 ## 申し送り（novel-talk-flow の用語表より、2026-12-08）
 
