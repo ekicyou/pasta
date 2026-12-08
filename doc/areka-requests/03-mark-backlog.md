@@ -46,7 +46,7 @@
 
 - `\![play,clearlog]` を受けると、ベースウェアはバックログの行を全部消す。
 - `\![play,unmark]` を受けると、ベースウェアはバックログの行を残したまま、全部の目印を外す。
-- 「目印の在る行は必ず戻れる」は SHIORI が保つ決まりである。ロードで控えを捨てた時など、戻れなくなった時は、SHIORI が `\![play,clearlog]` か `\![play,unmark]` を打つ。
+- 「目印の在る行は必ず戻れる」は SHIORI が保つ決まりである。読込で控えを捨てた時など、戻れなくなった時は、SHIORI が `\![play,clearlog]` か `\![play,unmark]` を打つ。
 
 ### さくらスクリプト 1 本の形
 
@@ -65,7 +65,7 @@
 
 | イベント | 送る時 | Reference | 決まりの節 |
 | -------- | ------ | --------- | ---------- |
-| 続きの命令に書いた名前 | 押された時・ミリ秒が過ぎた時 | 命令の r0・r1・… を Reference0 から | [続き・早送り・高速再生](https://ekicyou.github.io/pasta/reference/baseware-contract.html#続き早送り高速再生) |
+| 続きの命令に書いた名前 | 押された時・ミリ秒が過ぎた時 | 命令の r0・r1・… を Reference0 から | [続き・進める・既読スキップ](https://ekicyou.github.io/pasta/reference/baseware-contract.html#続き進める既読スキップ) |
 | 目印に書いた名前 | 目印の付いた行が選ばれた時 | 目印の r0・r1・… を Reference0 から | [目印とバックログ](https://ekicyou.github.io/pasta/reference/baseware-contract.html#目印とバックログ) |
 | 正典の `\![raise,…]` に書いた名前 | 正典のまま | 正典のまま | [出し直し](https://ekicyou.github.io/pasta/reference/baseware-contract.html#出し直し) |
 | `OnMouseClick` ほかマウスのイベント | 待っている間を含め、当たり判定の在る絵が押された時 | 正典のまま（Reference3＝スコープの番号・Reference4＝当たり判定の名前）。ウィンドウモードの中は[マウスのイベントの表](https://ekicyou.github.io/pasta/reference/baseware-contract.html#マウスのイベント) | [待ちの間のクリックと入力](https://ekicyou.github.io/pasta/reference/baseware-contract.html#待ちの間のクリックと入力)・[ウィンドウモード](https://ekicyou.github.io/pasta/reference/baseware-contract.html#ウィンドウモード) |
@@ -78,7 +78,7 @@
 
 ### ウィンドウモード
 
-- `\![play,stage,0]` を受けると、ベースウェアは窓を閉じ、隠す前の位置と絵でシェルとバルーンを戻す。残る命令の値・走っている転換と並走・バックログの目印は、[残る命令の表](https://ekicyou.github.io/pasta/reference/baseware-contract.html#残る命令の表)の「ウィンドウモードを出る時」の列のとおりにする。
+- `\![play,stage,0]` を受けると、ベースウェアは窓を閉じ、隠す前の位置と絵でシェルとバルーンを戻す。残る命令の値・走っている転換とパラレル・バックログの目印は、[残る命令の表](https://ekicyou.github.io/pasta/reference/baseware-contract.html#残る命令の表)の「ウィンドウモードを出る時」の列のとおりにする。
 
 ## 追記先ごとの依頼
 

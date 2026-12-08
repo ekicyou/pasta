@@ -5,7 +5,7 @@
 | 束 | 依頼書 | 取り決めの版 | areka の brief・spec の名前 | 状態 |
 | --- | --- | --- | --- | --- |
 | 01 再生の制御 | [01-playback-control.md](01-playback-control.md) | 1 | `talk-fast-forward`・`sakura-time-directives`・`sakura-raise-directive` | 受けた |
-| 02 並走 | [02-parallel.md](02-parallel.md) | 1 | `parallel-visual-script` | 受けた |
+| 02 パラレル | [02-parallel.md](02-parallel.md) | 1 | `parallel-visual-script` | 受けた |
 | 03 目印とバックログ | [03-mark-backlog.md](03-mark-backlog.md) | 1 | `backlog-canon-store`・`backlog-marks-rollback`・`backlog-viewer` | 受けた |
 | 04 音 | [04-sound.md](04-sound.md) | 1 | `sound-canon-tags`・`sound-fade-directive` | 受けた |
 | 05 舞台 | [05-stage.md](05-stage.md) | 1 | `shell-multi-compose`・`fullscreen-consent`・`ghost-material-metadata`・`play-package` | 受けた |

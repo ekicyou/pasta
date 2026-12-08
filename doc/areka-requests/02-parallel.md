@@ -1,9 +1,9 @@
-# 依頼 02: 並走
+# 依頼 02: パラレル
 
 | 項目 | 値 |
 | ---- | -- |
 | 取り決めの版 | 1 |
-| 見る章の節 | [言葉と名前の決まり](https://ekicyou.github.io/pasta/reference/baseware-contract.html#言葉と名前の決まり)・[命令の表](https://ekicyou.github.io/pasta/reference/baseware-contract.html#命令の表)・[フェーズ](https://ekicyou.github.io/pasta/reference/baseware-contract.html#フェーズ)・[版の表と取り決めを変える手順](https://ekicyou.github.io/pasta/reference/baseware-contract.html#版の表と取り決めを変える手順)・[並走](https://ekicyou.github.io/pasta/reference/baseware-contract.html#並走)・[続き・早送り・高速再生](https://ekicyou.github.io/pasta/reference/baseware-contract.html#続き早送り高速再生)（高速再生の間の並走の区間） |
+| 見る章の節 | [言葉と名前の決まり](https://ekicyou.github.io/pasta/reference/baseware-contract.html#言葉と名前の決まり)・[命令の表](https://ekicyou.github.io/pasta/reference/baseware-contract.html#命令の表)・[フェーズ](https://ekicyou.github.io/pasta/reference/baseware-contract.html#フェーズ)・[版の表と取り決めを変える手順](https://ekicyou.github.io/pasta/reference/baseware-contract.html#版の表と取り決めを変える手順)・[パラレル](https://ekicyou.github.io/pasta/reference/baseware-contract.html#パラレル)・[続き・進める・既読スキップ](https://ekicyou.github.io/pasta/reference/baseware-contract.html#続き進める既読スキップ)（既読スキップモードの間のパラレルの区間） |
 | 章のファイル | book/src/reference/baseware-contract.md |
 | 0.7.0 に要るか | 要る |
 | フェーズ | 3 の前半 |
@@ -20,12 +20,12 @@
 
 | 用途 | 形 | フェーズ | 決まりの節 |
 | ---- | -- | -------- | ---------- |
-| 早送り | `\![play,fastforward]` | 3 の前半 | [続き・早送り・高速再生](https://ekicyou.github.io/pasta/reference/baseware-contract.html#続き早送り高速再生) |
-| 高速再生の入切 | `\![play,fastmode,1]`・`\![play,fastmode,0]` | 3 の前半 | [続き・早送り・高速再生](https://ekicyou.github.io/pasta/reference/baseware-contract.html#続き早送り高速再生) |
-| 並走（1 本まるごと） | 1 本の先頭の `\![parallel]` | 3 の前半 | [並走](https://ekicyou.github.io/pasta/reference/baseware-contract.html#並走) |
-| 並走（区間） | `\![parallel,1]`〜`\![parallel,0]` | 3 の前半 | [並走](https://ekicyou.github.io/pasta/reference/baseware-contract.html#並走) |
+| 進める命令 | `\![play,fastforward]` | 3 の前半 | [続き・進める・既読スキップ](https://ekicyou.github.io/pasta/reference/baseware-contract.html#続き進める既読スキップ) |
+| 既読スキップモードの入切 | `\![play,fastmode,1]`・`\![play,fastmode,0]` | 3 の前半 | [続き・進める・既読スキップ](https://ekicyou.github.io/pasta/reference/baseware-contract.html#続き進める既読スキップ) |
+| パラレル（1 本まるごと） | 1 本の先頭の `\![parallel]` | 3 の前半 | [パラレル](https://ekicyou.github.io/pasta/reference/baseware-contract.html#パラレル) |
+| パラレル（区間） | `\![parallel,1]`〜`\![parallel,0]` | 3 の前半 | [パラレル](https://ekicyou.github.io/pasta/reference/baseware-contract.html#パラレル) |
 
-### 並走
+### パラレル
 
 綴り:
 
@@ -35,36 +35,36 @@
 - 区間が入れ子になった時、ベースウェアは入れ子を効かせずに記録する。
 - 閉じる印に着くと、ベースウェアはスコープを開く印の前の値へ戻す。
 
-並走の流れに書ける物と、読み捨てられる物は次の表のとおりである。
+パラレルの流れに書ける物と、読み捨てられる物は次の表のとおりである。
 
-| 並走の流れに | 物 |
+| パラレルの流れに | 物 |
 | ------------ | -- |
-| 書ける | 見た目（サーフェス・着せ替え・アニメーション。正典の `\i[ID]` を含む）・位置・重ね順・大きさ・透明度・切り抜き・音・待ち・早送り・高速再生の入切 |
-| 読み捨てて記録する | 字・選択肢・正典の `\x`・`\_q`・`\__v`・`\![set,choicetimeout,…]`・`\![set,balloontimeout,…]`・`nouserbreakmode`・続きの命令・目印・出し直しの印・話者の名前・ウィンドウモードの命令・並び・字を受ける印・転換（どの種類も。並走で書けるようにするかは後続の spec で再検討） |
+| 書ける | 見た目（サーフェス・着せ替え・アニメーション。正典の `\i[ID]` を含む）・位置・重ね順・大きさ・透明度・切り抜き・音・待ち・進める命令・既読スキップモードの入切 |
+| 読み捨てて記録する | 字・選択肢・正典の `\x`・`\_q`・`\__v`・`\![set,choicetimeout,…]`・`\![set,balloontimeout,…]`・`nouserbreakmode`・続きの命令・目印・出し直しの印・話者の名前・ウィンドウモードの命令・並び・字を受ける印・転換（どの種類も。パラレルで書けるようにするかは後続の spec で再検討） |
 
 当て方と終わり方:
 
-- ベースウェアは並走の命令と主の流れの命令を、届いた順にそのまま当てる。勝ち負けは作らない。
-- 並走は自分の末尾まで走って終わる。クリックの早送りは並走に効かない。
-- 出し直しの頭とウィンドウモードを出る時の並走の扱いは、[残る命令の表](https://ekicyou.github.io/pasta/reference/baseware-contract.html#残る命令の表)の `parallel` の行にある。
+- ベースウェアはパラレルの命令と主の流れの命令を、届いた順にそのまま当てる。勝ち負けは作らない。
+- パラレルは自分の末尾まで走って終わる。クリックで進めても、パラレルには効かない。
+- 出し直しの頭とウィンドウモードを出る時のパラレルの扱いは、[残る命令の表](https://ekicyou.github.io/pasta/reference/baseware-contract.html#残る命令の表)の `parallel` の行にある。
 - 続きの命令の返事として、先頭に `\![parallel]` の在る 1 本が届いたら、話はそこで終わる。
-- 選ばれるのを待つ間も、並走は走り続ける。
+- 選ばれるのを待つ間も、パラレルは走り続ける。
 
-絵を押した時の返事に、並走の 1 本そのものを返す例を示す。
+絵を押した時の返事に、パラレルの 1 本そのものを返す例を示す。
 
 ```text
 \![parallel]\![play,fastforward]
 ```
 
-### 続き・早送り・高速再生
+### 続き・進める・既読スキップ
 
-- 高速再生が入っている間、主の 1 本の中の並走の区間も、待ちを飛ばして一度に配る。先頭に並走の印の在る 1 本は速く進めない。
+- 既読スキップモードが入っている間、主の 1 本の中のパラレルの区間も、待ちを飛ばして一度に配る。先頭に `\![parallel]` の在る 1 本は速く進めない。
 
 ## 追記先ごとの依頼
 
 | areka の spec | 足してほしいこと | 取りやめること |
 | ------------- | ---------------- | -------------- |
-| `parallel-visual-script` | 並走の印（1 本まるごと・区間）、並走の流れに書ける物と読み捨てる物、当て方と終わり方、高速再生が入っている間の並走の区間の配り方、出し直しの頭とウィンドウモードを出る時に並走を止めること | 引数なしの `\![parallel]` を効かせない前提 |
+| `parallel-visual-script` | パラレルの印（1 本まるごと・区間）、パラレルの流れに書ける物と読み捨てる物、当て方と終わり方、既読スキップモードが入っている間のパラレルの区間の配り方、出し直しの頭とウィンドウモードを出る時にパラレルを止めること | 引数なしの `\![parallel]` を効かせない前提 |
 
 ## 返事のお願い
 
