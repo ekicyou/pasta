@@ -98,6 +98,7 @@ flowchart TB
 
 - `.github/workflows/build.yml` — job `build` の matrix に arm64 の行を足し、arm64 のビルドの step を足し、テストの 2 つの step と既存のビルドの step を arm64 の行から外す。
 - `.kiro/steering/tech.md` — 「CI/CD」の `build.yml` の DLL ビルドの行とアーティファクトの行を、3 行の並びに直す。
+- `doc/TEST_COVERAGE.md` — 「6. CI/CD テスト環境」のビルドの表を 3 行の並びに直す。
 
 新しいファイルは作らない。
 
@@ -108,7 +109,7 @@ flowchart TB
 | Arm64MatrixRow | `build.yml` job `build` の `matrix.include` | arm64 の行を i686・x64 と同じ並びに足す | 1.1, 1.2, 1.7 |
 | Arm64BuildStep | `build.yml` job `build` の新しい step | 開発者の環境をこの step の中だけで作り、release の `pasta_shiori` をビルドする | 1.2, 1.3, 1.4 |
 | Arm64StepGuards | `build.yml` job `build` の既存 3 step の `if:` | arm64 の行でテストと素のビルドを走らせない | 1.4, 1.5, 1.6 |
-| SteeringCiNote | `tech.md` の「CI/CD」 | 3 行の並びと、arm64 はビルドだけであることを書く | 2.1 |
+| SteeringCiNote | `tech.md` の「CI/CD」・`doc/TEST_COVERAGE.md` の 6 節 | 3 行の並びと、arm64 はビルドだけであることを書く | 2.1, 2.2 |
 
 ### Arm64MatrixRow
 
@@ -156,7 +157,7 @@ flowchart TB
 | Run FFI tests with LongPathsEnabled=0 | `if: matrix.arch != 'arm64'` | 同上 |
 
 - `Clippy`・`Install shiori4-testhost`・`SHIORI/4 v3 round trip` は既に `if: matrix.arch == 'x64'` なので、arm64 の行では動かない。変えない。
-- `Upload artifact` は条件を付けずに残す。arm64 の行は artifact `pasta-dll-arm64`（7 日）を上げる。`pasta-dll-*` を受け取る job は無いので、ほかに影響しない（仮定。`research.md` の 9.3 の問い 1）。
+- `Upload artifact` は条件を付けずに残す。arm64 の行も x64 と同じく artifact `pasta-dll-arm64`（7 日）を上げる。`pasta-dll-*` を受け取る job は `build.yml`・`release.yml` のどちらにも無い（受け取るのは `pasta-recipe-zips`・`release-assets` だけ）ので、関門の実行の中でも名前はぶつからない。
 - i686・x64 の行では、3 つの条件はどれも真なので、step の並びと中身は今のままになる（1.5）。
 
 ### SteeringCiNote
@@ -165,6 +166,8 @@ flowchart TB
 
 - DLL ビルド: 「マトリックスビルド: x86（`i686-pc-windows-msvc`）＋ x64（`x86_64-pc-windows-msvc`）＋ arm64（`aarch64-pc-windows-msvc`）。arm64 の行は x64 のランナーからのクロスで、vcvarsall `x64_arm64` をそのビルドの step の中だけで当て（LuaJIT の `msvcbuild.bat` が要る）、ビルドだけでテストを走らせない。x64 の行で `shiori4-testhost` による版 3 の 1 往復」
 - アーティファクト: `pasta-dll-x86`, `pasta-dll-x64`, `pasta-dll-arm64`（7 日間保持）
+
+あわせて、`doc/TEST_COVERAGE.md` の「6. CI/CD テスト環境」の「ビルドマトリックス」の表に arm64 の行（テスト実行は「ビルドのみ」、アーティファクトは `pasta-dll-arm64`）を足す。同じ表の x86 の行の「ビルドのみ」は古い（x86 の行もテストを走らせている）ので、x64 と同じ書き方に直す。上の「GitHub Actions ワークフロー」の表の説明も「x86/x64/arm64 DLL ビルド・テスト」にする。
 
 ## Requirements Traceability
 
@@ -178,6 +181,7 @@ flowchart TB
 | 1.6 | arm64 の行はテストを走らせない | Arm64StepGuards | arm64 の実行の記録で、テストの 2 step が skipped |
 | 1.7 | 手動の起動でタグ無しに動く | Arm64MatrixRow | `gh workflow run build.yml --ref <ブランチ>` の実行が `build-arm64` を含んで緑 |
 | 2.1 | `tech.md` に 3 行とビルドだけを書く | SteeringCiNote | `tech.md` の差分 |
+| 2.2 | `TEST_COVERAGE.md` の表を 3 行に | SteeringCiNote | `doc/TEST_COVERAGE.md` の差分 |
 
 ## Error Handling
 
@@ -189,7 +193,7 @@ flowchart TB
 
 ## Testing Strategy
 
-- **手元（実装の前）**: x64 の開発機の `cmd` で、Arm64BuildStep と同じ手順（vswhere → `call vcvarsall.bat x64_arm64` → `cargo build --release --target aarch64-pc-windows-msvc -p pasta_shiori`）が通ることを確かめる（1.2・1.3）。
+- **手元（実装の前）**: x64 の開発機で、Arm64BuildStep の `run:` をそのまま `.cmd` のファイルに写し、`cmd /D /E:ON /V:OFF /C`（Actions の `shell: cmd` と同じ形）で走らせて通ることを確かめる（1.2・1.3）。2026-12-08 の設計の話し合いの前に、一度通した（vswhere が VS 18 Community を返し、vcvarsall `x64_arm64` の中で `cargo build` が成功）。実装の後に、確定した `run:` でもう一度通す。
 - **CI（完成の証拠）**: 作業のブランチで `gh workflow run build.yml --ref <ブランチ>` を起こし、次を実行の記録で確かめる。
   - `build-arm64` が成功し、`Build pasta_shiori (arm64)` が走り、`Build pasta_shiori`・`Run tests`・`Run FFI tests with LongPathsEnabled=0` が skipped（1.1・1.2・1.6・1.7）。
   - `build-x86`・`build-x64` が成功し、step の並びが今と同じ（clippy・版 3 の 1 往復は x64 で走る）（1.4・1.5）。

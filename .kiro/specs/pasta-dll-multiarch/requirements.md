@@ -63,3 +63,4 @@ main の CI（`.github/workflows/build.yml`）は、push・PR のたびに i686 
 #### Acceptance Criteria
 
 1. The steering の `tech.md` shall main の CI のビルドの並びが i686・x64・arm64 の 3 行であることと、arm64 の行はビルドだけでテストを走らせないことを書く。
+2. The `doc/TEST_COVERAGE.md` の CI のビルドの表 shall 同じ 3 行の並びと、行ごとのテストの有無を、今の main の CI のとおりに書く。
