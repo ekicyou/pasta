@@ -23,6 +23,7 @@
 --- @field co_preempt table<thread, true> 開発者が指名した再生（シーン再生）のコルーチンの印
 --- @field cue_state table<string, CueValue> 残る命令の確定した値（セッション常駐・非永続）
 --- @field choice_timeout ChoiceTimeoutMemo|nil 選択肢の時間切れの飛び先（pasta.choice_timeout だけが書く・非永続）
+--- @field play table 再生の状態（走り方・今のシーン・N 行目・待っている 1 本・取っておいた演劇・ID の通し番号。非永続）
 local STORE = {}
 
 --- アクターキャッシュ（名前→アクター）
@@ -90,6 +91,10 @@ STORE.auto_talk_paused = false
 --- @type table<string, CueValue>
 STORE.cue_state = {}
 
+--- 再生の状態（pasta.play が書き、後の spec は読むだけ）。保存しない
+--- @type table
+STORE.play = { mode = "トーク", line = 0, seq = 0 }
+
 --- 全データをリセット
 --- @return nil
 function STORE.reset()
@@ -111,6 +116,7 @@ function STORE.reset()
     STORE.co_preempt = setmetatable({}, { __mode = "k" })
     STORE.cue_state = {}
     STORE.choice_timeout = nil
+    STORE.play = { mode = "トーク", line = 0, seq = 0 }
 end
 
 -- @pasta_config は Rust 組み込みモジュールのため例外扱い（循環参照回避ポリシーの例外）
