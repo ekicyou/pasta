@@ -87,7 +87,7 @@ ACT は、シーン関数が第 1 引数で受け取るオブジェクトであ�
 
 `SHIORI_ACT.new(actors, req)` は `ACT.new(actors)` で作った表に、`_spot_newlines`・`_choice_newlines`・`_after_choice_newlines`・`_line_newlines`（`pasta.config` から読む `[ghost]` の `spot_newlines`・`choice_newlines`・`after_choice_newlines`・`line_newlines`。既定は 1.5・1.5・1.0・0.0）と `req`（SHIORI のリクエストの表）を足し、メタテーブルを `SHIORI_ACT_IMPL` に付け替える。`act.req` のフィールドは [act.req](shiori-events.md#actreq) が正である。
 
-`ACT.new` が作らず、後から付くフィールドが 2 つある。`cue_marks` は `act:cue` が `！時間で次へ` の印を残すときに作り、SHIORI 用の `build` が読んで `nil` に戻す。`cue_instant` はランタイムのモジュールが書かないフィールドで、`false` なら SHIORI 用の `build` が瞬間の命令を出さない（[ト書きの出力](https://ekicyou.github.io/pasta/internals/talk-output.html#ト書きの出力)）。
+`ACT.new` が作らず、後から付くフィールドが 2 つある。`cue_marks` は `act:cue` が `！クリック待ち` の印を残すときに作り、SHIORI 用の `build` が読んで `nil` に戻す。`cue_instant` はランタイムのモジュールが書かないフィールドで、`false` なら SHIORI 用の `build` が瞬間の命令を出さない（[ト書きの出力](https://ekicyou.github.io/pasta/internals/talk-output.html#ト書きの出力)）。
 
 シーンのコルーチンに渡った ACT は、そのコルーチンが終わるまで使われ続ける（[再開のループ](https://ekicyou.github.io/pasta/internals/execution-model.html#再開のループresume_until_valid)）。Call で呼んだ先のシーン関数も同じ ACT を受け取るため、`var` と `token` は呼び出しの連鎖の全体で共有される。
 

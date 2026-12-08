@@ -112,7 +112,7 @@ ACT のメソッドは、さくらスクリプトに依存しない表を `act.t
 | `choice_timeout` | `ms`・`target`・`scope` | `act:choice_timeout(ミリ秒, 飛び先)`。`target` は時間切れの飛び先（無ければ `nil`）、`scope` は積んだ時点の `current_scene.__global_name__` |
 | `spot` | `actor`・`spot` | `act:set_spot(名前, 番号)`。`act.actors` に無い名前なら積まない |
 | `clear_spot` | — | `act:clear_spot()` |
-| `cue` | `def`・`target`・`args`・`force` | `act:cue(名前, 対象, 引数, refs)`（`pasta.cue` の `CUE.push`）。`def` は名前から引いた定義（タグの頭の並び・残る命令か）、`args` は文字列にした引数。値が引けない・決まりに合わないなら積まない。`！時間で次へ` は積まず、`act.cue_marks` に印を残す。`force` は `CUE.push_actor_state` が積む、同じ値でも出す印 |
+| `cue` | `def`・`target`・`args`・`force` | `act:cue(名前, 対象, 引数, refs)`（`pasta.cue` の `CUE.push`）。`def` は名前から引いた定義（タグの頭の並び・残る命令か）、`args` は文字列にした引数。値が引けない・決まりに合わないなら積まない。`！クリック待ち` は積まず、`act.cue_marks` に印を残す。`force` は `CUE.push_actor_state` が積む、同じ値でも出す印 |
 
 `seams` は行の頭の継ぎ目の位置（テキストのバイト位置の配列。無ければ `nil`）で、[同じ話し手の行の改行](#同じ話し手の行の改行) と [行末の待ち](#行末の待ち) に使う。`act:line()` はトークンを積まない。
 
@@ -396,7 +396,7 @@ actor_spots   さくら = 0、うにゅう = 1        config.spot_newlines = 1.5
 - その位置より前に着いた着地と、前の 1 本から持ち越した着地（位置は先頭）を差し込む。アクション行が無い 1 本では差し込まず、着地を持ち越す。
 - 間にアクション行を挟まない続きの着地の中では、同じ名前の柱は最後に着いた着地の物だけを残す。
 - トークンは、`act.token` を一時の表に差し替えて `CUE.push`（登録された柱は受け手）で作り、着いた位置へ差し込む。受け手を呼ぶ間は `_call_depth` を 1 増やすので、受け手がシーンを呼んでも着かない。
-- `SHIORI_ACT_IMPL.build` は `cue_marks` を `ACT_IMPL.build` の後で読むので、柱の `時間で次へ` も同じ 1 本に効く。
+- `SHIORI_ACT_IMPL.build` は `cue_marks` を `ACT_IMPL.build` の後で読むので、柱の `クリック待ち` も同じ 1 本に効く。
 
 **確定と取り消し**: `SHIORI_ACT_IMPL.build` は、頭で `PILLAR.mark()` を取り、返す文字列が決まった後に `PILLAR.stage(self, script, mark)` で、この組み立てで差し込んだ着地にその文字列を結ぶ。空の文字列と `nil` は結ばない。チェイントークの割り込みが差し替えた時の、その act 自身の着地も結ばない。要求の出口の `PILLAR.commit_returned(req, response)`（`CUE_STATE.commit_returned` の次）が、着地を次のとおり決める。
 

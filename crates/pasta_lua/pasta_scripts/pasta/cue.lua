@@ -40,8 +40,8 @@ CUE.KNOWN = {
         rule = "区分（曲・効果音・声）と 0〜100 の数" },
     ["待つ"] = { remain = false, target = "none", args = { kind = "millis" },
         rule = "0 以上の数 1 個" },
-    ["時間で次へ"] = { remain = false, target = "none", args = { kind = "millis" },
-        rule = "0 以上の数 1 個" },
+    ["クリック待ち"] = { remain = false, target = "none", args = { kind = "millis_opt" },
+        rule = "0 以上の数 0 個か 1 個" },
     ["位置"] = { remain = true, target = "actor", args = { kind = "numbers", counts = { 0, 2 } },
         rule = "数 0 個か 2 個" },
     ["重ね順"] = { remain = true, target = "actor", args = { kind = "numbers", counts = { 0, 1 } },
@@ -141,6 +141,9 @@ local ARGS_OK = {
     end,
     millis = function(_, a, n)
         return n == 1 and number_in(a[1], NON_NEGATIVE)
+    end,
+    millis_opt = function(_, a, n)
+        return n == 0 or (n == 1 and number_in(a[1], NON_NEGATIVE))
     end,
     numbers = function(rule, a, n)
         return one_of_count(rule.counts, n) and all(a, n, function(v) return number_in(v, rule.range) end)
@@ -256,9 +259,15 @@ function CUE.push(act, name, target, argv, refs)
     local values = resolve_args(act, name, target, argv, refs, n)
     if values == nil or not fits_rule(act, def, target, values, n) then return act end
 
-    if def.known == "時間で次へ" then
-        act.cue_marks = act.cue_marks or {}
-        act.cue_marks.next_ms = tonumber(values[1])
+    if def.known == "クリック待ち" then
+        local marks = act.cue_marks or {}
+        act.cue_marks = marks
+        if n == 0 then
+            marks.click_only = true
+        else
+            marks.next_ms = tonumber(values[1])
+            marks.next_ms_at = #act.token + 1
+        end
         return act
     end
 

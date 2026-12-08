@@ -71,7 +71,7 @@ end
 function SHIORI_ACT_IMPL.build(self)
     local mark = PILLAR.mark()
     local token = ACT.IMPL.build(self)
-    -- 柱の時間で次へは素の組み立ての中で印を立てるので、組み立ての後で読む
+    -- 柱のクリック待ちは素の組み立ての中で印を立てるので、組み立ての後で読む
     local marks = self.cue_marks
     self.cue_marks = nil
 
