@@ -241,6 +241,11 @@ function M.dispatch(act)
         return nil
     end
 
+    -- 演劇と設定の間も止める。＞自動トーク再開はこの門を開けない。
+    if require("pasta.play").stepping_now() then
+        return nil
+    end
+
     local hour_result = M.check_hour(act)
     if hour_result then
         return hour_result

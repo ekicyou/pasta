@@ -686,3 +686,57 @@ describe("待っている 1 本の出し直し", function()
         end)
     end)
 end)
+
+describe("演劇と設定の間の自動のおしゃべり", function()
+    local GLOBAL = require("pasta.global")
+    local BASE = 1702648800
+    local HOUR = 3600
+
+    local function act_at(unix)
+        return { token = {}, req = { id = "OnSecondChange", status = "idle", date = { unix = unix, hour = 15 } } }
+    end
+
+    local function ready()
+        DISPATCHER._set_scene_executor(function(event_name)
+            return coroutine.create(function() return event_name end)
+        end)
+        DISPATCHER.dispatch(act_at(BASE))
+        DISPATCHER.dispatch(act_at(BASE))
+    end
+
+    for _, mode in ipairs({ "演劇", "設定" }) do
+        test(mode .. "の間は時報もランダムトークも出ず、トークへ戻れば出る", function()
+            with_env(function()
+                ready()
+                STORE.play.mode = mode
+                expect(DISPATCHER.dispatch(act_at(BASE + HOUR))):toBe(nil)
+                expect(DISPATCHER.dispatch(act_at(BASE + HOUR + 600))):toBe(nil)
+                STORE.play.mode = "トーク"
+                expect(type(DISPATCHER.dispatch(act_at(BASE + HOUR + 601)))):toBe("thread")
+            end)
+        end)
+    end
+
+    test("演劇の間は続きのタイマーも出ず、続きは捨てない", function()
+        with_env(function()
+            ready()
+            local co = coroutine.create(function() end)
+            STORE.co_scene = co
+            STORE.play.mode = "演劇"
+            expect(DISPATCHER.dispatch(act_at(BASE + 600))):toBe(nil)
+            expect(STORE.co_scene):toBe(co)
+        end)
+    end)
+
+    test("＞自動トーク再開は止めの印を解くが、演劇の間は出ないまま", function()
+        with_env(function()
+            ready()
+            GLOBAL.pause_auto_talk(nil)
+            STORE.play.mode = "演劇"
+            GLOBAL.resume_auto_talk(act_at(BASE + 10))
+            expect(STORE.auto_talk_paused):toBe(false)
+            expect(DISPATCHER.dispatch(act_at(BASE + HOUR))):toBe(nil)
+            expect(DISPATCHER.dispatch(act_at(BASE + HOUR + 600))):toBe(nil)
+        end)
+    end)
+end)
