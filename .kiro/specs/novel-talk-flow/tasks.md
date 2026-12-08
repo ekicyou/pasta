@@ -174,7 +174,7 @@
   - _Requirements: 12.5, 12.6, 13.1_
 
 - [ ] 4. 端から端の確認と、マニュアル
-- [ ] 4.1 辞書から SHIORI の応答までの端から端のテストを書く
+- [x] 4.1 辞書から SHIORI の応答までの端から端のテストを書く
   - 設計の冒頭の表（第一章の 2 回）を SHIORI の要求で再現する
   - 設定から `＞演劇再開`・既読スキップと既読・遅れた `OnPlayNext` の捨て方を 1 本ずつ通す
   - 特性化テストが通ったままで、トークの出力が変わっていないことを合わせて確かめる
@@ -211,3 +211,4 @@
 - 3.2: 待ちに `raw`（組み立て済みのまとまりの列）と `next_ms`（末尾に使った時間。引数の無い印は nil）を持たせる。出し直しは `FRAME.reshow(wait, req)` が `_play_tokens` で組み、決め直さない。戻る時の 1 本は `FRAME.return_script(act, tokens, here, line)`。出し直しの確定は未読扱いで、演劇のクリック待ちなら既読スキップモードを切にする（3.5 で動きを確かめる）
 - 3.4: 演劇中断の控えは `act._play_held_op` → 1 本の `held_op` → 枠 → 確定で `STORE.play.held`。演劇が待っていない時の `＞演劇再開` は `PLAY.stage_return` で要求の出口に必ず確定する（`act._stage_resume` は演劇が待っていた時だけ。置くと `after_drive` が設定の続きを捨てる）。状態を戻すのは `CUE_STATE.returned` の時だけ（`restore_actor`・新設 `restore_cues`）。使い方の誤りは新設 `FAILURE.LABEL.MISUSE`（17 種目。3.5 も使う・4.2 で runtime-failures.md とスキル references の一覧に足す）
 - 3.5: モードは `save["クリック待ちモード"]`・`save["クリック待ち時間"]`・`save["既読スキップモード"]` に直接置く（`＄＊` で読める）。読み込みでクリック待ちモードは無ければ `"クリック"`、既読スキップモードは nil。既定値が save に入るので変数の書き出しにも出る。`クリック` に時間を付けた呼び出しは使い方の誤り。一致テストの除外は無くなった
+- 4.1: 端から端は `crates/pasta_lua/tests/novel_talk_flow_e2e_test.rs`（`common` の `#[ctor]` で PASTA_DEBUG 中和）。応答は行末の自動の待ち `\_w[950]` 入りの全文で比べ、ID は連番で見る。設定→`＞演劇再開` は 設定の 1 本 → OnPlayNext で演劇の出し直し（新しい ID）→ OnPlayNext で続き
