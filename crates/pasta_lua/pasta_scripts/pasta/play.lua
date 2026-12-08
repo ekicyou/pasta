@@ -119,8 +119,38 @@ local function split_marks(marks, k)
     return replay(front, 0), replay(rear, k)
 end
 
+local function save() return require("pasta.save") end
+
+local READ_SKIP_MODE = "既読スキップモード"
+
+-- 書いた名前で数えるので、同名のシーンは同じ鍵になる
+local function read_key(here)
+    if here == nil or here.scene_name == nil then return nil end
+    if here.local_scene_name then return here.scene_name .. "・" .. here.local_scene_name end
+    return here.scene_name
+end
+
+local function is_read(here, line)
+    local key, read = read_key(here), save().pasta_read
+    return key ~= nil and read ~= nil and read[key] ~= nil and read[key][tostring(line)] == true
+end
+
+local function mark_read(here, line)
+    local key = read_key(here)
+    if key == nil then return end
+    local s = save()
+    s.pasta_read = s.pasta_read or {}
+    s.pasta_read[key] = s.pasta_read[key] or {}
+    s.pasta_read[key][tostring(line)] = true
+end
+
 local function unit_of(p, kind, action)
-    return { mode = p.mode, here = p.here, line = p.line, kind = kind, action = action }
+    local unit = { mode = p.mode, here = p.here, line = p.line, kind = kind, action = action }
+    if p.mode == PLAY.MODE.STAGE then
+        unit.read = is_read(p.here, p.line)
+        if unit.read and save()[READ_SKIP_MODE] == "入" then unit.form = "read_skip" end
+    end
+    return unit
 end
 
 local function build_unit(act, unit)
@@ -266,6 +296,11 @@ local function confirm(req, unit)
             line = unit.line,
             mode = unit.mode,
         }
+    end
+    if unit.mode == PLAY.MODE.STAGE and unit.kind == "click" then mark_read(unit.here, unit.line) end
+    if unit.kind == "choice" or (unit.kind == "click" and unit.mode == PLAY.MODE.STAGE and not unit.read) then
+        local s = save()
+        if s[READ_SKIP_MODE] == "入" then s[READ_SKIP_MODE] = "切" end
     end
     if unit.mode == PLAY.MODE.TALK and before ~= PLAY.MODE.TALK then
         play.held = nil

@@ -13,6 +13,7 @@
 ---@field next_ms number|nil    `！クリック待ち（ミリ秒）` かオートの時間
 ---@field here PlayHere|nil
 ---@field line integer|nil      N 行目
+---@field read boolean|nil      組む前に既読だったか（演劇だけ）
 ---@field head string[]         頭に足す字（on_head の受け手が足す）
 
 local FRAME = {}
@@ -81,7 +82,7 @@ local function next_ms(act, marks)
 end
 
 --- 組み立ての前: 枠を決め、組み立ての設定（no_wait・cue_instant）を変える。
---- 枠の元は PLAY が組み立ての直前に置く act._play_unit（mode・here・line、省ける kind = "none"・form・action）で、
+--- 枠の元は PLAY が組み立ての直前に置く act._play_unit（mode・here・line、省ける kind = "none"・form・action・read）で、
 --- 1 回の組み立てで使い切る。置かれていない組み立て（get_property の一時の列など）には枠を付けない
 ---@param act table
 ---@param config table BUILDER.build に渡す設定
@@ -98,6 +99,7 @@ function FRAME.open(act, config, tokens)
         action = unit.action ~= false,
         here = unit.here,
         line = unit.line,
+        read = unit.read,
         head = {},
     }
     if frame.mode == TALK or unit.kind == "none" then return frame end

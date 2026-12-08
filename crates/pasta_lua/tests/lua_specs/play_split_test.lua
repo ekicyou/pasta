@@ -606,3 +606,129 @@ describe("pasta.play - 控えと確定", function()
         STORE.co_scene = nil
     end)
 end)
+
+describe("pasta.play - 既読と既読スキップ", function()
+    local CUE_STATE = require("pasta.cue_state")
+    local SAVE = require("pasta.save")
+    local REQ = { method = "get", id = "OnTest" }
+    local MODE = "既読スキップモード"
+
+    local function exit(script)
+        local response = "SHIORI/3.0 200 OK\r\nCharset: UTF-8\r\nValue: " .. script .. "\r\n\r\n"
+        CUE_STATE.commit_returned(REQ, response)
+        PILLAR.commit_returned(REQ, response)
+        PLAY.commit_returned(REQ, response)
+    end
+
+    -- 1 本ずつ返して確定しながら、終わりまで走らせる
+    local function play_all(fn)
+        local act = SHIORI_ACT.new({})
+        PLAY.drive(act)
+        local co = SCENE.wrap(fn)
+        local outs = {}
+        local ok, v = coroutine.resume(co, act)
+        while true do
+            if not ok then error(v, 0) end
+            if v ~= nil then
+                outs[#outs + 1] = v
+                exit(v)
+            end
+            if coroutine.status(co) == "dead" then break end
+            ok, v = coroutine.resume(co)
+        end
+        return outs
+    end
+
+    -- 登録名 reg・書いた名前 written・ローカル（local_key と書いた名前）のシーン
+    local function scene(reg, written, mode, body, local_key, local_name)
+        local SCN = SCENE.create_global_table(reg)
+        local key = local_key or "__start__"
+        local fn = function(act)
+            act:init_scene(SCN, written, local_name, key, {}, nil)
+            return body(act)
+        end
+        SCENE.register(reg, key, fn)
+        SCENE.set_attrs(SCN, "__start__", { { key = "再生モード", value = mode } })
+        return fn
+    end
+
+    local function two_lines(act)
+        say(act, SAKURA, "あ。")
+        say(act, UNYU, "う。")
+    end
+
+    local function read_case(name, fn)
+        case(name, function()
+            SAVE.pasta_read = nil
+            SAVE[MODE] = nil
+            local ok, err = pcall(fn)
+            SAVE.pasta_read = nil
+            SAVE[MODE] = nil
+            if not ok then error(err, 0) end
+        end)
+    end
+
+    read_case("演劇のクリック待ちを返すと既読に印し、2 回目の同じ行は既読スキップの形になる", function()
+        local fn = scene("ply25_既_1", "ply25_既", "演劇", two_lines)
+        local first = play_all(fn)
+        expect(first[1]):toBe("\\p[0]あ。" .. tail(1))
+        expect(SAVE.pasta_read["ply25_既"]):toEqual({ ["1"] = true, ["2"] = true })
+        SAVE[MODE] = "入"
+        local again = play_all(fn)
+        expect(again):toEqual({
+            "\\_q\\p[0]あ。\\![raise,OnPlayNext,3]\\e",
+            "\\_q\\p[1]う。\\![raise,OnPlayNext,4]\\e",
+        })
+        expect(SAVE[MODE]):toBe("入")
+    end)
+
+    read_case("既読スキップモードが切なら、既読でもふつうの形", function()
+        local fn = scene("ply25_切_1", "ply25_切", "演劇", two_lines)
+        play_all(fn)
+        local again = play_all(fn)
+        expect(again[1]):toBe("\\p[0]あ。" .. tail(3))
+    end)
+
+    read_case("未読の 1 本はふつうの形で、確定で既読スキップモードを切にする", function()
+        local fn = scene("ply25_未_1", "ply25_未", "演劇", two_lines)
+        SAVE.pasta_read = { ["ply25_未"] = { ["1"] = true } }
+        SAVE[MODE] = "入"
+        local outs = play_all(fn)
+        expect(outs[1]):toBe("\\_q\\p[0]あ。\\![raise,OnPlayNext,1]\\e")
+        expect(outs[2]):toBe("\\p[1]う。" .. tail(2))
+        expect(SAVE[MODE]):toBe("切")
+        expect(SAVE.pasta_read["ply25_未"]["2"]):toBe(true)
+    end)
+
+    read_case("選択肢を待つ 1 本はふつうの形で、確定で既読スキップモードを切にし、既読にしない", function()
+        local fn = scene("ply25_選_1", "ply25_選", "演劇", function(act)
+            say(act, SAKURA, "どっち？")
+            act:choice("はい", "Yes")
+        end)
+        SAVE.pasta_read = { ["ply25_選"] = { ["1"] = true } }
+        SAVE[MODE] = "入"
+        local outs = play_all(fn)
+        expect(outs[1]:find("\\_q", 1, true)):toBeNil()
+        expect(SAVE[MODE]):toBe("切")
+        expect(SAVE.pasta_read["ply25_選"]):toEqual({ ["1"] = true })
+    end)
+
+    read_case("設定の 1 本は既読スキップにも既読にもしない", function()
+        local fn = scene("ply25_設_1", "ply25_設", "設定", two_lines)
+        SAVE.pasta_read = { ["ply25_設"] = { ["1"] = true } }
+        SAVE[MODE] = "入"
+        local outs = play_all(fn)
+        expect(outs[1]:find("\\_q", 1, true)):toBeNil()
+        expect(SAVE.pasta_read["ply25_設"]):toEqual({ ["1"] = true })
+        expect(SAVE[MODE]):toBe("入")
+    end)
+
+    read_case("同名のシーンは同じ書いた名前で数え、ローカルは ・ で続けた名前で数える", function()
+        play_all(scene("ply25_同_1", "ply25_同", "演劇", two_lines))
+        SAVE[MODE] = "入"
+        local outs = play_all(scene("ply25_同_2", "ply25_同", "演劇", two_lines))
+        expect(outs[1]:sub(1, 3)):toBe("\\_q")
+        play_all(scene("ply25_局_1", "ply25_局", "演劇", two_lines, "ply25_局_1_ロ_1", "ロ"))
+        expect(SAVE.pasta_read["ply25_局・ロ"]):toEqual({ ["1"] = true, ["2"] = true })
+    end)
+end)
