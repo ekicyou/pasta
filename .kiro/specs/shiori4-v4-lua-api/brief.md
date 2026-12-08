@@ -130,7 +130,7 @@
 - **ノベルとの関係**: 働きの上で、ノベルの spec に依らない。Downstream の「ノベルの演出で表示の終わりを待つ書き方を使う spec」も無い（骨子は、1 本ずつ返して、ベースウェアが待つ形）。ファイルは共有するので、同じウェーブには置かない（下）。
 - **触るファイル**: 前回のまま（`shiori/act.lua`・新しい `shiori/event/host_complete.lua`・`event/init.lua` の読み込みの 1 行・要れば `callback.lua`・DSL から呼ぶ関数・`builtins.rs`・Lua のテスト・マニュアルの `lua/*.md`・`internals/shiori.md`・`internals/execution-model.md`）。1,000 行に近いものは無い。
 - **規模**: 11〜13 のまま。
-- **先に要るもの**: 働きの上では `shiori4-v4-host`（未着手）と、実機の areka v0.2.0。ファイルの重なり（未完了）: `cue-command-runtime`・`novel-talk-flow`・`novel-checkpoint-rollback`（`shiori/act.lua`）、`novel-talk-flow`・`novel-checkpoint-rollback`（`event/init.lua`・`callback.lua`）、`cue-command-runtime`・`novel-talk-flow`・`novel-save-slots`（`builtins.rs`）。前回の `shell-element-click` は `novel-talk-flow` に入った。
+- **先に要るもの**: 働きの上では `shiori4-v4-host`（未着手）と、実機の areka v0.2.0。ファイルの重なり（未完了）: `cue-command-runtime`・`novel-talk-flow`・`novel-checkpoint-rollback`（`shiori/act.lua`）、`novel-talk-flow`・`novel-checkpoint-rollback`（`event/init.lua`・`callback.lua`）、`cue-command-runtime`・`novel-talk-flow`・`novel-checkpoint-rollback` の件 2（旧 `novel-save-slots`）（`builtins.rs`）。前回の `shell-element-click` は `novel-talk-flow` に入った。
 - **種別**: 機能（版 4 の作者向けの口。開発者の方針）。
 - **要件定義のモデル**: Opus に替える（2026-11-20 に厳しく測り直した）。(i) は弱い: SEND・NOTIFY・待つ書き方は公開の口だが、上に乗る spec は無い（ノベルは版 4 を使わない）。(ii) も満たさない: 待ちの時の流れには、今の `get_property` と待ちの表 `CALLBACK.pending`（時間切れの掃除・チェイントークの続きとは別に持つ）という前例があり、Approach が既に「その上に乗せる」と決めている。議題 4・5 の割り込みと時間切れは、この前例に揃える案を推奨にできる。深い所（下回りの口の名前と形・版 4 の印）は、先に `shiori4-v4-host` の要件（Opus）が決める。
 - **分割の案**: 不要。
