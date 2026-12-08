@@ -166,7 +166,7 @@ crates/pasta_lua/tests/
 | `crates/pasta_lua/pasta_scripts/pasta/cue.lua` | `！時間で次へ` の印に `cue_marks.next_ms_at = #act.token + 1` を 1 行 |
 | `crates/pasta_lua/pasta_scripts/pasta/store.lua` | `STORE.play` の欄と、リセットで初めに戻す行 |
 | `crates/pasta_lua/pasta_scripts/pasta/shiori/act.lua` | `build` の中で `FRAME.open`（`BUILDER.build` の前）と `FRAME.close`（`CUE.finish_built` の後・`PILLAR.stage` の前）。割り込みの印と素のトークンの差し替え |
-| `crates/pasta_lua/pasta_scripts/pasta/shiori/event/init.lua` | `require`。`EVENT.fire` の頭で `PLAY_EVENT.observe(req)`。`no_entry` を `SCENE.co_exec(...) or PLAY_EVENT.fallback(act)` に。`drive` で `PLAY.drive(target)`・失敗で `PLAY.abort(scene_act)`・最後に `PLAY.after_drive(scene_act)`。`run_interrupt_scene` に印を付け、印と素のトークンも返す |
+| `crates/pasta_lua/pasta_scripts/pasta/shiori/event/init.lua` | `require`。`EVENT.fire` の頭で `PLAY_EVENT.observe(req)`。`no_entry` を `SCENE.co_exec(...) or PLAY_EVENT.fallback(act)` に。`drive` で `PLAY.drive(target)`・失敗で `PLAY.abort(scene_act)`・最後に `PLAY.after_drive(scene_act)`。`run_interrupt_scene` に印を付け、印と素のトークンも返す。区切りの間は、その探し方を `SCENE.co_exec_event_exact` に替え、選ばれた中断のコルーチンを続きに置く |
 | `crates/pasta_lua/pasta_scripts/pasta/shiori/event/mouse.lua` | 近道と 9 段目を `SCENE.co_exec_event_exact`・`SCENE.co_exec` に。誰も拾わなければ `PLAY_EVENT.fallback(act)` |
 | `crates/pasta_lua/pasta_scripts/pasta/shiori/event/second_change.lua` | `dispatcher.dispatch` の後に `PLAY_EVENT.reshow(act)` |
 | `crates/pasta_lua/pasta_scripts/pasta/shiori/event/virtual_dispatcher.lua` | 門の条件に `PLAY.stepping_now()` を足す（雑談・時報・続き・スリープ明けの予約） |
@@ -178,7 +178,8 @@ crates/pasta_lua/tests/
 | `crates/pasta_lua/src/sakura_script/mod.rs` | `talk_to_script` の 5 つ目の省ける表 `{ no_wait = true }` |
 | `crates/pasta_check/src/validate/report.rs`・`transpile_rules.rs`・`builtins.rs` | `FindingKind::TranspileInvalidPlayMode`（`transpile-invalid-play-mode`）・`GLOBAL_NAMES` を 16 から 22 へ |
 | `crates/pasta_check/tests/validate_parity_test.rs` | 再生モードの値の誤りの一致 |
-| `crates/pasta_lua/src/code_gen/` のテスト・`crates/pasta_lua/tests/fixtures/sample.generated.lua` | `act:line(true)` の期待 |
+| 生成の期待（継続行を含む入力） | `act:line(true)` の期待: `crates/pasta_lua/src/code_gen/` の `element_gen_tests.rs`・`scope_gen_tests.rs`、insta のスナップショット（`r7_1_off_path__*` ほか、継続行を含む物）、`tests/fixtures/sample.expected.lua`・`sample.generated.lua`、`tests/transpiler/cue_command_codegen_test.rs`、`tests/choice_condition_timeout_e2e_test.rs` |
+| `crates/pasta_lua/tests/lua_specs/cue_test.lua` | `cue_marks` を表ごと比べる期待（391 行）に `next_ms_at` を足す |
 | `book/src/grammar/block-structure.md` | 柱の節に `＆再生モード`。場面の名前の前方一致に 1 行 |
 | `book/src/lua/shiori-events.md` | `OnPlayNext`・進める・出し直し・門の既定。`REG` のハンドラが絞り込みの外であること。`＊OnClose` の書き方 |
 | `book/src/internals/talk-output.md` | 区切りと枠・高速再生・既読 |
@@ -521,12 +522,14 @@ return PLAY
 **区切りの決まり（`PLAY.line`）**
 
 1. 継続行（`continued`）か、区切らない act なら何もしない。
-2. 前のアクション行の 1 本（`act._play_pending`）が在り、その走り方が演劇か設定で、その行に待たない印が無ければ、切る。
+2. 前のアクション行の 1 本（`act._play_pending`）が在り、その持ち物の走り方（`_play_pending.mode`）が演劇か設定で、その行に待たない印が無ければ、切る。
 3. 切る所 `k` は、列の最後の中身のトークン（`talk`・`sakura_script`・アクター付きの `raw_script`・`choice`・`choice_timeout`・`surface`・`wait`・`newline`・`clear`）の位置。`k` より後ろ（ト書き・スポット・柱の着地）は後ろの列へ移す。
 4. 後ろの列の着地を `PILLAR.cut(act, k)` で外し、前の列を `act:build()` で組む。組んだ後に `PILLAR.rejoin` で後ろの列へ結び直す。`next_ms_at` が `k` より後ろなら、印も後ろへ移す。
 5. 早回しの口が真を返せば、組んだ 1 本を捨て、行の番号だけを進め、止まらずに次へ（14.6）。
 6. 偽なら `coroutine.yield(script)` で止まる。再開の値が表なら `act._resume_req` を控える（`ACT_IMPL.yield` と同じ）。
-7. 新しいアクション行を `act._play_pending = { mode = act._play_mode, at = #act.token + 1 }` で始める。
+7. 新しいアクション行を `act._play_pending = { mode = act._play_mode, here = act._play_here, line = act._play_line + 1, at = #act.token + 1 }` で始め、`act._play_line` を 1 進める。
+
+- 1 本の枠（走り方・今のシーン・行の番号）と確定は、`act` でなく、その 1 本の持ち物（`_play_pending`）から読む。最後の行の `＞` で次のシーンへ着くと、仮の知らせが `act._play_mode`・`_play_here`・`_play_line` を次のシーンの物に替える。前の 1 本が切られるのはその後なので、act から読むと前の 1 本に次のシーンの値が付く。
 
 **シーンの終わり（`PLAY.finish`）**
 
@@ -561,11 +564,21 @@ return PLAY
 1. `STORE.play.here` が在れば、そのグローバルのローカルを `SCENE.search(name, here.global, act, how)` で探す。絞らない（7.2）。
 2. 無ければ `SCENE.search(name, nil, act, how, true)` でグローバルを探す。`staged` で演劇か設定のシーンだけに絞る。
 3. 条件（`＆＄ｒ４＝「ドア」` など）は、今と同じ `act.var`・`act.save` で見る（7.5）。
-4. Lua の `GLOBAL` の関数と act のメソッドは見ない（仮定 B-4）。
+4. Lua の `GLOBAL` の関数と act のメソッドは、今の段の順のまま、シーンの段の後ろで見る（絞らない。7.12 の「Lua は絞り込みの外」にそろえる。B-4）。
 
 **区切る act の印（`PLAY.drive`）**
 
 - `act._play_driven = true` と、`act._play_mode = act._play_mode or STORE.play.mode` を置く。
+- `get_property` が列を一時の表に替えている間に組んだ 1 本には、枠を付けない（`FRAME.open` は `act.token` が本の列でなければ nil を返す）。
+
+**中断のシーン（演劇と設定の間）**
+
+- `run_interrupt_scene` の探し方を、区切りの間の決まりにそろえる（`SCENE.co_exec_event_exact` を通し、走り方で絞る。7.3）。トーク用の `＊チェイントーク中断` は、演劇と設定の間は選ばれない。
+- `＆再生モード` を書いた中断のシーンが選ばれたときは、ほかのシーンと同じに区切る（15.5）。最初の 1 本を返し、中断のシーンのコルーチンを続き（`STORE.co_scene`）に置く。アクション行の 1 本を返した中断のシーンが、今のシーンになる。トークの走り方では、今のまま（最初の 1 本を返して残りを捨てる）。
+
+**柱の受け手の登録**
+
+- `PLAY.on_mode_arrive` は、`play.lua` の読み込みで `PILLAR.on_arrive` に登録する。`PILLAR._reset()`（テストの準備だけが呼ぶ）の後は、テストが `PLAY._register()` を呼び直す。
 
 ##### State Management
 
@@ -664,14 +677,15 @@ return FRAME
 | -- | -- | ------------------- |
 | 演劇・クリック待ち | なし | `\x\![raise,OnPlayNext,ID]` |
 | 時間付き（印かオート） | なし | `\![timerraise,ms,1,OnPlayNext,ID]\x\![timerraise,0,1,OnPlayNext]\![raise,OnPlayNext,ID]` |
-| 設定・クリック待ち | `\__v[disable]` | 演劇と同じ（時間付きも同じ） |
-| 選択肢待ち | 設定なら `\__v[disable]` | なし |
-| 待たない 1 本 | 設定なら `\__v[disable]` | なし |
+| 設定・クリック待ち | `\__v[disable]` | `\__v` で閉じてから、演劇と同じ（時間付きも同じ） |
+| 選択肢待ち | 設定なら `\__v[disable]` | 設定なら `\__v` |
+| 待たない 1 本 | 設定なら `\__v[disable]` | 設定なら `\__v` |
 | 高速（演劇のクリック待ち） | `\_q` | `\![raise,OnPlayNext,ID]` |
 | 出し直し | `\_q\__v[disable]` と外見の全部書き | もとと同じ種類の末尾（新しい ID） |
 | 戻る時の 1 本目 | なし | `\![raise,OnPlayNext,ID]` |
 
 - 高速と出し直しは、`config.no_wait = true` と `config.cue_instant = false` で組む（9.3・13.2）。
+- 出し直しの 1 本も `PLAY.stage` で控え、出口の `PLAY.commit_returned` で新しい ID を `wait.id` に確定する（確定しないと、次の `OnPlayNext` が遅れた物として捨てられる）。
 - 割り込みの 1 本は、中断の act の `cue_marks` を使う（12.7）。
 
 ### SHIORI
@@ -748,7 +762,7 @@ GLOBAL["高速再生"] = GLOBAL.play_fast
 
 ```rust
 // Lua の口: SEARCH:search_scene(name, global, var, save, how, staged)
-//           SEARCH:search_scene_exact(name, local, staged)
+//           SEARCH:search_scene_exact(name, global, var, save, staged)   -- 今の 4 つの後ろに足す
 // staged が真で、グローバルを探すときだけ、条件の述語に重ねる:
 //   cond(scene) && matches!(scene_types::scene_play_mode(&scene.attributes), Some("演劇" | "設定"))
 ```
@@ -854,14 +868,16 @@ STORE.play = { mode = "トーク", line = 0, seq = 0 }
 | B-1 | 演劇再開は、物語の外見の写しを戻してから全部書き、物語のシーンの柱を `PILLAR.apply` で打ち直す。11.4 の「何も戻さず」は変数の話、11.9 の「画面を全部書き直す」は外見の写しを戻す話と読んだ | PLAY_EVENT |
 | B-2 | 高速再生の値は `save.pasta_play_fast` に置き、読み込みで消す（`＄＊` で読めて、保存はされない） | Data Models |
 | B-3 | 組み込みの名前は `演劇再開`／`play_resume`・`オート`／`play_auto`・`高速再生`／`play_fast`。ローカルシーンに同じ前方の名前があると、そちらが先に選ばれうる（今の組み込みと同じ弱み） | PLAY_EVENT |
-| B-4 | 区切りの間のイベントの探し方では、Lua の `GLOBAL` の関数と act のメソッドを見ない（作者の Lua は `REG` で書く） | PLAY |
+| B-4 | 区切りの間のイベントの探し方でも、Lua の `GLOBAL` の関数と act のメソッドは今の段の順で見る（絞らない）。**確定**（初めの下書きの「見ない」は、7.12 の「Lua は絞り込みの外」と食い違うので改めた） | PLAY |
 | B-5 | 設定でない時の `＞演劇再開` の表記は、今の失敗の種類（使い方の誤り）に「演劇再開は設定の間だけ」を添えた物 | Error Handling |
 | B-6 | 行の番号は、アクション行を持つ 1 本だけを数える。出し直しは新しい ID を使う | PLAY・FRAME |
 | B-7 | 既読は行ごとの集合で持つ | Data Models |
-| B-8 | 中断のシーンは、演劇の間も最初の 1 本だけを返し、残りは今のまま捨てる | 入口の数行 |
+| B-8 | 演劇と設定の間の中断のシーンは、走り方で絞って探し、選ばれたらほかのシーンと同じに区切って、残りを続きに置く。**確定**（初めの下書きの「最初の 1 本だけ返して残りを捨てる」は、要件 7.3・15.5 と食い違うので改めた。トークでは今のまま） | 入口の数行・PLAY |
 | B-9 | 進めるキーは、Reference0 の `return`・`enter`・`space` か、Reference1 の `13`・`32` | PLAY_EVENT |
 
 ### リスク
+
+- タスクの見積もりは 19 で、上限 20 に 1 つしか余らない。生成の期待の直し（スナップショットの数）で増えて 20 を超えたら、brief の決めたとおり、オート・高速再生・既読を切り出す。
 
 - `\__v[disable]` の区間の閉じ方と、`OnKeyPress` のキーの名前は、実機の SSP で確かめる。
 - 柱の受け手を登録すると、柱の無いシーンにも着地の控えが作られる。差し込まれる字は無いが、特性化テストで出力が変わらないことを確かめる。
