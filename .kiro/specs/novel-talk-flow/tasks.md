@@ -126,7 +126,7 @@
   - _Requirements: 7.10, 12.7, 15.5_
 
 - [ ] 3. SHIORI の受け口と、設定の走り方
-- [ ] 3.1 続きのイベント・進める・入力の観察を受ける
+- [x] 3.1 続きのイベント・進める・入力の観察を受ける
   - 作者が書かなくても `OnPlayNext` を受け、ID が合うクリック待ちだけ再開する。違う ID・待ちが無い・選択肢待ちでは何も返さない
   - どのシーンも拾わなかった左クリックと Enter・スペースのキーで進める。ほかのキーとトークでは何も返さない
   - 拾ったシーンが何も出さずに終わったら、待ちをそのままにする
@@ -207,3 +207,4 @@
 - 2.5: 既読は `save.pasta_read[書いた名前(・ローカル)][tostring(N)] = true`。判定は `unit_of` で組む前に `unit.read` に置き、FRAME が枠の `read` へ写す。設定の 1 本では既読スキップモードを切にしない
 - 2.6: 区切りの間は `SCENE.co_exec` が `PLAY.event_scene(act, name, "event")` へ、近道は `SCENE.co_exec_event_exact` へ回る。設計の `local_name` 引数は呼ぶ所が無いので置いていない（2.7 で要れば足す）。`run_interrupt_scene` はまだ絞らない `co_exec_exact` のまま（2.7）。区切りの間は `speaks(frame, token)` が `frame.action` で台詞を判定し、`_on_speech` もこれに従う
 - 2.7: 中断は `SCENE.co_exec_event_exact(iact, "チェイントーク中断")` で探し、区切りの間は `PLAY.drive(iact)`。残りは `act._interrupt_co` を経て `STORE.co_scene` へ。差し替えは `FRAME.open` の前で、`cue_marks` と `_play_unit` を中断のものにする（トークでも割り込まれた側の印は捨てる）
+- 3.1: 受け口は `pasta/shiori/event/play.lua`（PLAY_EVENT: `observe`・`advance`・既定の `REG.OnPlayNext`）。進めるは `EVENT.no_entry` の `SCENE.co_exec(...) or PLAY_EVENT.advance(act)` だけから（mouse.lua に `OnMouseClick`・`OnKeyPress` の既定は無い）。形 advance は続きの act の `_play_advance` を `FRAME.open` が写す

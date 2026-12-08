@@ -14,6 +14,7 @@
 ---@field here PlayHere|nil
 ---@field line integer|nil      N 行目
 ---@field read boolean|nil      組む前に既読だったか（演劇だけ）
+---@field advance boolean|nil   進めた続きの最初の 1 本か（形 advance を足す）
 ---@field head string[]         頭に足す字（on_head の受け手が足す）
 
 local FRAME = {}
@@ -100,8 +101,10 @@ function FRAME.open(act, config, tokens)
         here = unit.here,
         line = unit.line,
         read = unit.read,
+        advance = act._play_advance,
         head = {},
     }
+    act._play_advance = nil
     if frame.mode == TALK or unit.kind == "none" then return frame end
     if has_choice(tokens) then
         frame.kind = "choice"
@@ -146,6 +149,10 @@ function FRAME.close(act, frame, script)
         if not ok then warn("FRAME.close - head receiver failed: " .. tostring(err)) end
     end
     local tail, head = FRAME.form(frame.form == "read_skip" and "read_skip" or "tail", frame)
+    if frame.advance then
+        local t, h = FRAME.form("advance", frame)
+        head, tail = h .. head, tail .. t
+    end
     local at = script:match("^.*()\\e") or #script + 1
     return head .. table.concat(frame.head) .. script:sub(1, at - 1) .. tail .. script:sub(at)
 end

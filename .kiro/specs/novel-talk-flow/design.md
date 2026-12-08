@@ -170,7 +170,7 @@ crates/pasta_lua/tests/
 | `crates/pasta_lua/pasta_scripts/pasta/store.lua` | `STORE.play` の欄と、リセットで初めに戻す行 |
 | `crates/pasta_lua/pasta_scripts/pasta/shiori/act.lua` | `build` の中で `FRAME.open`（`BUILDER.build` の前）と `FRAME.close`（`CUE.finish_built` の後・`PILLAR.stage` の前）。割り込みの印と素のトークンの差し替え。注釈の `時間で次へ` を `クリック待ち` に |
 | `crates/pasta_lua/pasta_scripts/pasta/shiori/event/init.lua` | `require`。`EVENT.fire` の頭で `PLAY_EVENT.observe(req)`。`no_entry` を `SCENE.co_exec(...) or PLAY_EVENT.advance(act)` に。`drive` で `PLAY.drive(target)`・失敗で `PLAY.abort(scene_act)`・最後に `PLAY.after_drive(scene_act)`。`run_interrupt_scene` に印を付け、印と素のトークンも返す。区切りの間は、その探し方を `SCENE.co_exec_event_exact` に替え、選ばれた中断のコルーチンを続きに置く |
-| `crates/pasta_lua/pasta_scripts/pasta/shiori/event/mouse.lua` | 近道と 9 段目を `SCENE.co_exec_event_exact`・`SCENE.co_exec` に。誰も拾わなければ `PLAY_EVENT.advance(act)` |
+| `crates/pasta_lua/pasta_scripts/pasta/shiori/event/mouse.lua` | 近道と 9 段目を `SCENE.co_exec_event_exact`・`SCENE.co_exec` に（`OnMouseClick` の既定は無いので、進めるは `EVENT.no_entry` から） |
 | `crates/pasta_lua/pasta_scripts/pasta/shiori/event/second_change.lua` | `dispatcher.dispatch` の後に `PLAY_EVENT.reshow(act)` |
 | `crates/pasta_lua/pasta_scripts/pasta/shiori/event/virtual_dispatcher.lua` | 門の条件に `PLAY.stepping_now()` を足す（雑談・時報・続き・スリープ明けの予約） |
 | `crates/pasta_lua/pasta_scripts/pasta/shiori/entry.lua` | `PILLAR.commit_returned` の後に `PLAY.commit_returned(req, response)` |
@@ -714,7 +714,7 @@ return FRAME
 | イベント | 受け口 | 返す物 |
 | -------- | ------ | ------ |
 | `OnPlayNext`（Reference0＝ID） | `REG.OnPlayNext = REG.OnPlayNext or …`（`second_change.lua` と同じ作り） | ID が合うクリック待ちなら、待ちを消して `STORE.co_scene`。ほかは nil |
-| 拾わなかった `OnMouseClick`（Reference5＝"0"） | `PLAY_EVENT.advance(act)`（`mouse.lua` の最後と `EVENT.no_entry`） | クリック待ちなら、形 `advance` で待ちを消して続き。ほかは nil |
+| 拾わなかった `OnMouseClick`（Reference5＝"0"） | `PLAY_EVENT.advance(act)`（`EVENT.no_entry`） | クリック待ちなら、形 `advance` で待ちを消して続き。ほかは nil |
 | 拾わなかった `OnKeyPress`（Enter・スペース） | 同上 | 同上 |
 | `OnMouseClick`・`OnMouseDoubleClick`・`OnKeyPress` | `PLAY_EVENT.observe(req)`（`EVENT.fire` の頭） | 既読スキップモードを切にする（13.5） |
 | `OnChoiceSelect`・`OnChoiceTimeout` など選択肢のイベント | 同上 | 選択肢の待ちを消す（7.9） |
@@ -767,7 +767,7 @@ GLOBAL["既読スキップモード"] = GLOBAL.read_skip_mode
 | `shiori/act.lua` | `FRAME.open`・`FRAME.close`。割り込みで印と素のトークンを差し替える。区切りの間は `_spoke` を `frame.action` にする | 4・7.6・12.7 |
 | `sakura_builder.lua` | `config.no_wait` を `talk_to_script` へ | 9.3・13.2 |
 | `event/init.lua` | `observe`・`advance`・`PLAY.drive`・`PLAY.abort`・`PLAY.after_drive`・中断の act に印・`run_interrupt_scene` の戻り値 | 5・8・11.5・12.7・15.3・15.5 |
-| `mouse.lua` | `co_exec_event_exact`・最後に `advance` | 7.3・8.1 |
+| `mouse.lua` | `co_exec_event_exact` | 7.3 |
 | `second_change.lua` | `reshow` | 9.1 |
 | `virtual_dispatcher.lua` | 門に `PLAY.stepping_now()` | 10.1・10.2・10.4 |
 | `entry.lua` | `PLAY.commit_returned(req, response)` | 1.2・4.7 |

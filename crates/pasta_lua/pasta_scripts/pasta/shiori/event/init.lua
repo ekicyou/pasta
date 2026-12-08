@@ -80,6 +80,7 @@ local CALLBACK = require("pasta.shiori.event.callback")
 local STOP = require("pasta.shiori.stop")
 local CLOCK = require("pasta.shiori.clock")
 local BASEWARE = require("pasta.baseware")
+local PLAY_EVENT = require("pasta.shiori.event.play")
 
 -- デフォルトイベントハンドラをロード
 require("pasta.shiori.event.boot")
@@ -224,13 +225,14 @@ end
 
 --- デフォルトハンドラ（未登録イベント用）
 --- シーン関数をイベント名で検索し、見つかった場合はthreadを返す。
---- 見つからない場合はnilを返す（EVENT.fireでRES.no_content()に変換される）。
+--- 見つからなければ、拾わなかったクリックとキーで続きを進める（PLAY_EVENT.advance）。
+--- どちらも無ければnilを返す（EVENT.fireでRES.no_content()に変換される）。
 --- @param act ShioriAct actオブジェクト
 --- @return thread|nil シーンコルーチン、またはnil
 function EVENT.no_entry(act)
     -- 遅延ロードで循環参照回避
     local SCENE = require("pasta.scene")
-    return SCENE.co_exec(act, act.req.id, nil, nil)
+    return SCENE.co_exec(act, act.req.id, nil, nil) or PLAY_EVENT.advance(act)
 end
 
 --- シーンコルーチンを出力が得られるか終わるまで再開し、予約の消費と継続の更新までを行う
@@ -299,6 +301,7 @@ end
 --- @return string SHIORI レスポンス
 function EVENT.fire(req)
     BASEWARE.observe(req)
+    PLAY_EVENT.observe(req)
     local cb_response = CALLBACK.try_route(req)
     if cb_response then
         return cb_response

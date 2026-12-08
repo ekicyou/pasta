@@ -18,6 +18,7 @@ local RELOAD = {
     "pasta.shiori.event.mouse",
     "pasta.shiori.event.scene_play",
     "pasta.shiori.event.external_control",
+    "pasta.shiori.event.play",
     "pasta.shiori.event.virtual_dispatcher",
     "pasta.shiori.res",
     "pasta.shiori.stop",
@@ -377,6 +378,144 @@ describe("演劇の間の中断のシーン", function()
             expect(type(kept)):toBe("thread")
             request("OnPevQuiet")
             expect(STORE.co_scene):toBe(kept)
+        end)
+    end)
+end)
+
+describe("続きのイベントと進める", function()
+    local FRAME = require("pasta.play_frame")
+    local SAVE = require("pasta.save")
+
+    local function two_lines()
+        return scene("OnPevStart", "演劇", function(act)
+            say(act, "さくら", "一行目。")
+            say(act, "さくら", "二行目。")
+        end)
+    end
+
+    local function wait_id(res)
+        return res:match("OnPlayNext,(%d+)%]")
+    end
+
+    test("ID が合う OnPlayNext で続きを再開する", function()
+        with_env(function()
+            two_lines()
+            local id = wait_id(request("OnPevStart"))
+            expect(STORE.play.wait.id):toBe(id)
+            local res = request("OnPlayNext", { [0] = id })
+            expect(has(res, "二行目。")):toBe(true)
+            expect(has(res, "一行目。")):toBe(false)
+        end)
+    end)
+
+    test("違う ID の OnPlayNext は何も返さず、続きを進めない", function()
+        with_env(function()
+            two_lines()
+            local id = wait_id(request("OnPevStart"))
+            local co = STORE.co_scene
+            expect(request("OnPlayNext", { [0] = "999" })):toBe(NO_CONTENT)
+            expect(STORE.co_scene):toBe(co)
+            expect(STORE.play.wait.id):toBe(id)
+            expect(has(request("OnPlayNext", { [0] = id }), "二行目。")):toBe(true)
+        end)
+    end)
+
+    test("待ちが無い時と選択肢を待っている時の OnPlayNext は何も返さない", function()
+        with_env(function()
+            expect(request("OnPlayNext", { [0] = "1" })):toBe(NO_CONTENT)
+            two_lines()
+            request("OnPevStart")
+            local co = STORE.co_scene
+            STORE.play.wait = { id = "5", kind = "choice" }
+            expect(request("OnPlayNext", { [0] = "5" })):toBe(NO_CONTENT)
+            expect(STORE.co_scene):toBe(co)
+        end)
+    end)
+
+    test("拾わなかった左クリックで進め、ほかのボタンでは進めない", function()
+        with_env(function()
+            two_lines()
+            request("OnPevStart")
+            expect(request("OnMouseClick", { [5] = "1" })):toBe(NO_CONTENT)
+            expect(has(request("OnMouseClick", { [5] = "0" }), "二行目。")):toBe(true)
+        end)
+    end)
+
+    test("Enter とスペースのキーで進め、ほかのキーでは何も返さない", function()
+        with_env(function()
+            scene("OnPevStart", "演劇", function(act)
+                say(act, "さくら", "一行目。")
+                say(act, "さくら", "二行目。")
+                say(act, "さくら", "三行目。")
+            end)
+            request("OnPevStart")
+            expect(request("OnKeyPress", { [0] = "a", [1] = "65" })):toBe(NO_CONTENT)
+            expect(has(request("OnKeyPress", { [0] = "return", [1] = "13" }), "二行目。")):toBe(true)
+            expect(has(request("OnKeyPress", { [0] = "", [1] = "32" }), "三行目。")):toBe(true)
+        end)
+    end)
+
+    test("トークの間の拾わなかったクリックとキーは、続きが在っても何も返さない", function()
+        with_env(function()
+            local old = coroutine.create(function() coroutine.yield("x") end)
+            coroutine.resume(old)
+            STORE.co_scene = old
+            expect(request("OnMouseClick", { [5] = "0" })):toBe(NO_CONTENT)
+            expect(request("OnKeyPress", { [0] = "space", [1] = "32" })):toBe(NO_CONTENT)
+            expect(request("OnPlayNext", { [0] = "1" })):toBe(NO_CONTENT)
+            expect(STORE.co_scene):toBe(old)
+        end)
+    end)
+
+    test("クリックを拾ったシーンが何も出さなければ、待ちをそのままにする", function()
+        with_env(function()
+            local stage = two_lines()
+            local_scene(stage, "OnMouseClick", function() end)
+            local id = wait_id(request("OnPevStart"))
+            STORE.play.here = { global = stage, local_key = "__start__", scene_name = "OnPevStart" }
+            local co = STORE.co_scene
+            expect(request("OnMouseClick", { [5] = "0" })):toBe(NO_CONTENT)
+            expect(STORE.play.wait.id):toBe(id)
+            expect(STORE.co_scene):toBe(co)
+            expect(has(request("OnPlayNext", { [0] = id }), "二行目。")):toBe(true)
+        end)
+    end)
+
+    test("進めた 1 本には形 advance の頭と末尾が付く", function()
+        with_env(function()
+            FRAME.define_form("advance", function() return "<T>", "<H>" end)
+            local ok, err = pcall(function()
+                two_lines()
+                local id = wait_id(request("OnPevStart"))
+                local res = request("OnMouseClick", { [5] = "0" })
+                expect(has(res, "<H>")):toBe(true)
+                expect(has(res, "<T>\\e")):toBe(true)
+                expect(id ~= nil):toBe(true)
+            end)
+            FRAME._reset()
+            if not ok then error(err, 0) end
+        end)
+    end)
+
+    test("入力のイベントで既読スキップモードを切にする", function()
+        with_env(function()
+            for _, id in ipairs({ "OnMouseClick", "OnMouseDoubleClick", "OnKeyPress" }) do
+                SAVE["既読スキップモード"] = "入"
+                request(id, { [0] = "a", [4] = "", [5] = "1" })
+                expect(SAVE["既読スキップモード"]):toBe("切")
+            end
+            SAVE["既読スキップモード"] = nil
+        end)
+    end)
+
+    test("選択肢のイベントで選択肢の待ちを消し、クリック待ちは残す", function()
+        with_env(function()
+            STORE.play.wait = { id = "3", kind = "choice" }
+            request("OnChoiceTimeout", {})
+            expect(STORE.play.wait):toBeNil()
+            STORE.play.wait = { id = "4", kind = "click" }
+            request("OnChoiceSelectEx", { [0] = "x", [1] = "pev_none" })
+            expect(STORE.play.wait.id):toBe("4")
         end)
     end)
 end)
