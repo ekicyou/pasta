@@ -202,7 +202,7 @@ shiori4 の 0.1.0 が 2026-10-24 に出た（crates.io の `shiori4_abi`・`shio
 - **ノベルとの関係**: ノベルの骨子（2026-11-19）は SHIORI とさくらスクリプトのまま作り、areka はさくらスクリプトのプレイヤーのまま（2026-11-20 の決定）。版 4 に頼るノベルの spec は無い。この spec も、ノベルの spec に依らない。ノベルと同じ版に置く理由は無くなったので、版は単独で決められる。
 - **触るファイル**: 前回のまま（`actor/{instance,thread,mailbox,marshaling,lifecycle,teardown,module_ref}.rs`・`v3.rs` か隣の版 4 の口・`shiori.rs`・`lua_request.rs`・`util/parsers/`・`error.rs`・`res.lua`・`pasta_lua` の下回りの口・`build.yml`・`tests/shiori4_v3_entry_test.rs`）。1,000 行に近いものは無い。
 - **規模**: 14〜17 のまま。
-- **先に要るもの**: 働きの上では、実機の areka v0.2.0 だけ（前回のまま）。ファイルの重なり（未完了）: `pasta-dll-multiarch`（`build.yml`。arm64 の行や版 4 の 1 往復を足すとき）、`shiori-debug-toggle`（下回りの口を `pasta_lua` の `runtime/module_registry.rs`・`factory.rs` に足すなら。あちらはデバッグの判断の時期を動かす）。前回の `novel-checkpoint-rollback`・`novel-areka-contract`（`marshaling.rs`）は、どちらも 5 秒を引くだけで直さない（暫定設計）ので、重ならない。`novel-save-slots`（`actor/lifecycle.rs`）も外れた（あちらの暫定設計は `pasta_lua` の `runtime/lifecycle.rs` も触らない）。`novel-variable-scope` は閉じた。
+- **先に要るもの**: 働きの上では、実機の areka v0.2.0 だけ（前回のまま）。ファイルの重なり（未完了）: `pasta-dll-multiarch`（`build.yml`。arm64 の行や版 4 の 1 往復を足すとき）、`shiori-debug-toggle`（下回りの口を `pasta_lua` の `runtime/module_registry.rs`・`factory.rs` に足すなら。あちらはデバッグの判断の時期を動かす）。前回の `novel-checkpoint-rollback`・`novel-areka-contract`（`marshaling.rs`）は、どちらも 5 秒を引くだけで直さない（暫定設計）ので、重ならない。`novel-checkpoint-rollback` の件 2（旧 `novel-save-slots`）（`actor/lifecycle.rs`）も外れた（あちらの暫定設計は `pasta_lua` の `runtime/lifecycle.rs` も触らない）。`novel-variable-scope` は閉じた。
 - **種別**: 機能（版 4 に本格対応する。開発者の方針）。
 - **要件定義のモデル**: Opus のまま（スレッドと ABI の決まりは shiori4 の正本が決めていて、`req.version` を入口の印にする案も 1 つに絞れている）。
 - **分割の案**: 要らない（20 を超えるなら、中の表現の作り直しを先の spec に分ける。前のまま）。

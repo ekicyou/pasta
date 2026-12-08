@@ -106,7 +106,7 @@ areka へ返す形: `\![parallel,1]\p[0]\s[12]\_w[200]\s[10]\_w[200]\s[12]\![par
 ## Upstream / Downstream
 
 - **Upstream**: `cue-command-runtime`（ベースウェアの判定・タグへ直す所・残る命令と覚えた値・アクターに付く値の置き場）、`scene-stage-attributes`（着いた時の柱。転換が包む）、`novel-talk-flow`（1 本の枠・高速再生・進める・待たない印の読み取り）、`novel-areka-contract`（命令の名前と引数）。確かめるには、areka の実装（v0.3.0 より後）。
-- **Downstream**: 舞台の見本（別の spec。areka の実装の後）、`manual-novel-guide`（舞台の節）。
+- **Downstream**: 舞台の見本（別の spec。areka の実装の後）、`hello-novel-sample` の件 2（旧 `manual-novel-guide`）（舞台の節）。
 
 ## Existing Spec Touchpoints
 
@@ -124,7 +124,7 @@ areka へ返す形: `\![parallel,1]\p[0]\s[12]\_w[200]\s[10]\_w[200]\s[12]\![par
 
 - **触るファイル**: `cue-command-runtime` のタグへ直す所（暫定設計の `crates/pasta_lua/pasta_scripts/pasta/shiori/cue_builder.lua`）と覚えた値（暫定設計の `pasta/cue_state.lua`）、ベースウェアの判定（`pasta/areka/init.lua` か、`cue-command-runtime` が決める置き場）、`novel-talk-flow` の 1 本の枠（暫定設計の `pasta/play.lua`・`pasta/shiori/event/play.lua`）、並びの出力（アクター指定行。`crates/pasta_lua/pasta_scripts/pasta/act.lua` の `set_spot` の周りか、タグへ直す所）、スポットの座標を `pasta.toml` に置くなら `crates/pasta_lua/src/loader/config/`・`crates/pasta_check/src/validate/config.rs`・`report.rs`・`crates/pasta_check/tests/validate_parity_test.rs`、マニュアル（`book/src/reference/pasta-toml.md`・`book/src/internals/talk-output.md`・取り決めの章）、スキル references。テストは新しいファイルに置く。
 - **規模**: 11〜14（舞台 1、並び 1、転換 2、舞台の中の位置と重ね順など 1、スポットの座標の置き場と検査 2、続きの命令 1、高速再生の入切 1、早送りの並走の 1 本 1、並走の印の対 1、マニュアルとテスト 1〜2）。
-- **先に要るもの**: `cue-command-runtime`・`scene-stage-attributes`・`novel-talk-flow`（働きの上で要る。口に登録する）、`novel-areka-contract`（名前）。確かめるには、areka の実装。ファイルの重なり: 上の 3 本の新しいファイル（3 本が入った後に置くので、ぶつからない）、`novel-backlog-rollback`・`novel-save-slots`（`loader/config/`・`validate/config.rs` を触るなら）。
+- **先に要るもの**: `cue-command-runtime`・`scene-stage-attributes`・`novel-talk-flow`（働きの上で要る。口に登録する）、`novel-areka-contract`（名前）。確かめるには、areka の実装。ファイルの重なり: 上の 3 本の新しいファイル（3 本が入った後に置くので、ぶつからない）、`novel-backlog-rollback`・`novel-checkpoint-rollback` の件 2（旧 `novel-save-slots`）（`loader/config/`・`validate/config.rs` を触るなら）。
 - **フェーズ**: 3 の前半（areka。最低限）。
 - **種別**: 機能（areka へ出す形が無い）。開発者の目標（同じ台本を SSP でも areka でも動かす）と、2026-11-20 の areka の側の決定から。
 - **要件定義のモデル**: Opus（決まりは決まった。残るのは、取り決めで決まる名前の写しと、置き場の選び方）。

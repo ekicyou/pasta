@@ -49,7 +49,7 @@
 ## Scope
 
 - **In**: 目印の出力（`novel-talk-flow` の枠の頭の口に登録する。演劇の待つ 1 本だけ）。控えの列（新しい方から決まった数）と、数の設定（`pasta.toml` の読み込みと `pasta_check validate` の検査）。巻き戻しのイベントの受け口。選ばれた目印より後の控えを捨てること。控えの無い行を選ばれた時の扱い。控えを全部捨てた後に、バックログを空にする合図を出すか（取り決めで決まれば）。テスト、マニュアル、スキル references の再生成。
-- **Out**: 1 本ごとの控え・早回し・2 本返す・スロット変数の口・控えを全部捨てる時の判定・着せ替えの 0（`novel-checkpoint-rollback`）。1 本の枠・再生位置・ID の系列（`novel-talk-flow`）。セーブとロード（`novel-save-slots`）。バックログの一覧と画面（ベースウェア）。目印と巻き戻しのイベントの名前（`novel-areka-contract`）。
+- **Out**: 1 本ごとの控え・早回し・2 本返す・スロット変数の口・控えを全部捨てる時の判定・着せ替えの 0（`novel-checkpoint-rollback`）。1 本の枠・再生位置・ID の系列（`novel-talk-flow`）。セーブとロード（`novel-checkpoint-rollback` の件 2（旧 `novel-save-slots`））。バックログの一覧と画面（ベースウェア）。目印と巻き戻しのイベントの名前（`novel-areka-contract`）。
 
 ## Boundary Candidates
 
@@ -67,12 +67,12 @@
 ## Upstream / Downstream
 
 - **Upstream**: `novel-checkpoint-rollback`（控えと、戻る仕組み）、`novel-areka-contract`（目印・巻き戻しのイベント・出し直しの印・バックログを空にする合図の名前）。`novel-talk-flow`（枠の頭の口・再生位置・ID。`novel-checkpoint-rollback` を通して要る）。
-- **Downstream**: `hello-novel-sample`、`manual-novel-guide`（バックログの行へ戻る節は、ベースウェアの対応の後）。
+- **Downstream**: `hello-novel-sample`、`hello-novel-sample` の件 2（旧 `manual-novel-guide`）（バックログの行へ戻る節は、ベースウェアの対応の後）。
 
 ## Existing Spec Touchpoints
 
 - **Extends**: `novel-checkpoint-rollback`（切り出し元。控えの倉に列を足す）。
-- **Adjacent**: `novel-talk-flow`（`init.lua`・枠）、`novel-save-slots`（控えを全部捨てる時を共有する）、`shiori4-v4-host`・`shiori4-v4-lua-api`（`init.lua`）、`.kiro/specs/completed/scene-play-event/`（開発用のシーン再生の受け口）。
+- **Adjacent**: `novel-talk-flow`（`init.lua`・枠）、`novel-checkpoint-rollback` の件 2（旧 `novel-save-slots`）（控えを全部捨てる時を共有する）、`shiori4-v4-host`・`shiori4-v4-lua-api`（`init.lua`）、`.kiro/specs/completed/scene-play-event/`（開発用のシーン再生の受け口）。
 
 ## Constraints
 
@@ -85,7 +85,7 @@
 
 - **触るファイル**: 目印（`novel-talk-flow` の枠の頭の口へ登録する所。暫定設計の `crates/pasta_lua/pasta_scripts/pasta/play.lua` の見込み）、控えの列（`novel-checkpoint-rollback` が作る控えの Lua のファイル）、巻き戻しの受け口（新しいファイルと `crates/pasta_lua/pasta_scripts/pasta/shiori/event/init.lua` の読み込みの 1 行）、控えの数の設定（`crates/pasta_lua/src/loader/config/`・`crates/pasta_check/src/validate/config.rs`（455 行）・`report.rs`・`crates/pasta_check/tests/validate_parity_test.rs`）、マニュアル（`book/src/reference/pasta-toml.md`・`book/src/lua/shiori-events.md`）、スキル references。テストは新しいファイルに置く。
 - **規模**: 4〜6（目印 1、控えの列と数の設定 1〜2、巻き戻しの受け口と後を捨てる 1、戻れない行とバックログを空にする合図 1、マニュアルとテスト 1）。
-- **先に要るもの**: `novel-checkpoint-rollback`（働きの上で要る）、`novel-areka-contract`（名前）。`novel-talk-flow` は、`novel-checkpoint-rollback` を通して要る。ファイルの重なり（未完了）: `novel-talk-flow`・`shiori4-v4-host`・`shiori4-v4-lua-api`（`init.lua`）、`novel-save-slots`（`loader/config/`・`validate/config.rs` を触るなら）。
+- **先に要るもの**: `novel-checkpoint-rollback`（働きの上で要る）、`novel-areka-contract`（名前）。`novel-talk-flow` は、`novel-checkpoint-rollback` を通して要る。ファイルの重なり（未完了）: `novel-talk-flow`・`shiori4-v4-host`・`shiori4-v4-lua-api`（`init.lua`）、`novel-checkpoint-rollback` の件 2（旧 `novel-save-slots`）（`loader/config/`・`validate/config.rs` を触るなら）。
 - **フェーズ**: 2（SSP の対応を待つ。areka でも動く。今の SSP では、目印の `play` の命令が読み飛ばされ、実機で確かめられない）。
 - **種別**: 機能（バックログの行へ戻る仕組みが無い）。方式は開発者の案（2026-10-10・2026-11-19）。
 - **要件定義のモデル**: Opus（方式は決まった。残るのは名前と端の扱いで、取り決めの要件定義に合わせる）。

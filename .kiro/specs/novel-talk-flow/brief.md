@@ -59,7 +59,7 @@ pasta の出力は、デスクトップマスコットの喋り方に合わせ�
 ## Scope
 
 - **In**: ノベル向けの出力の切り替え。クリック待ちと、組み立ての `\x` への対応。話者名・声・変わらない行 ID の出力。ランダムトークと時報の停止。起動時の場面。「次の場面へ」。完全一致の場面選び。テスト、マニュアル、スキル references の再生成。
-- **Out**: 目印の ID と変数の控え（`novel-checkpoint-rollback`）。セーブとロード（`novel-save-slots`）。`！` 行と柱の属性（`cue-command-runtime`。2026-10-17 に `scene-stage-attributes` をまとめた）。Call の絞り込み（`call-attribute-filter`）。
+- **Out**: 目印の ID と変数の控え（`novel-checkpoint-rollback`）。セーブとロード（`novel-checkpoint-rollback` の件 2（旧 `novel-save-slots`））。`！` 行と柱の属性（`cue-command-runtime`。2026-10-17 に `scene-stage-attributes` をまとめた）。Call の絞り込み（`call-attribute-filter`）。
 
 ## Boundary Candidates
 
@@ -76,7 +76,7 @@ pasta の出力は、デスクトップマスコットの喋り方に合わせ�
 ## Upstream / Downstream
 
 - **Upstream**: `novel-areka-contract`（話者名・声・ID・「次の場面へ」の載せ方の名前）、`cue-command-runtime`（`act.lua` を先に触る）。
-- **Downstream**: `novel-checkpoint-rollback`、`shell-element-click`、`hello-novel-sample`、`manual-novel-guide`。
+- **Downstream**: `novel-checkpoint-rollback`、`shell-element-click`、`hello-novel-sample`、`hello-novel-sample` の件 2（旧 `manual-novel-guide`）。
 
 ## Existing Spec Touchpoints
 
@@ -484,19 +484,6 @@ areka へ返す形: `\![parallel,1]\p[0]\s[12]\_w[200]\s[10]\_w[200]\s[12]\![par
 
 命令とイベントの名前・引数は `completed/novel-areka-contract/requirements.md` で確定した（続きの命令 `\![play,next,ミリ秒,イベント名,r0,…]`・並びのスコープごとの出し入れ `\![play,cast,set|clear,…]`・スポットは pasta だけが持つ・拡大率は 1 つ・切り抜き `crop`・仮想座標系は `\![play,stage,1,幅,高さ]`・文字の速さは `\![set,balloonwait]`）。この spec に効く所の細目は `novel-areka-output/brief.md` の同じ日付の申し送りにまとめてある。古い仮の名前（`xtimeout` ほか）は、そちらで読み替える。
 
-## 2026-12-05 棚卸の再測定（main 08ee9098）
-
-- **前提の変化（取り決め）**: `novel-areka-contract` が入り（2026-11-29）、名前は `book/src/reference/baseware-contract.md`（取り決めの版 1）が正になった。決まった物: 出し直しの印は `\![play,again]`。続きは SSP へ `\x\![raise,OnPlayNext,ID]`（ID は Reference0 に載るので、「要件定義へ送ること」の遅れて届いた `OnPlayNext` は、待っている 1 本の ID と比べて捨てる形が取れる）。時間で次へは SSP へ `\![timerraise,ミリ秒,1,OnPlayNext,ID]\x\![timerraise,0,1,OnPlayNext]\![raise,OnPlayNext,ID]`。1 本の中の並び順は「出し直しの印 → 目印 → … → 話者の名前 → 字 → 続き」。areka でないベースウェアへは `play` の命令と `\![parallel…]` を出さないので、SSP の出し直しは印なしで返す。キーは `OnKeyPress`（Alt+Enter を含む）が届くだけで、どのキーで進めるかは pasta の側に残る。
-- **前提の変化（高速再生）**: 取り決めの SSP の形は、`\_q` を付け、`\x`・瞬間の命令・自動の待ち（句読点の後の待ち）を出さない。行末の待ち（`line-end-wait`）も自動の待ちだが、`talk_to_script` に待ちを止める口は無い（`crates/pasta_lua/src/sakura_script/mod.rs` 111 行。待ちはアクターから引く）。アクターの待ちを 0 にして渡すか、引数を足すかを要件で決める。Rust を触るなら `sakura_script/` も持ち場に入る。
-- **前提の変化（ソース）**: `line-end-wait` で `sakura_builder.lua` は 811 行（`find_line_ends` 428・`choice_timeout` 581 行）。中身の変わり目は上の「申し送り（line-end-wait より）」のとおり。コメントの整理（a3e9bead）で行が詰まった: `act.lua` 830（`ACT_IMPL.line` 235・`choice` 323・`choice_timeout` 334・`yield` 658・`call` 700）、`event/init.lua` 333（`set_co_scene` 111・`EVENT.no_entry` 212・`EVENT.drive` 226）、`virtual_dispatcher.lua` 314（`wake_talk` 275）、`scene.lua` 298（`co_exec_exact` 277）、`shiori/act.lua` 357、`choice_select.lua` 70、`element_gen.rs` 531、`scope_gen.rs` 467。
-- **触るファイル**: 「2026-11-20 棚卸の分割」の一覧のまま。`act.lua` は要る（1 本の区切りの入口 `ACT_IMPL.line`・選択肢を待つ 1 本の印・`yield`）。`element_gen.rs` も要る（アクション行と継続行の頭が同じ `act:line()` で、継続行を見分ける印が無い。`generate_line_marker` 294 行）。`sakura_builder.lua` は 811 行あり、`cue-command-runtime`・この spec が足すと 1,000 行を超える見込み。枠は別のモジュールに置く。
-- **規模**: 16〜19 のまま（話者の名前を外せば 1 減り、高速再生の自動の待ちで 0〜1 増える）。
-- **先に要るもの**: `scene-stage-attributes`（柱を打つ口。その前の `cue-command-runtime`）・`choice-condition-timeout`（振り分けの取り出し）・`scene-exact-match`（働きの上では必須でない）。`novel-areka-contract` は済んだ。ファイルの重なり（未完了）: `cue-command-runtime`（`act.lua`・`shiori/act.lua`・`sakura_builder.lua`・`scope_gen.rs`・`choice_select.lua`・`scene_types.rs`・一致テスト）、`scene-stage-attributes`（`act.lua`・`scene.lua`・`store.lua`・`shiori/act.lua`・`sakura_builder.lua`・`scope_gen.rs`・`choice_select.lua`・`scene_types.rs`）、`scene-exact-match`（`act.lua`・`element_gen.rs`・`shiori/act.lua`・`scene.lua`・`event/init.lua`・`virtual_dispatcher.lua`・`mouse.lua`・`choice_select.lua`）、`choice-condition-timeout`（`act.lua`・`shiori/act.lua`・`sakura_builder.lua`・`scope_gen.rs`・`choice_select.lua`・`event/init.lua`・`report.rs`・一致テスト）、`novel-checkpoint-rollback`（`store.lua`・`virtual_dispatcher.lua`・枠のファイル）、`novel-save-slots`（`builtins.rs`・`shiori/entry.lua`）。この 4 本のどれとも同じウェーブに置けない。
-- **種別**: 機能（ノベルの走り方が無い。開発者の目標 2026-10-10）。
-- **要件定義のモデル**: Opus（残る決めごとは、どれも推奨を付けられる）。
-- **分割の案**: 不要。話者の名前は、取り決めで SSP へ出す形が決まっておらず（フェーズ 2）、areka へは `play` の命令（3 の前半）なので、`novel-areka-output` へ移す案を推す。
-- **見つけた穴・古くなった記述**: 「areka への依頼」の手順の指し先は、棚卸で取り決めの章の「版の表と取り決めを変える手順」（版を上げる・追いの依頼書 `doc/areka-requests/`・対応表 `mapping.md`）へ直した。「要件定義へ送ること」の「高速再生で `\x` を出さないと…」は SSP だけの話（areka は `fastmode`）。`provisional-design-validation.md` 98・133 行の `shell-element-click/provisional-design.md` は、棚卸で `merged-shell-element-click/` へ直した。前回から残る: 「穴」の「場面ごとに `＞transfer_req_to_var` を書く」（`create_act` が写す）と「完全一致は `kick.lua` にしか無い」（`kick.lua` は無く、`SCENE.co_exec_exact` がある）は古い。
-
 ## 申し送り（cue-command-runtime より、2026-12-06 の実装時）
 
 - 受け手の口（`pasta.cue`）: `CUE.on_push(fn(act, token))` は作者が書いたト書きを積む直前に、`CUE.on_built(fn(act, script, marks)) --> script` は組み立てた 1 本の後に、登録した順に呼ばれる。
@@ -532,3 +519,17 @@ areka へ返す形: `\![parallel,1]\p[0]\s[12]\_w[200]\s[10]\_w[200]\s[12]\![par
 - 選択肢が全部条件で外れた出力は、条件漏れの失敗表記で止まる。
 - 選択肢の振り分け（`choice_select.lua`）は、設計で関数として取り出す方向（選ばれたときと時間切れの両方から呼ぶ）。取り出せば、こちらと `scene-anchor-link` も同じ関数を使える。
 - 設計（2026-12-07）: 振り分けは `pasta/choice_route.lua` の `CHOICE_ROUTE.route(act, id, scope, event)`（見つかればコルーチン、名前が無ければ nil、条件漏れは `event ＞id` の失敗表記）。時間切れの記憶は `pasta/choice_timeout.lua`（`STORE.choice_timeout`）で、記憶を変えるのは ID が `On` で始まる要求の NOTIFY でない 200 だけ・控えるのは同じ出力に選択肢がある `！select` だけ・`OnChoiceSelect`／`OnChoiceSelectEx` で消える。
+
+## 2026-12-08 棚卸の再測定（main fcf32147）
+
+- **前提の変化（先の 4 本が入った）**: 柱を打つ仕組み（`pasta/pillar.lua`。受け手を登録する `PILLAR.register`・着いた時の知らせ `PILLAR.on_arrive` の仮・確定・取り消し・ロードの口 `PILLAR.apply`）、ト書きの口（`pasta/cue.lua` の `CUE.on_built(fn(act, script, marks))`・`act.cue_instant = false`・`！時間で次へ` の印 `act.cue_marks.next_ms`）、ベースウェアの判定（`pasta/baseware.lua` の `BASEWARE.is_areka`）、選択肢の振り分けの取り出し（`pasta/choice_route.lua` の `CHOICE_ROUTE.route`。`choice_select.lua` は 44 行）、完全一致（`[scene] match = "exact"`・`＞＞`）が揃った。`＆再生モード` の受け手は、まだどこも登録していない（テストだけ）。
+- **残る作り**: `＆再生モード` の受け手の登録、区切りと 1 本の枠、ローカルを先に探すことと候補の絞り込み、進める、出し直し、時報と雑談の門、設定のモードと `＞演劇再開`、オートと時間で次へ（`next_ms` の印はあるが、読む物も自動の送りも無い。`on_built` の受け手で読み `\![timerraise]` を出す）、高速再生（瞬間の命令は `cue_instant` で止まる。自動の待ちを止める口は、今も `talk_to_script` に無い。`sakura_script/mod.rs` 111 行）、既読、待たない印、遅れた `OnPlayNext`（取り決めで ID が Reference0 に載る）、継続行の印（`element_gen.rs` 300 行の `generate_line_marker` は今も `act:line()` だけ）。完全一致は作る物が無い（見本とマニュアルで `match = "exact"` を勧めるかだけ）。振り分けは `CHOICE_ROUTE.route` を呼ぶだけ。
+- **割り込みの `時間で次へ`**（`scene-stage-attributes` の完了の棚卸で裁定待ち）: `＊チェイントーク中断` のシーン（`event/init.lua` 181 行の `run_interrupt_scene`）が打つ印は `iact.cue_marks` に残り、誰も読まない（柱でも普通のト書きでも同じ）。`next_ms` を読むのはこの spec なので、どちらの印を効かせるかを要件で決める。演劇と設定の間は、`＆再生モード` を書かない中断のシーンは選ばれないので、効くのは主にトークのモードの時である。
+- **触るファイル**: 「2026-11-20 棚卸の分割」の一覧のまま。ただし `choice_select.lua` の代わりに `choice_route.lua`（38 行）を使う。`act.lua` は 871 行、`shiori/sakura_builder.lua` は 960 行で、どちらも 1,000 行の手前である。区切りと 1 本の枠（頭・末尾・`\x`・`\![raise]`・`\![timerraise]`・`\_q`）は新しいモジュール（暫定設計の `pasta/play.lua`）に置き、`act.lua` には入口の呼び出しだけを足す。`sakura_builder.lua` には、高速再生で待ちを止める旨を渡す数行より多くを足さない。枠は `CUE.on_built` の受け手か `shiori/act.lua`（368 行）の `SHIORI_ACT_IMPL.build` で付ける。ほか `scene.lua` 300・`store.lua` 130・`event/init.lua` 337（`no_entry` 214・`drive` 228）・`virtual_dispatcher.lua` 314・`shiori/entry.lua` 124・`scope_gen.rs` 581・`builtins.rs` 74・`report.rs` 625。
+- **規模**: 15〜18（振り分けの取り出しと、時間で次へ・瞬間の命令の口が先に入って 1 減る。割り込みの印で 0〜1 増える）。話者の名前を外せば 14〜17。
+- **先に要るもの**: なし（先の 4 本は全部入った）。ファイルの重なり（未完了）: `novel-checkpoint-rollback`（`store.lua`・`virtual_dispatcher.lua`・枠のファイル）、`novel-checkpoint-rollback` の件 2（旧 `novel-save-slots`）（`builtins.rs`・`shiori/entry.lua`）、`novel-backlog-rollback`・`novel-areka-output`（枠・`event/init.lua`）、`scene-anchor-link`（`act.lua`・`sakura_builder.lua`・`choice_route.lua`・`element_gen.rs`）、`shiori4-v4-lua-api`（`act.lua`・`builtins.rs`・`event/init.lua`）。
+- **種別**: 機能（ノベルの走り方が無い。開発者の目標 2026-10-10）。
+- **要件定義のモデル**: Opus（残る決めごとは、どれも推奨を付けられる）。
+- **分割とまとめ**: 分割は要らない。`novel-checkpoint-rollback`（10〜12）をまとめると 25〜30 で上限の際になるので、まとめない。
+- **話者の名前（開発者の判断待ち）**: 取り決めでは、areka へは `\![play,speaker,名前]`（3 の前半）で、SSP へ出す形は「決めていない」（フェーズ 2）。areka でないベースウェアへは `play` の命令を出さないので、フェーズ 1 でこの spec が出す物は無い。`novel-areka-output` の brief は、話者の名前に触れていない。`novel-areka-output` へ移す案を推す。
+- **見つけた穴・古くなった記述**: 「`shell-element-click` から引き継いだ物」と「2026-11-20 棚卸の分割」の「振り分けを関数として取り出す」は、`choice-condition-timeout` が済ませた（`choice_route.lua`）。「申し送り（cue-command-runtime より）」の「印は `SHIORI_ACT_IMPL.build` の頭で取り出され」は、組み立ての後に移った（`shiori/act.lua` 75 行）。前回から残る: 「穴」の「場面ごとに `＞transfer_req_to_var` を書く」（`create_act` が写す）と「完全一致は `kick.lua` にしか無い」は古い。

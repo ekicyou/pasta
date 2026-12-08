@@ -130,14 +130,132 @@ areka が出すのは部品だけで、ノベルゲームのシステム画面�
 
 - **右クリックのメニューは、差し替えない。セーブや設定のメニューは、シェルの絵（アクター）と当たり判定で出す**（開発者の決定。2026-11-20。開発者: 「右クリックメニューではなく、シェルで出すのはダメなのか？」「シェルで出す」）。設定の画面への入口は、常に出ているボタンとキーボードの 2 つである（SSP でも areka でも同じ）。右クリックは、ベースウェアのいつものメニュー（終了・ゴーストの切り替え）のままで、正典の動きを変えない。取り決めに足す物は、無い。前の決定「右クリックメニューを差し替えられるよう pasta と areka で検討する」（8 章の議題 4）は、「検討した結果、差し替えない」で閉じた。areka が挙げた 3 つの道（止める・「おすすめ」に足す・項目を答える）は、どれも採らない。見本のメニューは、ボタンのアクターと、設定のモードのシーンで書く。
 
-## 2026-12-05 棚卸の再測定（main 08ee9098）
+## 件 2: ノベルゲームの作り方の章（マニュアル）（2026-12-08 棚卸で `manual-novel-guide` からまとめた・種別 文書）
 
-- **前提の変化（取り決め）**: `novel-areka-contract` が入り、「Current State」の「ノベルを 1 本の配布物としてどう配るかは決まっていない」は閉じた。SSP でも動かす物は `type,ghost` の `.nar` で配る（`book/src/reference/baseware-contract.md` の「配布の形と利用者の設定」）。押した所は、当たり判定の名前（`OnMouseClick` の Reference4）で分ける。
-- **前提の変化（ソース）**: ルートの `.gitattributes`（40f815c1）で、`crates/pasta_sample_ghost/ghosts/**` の改行は CRLF に決まった。新しい `ghosts/hello-novel/` も、この行で CRLF になる（足す物は無い）。直すファイル（`tests/common/mod.rs` 41 行・`crates/pasta_check/tests/validate_cli_test.rs` 309 行・`src/lib.rs` 7 行）は、行の数が変わっていない。
-- **触るファイル**: 前回のまま（新しく `ghosts/hello-novel/` 一式・`art/hello-novel/README.md`・`tests/novel_sample_test.rs`。直すのは上の 3 つ）。ルートの `Cargo.toml`・`Cargo.lock`・`release.ps1`・`release.yml` は触らない。`act.lua`・`element_gen.rs` は触らない。
-- **規模**: 15〜17 のまま。
-- **先に要るもの**: 働きの上では `cue-command-runtime`・`scene-stage-attributes`・`choice-condition-timeout`（`！select` のミリ秒）・`novel-talk-flow`（その前の `scene-exact-match`）・`novel-checkpoint-rollback`・`novel-save-slots`（どれも未完了）。`novel-areka-contract` は済んだ。ファイルの重なり（未完了）: `pasta-dll-multiarch`（`tests/common/mod.rs`）。
-- **種別**: 機能（見本のノベルで、合格を確かめる題材。開発者のノベルゲームの目標から）。
+元は `manual-novel-guide` の brief である。下は、その本文を見出しを 1 段下げて写した物（この節の中の「この spec」は件 2 のこと）。暫定設計の 2 つの文書は `merged-manual-novel-guide/` に移した。件 2 の「要件定義へ送ること」と未定の点は、この spec の要件定義の議題に入る。
+
+`/kiro-discovery` で起票（2026-10-10・main `88c4bc0e`）。0.5.0「areka でノベルゲームが作れる」の道筋の 9 番目（最後）。
+
+### Problem
+
+ノベルゲームを作れる機能が揃っても、作り方がマニュアルに無ければ、作者は作れない。機能ごとの説明は、先行する各 spec が文法とリファレンスの章に書く。しかし、それをつなげて「1 本のノベルをどう書き始め、どう仕上げるか」を導く文章は、どの spec の持ち場でもない。
+
+### Current State
+
+- マニュアル（`book/`）は、利用者向けの情報の唯一の権威である。入門ガイド（`book/src/getting-started/`）は、デスクトップマスコットの hello-pasta を題材に、段階ごとに進む 16 章である。
+- ノベルゲームについての章は無い。
+- マニュアルに章を足すと、目次（`SUMMARY.md`）と、章の数を決め打ちする検査（`verify-scripts-test.mjs`・`talk/talk-test.mjs`・`gen-skill-refs-test.mjs`）が動く。
+
+### Desired Outcome
+
+- マニュアルに、ノベルゲームの作り方の部がある。見本のノベル（`hello-novel-sample`）を題材に、脚本の 3 層に沿って進む。
+  - 柱: 場面と、その性質（背景・曲・誰がいるか）
+  - ト書き: その瞬間に起きること（効果音・揺れ・登場と退場）
+  - 台詞: 話者と表情
+  - 分岐: 選択肢と、フラグによる場面の選び分け
+  - システム画面: 見本を写して、絵と文を差し替える
+  - 配布
+- 画面を組む人（シェルを作る人）向けに、pasta の場面と噛み合う所が書いてある。
+- areka との取り決め（語彙の一覧）へ、リンクで送り出す。
+- 生成スキル（`pasta-ghost-authoring` ほか）が、ノベルの書き方を知っている。
+
+### Approach
+
+要件定義で決めること。
+
+- **置き場所と形**: 入門ガイドの続きにするか、別の部にするか。Claudia が語る形（入門ガイドの例外の決まり）を、こちらにも当てるか。
+- **章の割り方**: 見本のノベルを、段階ごとに起動できる形にするか（hello-pasta の段階表と同じ流儀）。
+- **スクリーンショット**: areka の実機の絵を載せるか。載せるなら、撮り方。
+- **シェルの説明との分担**: `manual-shell-guide`（デスクトップマスコットのシェルの説明）と、ノベルの画面の組み方を、どう分けるか。
+- **回避の書き方を載せない**: 書けない形の「代わりの書き方」は、個別に載せない。部品の能力を示す。
+
+### Scope
+
+- **In**: ノベルゲームの作り方の章。目次と、章の数を決め打ちする検査の更新。本文と見本の辞書の照合。スキル references の再生成。
+- **Out**: 機能ごとの文法とリファレンスの章（先行する各 spec が、挙動と同じ変更で書く）。見本のノベルそのもの（`hello-novel-sample`）。areka の使い方の説明（areka の文書）。
+
+### Boundary Candidates
+
+- 章の本文。
+- 本文と見本の辞書の照合（`book/tools/tutorial-check.mjs` の流儀）。
+- 生成スキルへの反映。
+
+### Out of Boundary
+
+- マニュアルの見た目と台詞の部品（`manual-claudia-theme` で完了）。
+- 入門ガイドの既存の章を変えること。
+
+### Upstream / Downstream
+
+- **Upstream**: `hello-novel-sample`（題材）。先行する各 spec が書いた文法とリファレンスの章。
+- **Downstream**: 0.5.0 のリリース。
+
+### Existing Spec Touchpoints
+
+- **Extends**: なし。
+- **Adjacent**: `manual-shell-guide`（シェルの説明）、`getting-started-screenshots`（絵の載せ方と、本文の検査）、`manual-link-anchor-check`（見出しへのリンクの検査）。
+
+### areka への依頼
+
+無い見込みである。areka の実機の絵を載せるなら、撮るときに areka のセッションと一緒に進める。
+
+### Constraints
+
+- マニュアルが権威である。挙動の説明は、機能を入れた spec の章と食い違わないようにする。
+- 章を足すほかの spec と、目次と章の数の検査が重なる。後から入る側が、数を合わせる。
+- 辞書を変える spec は、同じ変更で、この章の作例を直す。
+
+### 申し送り（2026-10-29 の版の組み替えより）
+
+- ノベルゲーム（Phase 13）は 0.5.0 から 0.6.0 へ順延した（開発者の決定。2026-11-14 に 0.7.0 へ送った）。この brief の「0.5.0」は、ノベルゲームの版のことで、今は 0.7.0 と読む。0.5.0 は「属性関係の整備」（`scene-attribute-store`・`scene-condition-attributes`・`scene-pick-modes`）になり、0.4.5（ponytail）の次に入る。
+
+### 申し送り（2026-11-02 `ponytail-manual-ci` の要件の議論より）
+
+- `ponytail-manual-ci` が、章の数を決め打ちする 3 つの検査（`verify-scripts-test.mjs`・`talk/talk-test.mjs`・`gen-skill-refs-test.mjs`）をやめ、`SUMMARY.md` から数えて比べる形にする（同 spec の requirements.md の決定 A・Requirement 9）。
+- それが main に入った後なら、章を足すときに 3 つの検査の数を直さなくてよい。目次 `SUMMARY.md` に章を載せ、章のフォルダが口調の検査の見るフォルダ（`verify-content.mjs` の `VOICE_DIRS`）に入っていればよい。入る前なら、今までどおり数を合わせる。
+
+### 申し送り（2026-11-19 manual-reader-first から）
+
+マニュアルの文法の部は、Pasta DSL を「台本」として説明する（開発者の決定）。語の当て方は次のとおりで、この spec の説明も合わせる。
+
+- 台本: 辞書（`.pasta`）に書くもの全体。出力（ゴーストが返したさくらスクリプト）は「台本」と呼ばず「スクリプト」と呼ぶ。
+- 柱: 場面の見出し（`＊`・`・`）と、それに付く `＆属性`・`％` 行。
+- 台詞: アクション行。
+- ト書き: シーンの中の、台詞以外のほとんど全部。`！` 行だけでなく、`＞`（呼び出し）・選択肢 `＠？`・変数の代入も、台本の流れを制御するト書きの一種である。
+- 登場人物: アクター辞書。
+
+### 申し送り（2026-11-19 の discovery の最後の洗い直しより）
+
+- ノベルの骨子は、`completed/novel-areka-contract/final-model-2026-11-19.md` にまとめた（要件定義は、これを正として始める）。台本を書く人の目線のまとめは、同じ場所の `play-script-guide.md`。この brief の上の節と食い違う所は、骨子が正しい。
+- 章の骨組みは、`play-script-guide.md` の 1〜6 章（演劇の始めと終わり・区切り・ト書きと柱・舞台と箱・遊ぶ人の操作・フェーズ）が土台になる。
+- 作者がつまずきやすい所（台本の検証で出た）: 一本道の場面の途中には、反応を置けない（飛ぶ先はシーンの頭だけ）。どのシーンも拾わないクリックは「進める」になる。ローカルシーンは、親のグローバルシーンの柱を受け継がない。
+
+### 申し送り（2026-11-19 の暫定設計の照らし合わせより。持ち主の整理）
+
+8 本の暫定設計を別々の係が書いたら、同じ仕事を 2〜3 本が別々の形で持っていた。骨子 5 章の持ち分どおりに、持ち主を 1 つにする。くわしくは `completed/novel-areka-contract/provisional-design-issues-2026-11-19.md` の 4 章と、`provisional-cross-check-interfaces.md`。この spec の暫定の設計と検証は、このフォルダの `provisional-design.md`・`provisional-design-validation.md`（正式な設計ではない。要件定義と設計の材料にする）。
+
+- 見本の形（段に分けるか）が決まってから、章と見本の突き合わせ方を決める。取り決めの章の置き場も、開発者に諮っている。
+
+### 決定（2026-11-19 の暫定設計の議論。骨子 8 章より、この spec の分）
+
+骨子（`completed/novel-areka-contract/final-model-2026-11-19.md`）の 8 章が正である。上の節と食い違う所は、この節が勝つ。
+
+- 取り決めの章は、リファレンスの部に置く（議題 7）。ノベルの章から、リンクしてよい。
+- マニュアルは、見本の形（物語 1 本。段に分けない）に合わせる（議題 13）。
+- 手引きに書く: 記録の要らない反応は、設定のモードのローカルシーンで書き、`＞演劇再開` で戻る（議題 12）。
+
+### 2026-12-08 の再測定で残った穴（件 2）
+
+- 前回から残る: Current State の「16 章」は 18 章。「章の数を決め打ちする検査（`verify-scripts-test.mjs`・`talk/talk-test.mjs`・`gen-skill-refs-test.mjs`）」は上の「章の数の決め打ち」で読み替える。Approach の「段階ごとに起動できる形にするか」「areka の実機の絵を載せるか」は、決定の節で閉じた（段に分けない・フェーズ 1）。
+
+## 2026-12-08 棚卸の再測定（main fcf32147）
+
+- **前提の変化（先の spec が入った）**: `cue-command-runtime`（ト書き・式の「」なしの文字列）・`scene-stage-attributes`（柱。数字で始まる属性の値は囲まない文字列として読む）・`scene-exact-match`（`[scene] match = "exact"`・`＞＞`）・`choice-condition-timeout`（選択肢の行の条件・`！select` の時間切れの飛び先・ミリ秒）が入った。暫定設計の検証の M6（`！select` の単位）と m2（数の引数の「」）は、入った文法で決まった。見本の `pasta.toml` に `[scene] match = "exact"` を書くか（`＞第1章` が `第10章` に当たる前方一致を避ける）を、要件で決める。配布の形（`type,ghost` の `.nar`）と、押した所を当たり判定の名前（`OnMouseClick` の Reference4）で分けることは、前回のまま。
+- **触るファイル**: 前回のまま（新しく `ghosts/hello-novel/` 一式（ルートの `.gitattributes` で CRLF）・`art/hello-novel/README.md`・`tests/novel_sample_test.rs`。直すのは `tests/common/mod.rs` 41 行・`crates/pasta_check/tests/validate_cli_test.rs` 309 行・`src/lib.rs` 7 行）。ルートの `Cargo.toml`・`Cargo.lock`・`release.ps1`・`release.yml` は触らない。ソースの `act.lua`・`sakura_builder.lua`・`element_gen.rs` は触らない。件 2 は新しい部の章（暫定設計は `book/src/novel/`）・`SUMMARY.md`・`verify-content.mjs`（317 行の `VOICE_DIRS`）・本文と見本の突き合わせの検査（`tutorial-check.mjs` の流儀）、載せるなら `gen-skill-refs.mjs`・`gen-skill-refs-test.mjs`（生成の表の数 25 の決め打ち）と references の再生成。
+- **規模**: 23〜29（件 1 の見本が 15〜17 のまま、件 2 の章が 8〜12）。上限 30 の内だが、上の端は際どい。要件定義で 30 を超える見込みになったら、件 2 を分けて元の `manual-novel-guide` に戻す。
+- **先に要るもの**: 働きの上では `novel-talk-flow`・`novel-checkpoint-rollback`・`novel-save-slots`（どれも未完了）。先の 4 本は済んだ。ファイルの重なり（未完了）: `pasta-dll-multiarch`（`tests/common/mod.rs`）。
+- **種別**: 機能（見本のノベルで、合格を確かめる題材。開発者のノベルゲームの目標から）。件 2 は文書（ノベルゲームの作り方の章が無い）。
 - **要件定義のモデル**: Opus。
 - **分割の案**: 要らない。
-- **見つけた穴・古くなった記述**: 「areka への依頼」（66 行）の手順の指し先は、棚卸で取り決めの章へ直した。前回から残る: Desired Outcome の「背景・場面転換」「バックログと巻き戻し」「areka の実機で動く」、Approach の「実機の確認は areka のどの版から」、Constraints の「完了は areka の進み具合に依る」は、決定の節で外れた（SSP の実機で確かめる）。Upstream の `shell-element-click`（`novel-talk-flow` に入れて閉じた）と `call-attribute-filter`（`scene-condition-attributes` として入った）は、もう待つものではない。待つ場面で拾わないクリックを進めない書き方は未定（`novel-talk-flow` の要件）。
+- **まとめ（Fold）**: この棚卸で、`manual-novel-guide`（8〜12）を上の「件 2」としてまとめた。合わせて 23〜29 で上限 30 の内だが、上の端は際どい。共有する物は見本の辞書（章が逐語で写し、照合の検査が読む。`choice-condition-timeout` も、辞書と入門の章を同じ変更で直した）で、ソースのファイルは重ならない。要件定義はどちらも Opus。ウェーブが 1 つ減る。要件定義で見本が 17 を超えたら、まとめずに分けたまま入れる。
+- **見つけた穴・古くなった記述**: 前回から残る: Desired Outcome の「背景・場面転換」「バックログと巻き戻し」「areka の実機で動く」、Approach の「実機の確認は areka のどの版から」、Constraints の「完了は areka の進み具合に依る」は、決定の節で外れた（SSP の実機で確かめる）。Upstream の `shell-element-click`（`novel-talk-flow` に入れて閉じた）と `call-attribute-filter`（`scene-condition-attributes` として入った）は、もう待つものではない。待つ場面で拾わないクリックを進めない書き方は未定（`novel-talk-flow` の要件）。
