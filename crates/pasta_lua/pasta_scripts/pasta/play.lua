@@ -218,6 +218,88 @@ function PLAY.finish(act)
     return build_unit(act, unit_of(p, "none", false))
 end
 
+--- ＞yield で返す 1 本を組む（ACT_IMPL.yield から）。区切る act ではアクション行の 1 本の枠を付ける
+---@param act table
+---@return any
+function PLAY.build_yield(act)
+    local p = act._play_pending
+    if act._play_driven and p and p.buf == act.token then return build_unit(act, unit_of(p)) end
+    return act:build()
+end
+
+local staged = {}
+
+--- 組み立てた 1 本を出口の確定まで控える（FRAME.close から）
+---@param act table
+---@param unit PlayFrame|nil 枠（FRAME.open の戻り）
+---@param script string|nil
+function PLAY.stage(act, unit, script)
+    -- 空の 1 本は返した応答に入ったと判定されてしまうので控えない
+    if unit == nil or type(script) ~= "string" or script == "" then return end
+    staged[#staged + 1] = { unit = unit, script = script }
+end
+
+local function notify_stage_start(here)
+    for _, fn in ipairs(stage_start_receivers) do
+        local ok, err = pcall(fn, here)
+        if not ok then
+            require("@pasta_log").warn("PLAY - stage start receiver failed: " .. tostring(err))
+        end
+    end
+end
+
+local function confirm(req, unit)
+    local play = store().play
+    local before = play.mode
+    play.mode, play.here, play.line = unit.mode, unit.here, unit.line
+    if unit.kind == "none" then
+        play.wait = nil
+    else
+        -- 残る命令はこの要求の確定の後なので、その 1 本の時点の値になる
+        local CUE_STATE = require("pasta.cue_state")
+        play.wait = {
+            id = unit.id,
+            kind = unit.kind,
+            actors = CUE_STATE.snapshot(true),
+            cues = CUE_STATE.snapshot(false),
+            here = unit.here,
+            line = unit.line,
+            mode = unit.mode,
+        }
+    end
+    if unit.mode == PLAY.MODE.TALK and before ~= PLAY.MODE.TALK then
+        play.held = nil
+        require("pasta.shiori.event.virtual_dispatcher").restart_timers({ req = req })
+    elseif unit.mode == PLAY.MODE.STAGE and before == PLAY.MODE.TALK then
+        notify_stage_start(unit.here)
+    end
+end
+
+--- 要求の出口で、控えた 1 本が応答に入っていれば状態を確定する。入らなかった控えは捨てる
+---@param req table
+---@param response string|nil
+function PLAY.commit_returned(req, response)
+    local list = staged
+    staged = {}
+    local CUE_STATE = require("pasta.cue_state")
+    for _, s in ipairs(list) do
+        if s.unit.action and CUE_STATE.returned(req, response, s.script) then
+            confirm(req, s.unit)
+        end
+    end
+end
+
+--- 続きがエラーで止まった（待ちと控えを捨て、その act の枠を止める）
+---@param scene_act table|nil
+function PLAY.abort(scene_act)
+    staged = {}
+    store().play.wait = nil
+    if scene_act then
+        scene_act._play_driven = nil
+        scene_act._play_pending = nil
+    end
+end
+
 --- 次の ID（十進の文字列）
 ---@return string
 function PLAY.next_id()
@@ -248,6 +330,11 @@ end
 --- 柱の着いた時の知らせに受け手を登録する（PILLAR._reset の後にテストが呼び直す）
 function PLAY._register()
     require("pasta.pillar").on_arrive(PLAY.on_mode_arrive)
+end
+
+--- 控えを空にする（テスト用）
+function PLAY._reset()
+    staged = {}
 end
 
 PLAY._register()

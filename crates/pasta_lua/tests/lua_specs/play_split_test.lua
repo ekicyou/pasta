@@ -35,6 +35,7 @@ local function case(name, fn)
         FRAME._reset()
         PILLAR._reset()
         PLAY._register()
+        PLAY._reset()
         STORE.reset()
         STORE.actor_spots = { ["さくら"] = 0, ["うにゅう"] = 1 }
         frames = {}
@@ -401,6 +402,207 @@ describe("pasta.play - 続きの駆動", function()
         expect(ok):toBe(true)
         expect(act._play_driven):toBe(true)
         expect(value):toBe("\\p[0]あ。" .. tail(1))
+        STORE.co_scene = nil
+    end)
+end)
+
+describe("pasta.play - 控えと確定", function()
+    local CUE_STATE = require("pasta.cue_state")
+    local REQ = { method = "get", id = "OnTest" }
+
+    local function res(script)
+        return "SHIORI/3.0 200 OK\r\nCharset: UTF-8\r\nValue: " .. script .. "\r\n\r\n"
+    end
+
+    -- 出口の順（残る命令 → 柱 → 再生）で確定する
+    local function exit(response)
+        CUE_STATE.commit_returned(REQ, response)
+        PILLAR.commit_returned(REQ, response)
+        PLAY.commit_returned(REQ, response)
+    end
+
+    -- 最初の 1 本を返したところで止めた act とその 1 本
+    local function first(fn)
+        local act = SHIORI_ACT.new({})
+        PLAY.drive(act)
+        local co = SCENE.wrap(fn)
+        local ok, v = coroutine.resume(co, act)
+        if not ok then error(v, 0) end
+        return v, act, co
+    end
+
+    case("応答に入った 1 本で、走り方・今のシーン・N 行目・待ち（外見と残る命令の写し）を確定する", function()
+        local script = first(gen("ply24_確_1", "演劇", function(act)
+            act:line()
+            act:cue("曲", nil, { n = 1, "bgm.ogg" })
+            act:cue("位置", "さくら", { n = 2, 10, 20 })
+            act:talk(SAKURA, "あ。")
+            say(act, UNYU, "う。")
+        end))
+        exit(res(script))
+        local play = STORE.play
+        expect(play.mode):toBe("演劇")
+        expect(play.here.global):toBe("ply24_確_1")
+        expect(play.line):toBe(1)
+        expect(play.wait.id):toBe("1")
+        expect(play.wait.kind):toBe("click")
+        expect(play.wait.mode):toBe("演劇")
+        expect(play.wait.line):toBe(1)
+        expect(play.wait.here.global):toBe("ply24_確_1")
+        expect(play.wait.cues["曲@"].args):toEqual({ "bgm.ogg" })
+        expect(play.wait.cues["位置@さくら"]):toBeNil()
+        expect(play.wait.actors["位置@さくら"].args):toEqual({ "10", "20" })
+        -- 写しなので、後の確定で変わらない
+        STORE.cue_state["曲@"].args[1] = "other.ogg"
+        expect(play.wait.cues["曲@"].args):toEqual({ "bgm.ogg" })
+    end)
+
+    case("応答に入らなかった 1 本では状態が変わらず、控えは捨てる", function()
+        local script = first(gen("ply24_捨_1", "演劇", function(act)
+            say(act, SAKURA, "あ。")
+            say(act, UNYU, "う。")
+        end))
+        exit(res("\\0別の字\\e"))
+        expect(STORE.play):toEqual({ mode = "トーク", line = 0, seq = 1 })
+        exit(res(script))
+        expect(STORE.play.mode):toBe("トーク")
+        expect(STORE.play.wait):toBeNil()
+    end)
+
+    case("NOTIFY の応答では確定しない", function()
+        local script = first(gen("ply24_通_1", "演劇", function(act)
+            say(act, SAKURA, "あ。")
+            say(act, UNYU, "う。")
+        end))
+        PLAY.commit_returned({ method = "notify", id = "OnTest" }, res(script))
+        expect(STORE.play.mode):toBe("トーク")
+    end)
+
+    case("アクション行を持たない 1 本は着いたと数えない", function()
+        STORE.play.mode = "演劇"
+        STORE.play.wait = { id = "7", kind = "click" }
+        local outs = run(gen("ply24_無_1", "設定", function(act)
+            act:cue("効果音", nil, { n = 1, "se.ogg" })
+        end))
+        expect(#outs):toBe(1)
+        exit(res(outs[1]))
+        expect(STORE.play.mode):toBe("演劇")
+        expect(STORE.play.here):toBeNil()
+        expect(STORE.play.wait.id):toBe("7")
+    end)
+
+    case("待たない 1 本は待ちを消す", function()
+        STORE.play.mode = "演劇"
+        STORE.play.wait = { id = "7", kind = "click" }
+        local outs = run(gen("ply24_並_1", "演劇", function(act)
+            say(act, SAKURA, "\\![parallel,1]\\s[1]\\s[2]")
+        end))
+        expect(#outs):toBe(1)
+        exit(res(outs[1]))
+        expect(STORE.play.mode):toBe("演劇")
+        expect(STORE.play.wait):toBeNil()
+    end)
+
+    case("演劇からトークへ確定すると、待ちと取っておいた演劇を捨て、時計を決め直す", function()
+        local VD = require("pasta.shiori.event.virtual_dispatcher")
+        local restart = VD.restart_timers
+        local calls = {}
+        VD.restart_timers = function(a) calls[#calls + 1] = a end
+        local ok, err = pcall(function()
+            STORE.play.mode = "演劇"
+            STORE.play.wait = { id = "7", kind = "click" }
+            STORE.play.held = { mode = "演劇" }
+            local outs = run(gen("ply24_ト_1", "トーク", function(act)
+                say(act, SAKURA, "ただいま。")
+            end))
+            exit(res(outs[1]))
+            expect(STORE.play.mode):toBe("トーク")
+            expect(STORE.play.here.global):toBe("ply24_ト_1")
+            expect(STORE.play.wait):toBeNil()
+            expect(STORE.play.held):toBeNil()
+            expect(#calls):toBe(1)
+            expect(calls[1].req):toBe(REQ)
+            -- トークのままなら決め直さない
+            outs = run(gen("ply24_ト_2", "トーク", function(act)
+                say(act, SAKURA, "まだ。")
+            end))
+            exit(res(outs[1]))
+            expect(#calls):toBe(1)
+        end)
+        VD.restart_timers = restart
+        if not ok then error(err, 0) end
+    end)
+
+    case("演劇の最後の行の ＞ で着いたトークのシーンが ＞yield で返した 1 本でも、トークへ確定する", function()
+        local VD = require("pasta.shiori.event.virtual_dispatcher")
+        local restart = VD.restart_timers
+        local calls = {}
+        VD.restart_timers = function(a) calls[#calls + 1] = a end
+        local ok, err = pcall(function()
+            local talk = gen("ply24_鎖_2", "トーク", function(act)
+                say(act, UNYU, "う。")
+                act:yield()
+                say(act, SAKURA, "え。")
+            end)
+            local script, _, co = first(gen("ply24_鎖_1", "演劇", function(act)
+                say(act, SAKURA, "あ。")
+                return talk(act)
+            end))
+            STORE.play.held = { mode = "演劇" }
+            exit(res(script))
+            expect(STORE.play.mode):toBe("演劇")
+            expect(STORE.play.wait.id):toBe("1")
+            local resumed, chain = coroutine.resume(co)
+            expect(resumed):toBe(true)
+            expect(chain):toBe("\\p[1]う。\\e")
+            exit(res(chain))
+            expect(STORE.play.mode):toBe("トーク")
+            expect(STORE.play.here.global):toBe("ply24_鎖_2")
+            expect(STORE.play.line):toBe(1)
+            expect(STORE.play.wait):toBeNil()
+            expect(STORE.play.held):toBeNil()
+            expect(#calls):toBe(1)
+        end)
+        VD.restart_timers = restart
+        if not ok then error(err, 0) end
+    end)
+
+    case("トークから演劇へ確定すると、演劇が始まった知らせを送る", function()
+        local got = {}
+        PLAY.on_stage_start(function(here) got[#got + 1] = here.global end)
+        local script = first(gen("ply24_始_1", "演劇", function(act)
+            say(act, SAKURA, "あ。")
+            say(act, UNYU, "う。")
+        end))
+        exit(res(script))
+        expect(got):toEqual({ "ply24_始_1" })
+        local script2 = first(gen("ply24_始_2", "演劇", function(act)
+            say(act, SAKURA, "い。")
+            say(act, UNYU, "え。")
+        end))
+        exit(res(script2))
+        expect(got):toEqual({ "ply24_始_1" })
+    end)
+
+    case("続きがエラーで止まったら、待ちと控えを捨て、その act の枠を止める", function()
+        local EVENT = require("pasta.shiori.event")
+        STORE.play.mode = "演劇"
+        STORE.play.wait = { id = "7", kind = "click" }
+        local script, act = first(gen("ply24_誤_1", "演劇", function(a)
+            say(a, SAKURA, "あ。")
+            say(a, UNYU, "う。")
+        end))
+        local co = SCENE.wrap(function(a)
+            say(a, SAKURA, "い。")
+            error("boom")
+        end)
+        local ok = EVENT.drive(co, act, act)
+        expect(ok):toBe(false)
+        expect(STORE.play.wait):toBeNil()
+        expect(act._play_driven):toBeNil()
+        exit(res(script))
+        expect(STORE.play.wait):toBeNil()
+        expect(STORE.play.here):toBeNil()
         STORE.co_scene = nil
     end)
 end)

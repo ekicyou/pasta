@@ -704,7 +704,7 @@ function ACT_IMPL.yield(self)
             .. "止めた区間の区切りには選択肢やイベントを使ってください。")
         GLOBAL.resume_auto_talk(self)
     end
-    local resumed = coroutine.yield(self:build())
+    local resumed = coroutine.yield(PLAY.build_yield(self))
     -- 続きの get_property の期限は、再開した要求から数える（引数なしの再開では控えを変えない）
     if type(resumed) == "table" then
         self._resume_req = resumed.req

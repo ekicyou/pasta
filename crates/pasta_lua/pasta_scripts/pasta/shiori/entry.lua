@@ -110,6 +110,7 @@ function SHIORI.request(req)
     end
     CUE_STATE.commit_returned(req, response)
     PILLAR.commit_returned(req, response)
+    require("pasta.play").commit_returned(req, response)
     CHOICE_TIMEOUT.commit_returned(req, response)
     return response
 end

@@ -245,6 +245,7 @@ function EVENT.drive(co, act, ...)
     if target then target._on_speech = nil end
     if scene_act then scene_act._on_speech = nil end
     if not ok then
+        require("pasta.play").abort(scene_act)
         -- 止まった場所の表記のため、失敗したコルーチンとエラーの値を控える
         STOP.hold(co, value)
         -- 予約の後、中断の前にエラーで終わったシーンの予約を残さない

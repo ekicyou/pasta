@@ -124,6 +124,7 @@ function SHIORI_ACT_IMPL.build(self)
 
     script = CUE.finish_built(self, script, marks)
     script = FRAME.close(self, frame, script)
+    require("pasta.play").stage(self, frame, script)
     PILLAR.stage(self, script, mark)
     -- 確定は要求の出口で、返した応答に入った物だけ
     if script then

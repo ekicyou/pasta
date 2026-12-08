@@ -127,9 +127,16 @@ end
 --- アクターに付く値だけの深い写し
 --- @return table<string, CueValue>
 function CUE_STATE.snapshot_actor()
+    return CUE_STATE.snapshot(true)
+end
+
+--- 確定した値のうち、アクターに付く物（actor が真）か付かない物（偽）の写し
+--- @param actor boolean
+--- @return table<string, CueValue>
+function CUE_STATE.snapshot(actor)
     local t = {}
     for key, value in pairs(store().cue_state) do
-        if value.actor then
+        if (value.actor and true or false) == actor then
             t[key] = deep_copy(value)
         end
     end
