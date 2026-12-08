@@ -59,6 +59,7 @@ pub enum FindingKind {
     GlobalSceneCollision,
     LocalSceneCollision,
     SceneShadowedByBuiltin,
+    SceneShadowsBuiltin,
     SceneShadowedByPriority,
     SceneOrderDuplicate,
     CondVarUnassigned,
@@ -84,6 +85,7 @@ impl FindingKind {
             | GlobalSceneCollision
             | LocalSceneCollision
             | SceneShadowedByBuiltin
+            | SceneShadowsBuiltin
             | SceneShadowedByPriority
             | CondVarUnassigned
             | CallTargetMissing
@@ -557,6 +559,11 @@ pub mod msg {
     }
     pub fn scene_shadowed_by_builtin(name: &str) -> String {
         format!("シーン「{name}」は組み込みの飛び先と同じ名前のため、＞{name} では呼ばれません")
+    }
+    pub fn scene_shadows_builtin(name: &str, builtin: &str) -> String {
+        format!(
+            "シーン「{name}」は組み込みの飛び先「{builtin}」で始まるため、＞{builtin} で組み込みとシーンのどちらかが呼ばれません"
+        )
     }
     /// 塞いでいるのは、条件もフラグも無い優先 `priority` のシーン
     pub fn scene_shadowed_by_priority(

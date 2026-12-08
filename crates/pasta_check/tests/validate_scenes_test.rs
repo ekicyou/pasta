@@ -315,6 +315,81 @@ fn scene_named_as_scene_count_is_warning() {
     assert_eq!(found[0].2, FindingKind::SceneShadowedByBuiltin);
 }
 
+/// 組み込みの名前とぶつかるシーンの注意だけを (行, 理由) で返す
+fn shadows_builtin(text: &str) -> Vec<(u32, String)> {
+    report_of(TOML, &[("dic/talk.pasta", text)])
+        .findings
+        .into_iter()
+        .filter(|f| f.code == FindingKind::SceneShadowsBuiltin)
+        .map(|f| (f.line.unwrap(), f.message))
+        .collect()
+}
+
+#[test]
+fn global_scene_starting_with_builtin_is_warning() {
+    assert_eq!(
+        shadows_builtin("＊演劇再開の前\n  さくら：あ。\n"),
+        vec![(
+            1,
+            "シーン「演劇再開の前」は組み込みの飛び先「演劇再開」で始まるため、＞演劇再開 で組み込みとシーンのどちらかが呼ばれません".into()
+        )]
+    );
+    assert_eq!(
+        FindingKind::SceneShadowsBuiltin.severity(),
+        Severity::Warning
+    );
+}
+
+/// 今ある組み込みも見る。いくつも頭に合えば、いちばん長い名前で 1 件
+#[test]
+fn existing_builtins_are_checked_with_longest_prefix() {
+    let found =
+        shadows_builtin("＊yield2\n  さくら：あ。\n＊シーン数完全一致の表\n  さくら：い。\n");
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(found[0].1.contains("「yield」"), "{found:?}");
+    assert!(found[1].1.contains("「シーン数完全一致」"), "{found:?}");
+}
+
+/// ローカルシーンは前方一致で組み込みより先に選ばれるので、同じ名前も頭に持つ名前も知らせる
+#[test]
+fn local_scene_same_as_or_starting_with_builtin_is_warning() {
+    let found = shadows_builtin(
+        "＊会話\n  ＞演劇再開\n  ・演劇再開\n    さくら：あ。\n  ・クリック待ちモードの話\n    さくら：い。\n",
+    );
+    assert_eq!(
+        found.iter().map(|f| f.0).collect::<Vec<_>>(),
+        vec![3, 5],
+        "{found:?}"
+    );
+    assert!(found[0].1.contains("「演劇再開」"), "{found:?}");
+}
+
+/// 同じ名前のグローバルシーンは scene-shadowed-by-builtin だけで、二重に知らせない
+#[test]
+fn global_scene_same_as_builtin_is_reported_once() {
+    let report = report_of(TOML, &[("dic/talk.pasta", "＊演劇再開\n  さくら：あ。\n")]);
+    let codes: Vec<_> = report
+        .findings
+        .iter()
+        .filter(|f| {
+            matches!(
+                f.code,
+                FindingKind::SceneShadowsBuiltin | FindingKind::SceneShadowedByBuiltin
+            )
+        })
+        .map(|f| f.code)
+        .collect();
+    assert_eq!(codes, vec![FindingKind::SceneShadowedByBuiltin]);
+}
+
+#[test]
+fn scene_not_starting_with_builtin_is_not_reported() {
+    assert_eq!(
+        shadows_builtin("＊前の演劇再開\n  さくら：あ。\n  ・再開\n    さくら：い。\n"),
+        vec![]
+    );
+}
+
 #[test]
 fn file_with_syntax_error_registers_no_scenes() {
     let dics = [
@@ -369,7 +444,13 @@ fn builtin_names_are_listed() {
             "recommend_item",
             "おすすめ項目",
             "recommend_separator",
-            "おすすめ区切り"
+            "おすすめ区切り",
+            "演劇再開",
+            "stage_resume",
+            "クリック待ちモード",
+            "click_wait_mode",
+            "既読スキップモード",
+            "read_skip_mode"
         ]
     );
     assert_eq!(ACT_METHODS.len(), 29);
@@ -452,6 +533,13 @@ fn call_finds_global_scene_by_prefix_after_alias() {
 #[test]
 fn call_to_builtin_name_is_found() {
     let text = "＊会話\n  ＞transfer_req_to_var\n  ＞yield\n  ＞ゴースト終了\n  ＞自動トーク停止\n  ＞resume_auto_talk\n";
+    assert_eq!(reference_findings(TOML, text), vec![]);
+}
+
+/// 再生の組み込みは飛び先として見つかる
+#[test]
+fn call_to_play_builtin_is_found() {
+    let text = "＊会話\n  ＞演劇再開\n  ＞stage_resume\n  ＞クリック待ちモード（「オート」）\n  ＞click_wait_mode（「クリック」）\n  ＞既読スキップモード（「オン」）\n  ＞read_skip_mode（「オフ」）\n";
     assert_eq!(reference_findings(TOML, text), vec![]);
 }
 

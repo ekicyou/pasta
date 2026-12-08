@@ -4,8 +4,9 @@
 
 /// `GLOBAL` の関数（`yield`・`チェイントーク`・シーン数・シーン数完全一致は `pasta/global.lua`、
 /// ゴースト終了と自動トークの停止・再開は `pasta/shiori/entry.lua`、
-/// おすすめメニューの項目・区切りは `pasta/shiori/event/recommend.lua`）
-pub const GLOBAL_NAMES: [&str; 16] = [
+/// おすすめメニューの項目・区切りは `pasta/shiori/event/recommend.lua`、
+/// 演劇再開とクリック待ち・既読スキップのモードは再生の受け口）
+pub const GLOBAL_NAMES: [&str; 22] = [
     "yield",
     "チェイントーク",
     "scene_count",
@@ -22,6 +23,12 @@ pub const GLOBAL_NAMES: [&str; 16] = [
     "おすすめ項目",
     "recommend_separator",
     "おすすめ区切り",
+    "演劇再開",
+    "stage_resume",
+    "クリック待ちモード",
+    "click_wait_mode",
+    "既読スキップモード",
+    "read_skip_mode",
 ];
 
 /// act のメソッド（`pasta/act.lua` の `ACT_IMPL` の関数。メタメソッドの `__index` は除く）
@@ -71,4 +78,13 @@ pub(crate) fn is_builtin(name: &str) -> bool {
     [&GLOBAL_NAMES[..], &ACT_METHODS, &SHIORI_ACT_METHODS]
         .iter()
         .any(|names| names.contains(&name))
+}
+
+/// 名前が頭に持つ `GLOBAL_NAMES` の名前のうち、いちばん長いもの（同じ名前も含む）
+pub(crate) fn global_prefix_of(name: &str) -> Option<&'static str> {
+    GLOBAL_NAMES
+        .iter()
+        .copied()
+        .filter(|b| name.starts_with(b))
+        .max_by_key(|b| b.len())
 }

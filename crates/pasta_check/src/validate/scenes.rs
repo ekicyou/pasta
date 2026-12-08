@@ -57,6 +57,8 @@ pub(crate) fn check(
             positions.push((path, &scene.name, scene.span));
             for (local, local_counter) in scene.local_scenes.iter().zip(local_counters(scene)) {
                 if let Some(name) = &local.name {
+                    // ローカルは前方一致で組み込みより先に選ばれるので、同じ名前も知らせる
+                    shadows_builtin(&mut findings, name, name, path, local.span);
                     positions.push((path, name, local.span));
                     registry.register_local(
                         name,
@@ -85,6 +87,8 @@ pub(crate) fn check(
                         scene.span,
                         msg::scene_shadowed_by_builtin(&scene.name),
                     ));
+                } else {
+                    shadows_builtin(&mut findings, &scene.name, declared, path, scene.span);
                 }
                 named.push(globals.len());
             }
@@ -179,6 +183,24 @@ fn collisions(findings: &mut Vec<Finding>, code: FindingKind, decls: &[Decl]) {
                 ));
             }
         }
+    }
+}
+
+/// 比べる名前が組み込みの名前で始まるシーンに注意を付ける
+fn shadows_builtin(
+    findings: &mut Vec<Finding>,
+    written: &str,
+    compared: &str,
+    path: &str,
+    span: Span,
+) {
+    if let Some(builtin) = builtins::global_prefix_of(compared) {
+        findings.push(finding(
+            FindingKind::SceneShadowsBuiltin,
+            path,
+            span,
+            msg::scene_shadows_builtin(written, builtin),
+        ));
     }
 }
 

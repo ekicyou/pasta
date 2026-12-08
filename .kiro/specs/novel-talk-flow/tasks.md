@@ -41,7 +41,7 @@
   - _Dispatch: mechanical — 設計が述語と引数の形を与えている_
   - _Requirements: 7.2, 9.3, 13.2_
 
-- [ ] 1.6 (P) `pasta_check` に組み込みの名前と、ぶつかるシーン名の注意を足す
+- [x] 1.6 (P) `pasta_check` に組み込みの名前と、ぶつかるシーン名の注意を足す
   - 知っている組み込みの名前に `演劇再開`・`stage_resume`・`クリック待ちモード`・`click_wait_mode`・`既読スキップモード`・`read_skip_mode` の 6 つを足す（16 から 22 へ）
   - 組み込みの名前と同じ名前か、その名前を頭に持つシーンを、注意 `scene-shadows-builtin` で報告する（今ある組み込みも含めて全部で見る）
   - `＞演劇再開` が見つからない飛び先にならず、`＊演劇再開の前` を書くと注意が 1 件出る
@@ -195,3 +195,5 @@
 
 - 1.1 の特性化テストは `@pasta_search` を代役にし、`@pasta_sakura_script` は設定なし（待ちなし）。検索の絞り（staged）・`no_wait`・継続行の生成の変化は、Rust の e2e（scene_exact_match・scene_pick_modes・line_end_wait・line_newlines・chain_talk_interrupt）が守る。生成や検索を変えるタスクはそれらも通したまま進める
 - 1.2: 柱から積む時は `CUE.push` の間 `act.token` が一時の表なので、`next_ms_at` は一時の表の中の位置になる。区切り（2.3）で柱から来た印の位置の扱いを確かめる
+- 1.6: `validate_parity_test.rs::builtin_names_match_runtime` は新しい 6 つの名前を `shortcut:` で比べる対象から外している。3.4・3.5 で Lua の組み込みを入れたら、この除外を消す
+- 1.6: `book/src/debug/validate.md` の表への `transpile-invalid-play-mode`・`scene-shadows-builtin` の行は 4.2 で足す
