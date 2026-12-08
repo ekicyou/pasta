@@ -9,7 +9,7 @@
   - _Dispatch: mechanical — 設計が行・step・条件の形をそのまま与えている_
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7_
 
-- [ ] 2. (P) steering と試験の一覧の CI の記述を 3 行に合わせる
+- [x] 2. (P) steering と試験の一覧の CI の記述を 3 行に合わせる
   - `tech.md` の「CI/CD」の DLL ビルドの行を、x86・x64・arm64 の 3 行と、arm64 の行は x64 のランナーからのクロスで vcvarsall `x64_arm64` をそのビルドの step の中だけで当て、ビルドだけでテストを走らせないこと、に直す。アーティファクトの行に `pasta-dll-arm64` を足す。依存の記述は足さない。
   - `doc/TEST_COVERAGE.md` の 6 節の「GitHub Actions ワークフロー」の表の説明を「x86/x64/arm64 DLL ビルド・テスト」にし、「ビルドマトリックス」の表に arm64 の行（ビルドのみ・`pasta-dll-arm64`）を足し、古い x86 の行の「ビルドのみ」を x64 と同じテスト実行の書き方に直す。
   - 完了の状態: 2 つのファイルの差分が設計の SteeringCiNote の文言どおりで、どちらも 3 行の並びと行ごとのテストの有無が今の `build.yml` と一致している。
