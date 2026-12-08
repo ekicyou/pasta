@@ -78,6 +78,8 @@ pasta.shiori.sakura_builder  BUILDER.build(グループ化トークン, { spot_n
 | `pasta.shiori.actor_style`（`crates/pasta_lua/pasta_scripts/pasta/shiori/actor_style.lua`） | 装いの状態の生成（`STYLE.new`）、話者の切り替えで出す戻すタグと装いのタグ（`STYLE.switch`）、内側のトークンの `\c`・`\x` の後の出し直し（`STYLE.through`）。状態を持たず、渡された状態の表をその場で更新する。タグの読み取りは `APPEARANCE.tag_at` だけを使い、`STORE` や `@pasta_*` を `require` しない |
 | `string.buffer` | 組立に使う文字列バッファ。LuaJIT の String Buffer Library を代わりの実装なしで直接使う（`crates/pasta_lua/tests/string_buffer_availability_test.rs` が在ることを確かめる） |
 | `pasta.pillar`（`crates/pasta_lua/pasta_scripts/pasta/pillar.lua`） | 着いたシーンの柱を控え、アクション行の在る 1 本へ差し込み、要求の出口で確定か取り消しにする。柱の登録・着いた時の知らせ・ロードの 3 つの口を持つ（[柱](#柱)） |
+| `pasta.play`（`crates/pasta_lua/pasta_scripts/pasta/play.lua`） | 走り方を柱から受け取り、演劇と設定の act をアクション行ごとに区切る。控えた 1 本を要求の出口で確定し、再生の状態（`STORE.play`）と既読を書く（[区切りと枠](#区切りと枠)） |
+| `pasta.play_frame`（`crates/pasta_lua/pasta_scripts/pasta/play_frame.lua`） | 1 本の枠（頭と末尾の字・形の差し替えの口・パラレルの印）を組む。出し直しと戻る時の 1 本も組む |
 | `pasta.failure`（`crates/pasta_lua/pasta_scripts/pasta/failure.lua`） | 失敗表記の `raw_script` トークンを積む報告の出口。`sakura_builder` は未登録の印を読む（[失敗の報告（pasta.failure）](internal-modules.md#失敗の報告pastafailure)） |
 | `pasta.store`（`crates/pasta_lua/pasta_scripts/pasta/store.lua`） | ビルドをまたいで保持する `STORE.actor_spots`（アクター名 → スポット）と `STORE.appearance`（外見状態）を持つ |
 
@@ -416,6 +418,69 @@ actor_spots   さくら = 0、うにゅう = 1        config.spot_newlines = 1.5
 
 - 知らせの受け手が 0 でも、柱と出力は変わらない。
 - 受け手は複数の流れの知らせを混ぜて受けるので、`id` で仮と確定・取り消しを対にする。
+
+### 区切りと枠
+
+演劇と設定の 1 本は、`pasta.play`（`PLAY`）が区切り、`pasta.play_frame`（`FRAME`）が枠を付ける。作者から見た規則は [再生モード](../grammar/block-structure.md#再生モード) が正である。トークの走り方では、どちらも出力を変えない。
+
+**走り方**: `PLAY.on_mode_arrive` は柱の着いた時の知らせ（仮）を受け、倉（`STORE.scene_attrs`）のグローバルシーン自身の並びとローカルシーンの並びから、`再生モード`・`play_mode` の最後の宣言を読んで `act._play_mode` に置く。確定した状態は `STORE.play` が持つ。
+
+| 欄 | 意味 |
+| -- | ---- |
+| `mode` | 確定した走り方（起動の時は `トーク`） |
+| `here` | 今のシーン（`global`・`local_key`・`scene_name`・`local_scene_name`） |
+| `line` | N 行目 |
+| `wait` | 待っている 1 本（`id`・`kind`・素のトークン `raw`・`next_ms`・その時点の外見と残る命令の写し・`here`・`line`・`mode`）。無ければ `nil` |
+| `held` | 演劇中断で取っておいた演劇（前の走り方・続き・待っていた 1 本・今のシーン） |
+| `seq` | ID の通し番号。1 本ごとに 1 増える |
+
+どれもメモリの中だけに持ち、保存しない。
+
+**区切る act**: `EVENT.drive` と `＊チェイントーク中断` の act が、`PLAY.drive(act)` で印を付ける。印の無い act（`get_property` の一時の列など）は区切らない。
+
+- `ACT_IMPL.line` の頭の `PLAY.line` は、前のアクション行の 1 本を、最後の中身のトークン（台詞・選択肢・表情・待ちなど。後ろのト書き・スポット・アクター無しの `raw_script` は含めない）までで切り、組み立てて `coroutine.yield` で止まる。後ろのトークン・柱の着地・クリック待ちの印は、次の 1 本へ移る。
+- 継続行では区切らない。パラレルの印のある行では区切らず、次の行を同じ 1 本に入れる。
+- シーンの終わりの `PLAY.finish` は、最後のアクション行の 1 本を返して止まった後、残りを待たない 1 本で返す。
+- 区切る act の `＞yield` は、走り方が演劇か設定なら何もしない。トークの走り方なら、`PLAY.build_yield` がその 1 本の枠を付けて組み、止まる。
+
+**枠**: `PLAY` は組み立ての直前に `act._play_unit`（走り方・今のシーン・N 行目・種類・形）を置く。`SHIORI_ACT_IMPL.build` は、グループ化の後で `FRAME.open` がそれを読んで枠を決め、組み立ての後の `FRAME.close` が頭と末尾の字を、文字列の最後の `\e` の手前に足す。
+
+| 種類（`kind`） | いつ | SSP の形の末尾 |
+| -------------- | ---- | -------------- |
+| `click` | 選択肢の無い 1 本 | `\x\![raise,OnPlayNext,ID]`。時間があれば `\![timerraise,ミリ秒,1,OnPlayNext,ID]\x\![timerraise,0,1,OnPlayNext]\![raise,OnPlayNext,ID]` |
+| `choice` | 選択肢のある 1 本 | 足さない |
+| `none` | 待たない 1 本 | 足さない |
+
+| 形（`form`） | いつ | 組み方 |
+| ------------ | ---- | ------ |
+| `normal` | ふつう | 上の末尾を足す |
+| `read_skip` | 演劇の既読の `click` で、既読スキップモードが入 | 頭に `\_q`、末尾は `\![raise,OnPlayNext,ID]` だけ。組み立ての設定 `no_wait` で自動の待ちを、`cue_instant = false` で瞬間の命令を出さない |
+| `again` | 出し直しと演劇再開 | 待ちの素のトークン（パラレルの区間を区間の最後の表情に縮めた物）から組み直し、待ち方を決め直さない。頭に `\_q`、`\__v[disable]` と `\__v` で囲む。自動の待ちと瞬間の命令を出さない |
+| `return` | 戻る時の 1 本目（`FRAME.return_script`） | 字も `\x` も無く、末尾に `\![raise,OnPlayNext,ID]` だけを足す |
+
+- 設定の 1 本は、頭に `\__v[disable]`、末尾の待ちの前に `\__v` を足す。
+- 時間は、`！クリック待ち（ミリ秒）` の印、引数の無い印（時間を付けない）、クリック待ちモードがオートならクリック待ち時間、の順に決まる。
+- 進めた続きの最初の 1 本には、形 `advance` の字を足す（SSP の形は空）。
+
+**差し替えの口**: 後から入るモジュールは、次の口に登録する。どれも登録が無ければ SSP の形で出す。
+
+| 口 | 働き |
+| -- | ---- |
+| `FRAME.define_form(name, fn)` | 形 `tail`（1 本の末尾）・`read_skip`・`advance` を差し替える。`fn(frame)` は `(末尾, 頭)` を返す。受け手が失敗したら警告を出して SSP の形にする |
+| `FRAME.on_head(fn)` | 枠の頭に字を足す（`fn(act, frame)` が `frame.head` に足す）。設定の 1 本を除くすべての 1 本に渡る |
+| `PLAY.on_seek(fn)` | 区切りの所で頭出しの間かを聞く。真なら 1 本を捨てて先へ走る。設定の 1 本では聞かない |
+| `PLAY.on_stage_start(fn)` | 走り方がトークから演劇へ確定した知らせ |
+
+**確定**: `FRAME.close` の後の `PLAY.stage` が 1 本を控え、要求の出口の `PLAY.commit_returned(req, response)`（`PILLAR.commit_returned` の次）が、`CUE_STATE.returned` で応答に入った 1 本だけを確定する。入らなかった控えは捨てる。
+
+- 確定で `STORE.play` の走り方・今のシーン・N 行目を変え、待たない 1 本でなければ待ちを置く。外見と残る命令の写しは、その 1 本を確定した時点の値である。
+- 演劇の `click` の 1 本は既読にする。`choice` の 1 本と、演劇の未読の `click` の 1 本は、既読スキップモードを切にする。
+- 走り方がトークに戻ると、演劇中断の控えを捨て、仮想ディスパッチャの時計を決め直す（`restart_timers`）。設定から演劇へ移った時も、控えを捨てる。
+- トークから演劇へ確定すると、`PLAY.on_stage_start` の受け手へ知らせる。
+- 演劇再開の 1 本を確定すると、外見と残る命令を待ちの写しへ戻す（`CUE_STATE.restore_actor`・`CUE_STATE.restore_cues`）。
+- 続きがエラーで止まると、`PLAY.abort` が控えと待ちを捨てる。
+
+**既読**: 既読は `save.pasta_read[書いた名前][N 行目の文字列] = true` で覚える。ローカルシーンの書いた名前は `グローバル・ローカル` である。既読かどうかは、組み立ての前に見る。設定の 1 本は見ない。
 
 ### さくらスクリプトの後処理
 
