@@ -1,5 +1,7 @@
 # ギャップ分析: novel-talk-flow
 
+> 用語は 2026-12-08 に `.kiro/steering/novel-terms.md` で決め直した。この文書の古い言葉は、その表の「決まりに合わない今の名前」で読み替える。
+
 - 日付: 2026-12-08（base ff2ea07a。main fcf32147 の上）
 - 入力: `requirements.md`（Requirement 1〜16・仮定 A-1〜A-17）、`brief.md`（「決定（最終形）」以降。今の範囲は「2026-11-20 棚卸の分割」、今の状態は「2026-12-08 棚卸の再測定」）、steering（product・tech・structure）。暫定設計 `provisional-design.md` は材料として照らした。
 - やり方: コードを Grep・Read で読んだ。`pasta_check validate` は手元の `target/debug/pasta_check.exe`（12-07 のビルド。関係する文法と検査は、その後に変わっていないことを git diff で確かめた）で試した。ukadoc の SHIORI イベント一覧を WebFetch で読んだ。
