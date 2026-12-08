@@ -283,14 +283,15 @@
 
 | ワークフロー | ファイル                      | トリガー     | 説明                       |
 | ------------ | ----------------------------- | ------------ | -------------------------- |
-| Build        | `.github/workflows/build.yml` | push/PR/手動 | x86/x64 DLL ビルド・テスト |
+| Build        | `.github/workflows/build.yml` | push/PR/手動 | x86/x64/arm64 DLL ビルド・テスト |
 
 ### ビルドマトリックス
 
 | ターゲット               | アーキテクチャ | テスト実行           | アーティファクト |
 | ------------------------ | -------------- | -------------------- | ---------------- |
-| `i686-pc-windows-msvc`   | x86            | ❌ ビルドのみ         | `pasta-dll-x86`  |
+| `i686-pc-windows-msvc`   | x86            | ✅ `cargo test --all` | `pasta-dll-x86`  |
 | `x86_64-pc-windows-msvc` | x64            | ✅ `cargo test --all` | `pasta-dll-x64`  |
+| `aarch64-pc-windows-msvc` | arm64         | ❌ ビルドのみ         | `pasta-dll-arm64` |
 
 ### CI検証項目
 
