@@ -117,7 +117,7 @@
   - _Dispatch: standard — 探し方の分岐を複数の道へ通す_
   - _Requirements: 2.2, 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7, 7.8, 7.11, 7.12, 7.13_
 
-- [ ] 2.7 中断のシーンを区切りの決まりに合わせる
+- [x] 2.7 中断のシーンを区切りの決まりに合わせる
   - 演劇と設定の間は、中断のシーンを走り方で絞って探し、選ばれたらほかのシーンと同じに区切って、残りを続きに置く（トークでは今のまま）
   - 割り込んだ 1 本には、実際に返した中断のシーンの印と素のトークンを使い、差し替えられたシーンの印を捨てる
   - 続きは 1 つだけ持ち、台詞を出したシーンだけが置き換える
@@ -206,3 +206,4 @@
 - 2.4: 確定は `PLAY.commit_returned(req, response)`（entry.lua の `PILLAR.commit_returned` の後）。待ちは `{id, kind, actors, cues, here, line, mode}` で、写しは確定の時に取る。区切る act の `＞yield` は `PLAY.build_yield` でトークの枠を付けて控える。テストは `PLAY._reset()` で控えを空にする。設定を抜けた時の held=nil・演劇再開・held_op は 3.4、`raw` は 3.2、既読は 2.5
 - 2.5: 既読は `save.pasta_read[書いた名前(・ローカル)][tostring(N)] = true`。判定は `unit_of` で組む前に `unit.read` に置き、FRAME が枠の `read` へ写す。設定の 1 本では既読スキップモードを切にしない
 - 2.6: 区切りの間は `SCENE.co_exec` が `PLAY.event_scene(act, name, "event")` へ、近道は `SCENE.co_exec_event_exact` へ回る。設計の `local_name` 引数は呼ぶ所が無いので置いていない（2.7 で要れば足す）。`run_interrupt_scene` はまだ絞らない `co_exec_exact` のまま（2.7）。区切りの間は `speaks(frame, token)` が `frame.action` で台詞を判定し、`_on_speech` もこれに従う
+- 2.7: 中断は `SCENE.co_exec_event_exact(iact, "チェイントーク中断")` で探し、区切りの間は `PLAY.drive(iact)`。残りは `act._interrupt_co` を経て `STORE.co_scene` へ。差し替えは `FRAME.open` の前で、`cue_marks` と `_play_unit` を中断のものにする（トークでも割り込まれた側の印は捨てる）

@@ -74,8 +74,8 @@ local function frame_tokens(frame, token)
 end
 
 --- 台詞を出した 1 本か。区切りの間は字の無いアクション行（表情だけ）も数える
-local function speaks(frame, token)
-    if token ~= nil and frame and frame.mode ~= "トーク" then return frame.action end
+local function speaks(unit, token)
+    if token ~= nil and unit and unit.mode ~= "トーク" then return unit.action ~= false end
     return token ~= nil and BUILDER.speaks(token)
 end
 
@@ -92,29 +92,31 @@ function SHIORI_ACT_IMPL.build(self)
         after_choice_newlines = self._after_choice_newlines,
         line_newlines = self._line_newlines,
     }
+    -- 台詞の印: 同じ再開の中では一度立てたら落とさない
+    local spoke = speaks(self._play_unit, token)
+    self._spoke = self._spoke or spoke
+
+    -- 割り込みが台詞を出すなら、中断のトークン列と、その 1 本の印と枠の元に差し替える（割り込んだ側の印は捨てる）
+    local on_speech = self._on_speech
+    if spoke and on_speech then
+        -- 呼ぶ前に外す: 中断のシーンの組み立てから入れ子に呼ばせない
+        self._on_speech = nil
+        local head, head_marks, head_unit = on_speech(self)
+        if head then
+            token = head
+            self._interrupted = true
+            self.cue_marks = head_marks
+            self._play_unit = head_unit or self._play_unit
+        end
+    end
+
     -- 柱のクリック待ちは素の組み立ての中で印を立てるので、枠も印も組み立ての後で読む
     local frame = FRAME.open(self, config, token)
     local marks = self.cue_marks
     self.cue_marks = nil
 
-    -- 台詞の印: 同じ再開の中では一度立てたら落とさない
-    local spoke = speaks(frame, token)
-    self._spoke = self._spoke or spoke
-
     if token == nil then
         return CUE.finish_built(self, nil, marks)
-    end
-
-    -- 割り込みが台詞を出すなら、中断のトークン列と差し替える（割り込んだ側は文字列にしない）
-    local on_speech = self._on_speech
-    if spoke and on_speech then
-        -- 呼ぶ前に外す: 中断のシーンの組み立てから入れ子に呼ばせない
-        self._on_speech = nil
-        local head = on_speech(self)
-        if head then
-            token = head
-            self._interrupted = true
-        end
     end
 
     token = frame_tokens(frame, token)
