@@ -237,3 +237,33 @@
 ## 8. 次の段
 
 `/kiro-design pasta-dll-multiarch` で設計に進む。上の 7.1 の 1〜5・7・9 が設計の柱になる。7.2 の B の確かめは、設計の前か設計の中で 1 回の作成で決着できる。
+
+## 9. 設計の段の調べ（2026-12-08）
+
+- 発見の種類: 軽い（既存の CI の拡張）。`build.yml` の job `build` の全 step を読み、`pasta-dll-*` の artifact を受け取る所と vswhere・vcvarsall を使う所を Grep で探した。外の調べ（Web）はしていない。新しい依存・action は無い。
+- 使ったスキル: `kiro-spec-design`（規則 `design-discovery-light.md`・`design-synthesis.md`・`design-review-gate.md`）。ドメインのスキル（pasta-ghost-authoring・pasta-lua-coding・pasta-check）は CI の設定だけの変更なので使わない。
+
+### 9.1 job `build` の step ごとの arm64 の扱い
+
+| step | arm64 の行 | 理由 |
+|------|-----------|------|
+| Checkout・Install Rust toolchain・Setup Rust cache | そのまま動く | `${{ matrix.target }}` で書かれている |
+| Set Japanese locale | そのまま動く | 害が無い。条件を増やさない |
+| Build pasta_shiori | 外す | 素のビルドは LuaJIT で落ちる。arm64 専用の step で作る |
+| Run tests・Run FFI tests with LongPathsEnabled=0 | 外す | x64 のランナーは arm64 のテストの exe を起こせない（要件 1.6） |
+| Clippy・Install shiori4-testhost・SHIORI/4 v3 round trip | 既に x64 だけ | 変えない |
+| Upload artifact | そのまま動く（`pasta-dll-arm64`） | `pasta-dll-*` を受け取る job は `build.yml`・`release.yml`・`manual.yml` に無い |
+
+- vswhere は既に `.github/scripts/release/verify-recipe-zips.ps1` が dumpbin を探すのに使っている（`-latest -products * -find …`）。vcvarsall を呼ぶ所はリポジトリに無い。
+
+### 9.2 決定
+
+- **環境の作り方は 6.1 の A（vcvarsall）**: 2026-12-08 に開発機で通ったやり方そのもの。B（3 つの変数だけを step の `env:` に置く）は軽いが未検証で、`msvcbuild.bat` の `:SETHOSTVARS` が呼ぶ `VsDevCmd.bat -arch=x64` の振る舞いに依る。A が駄目になったときの代わりとして残す。D（`msvc-dev-cmd` 系の action）は第三者の action が増え、`$GITHUB_ENV` で後の step に変数を残すので採らない。C（arm64 のランナー）・E（`luajit-src` を直す）は範囲の外。
+- **閉じ方は `shell: cmd` の step 1 つ**: vcvarsall の変数はその `cmd` のプロセスの中だけにあり、後の step・他の行（別の job）に届かない。`try/finally` で戻す形は要らない。
+- **形は 6.3 の Q（matrix に行を足す）**: 範囲がビルドだけになったので、P（新しい job）の利点（arm64 のランナーでの試験）は要らない。開発者の言葉「x64 と同様に arm64 を足す」にも合う。
+- **一般化・作るか採るか・簡単にする**: 一般化する所は無い（行 1 つ・step 1 つ）。道具はランナーにある vswhere・vcvarsall を採り、新しい action もスクリプトのファイルも作らない。ビルドの step を `if` 付きで分ける形が、1 つの step の中で arch で分ける形より短く読みやすい。
+
+### 9.3 残る問い（設計の話し合いへ）
+
+1. arm64 の行も artifact `pasta-dll-arm64`（7 日）を上げる（Upload artifact に条件を付けない）。配布ではないので範囲の中と読んだ。上げないなら `if: matrix.arch != 'arm64'` を 1 つ足す。
+2. `.cargo/config.toml` 11 行のコメント「arm64（aarch64。pasta-recipe の arm64 版）」と `book/src/internals/shiori.md` の「aarch64 の段は pasta-recipe の arm64 版のため」は、arm64 の pasta.dll も CI でビルドするようになると少し古くなる。要件は `.cargo/config.toml` とマニュアルを触らないとしているので、今は直さないと読んだ。
