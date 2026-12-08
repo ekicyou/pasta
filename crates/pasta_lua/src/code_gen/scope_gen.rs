@@ -5,7 +5,8 @@ use crate::context::{local_scene_counters, scene_attr_value};
 use crate::error::TranspileError;
 use crate::string_literalizer::StringLiteralizer;
 use pasta_core::registry::{
-    ORDER_KEYS, PRIORITY_KEYS, SceneRegistry, WEIGHT_KEYS, priority_value, weight_value,
+    ORDER_KEYS, PLAY_MODE_KEYS, PLAY_MODE_VALUES, PRIORITY_KEYS, SceneAttrValue, SceneRegistry,
+    WEIGHT_KEYS, priority_value, weight_value,
 };
 use pasta_dsl::parser::{
     ActorScope, Attr, AttrBody, AttrValue, GlobalSceneScope, LocalSceneItem, LocalSceneScope,
@@ -508,6 +509,18 @@ fn append_set_scene_attrs(
                     && priority_value(&scene_attr_value(v)).is_none() =>
             {
                 return Err(TranspileError::invalid_order(&a.span, &attr_value_text(v)));
+            }
+            AttrBody::Decl(v)
+                if PLAY_MODE_KEYS.contains(&a.key.as_str())
+                    && !matches!(
+                        scene_attr_value(v),
+                        SceneAttrValue::String(ref s) if PLAY_MODE_VALUES.contains(&s.as_str())
+                    ) =>
+            {
+                return Err(TranspileError::invalid_play_mode(
+                    &a.span,
+                    &attr_value_text(v),
+                ));
             }
             AttrBody::Decl(v @ AttrValue::String(_)) => format!(
                 "{{ key = {}, value = {}, quoted = true }}",

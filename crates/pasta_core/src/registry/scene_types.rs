@@ -208,6 +208,20 @@ pub fn scene_order(attrs: &[SceneAttr]) -> Option<i64> {
     last_decl(attrs, &ORDER_KEYS).and_then(priority_value)
 }
 
+/// `＆再生モード` の名前（日本語・英語の別名）
+pub const PLAY_MODE_KEYS: [&str; 2] = ["再生モード", "play_mode"];
+
+/// `＆再生モード` が受け付ける値
+pub const PLAY_MODE_VALUES: [&str; 3] = ["トーク", "演劇", "設定"];
+
+/// シーンの再生モード。宣言のうち PLAY_MODE_KEYS の最後のもの（書いた順の後勝ち）。無い・3 つ以外なら None
+pub fn scene_play_mode(attrs: &[SceneAttr]) -> Option<&str> {
+    match last_decl(attrs, &PLAY_MODE_KEYS)? {
+        SceneAttrValue::String(s) => PLAY_MODE_VALUES.into_iter().find(|v| *v == s),
+        _ => None,
+    }
+}
+
 /// 条件かフラグを 1 つでも持つか
 pub fn has_conditions(attrs: &[SceneAttr]) -> bool {
     attrs
@@ -556,5 +570,37 @@ mod tests {
             .key(),
             "＄＊初回"
         );
+    }
+
+    #[test]
+    fn scene_play_mode_reads_last_declaration_with_alias() {
+        assert_eq!(scene_play_mode(&[]), None);
+        assert_eq!(
+            scene_play_mode(&[decl("再生モード", SceneAttrValue::String("演劇".into()))]),
+            Some("演劇")
+        );
+        assert_eq!(
+            scene_play_mode(&[
+                decl("再生モード", SceneAttrValue::String("演劇".into())),
+                decl("play_mode", SceneAttrValue::String("設定".into())),
+            ]),
+            Some("設定")
+        );
+        assert_eq!(
+            scene_play_mode(&[
+                decl("play_mode", SceneAttrValue::String("設定".into())),
+                decl("再生モード", SceneAttrValue::String("トーク".into())),
+            ]),
+            Some("トーク")
+        );
+        assert_eq!(
+            scene_play_mode(&[decl("再生モード", SceneAttrValue::String("劇".into()))]),
+            None
+        );
+        assert_eq!(
+            scene_play_mode(&[decl("再生モード", SceneAttrValue::Integer(1))]),
+            None
+        );
+        assert_eq!(PLAY_MODE_VALUES, ["トーク", "演劇", "設定"]);
     }
 }

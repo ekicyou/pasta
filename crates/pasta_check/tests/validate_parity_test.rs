@@ -347,6 +347,7 @@ fn stops_loading(kind: FindingKind) -> bool {
             | TranspileInvalidPriority
             | TranspileInvalidWeight
             | TranspileInvalidOrder
+            | TranspileInvalidPlayMode
             | TranspileWeightWithOrder
             | SceneOrderDuplicate
     )
@@ -753,6 +754,39 @@ script_wait_normal_eol = \"1200\"
                 ),
             ],
             true,
+        ),
+        (
+            "＆再生モード の値が 3 つ以外",
+            &[
+                ("pasta.toml", toml),
+                (
+                    "dic/a.pasta",
+                    "＊場面　＆再生モード：劇\n  さくら：はい。\n".as_bytes(),
+                ),
+            ],
+            true,
+        ),
+        (
+            "ファイル属性の ＆再生モード の値が 3 つ以外",
+            &[
+                ("pasta.toml", toml),
+                (
+                    "dic/a.pasta",
+                    "＆再生モード：劇\n＊場面\n  さくら：はい。\n".as_bytes(),
+                ),
+            ],
+            true,
+        ),
+        (
+            "正しい ＆再生モード",
+            &[
+                ("pasta.toml", toml),
+                (
+                    "dic/a.pasta",
+                    "＊場面　＆再生モード：演劇\n  さくら：はい。\n".as_bytes(),
+                ),
+            ],
+            false,
         ),
         (
             "＆重み と ＆順番 の両方書き",

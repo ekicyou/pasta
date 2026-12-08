@@ -5,7 +5,10 @@
 //! 条件は pasta_lua の `code_gen`（`element_gen.rs`・`expr_gen.rs`・`scope_gen.rs`）と同じ。
 //! pasta_lua は最初の 1 つで止まるが、ここでは見つけたものを全部報告する（失敗するかどうかは同じ）。
 
-use pasta_core::registry::{ORDER_KEYS, PRIORITY_KEYS, WEIGHT_KEYS, priority_value, weight_value};
+use pasta_core::registry::{
+    ORDER_KEYS, PLAY_MODE_KEYS, PLAY_MODE_VALUES, PRIORITY_KEYS, SceneAttrValue, WEIGHT_KEYS,
+    priority_value, weight_value,
+};
 use pasta_dsl::PastaFile;
 use pasta_dsl::parser::{
     Action, Args, Attr, AttrBody, AttrValue, CallTarget, Expr, FileItem, LocalSceneItem, SetValue,
@@ -133,6 +136,11 @@ fn attr_value_errors(path: &str, file: &PastaFile, findings: &mut Vec<Finding>) 
                 } else if ORDER_KEYS.contains(&key) && priority_value(&v).is_none() {
                     let message = msg::transpile_invalid_order(key, &written);
                     found(FindingKind::TranspileInvalidOrder, attr.span, message);
+                } else if PLAY_MODE_KEYS.contains(&key)
+                    && !matches!(&v, SceneAttrValue::String(s) if PLAY_MODE_VALUES.contains(&s.as_str()))
+                {
+                    let message = msg::transpile_invalid_play_mode(key, &written);
+                    found(FindingKind::TranspileInvalidPlayMode, attr.span, message);
                 }
             }
             let first_of =

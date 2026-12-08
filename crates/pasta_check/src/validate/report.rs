@@ -49,6 +49,7 @@ pub enum FindingKind {
     TranspileInvalidPriority,
     TranspileInvalidWeight,
     TranspileInvalidOrder,
+    TranspileInvalidPlayMode,
     TranspileWeightWithOrder,
     CueUnknownName,
     CueBadArgs,
@@ -494,6 +495,10 @@ pub mod msg {
     /// `key` は書いた名前（順番・index）、`value` は書いたままの値
     pub fn transpile_invalid_order(key: &str, value: &str) -> String {
         format!("＆{key} の値は整数で書きます: {value}")
+    }
+    /// `key` は書いた名前（再生モード・play_mode）、`value` は書いたままの値
+    pub fn transpile_invalid_play_mode(key: &str, value: &str) -> String {
+        format!("＆{key} の値は トーク・演劇・設定 のどれかで書きます: {value}")
     }
     /// 受け継ぎと畳みの後の宣言の、書いた名前と書いたままの値
     pub fn transpile_weight_with_order(
