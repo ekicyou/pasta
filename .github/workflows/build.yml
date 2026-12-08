@@ -21,6 +21,8 @@ jobs:
             arch: x86
           - target: x86_64-pc-windows-msvc
             arch: x64
+          - target: aarch64-pc-windows-msvc
+            arch: arm64
 
     steps:
       - name: Checkout repository
@@ -43,15 +45,28 @@ jobs:
         shell: powershell
 
       - name: Build pasta_shiori
+        if: matrix.arch != 'arm64'
         run: cargo build --release --target ${{ matrix.target }} -p pasta_shiori
 
+      # LuaJIT の msvcbuild.bat は vcvarsall の変数でクロスを見分ける。他の行・step へ漏らさないよう、この step の中で当てる。
+      - name: Build pasta_shiori (arm64)
+        if: matrix.arch == 'arm64'
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.ARM64 -property installationPath`) do set "VSPATH=%%i"
+          if not defined VSPATH exit /b 1
+          call "%VSPATH%\VC\Auxiliary\Build\vcvarsall.bat" x64_arm64 || exit /b 1
+          cargo build --release --target ${{ matrix.target }} -p pasta_shiori || exit /b 1
+
       - name: Run tests
+        if: matrix.arch != 'arm64'
         run: cargo test --all --target ${{ matrix.target }}
 
       # 長いパスの設定（LongPathsEnabled）を切った機械で、深いパスの DLL と隣の依存 DLL が読めるかを確かめる
       # （lua-cmodule-robustness 要件 2.5）。ランナーは使い捨てなので元に戻さない。
       # テストは最初に接頭辞なしの長いパスが通らないことを確かめ、設定が効いていなければ失敗する。
       - name: Run FFI tests with LongPathsEnabled=0
+        if: matrix.arch != 'arm64'
         run: |
           Set-ItemProperty -Path HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem -Name LongPathsEnabled -Value 0
           cargo test -p pasta_lua --target ${{ matrix.target }} --test ffi -- --show-output

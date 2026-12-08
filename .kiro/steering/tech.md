@@ -205,11 +205,11 @@ cargo test -p pasta_lua     # pasta_luaテスト
 ### CI/CD
 - **GitHub Actions**: `.github/workflows/build.yml`（Rust/WASM）
   - push/PR/手動実行トリガー＋`workflow_call`（`release.yml` の gate から同じ検査を呼ぶ）
-  - **DLLビルド**: マトリックスビルド: x86 (`i686-pc-windows-msvc`) + x64 (`x86_64-pc-windows-msvc`)。x64 の行で `shiori4-testhost`（`shiori4_host` の example）による版 3 の 1 往復
+  - **DLLビルド**: マトリックスビルド: x86 (`i686-pc-windows-msvc`) + x64 (`x86_64-pc-windows-msvc`) + arm64 (`aarch64-pc-windows-msvc`)。arm64 の行は x64 のランナーからのクロスで、vcvarsall `x64_arm64` をそのビルドの step の中だけで当て（LuaJIT の `msvcbuild.bat` が要る）、ビルドだけでテストを走らせない。x64 の行で `shiori4-testhost`（`shiori4_host` の example）による版 3 の 1 往復
   - **Linux・macOS（`build-unix`）**: ubuntu-latest・macos-latest で `cargo build --release -p pasta_shiori`（`libpasta.so`・`libpasta.dylib`）→ `cargo test --workspace` → clippy（Linux のみ）→ `shiori4-testhost --entry v3` で版 3 の 1 往復。成果物は upload しない（配布は Windows だけ）
   - **WASMビルド**: `pasta_lsp` を `wasm32-unknown-unknown` ターゲットでビルド（10MBサイズ上限チェック付き）
   - Rust キャッシュ: `Swatinem/rust-cache@v2`
-  - アーティファクト: `pasta-dll-x86`, `pasta-dll-x64`（7日間保持）
+  - アーティファクト: `pasta-dll-x86`, `pasta-dll-x64`, `pasta-dll-arm64`（7日間保持）
   - **pasta-recipe（`recipe`）**: windows-latest で `editors/recipe` の `npm ci` → `tsc --noEmit` → `npm test` → `npm run build` → `cargo test --locked`・clippy（`-D warnings`）→ リリース CI と同じスクリプトで 2 つの zip を作る（`install-tools.ps1 -Name cargo-about` → 引数なしの `package.ps1`。arm64 は x64 のランナーからのクロス）→ `verify-recipe-zips.ps1`（版は `editors/vscode/package.json`）→ artifact `pasta-recipe-zips`。arm64 のランナー（`windows-11-arm`）では、`recipe-arm64-test`（`needs` なし。`npm run build` → `cargo test --locked`）と `recipe-arm64-smoke`（`needs: recipe`。arm64 の zip の exe を起動し、30 秒のうちに exe の子の `msedgewebview2.exe` が立てば合格、exe が先に終わるか立たなければ失敗）が走る。依存の検査は `cargo deny check (pasta-recipe)` の step（アプリ専用の `editors/recipe/src-tauri/deny.toml`）
   - **拡張の試験（`vscode-test`）**: ubuntu-latest・Node 22 で `editors/vscode` の `npm ci` → `npm test`。`wasm/` を作らないので、本物の WASM を読む 3 本は `PASTA_VSCODE_NO_WASM=1` で理由を出して外す（手元では走る）
   - **マニュアルの軽い検査（`manual-light`）**: `gen-skill-refs --check`・`link-check`・`tutorial-check` を Rust を待たずに走らせる。関門（release.yml の gate）でも走る
