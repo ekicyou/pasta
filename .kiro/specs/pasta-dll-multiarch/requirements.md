@@ -92,7 +92,7 @@ pasta が配っている SHIORI の本体は、32 ビット（i686）の `pasta.
 2. The 手元の作成とリリース CI shall `pasta-starter.nar` の `ghost/master/` に、`hello-pasta.nar` と同じ 3 つの DLL を入れる。
 3. The 手元の作成とリリース CI shall 2 つの .nar の `ghost/master/THIRD_PARTY_LICENSES.txt` を、3 つの DLL のどれかに入っている部品をすべて含む表示にする。
 4. The 2 つの .nar shall descript.txt の SHIORI の指定を `shiori,pasta.dll` のままにする（arch ごとの DLL は、ホストが名前の決まりで探す）。
-5. If `hello-pasta.nar` の大きさが決めた上限を超えたとき, the 手元の作成とリリース CI shall 大きさと上限を示して終了コード 1 で止まる。上限は 12 MB（12,582,912 バイト）とする。今の 7 MB では 3 つの DLL を入れた .nar が収まらない（v0.6.6 の .nar は約 3.7 MB、x64・arm64 の DLL は展開して各約 4.3 MB）。上限は、置き間違いや無圧縮の絵を捕まえる歯止めとして置く（仮定。OPEN QUESTION 3）。
+5. If `hello-pasta.nar` の大きさが決めた上限を超えたとき, the 手元の作成とリリース CI shall 大きさと上限を示して終了コード 1 で止まる。上限は 12 MB（12,582,912 バイト）とする。今の 7 MB では 3 つの DLL を入れた .nar が収まらない（v0.6.6 の .nar は 3,677,748 バイト、x64・arm64 の DLL は圧縮して各約 2.0〜2.1 MB で、合わせて約 7,779,000 バイトの見込み。2026-12-08 の実測）。上限は、置き間違いや無圧縮の絵を捕まえる歯止めとして置く（仮定。OPEN QUESTION 3）。
 6. When hello-pasta のネットワーク更新の置き場所がリリースの `hello-pasta.nar` から作られたとき, the ネットワーク更新 shall 3 つの DLL を更新の対象のファイルとして載せる。
 
 ### Requirement 4: SHIORI の本体の配布物
@@ -147,4 +147,4 @@ pasta が配っている SHIORI の本体は、32 ビット（i686）の `pasta.
 2. The マニュアル shall 自分のゴーストの `ghost/master/` に 3 つの DLL を同じ名前で置くこと、descript.txt の SHIORI の指定は `shiori,pasta.dll` のままでよいこと、64 ビットのホストが名前の決まりの順に探すことを示す。
 3. The マニュアル shall `[loader] ffi = true` で作者が自分の DLL を読むとき、作者の DLL の arch を、ホストが選んで読んだ pasta.dll の arch と合わせなければ読めないことを示す。
 4. If マニュアルの見出しを変えてアンカーが変わったとき, the マニュアル shall そのアンカーを指す章を同じ変更で直し、マニュアルのリンクの検査を通す。
-5. The steering の `tech.md`・`structure.md`、見本ゴーストの `README.md`・リリースの手順書 `RELEASE.md`、`pasta-check` スキルの手順と配布物の記述 shall 手元の作成の段・`pasta.dll.zip` と 2 つの .nar の中身・main の CI の DLL の作成を、変わった後の形で書く。
+5. The steering の `tech.md`・`structure.md`、見本ゴーストの `README.md`・リリースの手順書 `RELEASE.md`、`pasta-check` スキルの手順と配布物の記述、arm64 の静的 CRT の指定を pasta-recipe のためと説明している所（ルートの `.cargo/config.toml` のコメント・マニュアルの `internals/shiori.md`） shall 手元の作成の段・`pasta.dll.zip` と 2 つの .nar の中身・main の CI の DLL の作成を、変わった後の形で書く。
