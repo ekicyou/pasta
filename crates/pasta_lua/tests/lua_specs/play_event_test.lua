@@ -1,4 +1,4 @@
--- 演劇と設定の間のイベント（シーンの探し方・続き・進める・出し直し）のテスト
+-- 1 行ずつの走り方のイベント（シーンの探し方・続き・進める・出し直し）のテスト
 --
 -- STORE.scenes はスイート間で共有されるため、衝突しない接頭辞 "pev_" を使う。
 local describe = require("lua_test.test").describe
@@ -174,7 +174,7 @@ end
 
 local NO_CONTENT = "SHIORI/3.0 204 No Content\r\nCharset: UTF-8\r\nSender: Pasta\r\nSecurityLevel: local\r\n\r\n"
 
-describe("演劇と設定の間のイベントのシーンの探し方", function()
+describe("1 行ずつの走り方のイベントのシーンの探し方", function()
     test("今のシーンのグローバルのローカルを、グローバルより先に選ぶ", function()
         with_env(function()
             local stage = scene("第一章", "演劇", function(act) say(act, "さくら", "むかしむかし。") end)
@@ -703,7 +703,7 @@ describe("待っている 1 本の出し直し", function()
     end)
 end)
 
-describe("演劇と設定の間の自動のおしゃべり", function()
+describe("1 行ずつの走り方の自動のおしゃべり", function()
     local GLOBAL = require("pasta.global")
     local BASE = 1702648800
     local HOUR = 3600

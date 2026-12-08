@@ -1,5 +1,5 @@
 ---@module pasta.shiori.event.play
---- 演劇と設定の間の続きのイベント（OnPlayNext）・進める・入力の観察
+--- 1 行ずつの走り方の続きのイベント（OnPlayNext）・進める・入力の観察
 ---
 --- REG.OnPlayNext: Reference0 が待っているクリック待ちの ID と同じなら、待ちを消して続きを返す。
 --- PLAY_EVENT.advance: どのシーンも拾わなかった左クリックと Enter・スペースで、クリック待ちを進める。

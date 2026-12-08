@@ -241,7 +241,7 @@ function M.dispatch(act)
         return nil
     end
 
-    -- 演劇と設定の間も止める。＞自動トーク再開はこの門を開けない。
+    -- 1 行ずつの走り方でも止める。＞自動トーク再開はこの門を開けない。
     if require("pasta.play").stepping_now() then
         return nil
     end
