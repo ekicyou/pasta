@@ -18,6 +18,7 @@ local specs = {
     "line_end_wait_test",                -- 行末と作者の待ちの判定のテスト
     "shiori_act_test",                   -- pasta.shiori.act さくらスクリプトビルダーテスト
     "play_frame_test",                   -- pasta.play_frame 1 本の枠（頭と末尾）の SSP の形・既読スキップ・パラレルの印・口のテスト
+    "play_split_test",                   -- pasta.play アクション行ごとの区切り・シーンの終わり・柱と印の持ち越し・N 行目のテスト
     "virtual_dispatcher_spec",           -- OnTalk/OnHour virtual event dispatcher tests
     "store_coroutine_test",              -- STORE.co_scene coroutine management tests
     "event_coroutine_test",              -- EVENT.fire coroutine support tests

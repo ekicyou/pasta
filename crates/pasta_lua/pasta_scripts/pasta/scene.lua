@@ -209,14 +209,14 @@ end
 
 --- シーン関数をコルーチンで包む（実行しない）。
 ---
---- 最初の resume で受けた act と残りの引数で fn を呼び、最後に act:build() の結果を返す。
+--- 最初の resume で受けた act と残りの引数で fn を呼び、最後に PLAY.finish（区切らない act では act:build()）の結果を返す。
 --- fn の戻り値は捨てる。
 --- @param fn fun(act: Act, ...): any シーン関数
 --- @return thread シーンコルーチン
 function SCENE.wrap(fn)
     return coroutine.create(function(act, ...)
         fn(act, ...)
-        return act:build()
+        return require("pasta.play").finish(act)
     end)
 end
 

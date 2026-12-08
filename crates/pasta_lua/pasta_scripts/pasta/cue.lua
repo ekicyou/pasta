@@ -262,11 +262,15 @@ function CUE.push(act, name, target, argv, refs)
     if def.known == "クリック待ち" then
         local marks = act.cue_marks or {}
         act.cue_marks = marks
+        -- 打った順の並びも残す: 区切りが位置で前と後ろの 1 本へ分け直す（後の印が前の 1 本の印を消さない）
+        local entry = { at = #act.token + 1 }
+        marks[#marks + 1] = entry
         if n == 0 then
             marks.click_only = true
         else
-            marks.next_ms = tonumber(values[1])
-            marks.next_ms_at = #act.token + 1
+            entry.ms = tonumber(values[1])
+            marks.next_ms = entry.ms
+            marks.next_ms_at = entry.at
         end
         return act
     end

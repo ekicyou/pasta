@@ -335,6 +335,39 @@ function PILLAR.settle(act)
     end
 end
 
+--- 区切りの所: 今の列で at より後ろに着いた着地を外して返す（前の 1 本の組み立てに差し込ませない）
+--- @param act table
+--- @param at integer
+--- @return table[] 外した着地
+function PILLAR.cut(act, at)
+    local cut, keep = {}, {}
+    for _, arrival in ipairs(act._pillar or {}) do
+        if arrival.buf == act.token and arrival.at > at then
+            cut[#cut + 1] = arrival
+        else
+            keep[#keep + 1] = arrival
+        end
+    end
+    act._pillar = #keep > 0 and keep or nil
+    return cut
+end
+
+--- 外した着地を、後ろの列 buf の位置（offset だけ前へずらす）で結び直す
+--- @param act table
+--- @param cut table[] PILLAR.cut が返した着地
+--- @param buf table 後ろの列
+--- @param offset integer
+function PILLAR.rejoin(act, cut, buf, offset)
+    if #cut == 0 then return end
+    act._pillar = act._pillar or {}
+    for _, arrival in ipairs(cut) do
+        arrival.buf = buf
+        arrival.at = arrival.at - offset
+        act._pillar[#act._pillar + 1] = arrival
+    end
+    open[act] = true
+end
+
 --- 組み立ての頭で取る印（差し込み済みの列の長さ）
 --- @return integer
 function PILLAR.mark()

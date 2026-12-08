@@ -44,6 +44,8 @@ local CHOICE_TIMEOUT = require("pasta.choice_timeout")
 local SCENE = require("pasta.scene")
 local STORE = require("pasta.store")
 local SAVE = require("pasta.save")
+local PILLAR = require("pasta.pillar")
+local PLAY = require("pasta.play")
 
 local PREFIX = "tkc_"
 
@@ -90,6 +92,8 @@ local function reset_state()
     DISPATCHER._reset()
     MOUSE._reset()
     CLOCK._reset()
+    PILLAR._reset()
+    PLAY._register()
     CHOICE_TIMEOUT.take()
     STORE.actors = {
         ["さくら"] = { name = "さくら", spot = 0 },

@@ -234,6 +234,7 @@ function EVENT.drive(co, act, ...)
     if target then
         target._spoke = nil
         target._interrupted = nil
+        require("pasta.play").drive(target)
         if kind == "interrupt" then
             target._on_speech = run_interrupt_scene
         end
