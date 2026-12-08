@@ -9,7 +9,7 @@ pasta は、日本語 DSL（Pasta DSL）で書いた辞書を Lua へトラン�
 - **0.6.0〜0.6.2**: VS Code を使わないエディタ `pasta-recipe`（x64・arm64）を v0.6.0（2026-11-14）で、時報の後のトーク時刻の直しと祝日・行事の日時変数を v0.6.1（2026-11-15）で、hello-pasta のネットワーク更新を v0.6.2（2026-11-15）で出した。v0.6.2 の後に、マニュアルを読む人の側から書き直す `manual-reader-first`（入門用のスターター `pasta-starter.nar`）と `hello-pasta-book-sync` が入った（まだリリースしていない）。2026-11-21 に `hello-pasta-book-sync` の仕組みを戻し、ネットワーク更新の置き場所を最新 Release の nar そのままにした（更新が届くのはリリースのときだけ。開発者の方針の変更）。
 - **0.6.3〜0.6.6**: スターターの nar と保存変数 `＄＊デバッグ` のデバッグの入れ切り（`shiori-debug-toggle`）を v0.6.3（2026-11-21）で、「ゴーストをリロード」を v0.6.4（2026-11-23）で、行末の待ち（`line-end-wait`）を v0.6.5（2026-11-26）で、▶ の前にゴーストが落ち着くのを待つ直しとベースウェアとの取り決めの章（`novel-areka-contract`）を v0.6.6（2026-12-04）で出した。
 - **0.7.0: ノベルゲームの、今の SSP で動く分（2026-11-20 棚卸の推奨・開発者の承認待ち）**。2026-11-19 の深掘りで Phase 13 を 0.7.0 から外し、残す物を棚卸で決めることにした。推奨は、骨子のフェーズ 1 の 10 本と `shiori-debug-toggle`（下の「0.7.0 の範囲」）。そのうち `novel-areka-contract` と `shiori-debug-toggle` は入って v0.6.6・v0.6.3 で出したので、残りはフェーズ 1 の 9 本だった。2026-12-08 までに 4 本（ト書き・柱・完全一致の場面選び・選択肢の条件と時間切れ）が入り、同じ日の棚卸で 2 組をまとめたので、残りは 3 本（`novel-talk-flow`・`novel-checkpoint-rollback`・`hello-novel-sample`）である。
-- **版がまだ決まっていないもの**: `scene-anchor-link`・`pasta-dll-multiarch`・`shiori4-v4-host`・`shiori4-v4-lua-api`・`novel-backlog-rollback`（フェーズ 2）・`novel-areka-output`（フェーズ 3）。まとめは下の「版がまだ決まっていないもの」にある。2026-12-08 から、今のゴールの着地を遅らせない範囲で割り込ませてよい（版に縛らない）。
+- **版がまだ決まっていないもの**: `scene-anchor-link`・`shiori4-v4-host`・`shiori4-v4-lua-api`・`novel-backlog-rollback`（フェーズ 2）・`novel-areka-output`（フェーズ 3）。まとめは下の「版がまだ決まっていないもの」にある。2026-12-08 から、今のゴールの着地を遅らせない範囲で割り込ませてよい（版に縛らない）。
 - **Phase 13: areka でノベルゲーム**。2026-10-10 の discovery で、合格ライン・通り道・台本の書き方・巻き戻しの方式を決め、spec を起こした。2026-11-19 の深掘りで骨子を決め、pasta の側を 3 つのフェーズ（今の SSP・SSP の対応待ち・areka 待ち）に分けた（下の Phase 13 の頭）。
 - **Phase 11 の残り**: 文中のシーンリンク（`scene-anchor-link`）。どの版に入れるかは、まだ決めていない（下の棚卸の「開発者の判断が要るもの」）。
 
@@ -189,7 +189,7 @@ Phase 12（初心者向けの入門ガイド）は、2026-10-17 の入門ガイ�
 | spec | 子孫 | 種別 | 規模 | 要件定義 |
 | ---- | ---- | ---- | ---- | -------- |
 | novel-talk-flow | 約 4（`novel-checkpoint-rollback`・`hello-novel-sample`。ゴールの後の `novel-backlog-rollback`・`novel-areka-output` も） | 機能（ノベル向けの走り方が無い。開発者の 0.7.0 の目標から） | 15〜18 | Opus |
-| pasta-dll-multiarch | 0（割り込み。版に縛らない） | 機能（areka の 64bit・arm64 向けの配布物。areka の相談から） | 9〜11 | Opus |
+| pasta-dll-multiarch | 0（割り込み。版に縛らない） | 機能（areka の 64bit・arm64 向けの配布物。areka の相談から） | 9〜11 | Opus（**完了（2026-12-08）**。討議 #1 の裁定で配布は変えず、`build.yml` に arm64 のビルドの行を足して見張るだけにした） |
 
 開始コマンド（`/kiro-next` の報告と同じ形。俯瞰の頁が、この塊をコピーのボタンつきで出す）:
 
@@ -394,7 +394,7 @@ Wave 4（見込み）リリース（0.7.0 の spec は 0 本）
 
 どの版に入れるかを、開発者がまだ決めていない spec（2026-10-24 の棚卸で、出した 0.4.2 の節から移してまとめた）。**版に縛らない割り込みの候補**（2026-12-08 開発者の決定）: 今のゴールの着地を遅らせない範囲でだけ、ウェーブの空いた席に入れる。入れるのは、頭であり、ゴールの spec とソースを共有せず、ゴールが使う単独の席を取らず、そのウェーブの中で終わる見込み（上の見積もりが、ゴールの一番大きい spec の下の見積もり以下）で、人や外を待たない spec だけ。推奨は、上の棚卸の「開発者の判断が要るもの」にある。
 
-- `pasta-dll-multiarch`（2026-10-23 起票）: x64 版と arm64 版の pasta.dll をビルドし、32bit 版と同じリリースで出す。見本ゴーストの .nar には、areka の探し方（x64 は `pasta.x64.dll` → `pasta.dll`、arm64 は `pasta.arm64.dll` → `pasta.x64.dll` → `pasta.dll`）に合う名前で同梱する。接尾辞の無い `pasta.dll` は SSP 向けの 32bit 版のまま。`pasta_check` は名前も arch も気にしないので今のまま使える。手を入れるのは `release.ps1`・`.cargo/config.toml`（aarch64 の `crt-static`）・配布物とリリース CI の検査・マニュアル（`[loader] ffi` で作者の DLL の arch が合わないと読めない注意）。aarch64 で LuaJIT がビルドできるかは確かめていない。`shiori4-v3-portable` の後（areka は shiori4 の入口で読むため）。版は開発者が後で決める（2026-10-23）。推奨は、0.7.0 の後の版（2026-11-20 の棚卸。`pasta-recipe-multiarch` が aarch64 の `crt-static` と arch の検査の道具を入れたので、残りは 9〜11）。2026-12-08 の裁定し直しで、0.7.0 のウェーブ 1 の割り込みに入れた。
+- `pasta-dll-multiarch`: 完了（2026-12-08）。要件の討議 #1 で、配布物は変えず、main の CI（`build.yml` の job `build`）に arm64（`aarch64-pc-windows-msvc`）のビルドの行を足して壊れたことに気づけるようにするだけにした。x64・arm64 版の pasta.dll の配布は入れていない。
 - `scene-anchor-link`（2026-10-08 起票）: 中身は上の「Phase 11 の残り」の「文中のシーンリンク」にある。先に置いた `scene-condition-attributes` は入った。
 - `shiori4-v4-host`・`shiori4-v4-lua-api`（2026-10-23 起票）: 中身は台帳の行にある。ノベルと同じリリースにする理由は無くなった（2026-11-20 の再測定）。`shiori4-v4-host` は `build.yml` を `pasta-dll-multiarch` と共有する。
 - `novel-backlog-rollback`（2026-11-20 に `novel-checkpoint-rollback` から分けた）: フェーズ 2（SSP の対応待ち）。
@@ -430,7 +430,7 @@ Wave 4（見込み）リリース（0.7.0 の spec は 0 本）
 
 - [ ] shiori4-v4-host -- 版 4 に本格対応する Rust の土台。ホストのテーブルを受け、アクタースレッドからの `host->request` を SHIORI のスレッドへ中継する。post（SSTP に揃えた `SEND`＋`Script`・`Option: nobreak`、`NOTIFY`）と `Tag` の Rust の側、unload での無効化、ホストの `log` への転送、Lua への低い入口と「版 4 で読まれた」の印（キックの即時化は、0.5.0 の `debug-mcp-runtime` がキックを消したので要らない）。取り決めの正本は shiori4 の `abi-conventions`・`host-protocol`（2026-10-23 起票。2 段の 2 段目。同じ日の棚卸で、Lua と DSL の口を `shiori4-v4-lua-api` へ分けた）。版は未定（ノベルと同じリリースにする理由は、2026-11-20 の再測定で無くなった）。`debug-mcp-runtime` と同じウェーブに置かない（`actor/`・`shiori.rs` のキックの道を共有する。あちらは 2026-11-03 に入った）。Dependencies: none（`shiori4-v3-portable`・`ponytail-shiori`・`debug-mcp-runtime` は入った）
 - [ ] shiori4-v4-lua-api -- 版 4 のホストの機能を Lua と DSL から使う口。ホストのプロパティの読み出し（今の `act:get_property` と `CALLBACK.pending` の上に作る）、シーンからの SEND・NOTIFY、終わりを待って `OnHostComplete` で待っているシーンを再開する書き方（`REG:register` との並び・チェイントークの `STORE.co_preempt` との関係・待っている間の unload）、SHIORI3 だけのときの扱い、`pasta_check` の組み込みの名前、マニュアル（2026-10-23 の棚卸で `shiori4-v4-host` から分けた）。版は未定。要件定義は Opus（2026-11-20 に Fable から替えた）。Dependencies: shiori4-v4-host
-- [ ] pasta-dll-multiarch -- x64・arm64 版の pasta.dll をビルドし、32bit 版と同じリリースで出す。見本ゴーストの .nar に areka の探し方に合う名前（`pasta.x64.dll`・`pasta.arm64.dll`）で同梱し、接尾辞の無い `pasta.dll` は SSP 向けの 32bit 版のまま残す。`release.ps1`・`.cargo/config.toml`・配布物とリリース CI の検査・マニュアル。aarch64 の LuaJIT のビルドは要確認（2026-10-23 起票。3 者会談の後の areka の相談から）。版は未定（2026-12-08 から版に縛らない割り込み。0.7.0 のウェーブ 1 に入る）。`vsce-4-upgrade`（`release.yml`）・`shiori4-v4-host`（`build.yml`）と同じウェーブに置かない。Dependencies: none（先に要った `shiori4-v3-portable`・`ponytail-manual-ci`・`ponytail-shiori` は入った）
+- [x] pasta-dll-multiarch -- main の CI（`build.yml`）に arm64 の pasta_shiori のビルドの行を足し、壊れたことに PR とリリースの関門で気づけるようにした（配布物は変えない。要件の討議 #1 の裁定）。完了（2026-12-08）
 - [ ] scene-anchor-link -- 台詞の中の `＠？シーン名`（`「表示名」` も付けられる）を、さくらスクリプトのアンカー `\_a` として出す。クリックで、`OnAnchorSelectEx` からそのシーンへ飛ぶ。選択肢の振り分けを共有し、LSP・VSCode の着色とマニュアル、`pasta_check validate` の飛び先の検査まで揃える（2026-10-08 起票）。版は未定。Dependencies: none（先に置いた `scene-condition-attributes` は 2026-11-05 に入った。`novel-talk-flow` とは `act.lua`・`sakura_builder.lua`・`choice_route.lua`・`element_gen.rs` を共有するので、同じウェーブに置かない）
 - [ ] novel-talk-flow -- ノベル向けの出力に切り替える設定。台詞ごとのクリック待ち、話者名と声と変わらない行 ID、ランダムトークと時報の停止、起動時の場面、「次の場面へ」、完全一致の場面選びの切り替え（2026-10-21 に仕組みを `scene-exact-match` へ移し、2026-12-07 に入った）。0.7.0 のウェーブ 1（2026-12-08）。Dependencies: none（`scene-stage-attributes`・`scene-exact-match`・`choice-condition-timeout`・`novel-areka-contract` は入った）
 - [ ] novel-areka-output -- areka にしか無い出力（舞台・並び・転換・ウインドウモードの位置と重ね順・スポットの座標・続きの在る 1 本 `next`・高速再生の入切 `fastmode`・並走で返す早送り `fastforward`）。フェーズ 3（areka の実装を待つ）。版は未定（2026-11-20 の棚卸で `cue-command-runtime`・`novel-talk-flow` から分けた）。Dependencies: novel-talk-flow（`scene-stage-attributes`・`novel-areka-contract` は入った）
