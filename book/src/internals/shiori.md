@@ -114,6 +114,7 @@ VM（`PastaLuaRuntime` を内包する `PastaShiori`）は `!Send` であり、�
 | `pasta.shiori.event.register` | `REG`。依存を持たない表で、生のキーには代入したハンドラ（鎖の底）だけを置く。鎖はモジュールのローカル変数 `chains` に持ち、登録の口 `REG:register(id, fn)` はメタテーブルの `__index` から、`EVENT.fire` が鎖の写しを取る口は `getmetatable(REG).handlers(id)` から引く（`REG.handlers` からは見えない）。`REG.register` に代入すると、生のキーが先に引かれて登録の口が隠れる |
 | `pasta.shiori.event.boot`・`pasta.shiori.event.choice_select`・`pasta.shiori.event.choice_timeout`・`pasta.shiori.event.second_change`・`pasta.shiori.event.mouse` | 既定ハンドラ（OnBoot・OnChoiceSelectEx・OnChoiceTimeout・OnSecondChange・OnMouseDoubleClick・OnMouseMove）を `REG` に登録する。`pasta.shiori.event.mouse` は、つつき・撫でのショートカットの候補の名前・アクター名の解決・撫での判定も持つ |
 | `pasta.shiori.event.virtual_dispatcher` | 仮想イベント（OnHour・OnTalk）の判定と発行 |
+| `pasta.shiori.event.play` | 既定ハンドラ（OnPlayNext）を `REG` に登録し、`＞演劇再開`・`＞クリック待ちモード`・`＞既読スキップモード` を `GLOBAL` に置く。拾われなかったクリックとキーで続きを進める口（`PLAY_EVENT.advance`）・入力の観察（`PLAY_EVENT.observe`）・出し直し（`PLAY_EVENT.reshow`）も持つ（[1 行ずつの走り方のイベント](#1-行ずつの走り方のイベント)） |
 | `pasta.shiori.clock` | SSP の仮想時刻と OS の時計のずれ・時刻の飛びを持つ時計。合図の判定・仮想時刻の読み取り・ずれを足した時刻と日付・飛びを差し引いた時計 |
 | `pasta.shiori.event.callback` | 非同期トークのコールバック待ちの登録・ルーティング・タイムアウトの掃引 |
 | `pasta.shiori.event.scene_play` | 既定ハンドラ（OnPastaScene・OnPastaSceneAt・OnPastaDumpVariables）を `REG` に登録する。デバッグが有効なときだけ、名前か位置で指名したシーンを再生するか、グローバル変数を書き出す（[開発用のイベントの門](debug.md#開発用のイベントの門)） |
@@ -416,6 +417,7 @@ pasta.shiori.entry
   ├→ pasta.shiori.event
   │     ├→ pasta.shiori.event.register（REG）・pasta.shiori.res・pasta.shiori.act
   │     │  pasta.store・pasta.shiori.event.callback・pasta.baseware
+  │     ├→ pasta.shiori.event.play           REG.OnPlayNext を登録。演劇再開・クリック待ちモード・既読スキップモード を pasta.global に追加
   │     ├→ pasta.shiori.event.boot           REG.OnBoot を登録
   │     ├→ pasta.shiori.event.choice_select  REG.OnChoiceSelectEx を登録
   │     ├→ pasta.shiori.event.choice_timeout REG.OnChoiceTimeout を登録
@@ -431,6 +433,7 @@ pasta.shiori.entry
   ├→ pasta.shiori.res
   ├→ pasta.cue_state                       出口の CUE_STATE.commit_returned
   ├→ pasta.pillar                          出口の PILLAR.commit_returned
+  ├→ pasta.play（呼び出し時）              出口の PLAY.commit_returned
   ├→ pasta.choice_timeout                  出口の CHOICE_TIMEOUT.commit_returned
   └→ pasta.global                            close_ghost・ゴースト終了・pause_auto_talk・自動トーク停止・resume_auto_talk・自動トーク再開 を追加
 ```
@@ -442,14 +445,14 @@ pasta.shiori.entry
 | 関数 | 動作 |
 | ---- | ---- |
 | `SHIORI.load(hinst, load_dir)` | 何もせず `true` を返す |
-| `SHIORI.request(req)` | `STOP.clear()` で前の要求の控えを空にしてから、`xpcall` の中で `EVENT.fire(req)` を呼ぶ。エラーは、文字列なら最初の 1 行を、そうでなければ `nil` を理由にし、控え（`STOP.take()`・`STOP.take_handler()`）と一緒に `STOP.response` に渡す。表記の応答が返ればそれを、`nil` なら `RES.err` で 500 応答を返す（`nil` の理由は `"Unknown error"` になる。[止まるエラーの控えと応答](#止まるエラーの控えと応答)）。どの応答も 1 つの出口を通り、返す前に `CUE_STATE.commit_returned(req, 応答)` が、その要求で控えた残る命令の値のうち、NOTIFY でない要求の 200 の本文に入ったもの（タグを出さない値だけの控えは 200・204）だけを確定し、控えを空にする（[ト書きの出力](talk-output.md#ト書きの出力)）。続けて `PILLAR.commit_returned(req, 応答)` が、着いたシーンの柱を確定か取り消しにする（[柱](talk-output.md#柱)）。最後に `CHOICE_TIMEOUT.commit_returned(req, 応答)` が、時間切れの飛び先を確定か消去にする（[時間切れの飛び先の記憶](internal-modules.md#時間切れの飛び先の記憶pastachoice_timeout)） |
+| `SHIORI.request(req)` | `STOP.clear()` で前の要求の控えを空にしてから、`xpcall` の中で `EVENT.fire(req)` を呼ぶ。エラーは、文字列なら最初の 1 行を、そうでなければ `nil` を理由にし、控え（`STOP.take()`・`STOP.take_handler()`）と一緒に `STOP.response` に渡す。表記の応答が返ればそれを、`nil` なら `RES.err` で 500 応答を返す（`nil` の理由は `"Unknown error"` になる。[止まるエラーの控えと応答](#止まるエラーの控えと応答)）。どの応答も 1 つの出口を通り、返す前に `CUE_STATE.commit_returned(req, 応答)` が、その要求で控えた残る命令の値のうち、NOTIFY でない要求の 200 の本文に入ったもの（タグを出さない値だけの控えは 200・204）だけを確定し、控えを空にする（[ト書きの出力](talk-output.md#ト書きの出力)）。続けて `PILLAR.commit_returned(req, 応答)` が、着いたシーンの柱を確定か取り消しにする（[柱](talk-output.md#柱)）。その次に `PLAY.commit_returned(req, 応答)` が、控えた 1 本のうち応答に入った物で再生の状態を確定する（[区切りと枠](talk-output.md#区切りと枠)）。最後に `CHOICE_TIMEOUT.commit_returned(req, 応答)` が、時間切れの飛び先を確定か消去にする（[時間切れの飛び先の記憶](internal-modules.md#時間切れの飛び先の記憶pastachoice_timeout)） |
 | `SHIORI.unload()` | 何もしない |
 
-`EVENT.fire(req)` は、振り分けの前に `BASEWARE.observe(req)` を呼ぶ。これは `basewareversion` のときだけ、その Reference0（版）・Reference1（名前）を `pasta.save` の `pasta_baseware_version`・`pasta_baseware_name` に書く。振り分けは変えない（判定の関数は [pasta.baseware](../lua/modules/pasta-baseware.md)）。振り分けは次の順である。
+`EVENT.fire(req)` は、振り分けの前に `BASEWARE.observe(req)` を呼ぶ。これは `basewareversion` のときだけ、その Reference0（版）・Reference1（名前）を `pasta.save` の `pasta_baseware_version`・`pasta_baseware_name` に書く。振り分けは変えない（判定の関数は [pasta.baseware](../lua/modules/pasta-baseware.md)）。続けて `PLAY_EVENT.observe(req)` を呼ぶ。これも振り分けは変えない（[1 行ずつの走り方のイベント](#1-行ずつの走り方のイベント)）。振り分けは次の順である。
 
 1. `CALLBACK.try_route(req)` が応答を返せば、それを返す（待っているコールバックの再開）。`CLOCK.observe(req)` が時計の返事（OnPastaClock）を受け取れば 204 を返す。この 2 つで返した回は、鎖も `REG` の値も呼ばない。
 2. 鎖（`REG:register` で重ねたハンドラ）の写しを `getmetatable(REG).handlers(req.id)` で 1 回だけ取り、新しく登録した順に呼ぶ。1 つ呼ぶたびに `act = create_act(req)` を作り直して渡す。`create_act` は `SHIORI_ACT.new(STORE.actors, req)` に続けて `transfer_req_to_var`・`transfer_date_to_var` を 1 回ずつ呼び、シーンを選ぶ前に Reference と日時の変数を `var` に入れる（[イベントのシーンを選ぶ前の転記](../grammar/variables.md#イベントのシーンを選ぶ前の転記)）。真の値を返したらそこで止め、その act と戻り値で 4 へ進む。`nil`・`false` なら次へ回る。写しを取った後の登録・外しは次のイベントから効く。作者から見た規則は [ハンドラを重ねる](../lua/shiori-events.md#ハンドラを重ねるregregister) が正である。
-3. 全部見送れば（鎖が空でも）、`create_act` で作った新しい `act` で底を呼ぶ。底は表の生の値 `rawget(REG, req.id)` で、無ければ `EVENT.no_entry` である。底の戻り値は真偽で見ない。`EVENT.no_entry` は `SCENE.co_exec(act, req.id)` でイベント名のシーンを探し、見つかればそのコルーチンを、無ければ `nil` を返す（`pasta.scene` は循環を避けるため呼び出し時に `require` する）。
+3. 全部見送れば（鎖が空でも）、`create_act` で作った新しい `act` で底を呼ぶ。底は表の生の値 `rawget(REG, req.id)` で、無ければ `EVENT.no_entry` である。底の戻り値は真偽で見ない。`EVENT.no_entry` は `SCENE.co_exec(act, req.id)` でイベント名のシーンを探し、見つかればそのコルーチンを返す。無ければ `PLAY_EVENT.advance(act)` の戻り値（進める続きのコルーチンか `nil`）を返す（`pasta.scene` は循環を避けるため呼び出し時に `require` する）。
 4. 戻り値がコルーチンなら `EVENT.drive` で再開し、その出力を `RES.ok` で応答にする（出力は接頭辞にかかわらず常に `Value`）。`SHIORI/` で始まる文字列なら応答全体として包まずに返し、それ以外の文字列なら `RES.ok` で包み、それ以外（鎖の `true`・数・表を含む）なら 204 を返す。コルーチンの扱いは [イベントからシーンへ](execution-model.md#イベントからシーンへ) で扱う。
 
 既定ハンドラの中身は次のとおりである。アクター名の解決（`@pasta_config` の `spot` と `STORE.appearance.owners`）・候補の段・撫での判定の規則は [つつき・撫でのショートカット](../lua/shiori-events.md#つつき撫でのショートカット) が正である。
@@ -459,9 +462,10 @@ pasta.shiori.entry
 | `REG.OnBoot` | `SCENE.co_exec(act, act.req.id)`。シーン関数フォールバックと同じ |
 | `REG.OnChoiceSelectEx` | イベント名のシーン → 選択 ID のローカルシーン → グローバルシーンの順に探す（表の下の手順） |
 | `REG.OnChoiceTimeout` | 覚えた時間切れの飛び先のローカルシーン → グローバルシーンの順に探し、飛び先が無ければイベント名のシーンを探す（表の下の手順） |
-| `REG.OnMouseDoubleClick` | `act.req.reference[3]`（スコープ番号）からアクター名を、`act.req.reference[4]`（部位）を部位として、ショートカットの 1〜8 段の名前を上から `SCENE.co_exec_exact` で探し、最初に見つかったコルーチンを返す。無ければ `SCENE.co_exec(act, "OnMouseDoubleClick")`。抑止は見ない |
-| `REG.OnMouseMove` | 撫での判定（`check_stroke`）を毎回回す。撫でたと決めた回だけ、アクター名を引いて 1〜8 段を `SCENE.co_exec_exact` で探し、見つかればそのコルーチンを返す。それ以外は `SCENE.co_exec(act, "OnMouseMove")` |
-| `REG.OnSecondChange` | `CALLBACK.sweep` → `virtual_dispatcher.dispatch` → `CLOCK.take_probe` の順に試す（手順は [仮想時刻の時計](#仮想時刻の時計pastashioriclock)） |
+| `REG.OnMouseDoubleClick` | `act.req.reference[3]`（スコープ番号）からアクター名を、`act.req.reference[4]`（部位）を部位として、ショートカットの 1〜8 段の名前を上から `SCENE.co_exec_event_exact` で探し、最初に見つかったコルーチンを返す。無ければ `SCENE.co_exec(act, "OnMouseDoubleClick")`。抑止は見ない |
+| `REG.OnMouseMove` | 撫での判定（`check_stroke`）を毎回回す。撫でたと決めた回だけ、アクター名を引いて 1〜8 段を `SCENE.co_exec_event_exact` で探し、見つかればそのコルーチンを返す。それ以外は `SCENE.co_exec(act, "OnMouseMove")` |
+| `REG.OnSecondChange` | `CALLBACK.sweep` → `virtual_dispatcher.dispatch` → `PLAY_EVENT.reshow` → `CLOCK.take_probe` の順に試す（手順は [仮想時刻の時計](#仮想時刻の時計pastashioriclock)） |
+| `REG.OnPlayNext` | Reference0 が待っているクリック待ちの ID と同じなら、待ちを消して `STORE.co_scene` を返す。それ以外は `nil`（[1 行ずつの走り方のイベント](#1-行ずつの走り方のイベント)） |
 
 ```text
 REG.OnChoiceSelectEx
@@ -511,6 +515,22 @@ SHIORI はベースウェアが問い合わせるだけの通信であり、シ�
 - アクターランタイムの上では、リクエスト 1 と 2 は別々の mailbox のメッセージとして順に処理される。待っているコルーチンは、その間 VM の `CALLBACK.pending` に保たれる。Rust 側はコルーチンを持たない。
 - 再開したシーンは、通常のイベントと同じ再開の手順（`EVENT.drive`）を通る。待ち合わせの状態の遷移（`consume_staged`・`set_co_scene` との関係）は [コールバック待ちとの関係](execution-model.md#コールバック待ちとの関係) で、掃引の手順は [期限切れの掃引](execution-model.md#期限切れの掃引callbacksweep) で扱う。利用者から見た挙動は [OnPastaCallBack](../lua/shiori-events.md#onpastacallbackコールバック応答) が正である。
 
+### 1 行ずつの走り方のイベント
+
+演劇と設定の 1 本は、末尾で `OnPlayNext` を起こして次の 1 本を求める（[区切りと枠](talk-output.md#区切りと枠)）。`pasta.shiori.event.play`（`PLAY_EVENT`）は、その続きを返す受け口と、待っている 1 本（`STORE.play.wait`）を入力に合わせて動かす口を持つ。作者から見た規則は [再生モード](../grammar/block-structure.md#再生モード) が正である。
+
+| 口 | 呼ぶ所 | 動作 |
+| -- | ------ | ---- |
+| `REG.OnPlayNext` | `EVENT.fire` の底 | 待ちの種類が `click` で、Reference0 が待ちの ID と同じなら、待ちを消して `STORE.co_scene` を返す。古い ID と ID の無い要求は `nil`（204） |
+| `PLAY_EVENT.advance(act)` | `EVENT.no_entry`（イベント名のシーンが無いとき） | 待ちの種類が `click` で、要求が左クリックの `OnMouseClick`（Reference5 が `0`）か、Enter・スペースの `OnKeyPress` なら、待ちを消して `STORE.co_scene` を返す。続きの ACT に `_play_advance` を立て、次の 1 本の枠に形 `advance` の字を足させる |
+| `PLAY_EVENT.observe(req)` | `EVENT.fire` の頭 | `OnMouseClick`・`OnMouseDoubleClick`・`OnKeyPress` で、`pasta.save` の既読スキップモードが `入` なら `切` にする。`OnChoiceSelect`・`OnChoiceSelectEx`・`OnChoiceTimeout` で、種類が `choice` の待ちを消す |
+| `PLAY_EVENT.reshow(act)` | `REG.OnSecondChange` | 待ちがあり、Status に `talking` も `choosing` も無ければ、`FRAME.reshow` で組んだ出し直しの 1 本（文字列）を返す。続きは進めない |
+
+- `REG.OnPlayNext` と `PLAY_EVENT.advance` が返すコルーチンは `STORE.co_scene` そのものなので、`EVENT.drive` は続きの再開として扱う（[継続トークと co_scene の更新](execution-model.md#継続トークチェイントークと-co_scene-の更新)）。
+- 出し直しの 1 本は文字列なので `EVENT.drive` を通らない。新しい ID の待ちは、出口の `PLAY.commit_returned` が置く。
+- `GLOBAL.stage_resume`（`＞演劇再開`）は、設定の待っていた 1 本を先に返し、取っておいた演劇の待っていた 1 本を出し直しの形で組んで `coroutine.yield` する。設定の間でなければ、使い方の誤りを報告する。
+- `GLOBAL.click_wait_mode`（`＞クリック待ちモード`）と `GLOBAL.read_skip_mode`（`＞既読スキップモード`）は、`pasta.save` の `クリック待ちモード`・`クリック待ち時間`・`既読スキップモード` を書く。値が誤りなら、使い方の誤りを報告してモードを変えない（[失敗の報告（pasta.failure）](internal-modules.md#失敗の報告pastafailure)）。
+
 ### 止まるエラーの控えと応答
 
 Lua のエラーでシーンやハンドラが止まったとき（止まるエラー）の表記は、`pasta.shiori.stop`（`STOP`）が作る。止まった場所の名前を作るため、エラーが `SHIORI.request` に届くまでに失われる act を、要求ごとに 1 つずつ控えておく。
@@ -533,8 +553,9 @@ dispatch(act)
  1. act.req.date が無ければ nil
  2. is_blocked(act.req.status) なら nil
  3. STORE.auto_talk_paused が真なら nil
- 4. check_hour(act) がコルーチンを返せばそれを返す
- 5. check_talk(act) を返す
+ 4. PLAY.stepping_now() が真（確定した走り方が演劇か設定）なら nil
+ 5. check_hour(act) がコルーチンを返せばそれを返す
+ 6. check_talk(act) を返す
 ```
 
 利用者から見た判定の順・ブロック対象のキーワードと照合の仕方・OnHour のシーン候補の順・トーク間隔の決まり方・テスト用の関数は、[仮想ディスパッチャ](../lua/shiori-events.md#仮想ディスパッチャ)（[ブロック対象 Status キーワード](../lua/shiori-events.md#ブロック対象-status-キーワード)・[OnHour](../lua/shiori-events.md#onhour)・[pasta.toml 設定](../lua/shiori-events.md#pastatoml-設定)・[テスト用関数](../lua/shiori-events.md#テスト用関数)）が正である。ここではそれを実現する仕組みだけを書く。
@@ -580,8 +601,9 @@ wake_talk(act)                     スリープ明けのおしゃべりの予約
 - 次のトーク時刻は「現在時刻 + `math.random(最小間隔, 最大間隔)`」で決める。間隔は、決めるたびにローカル関数 `get_config` が `pasta.save` と `@pasta_config` を読み直して求める（キャッシュしない）。`hour_margin` は `[ghost].hour_margin` が有限の数ならその値をそのまま使い、無いとき・数でないとき・NaN・無限大のときは 30 を使う（ローカル関数 `finite_or`）。`[ghost]` の既定値の補完は [設定読込](loader.md#設定読込) で扱う。
 - ブロック中（`dispatch` の 2 で終わる間）は `check_hour`・`check_talk` を呼ばないため、`next_hour_unix`・`next_talk_time` は進まない。そのため、ブロックが解けた最初の判定で、過ぎていた正時やトーク時刻の条件が成り立つ。
 - `dispatch` の 3 の `STORE.auto_talk_paused` は、`GLOBAL.pause_auto_talk`／`resume_auto_talk`（`pasta/shiori/entry.lua`）が書く（[自動トークを止めている間](../lua/shiori-events.md#自動トークを止めている間)）。止めている間もブロック中と同じく時計は進まないが、再開の関数が `restart_timers(act)` で時計を決め直す。そのため、ブロックと違い、止めている間に過ぎた正時は再開の後にも発行されない。`set_co_scene` を通らないので、中断中の継続は捨てずに残る。
+- `dispatch` の 4 の門は、`GLOBAL.resume_auto_talk` では開かない。走り方がトークに確定したとき、`PLAY.commit_returned` が `restart_timers` で時計を決め直す。
 - `wake_talk` の予約は、次の OnSecondChange からの `check_talk` が、ブロックと止める門を通ったうえで出す。`restart_timers` が `next_talk_time` を 0 に戻せば消える。
-- 返したコルーチンは `EVENT.fire` が `EVENT.drive` で再開する。継続を再開するのは OnTalk だけで、OnHour のシーンは割り込みになる（[継続トークと co_scene の更新](execution-model.md#継続トークチェイントークと-co_scene-の更新)）。
+- 返したコルーチンは `EVENT.fire` が `EVENT.drive` で再開する。仮想イベントのうち継続を再開するのは OnTalk だけで、OnHour のシーンは割り込みになる（[継続トークと co_scene の更新](execution-model.md#継続トークチェイントークと-co_scene-の更新)）。
 - 仮想イベントは `REG` を通らない。OnHour・OnTalk で発行するシーンはどれも `SCENE.co_exec` で探す（テスト用の差し替え `scene_executor` が設定されていればそれを使う）。
 
 #### 仮想時刻の時計（pasta.shiori.clock）
@@ -609,8 +631,9 @@ SSP の仮想時刻は SHIORI のリクエストのヘッダに載らない。SS
 REG.OnSecondChange（既定。鎖の底）
  1. CALLBACK.sweep                   タイムアウトの応答があればそれ
  2. dispatcher.dispatch(act)         シーンがあればそれ
- 3. is_blocked(act.req.status) なら nil
- 4. CLOCK.take_probe(act.req)        予約があれば読み取りのスクリプト
+ 3. PLAY_EVENT.reshow(act)           待っている 1 本が消されていれば出し直しの 1 本
+ 4. is_blocked(act.req.status) なら nil
+ 5. CLOCK.take_probe(act.req)        予約があれば読み取りのスクリプト
 ```
 
 ```text
@@ -742,7 +765,7 @@ VM の構築の途中で、`register_sakura_script_module`（`crates/pasta_lua/s
 
 リリースプロファイルはルートの [Cargo.toml](https://github.com/ekicyou/pasta/blob/main/Cargo.toml) にある。テストは `crates/pasta_shiori/tests/`・`crates/pasta_shiori/src/windows_tests.rs`・`crates/pasta_shiori/src/shiori_lifecycle_tests.rs`・`crates/pasta_shiori/src/shiori_request_tests.rs` にある。FFI 入口の応答のバイト列は `crates/pasta_shiori/tests/byte_invariant_test.rs` が固定する。版 3 の GET が旧来の入口と同じバイト列を返すことは `crates/pasta_shiori/tests/shiori4_v3_entry_test.rs` が、2 つのインスタンスが混ざらないことは `crates/pasta_shiori/tests/multi_instance_test.rs` が、後始末の決まり（join・手放し）は `crates/pasta_shiori/tests/actor_instance_test.rs` が、`unload` を呼ばずに `FreeLibrary` で外してもホストが落ちず止まらないことは `crates/pasta_shiori/tests/free_library_test.rs` が、再読み込みを繰り返しても OS のハンドルが増えないことは `crates/pasta_shiori/tests/actor_reload_leak_test.rs` が確かめる。
 
-本文で参照した主なファイルは次のとおりである。旧来の入口は `crates/pasta_shiori/src/windows.rs`、版 3 の入口は `crates/pasta_shiori/src/v3.rs`、芯の型は `crates/pasta_shiori/src/actor/instance.rs`、アクターランタイムは `crates/pasta_shiori/src/actor/`、ディレクトリの占有とログの量の判定は `crates/pasta_lua/src/logging/registry.rs`・`crates/pasta_lua/src/logging/tracing_init.rs`、リクエストの解析は `crates/pasta_shiori/src/lua_request.rs` と `crates/pasta_shiori/src/util/parsers/req_parser.pest`、Lua 側の振り分けは `crates/pasta_lua/pasta_scripts/pasta/shiori/entry.lua`・`crates/pasta_lua/pasta_scripts/pasta/shiori/event/init.lua`、仮想イベントは `crates/pasta_lua/pasta_scripts/pasta/shiori/event/virtual_dispatcher.lua` にある。`@pasta_sakura_script` の登録を呼ぶ側は `crates/pasta_lua/src/runtime/module_registry.rs`・`crates/pasta_lua/src/runtime/factory.rs` である。
+本文で参照した主なファイルは次のとおりである。旧来の入口は `crates/pasta_shiori/src/windows.rs`、版 3 の入口は `crates/pasta_shiori/src/v3.rs`、芯の型は `crates/pasta_shiori/src/actor/instance.rs`、アクターランタイムは `crates/pasta_shiori/src/actor/`、ディレクトリの占有とログの量の判定は `crates/pasta_lua/src/logging/registry.rs`・`crates/pasta_lua/src/logging/tracing_init.rs`、リクエストの解析は `crates/pasta_shiori/src/lua_request.rs` と `crates/pasta_shiori/src/util/parsers/req_parser.pest`、Lua 側の振り分けは `crates/pasta_lua/pasta_scripts/pasta/shiori/entry.lua`・`crates/pasta_lua/pasta_scripts/pasta/shiori/event/init.lua`、仮想イベントは `crates/pasta_lua/pasta_scripts/pasta/shiori/event/virtual_dispatcher.lua`、1 行ずつの走り方のイベントは `crates/pasta_lua/pasta_scripts/pasta/shiori/event/play.lua` にある。`@pasta_sakura_script` の登録を呼ぶ側は `crates/pasta_lua/src/runtime/module_registry.rs`・`crates/pasta_lua/src/runtime/factory.rs` である。
 
 ## 経緯
 

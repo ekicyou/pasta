@@ -393,7 +393,7 @@ STORE.scenes = {
 
 戻り値は、見つかれば関数（`co_exec_exact` はコルーチン）1 つである。見つからないか、引いた値が関数でなければ、`nil` と見つからなかった側（`"global"` か `"local"`）の 2 値を返す。`local_name` が `nil` のときは常に `"global"` である。`local_name` を渡したときは、グローバルシーンが無ければ `"global"`、グローバルシーンはあるがローカルシーンが無いか関数でなければ `"local"` である。
 
-つつき・撫での既定ハンドラ（`pasta.shiori.event.mouse`）は、`local_name` を渡さずにショートカットの 1〜8 段の名前を探す（[つつき・撫でのショートカット](../lua/shiori-events.md#つつき撫でのショートカット)）。`OnPastaScene` の既定ハンドラ（`pasta.shiori.event.scene_play`）は、Reference0 と Reference1（空の文字列なら `nil`）を渡し、戻り値の 2 つ目で失敗の表記を選ぶ（[OnPastaScene](../lua/shiori-events.md#onpastascene名前でシーンを再生)）。おすすめメニューの `run_menu` は、`local_name` を渡さずに `get_exact` で関数だけを引く。
+つつき・撫での既定ハンドラ（`pasta.shiori.event.mouse`）は、`SCENE.co_exec_event_exact(act, name)` でショートカットの 1〜8 段の名前を探す。トークの走り方では `co_exec_exact(name)` と同じで、1 行ずつの走り方では今のシーンのローカルを先に探し、走り方で絞る（[つつき・撫でのショートカット](../lua/shiori-events.md#つつき撫でのショートカット)）。`OnPastaScene` の既定ハンドラ（`pasta.shiori.event.scene_play`）は、Reference0 と Reference1（空の文字列なら `nil`）を渡し、戻り値の 2 つ目で失敗の表記を選ぶ（[OnPastaScene](../lua/shiori-events.md#onpastascene名前でシーンを再生)）。おすすめメニューの `run_menu` は、`local_name` を渡さずに `get_exact` で関数だけを引く。
 
 ### co_exec_registered
 

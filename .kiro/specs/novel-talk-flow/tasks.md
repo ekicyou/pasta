@@ -213,3 +213,4 @@
 - 3.5: モードは `save["クリック待ちモード"]`・`save["クリック待ち時間"]`・`save["既読スキップモード"]` に直接置く（`＄＊` で読める）。読み込みでクリック待ちモードは無ければ `"クリック"`、既読スキップモードは nil。既定値が save に入るので変数の書き出しにも出る。`クリック` に時間を付けた呼び出しは使い方の誤り。一致テストの除外は無くなった
 - 4.1: 端から端は `crates/pasta_lua/tests/novel_talk_flow_e2e_test.rs`（`common` の `#[ctor]` で PASTA_DEBUG 中和）。応答は行末の自動の待ち `\_w[950]` 入りの全文で比べ、ID は連番で見る。設定→`＞演劇再開` は 設定の 1 本 → OnPlayNext で演劇の出し直し（新しい ID）→ OnPlayNext で続き
 - 4.2: マニュアルは block-structure・call-jump・variables・shiori-events・script-api・talk-output・internal-modules・validate・runtime-failures の 9 ページ。演劇と設定をまとめた呼び名は、開発者の判断（2026-12-09）で用語表の「1 行ずつの走り方」へそろえた
+- 完了時の棚卸: その場で解決 1 件（呼び名を「1 行ずつの走り方」へそろえた）。申し送り 1 件（SSP の実機で見ていない 4 つ → `hello-novel-sample` の brief）。起票 0 件。`sakura_builder.lua` の `talk_opts` は組み立てのたびに置き直すので、モジュールに持っても漏れない。柱の受け手を常に登録しても出力が変わらないことは、特性化テストが確かめている。`arrive` の受け手は内部の物だけなので、pcall で包まない（包むと誤りが隠れる）。この 3 つは直さない

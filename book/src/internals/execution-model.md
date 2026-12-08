@@ -67,10 +67,11 @@ pasta.shiori.entry（SHIORI.load / request / unload）
   ├→ pasta.shiori.stop
   └→ pasta.shiori.event（EVENT.fire・EVENT.drive）
         ├→ pasta.shiori.act ──→ pasta.act ──→ pasta.actor, pasta.scene, pasta.global,
-        │                                     pasta.store, pasta.word, pasta.failure,
+        │                                     pasta.store, pasta.word, pasta.failure, pasta.play,
         │                                     pasta.save（ACT.new の呼び出し時）
         ├→ pasta.shiori.event.callback ──→ pasta.store, pasta.shiori.stop,
         │                                  pasta.shiori.event（再開の呼び出し時）
+        ├→ pasta.shiori.event.play ──→ pasta.store, pasta.global（pasta.play・pasta.play_frame は呼び出し時）
         ├→ pasta.shiori.stop
         └→ pasta.store
 
@@ -85,28 +86,31 @@ pasta.failure ──→ （@pasta_log・pasta.config を報告の時点で読む
 | モジュール | 実行モデルでの役割 |
 | ---------- | ------------------ |
 | `pasta`（`crates/pasta_lua/pasta_scripts/pasta/init.lua`） | 生成コードが呼ぶ `create_actor`・`create_scene`・`set_scene_attrs`・`create_word` の窓口と、Rust が上書きする `finalize_scene` のスタブ |
-| `pasta.store` | ランタイムの共有状態の置き場。アクター・シーン・単語の Lua 側の登録表、外見の状態、継続中のコルーチン（`co_scene`）、選択肢のための状態を持つ（[循環参照回避の原則](internal-modules.md#循環参照回避の原則)） |
-| `pasta.scene` | シーン関数の登録と、検索結果からシーン関数を引く `SCENE.search`、シーン関数をコルーチンで包む `SCENE.co_exec`・`SCENE.co_exec_exact`・`SCENE.co_exec_registered` |
+| `pasta.store` | ランタイムの共有状態の置き場。アクター・シーン・単語の Lua 側の登録表、外見の状態、継続中のコルーチン（`co_scene`）、選択肢のための状態、再生の状態（`play`）を持つ（[循環参照回避の原則](internal-modules.md#循環参照回避の原則)） |
+| `pasta.scene` | シーン関数の登録と、検索結果からシーン関数を引く `SCENE.search`、シーン関数をコルーチンで包む `SCENE.co_exec`・`SCENE.co_exec_exact`・`SCENE.co_exec_event_exact`・`SCENE.co_exec_registered` |
 | `pasta.word`・`pasta.actor` | 単語とアクターの登録。アクターのプロキシ（`act.アクター名`）は `pasta.actor` が作る |
 | `pasta.failure` | 実行時の失敗の報告の出口。ログの警告と失敗表記のトークンを作る（[実行時の失敗の出力](../reference/runtime-failures.md)・[失敗の報告（pasta.failure）](internal-modules.md#失敗の報告pastafailure)） |
 | `pasta.act`・`pasta.shiori.act` | シーン関数が第 1 引数で受け取る ACT。トークの蓄積、名前の解決（`call`・`word` など）、`yield`。`pasta.shiori.act` は `pasta.act` を継承し、`build` をさくらスクリプトの生成に差し替え、`get_property` などの SHIORI 固有のメソッドを加える |
 | `pasta.global` | 利用者が関数を足すグローバル関数の表。`yield` と `チェイントーク` を最初から持つ |
+| `pasta.play`・`pasta.play_frame` | 1 行ずつの走り方の区切り。演劇と設定の act をアクション行ごとに `coroutine.yield` で止め、待っている 1 本と走り方を `STORE.play` に持つ（[区切りと枠](talk-output.md#区切りと枠)） |
 | `pasta.save` | 永続化データの表。`require` された時点で 1 回だけ `@pasta_persistence.load()` を呼び、その結果を返す |
 | `pasta.shiori.event` | `EVENT.fire` と `EVENT.drive`。`EVENT.fire` はハンドラの戻り値を応答にする。`EVENT.drive` はシーンコルーチンの再開の手順（割り込みの種類の判定 → 出力が出るまで再開 → 予約の消費 → 種類と台詞の有無による `STORE.co_scene` の更新）と、中断のシーンの流し方（`run_interrupt_scene`）の持ち主で、`EVENT.fire`・`CALLBACK.try_route`・`CALLBACK.sweep` のすべてがこれを使う |
 | `pasta.shiori.event.callback` | `get_property` のコールバック待ちのコルーチンを、待っているイベント名ごとに持つ。一致したコールバックの再開（`try_route`）と期限切れの掃引（`sweep`）を行い、再開そのものは `EVENT.drive` に任せる |
+| `pasta.shiori.event.play` | 1 行ずつの走り方の続きを返す受け口。既定の OnPlayNext と、拾われなかったクリックとキー（`PLAY_EVENT.advance`）が `STORE.co_scene` を返す（[1 行ずつの走り方のイベント](shiori.md#1-行ずつの走り方のイベント)） |
 | `pasta.shiori.stop` | 止まるエラーの控えと表記付きの応答。`EVENT.drive`・`EVENT.fire` が要求ごとに 1 つずつ控えた act とエラーの値から、`SHIORI.request` と `CALLBACK.sweep` の求めで表記付きの応答を作る（[止まるエラーの控えと応答](shiori.md#止まるエラーの控えと応答)） |
 
 ACT・STORE・PROXY・SCENE・SAVE の内部構造は [Lua ランタイム内部モジュール](internal-modules.md) の [STORE パターン](internal-modules.md#store-パターン)・[ACT の内部](internal-modules.md#act-の内部)・[PROXY パターン](internal-modules.md#proxy-パターン)・[SCENE モジュール](internal-modules.md#scene-モジュール)・[SAVE モジュールの内部](internal-modules.md#save-モジュールの内部) で扱う。
 
 ### コルーチンの持ち主
 
-実行中のシーンのコルーチンを持つ場所は次の 3 つだけである。
+実行中のシーンのコルーチンを持つ場所は次の 4 つだけである。
 
 | 持ち主 | 持つもの | 寿命 |
 | ------ | -------- | ---- |
 | 再開する側のローカル変数（`EVENT.fire`・`CALLBACK.try_route`・`CALLBACK.sweep`） | ハンドラが返したコルーチン、または `CALLBACK.pending` から外した待機のコルーチン | `EVENT.drive` での再開が終わるまで |
-| `STORE.co_scene` | 中断した（`suspended` の）継続待ちのコルーチン 1 つ、または `nil` | 仮想イベントの OnTalk で再開されるか、別のシーンの再開の結果で捨てられるまで（台詞を出した割り込み・指名した再生・エラー。[続きの決まり](#継続トークチェイントークと-co_scene-の更新)） |
+| `STORE.co_scene` | 中断した（`suspended` の）継続待ちのコルーチン 1 つ、または `nil` | 仮想イベントの OnTalk か 1 行ずつの走り方の続きのイベントで再開されるか、別のシーンの再開の結果で捨てられるまで（台詞を出した割り込み・指名した再生・エラー。[続きの決まり](#継続トークチェイントークと-co_scene-の更新)） |
 | `CALLBACK.pending[イベント名]` | `get_property` のコールバックを待つコルーチン | 該当するコールバックが届くか、タイムアウトで掃引されるまで |
+| `STORE.play.held.co` | 設定へ入る時に待っていた演劇の続き | `＞演劇再開` の 1 本を返した回に `PLAY.after_drive` が `STORE.co_scene` へ戻すか、走り方がトークか演劇に確定して控えごと捨てられるまで |
 
 待ちのコルーチンを持つのは `CALLBACK.pending` だけである。`CALLBACK.consume_staged` が待ちとして登録すれば真を返し、`EVENT.drive` は `co` を `nil` にしてから `set_co_scene` に渡す。
 
@@ -170,7 +174,7 @@ EVENT.fire(req)   ハンドラの戻り値 result を得た後
 - 文字列の分岐は、先頭 7 文字が `SHIORI/` と等しいかで判定する。`RES` の関数で作った応答（`RES.err` の 500 など）を返したハンドラは、そのステータスのまま応答になる。
 - コルーチンの出力にはこの規則を適用しない。出力は接頭辞にかかわらず常に `RES.ok` の `Value` になる（`CALLBACK.try_route`・`CALLBACK.sweep` の出力も同じ）。
 
-ハンドラがコルーチンを返す経路は、シーン関数フォールバック（`EVENT.no_entry`）、既定の OnBoot・OnChoiceSelectEx・OnChoiceTimeout・OnMouseDoubleClick・OnMouseMove・OnPastaScene・OnPastaSceneAt・OnPastaCallFunction、OnSecondChange の仮想イベント（OnTalk・OnHour）と、コルーチンを返す利用者のハンドラ（`REG:register` で重ねた鎖のハンドラと `REG` の値）である。振り分けの詳細は [SHIORI 層](shiori.md) で、利用者から見た挙動は [SHIORI イベントとハンドラ](../lua/shiori-events.md#シーン関数フォールバック) で扱う。
+ハンドラがコルーチンを返す経路は、シーン関数フォールバック（`EVENT.no_entry`）、既定の OnBoot・OnChoiceSelectEx・OnChoiceTimeout・OnMouseDoubleClick・OnMouseMove・OnPastaScene・OnPastaSceneAt・OnPastaCallFunction・OnPlayNext、OnSecondChange の仮想イベント（OnTalk・OnHour）と、コルーチンを返す利用者のハンドラ（`REG:register` で重ねた鎖のハンドラと `REG` の値）である。振り分けの詳細は [SHIORI 層](shiori.md) で、利用者から見た挙動は [SHIORI イベントとハンドラ](../lua/shiori-events.md#シーン関数フォールバック) で扱う。
 
 ### シーンコルーチンの作り方
 
@@ -180,21 +184,23 @@ EVENT.fire(req)   ハンドラの戻り値 result を得た後
 function SCENE.wrap(fn)
     return coroutine.create(function(act, ...)
         fn(act, ...)          -- シーン関数本体
-        return act:build()    -- 残りのトークを組み立てる。コルーチンの最後の値になる
+        return require("pasta.play").finish(act)    -- 残りのトークを組み立てる。コルーチンの最後の値になる
     end)
 end
 ```
 
 | 箇所 | シーン関数の得方 |
 | ---- | ---------------- |
-| `SCENE.co_exec`（`crates/pasta_lua/pasta_scripts/pasta/scene.lua`） | `act:find_handler("scene", 名前, nil, "event")`（受け口の探し方。条件は `act` の変数で評価し、条件漏れも `nil`）。`EVENT.no_entry`・既定の OnBoot・仮想イベント・明示的な OnChoiceSelectEx シーン・飛び先の無いときの OnChoiceTimeout シーン・既定の OnMouseDoubleClick と OnMouseMove（ショートカットが見つからないとき）が使う |
-| `SCENE.co_exec_exact`（`crates/pasta_lua/pasta_scripts/pasta/scene.lua`） | `SCENE.get_exact(名前, ローカル名)`（`search_scene_exact(名前, nil)` か `search_local_scene_exact(名前, ローカル名)` の結果で `SCENE.get`）。完全一致のシーンだけ。既定の OnMouseDoubleClick・OnMouseMove がショートカットの 1〜8 段を探すのに、既定の OnPastaScene が名前で指名したシーンを探すのに使う（[co_exec_exact](internal-modules.md#co_exec_exact)） |
+| `SCENE.co_exec`（`crates/pasta_lua/pasta_scripts/pasta/scene.lua`） | `act:find_handler("scene", 名前, nil, "event")`（受け口の探し方。条件は `act` の変数で評価し、条件漏れも `nil`）。`EVENT.no_entry`・既定の OnBoot・仮想イベント・明示的な OnChoiceSelectEx シーン・飛び先の無いときの OnChoiceTimeout シーン・既定の OnMouseDoubleClick と OnMouseMove（ショートカットが見つからないとき）が使う。確定した走り方が演劇か設定のとき（`PLAY.stepping_now()`）は、`PLAY.event_scene(act, 名前, "event")` で探す |
+| `SCENE.co_exec_exact`（`crates/pasta_lua/pasta_scripts/pasta/scene.lua`） | `SCENE.get_exact(名前, ローカル名)`（`search_scene_exact(名前, nil)` か `search_local_scene_exact(名前, ローカル名)` の結果で `SCENE.get`）。完全一致のシーンだけ。既定の OnPastaScene が名前で指名したシーンを探すのに使う（[co_exec_exact](internal-modules.md#co_exec_exact)） |
+| `SCENE.co_exec_event_exact`（`crates/pasta_lua/pasta_scripts/pasta/scene.lua`） | トークの間は `SCENE.co_exec_exact(名前)`。確定した走り方が演劇か設定のときは `PLAY.event_scene(act, 名前, "exact")`。既定の OnMouseDoubleClick・OnMouseMove がショートカットの 1〜8 段を探すのに、`run_interrupt_scene` が `＊チェイントーク中断` を探すのに使う |
 | `SCENE.co_exec_registered`（`crates/pasta_lua/pasta_scripts/pasta/scene.lua`） | 登録名の組で `SCENE.get`。既定の OnPastaSceneAt が位置から引いた組で使う（[co_exec_registered](internal-modules.md#co_exec_registered)） |
 | 既定の OnChoiceSelectEx・OnChoiceTimeout（`crates/pasta_lua/pasta_scripts/pasta/shiori/event/choice_select.lua`・`crates/pasta_lua/pasta_scripts/pasta/shiori/event/choice_timeout.lua`） | 共通の `CHOICE_ROUTE.route`（`crates/pasta_lua/pasta_scripts/pasta/choice_route.lua`）で、`SCENE.search(名前, 親, act)`、無ければ `SCENE.search(名前, nil, act)`。どちらも無く条件漏れなら止まるエラー。名前は選択 ID か覚えた時間切れの飛び先、親は Reference2 か覚えたグローバルシーン名（既知のグローバルシーンのとき）で、そうでなければ `STORE.last_global_scene`（[既定ハンドラ](shiori.md#lua-側の-shiori-エントリとイベント配送)） |
 | 既定の OnPastaCallFunction（`crates/pasta_lua/pasta_scripts/pasta/shiori/event/external_control.lua`） | `act:find_handler("scene", Reference0)` で引いた関数を、Reference1 以降を添えて呼ぶ関数で包む。条件漏れ（2 つ目の値が `"unmet"`）は包まずに `SCENE_UNMET` の表記の応答を返す |
 
+- `PLAY.event_scene(act, 名前, how)`（`crates/pasta_lua/pasta_scripts/pasta/play.lua`）は、今のシーン（`STORE.play.here`）のグローバルシーンのローカルシーンを探し、無ければ、再生モードが演劇か設定のグローバルシーンだけを探す（[前方一致による候補の収集](registry-search.md#前方一致による候補の収集)）。`how` が `"event"` なら、その間に ACT のメソッドと `GLOBAL` の関数を見る。
 - 最初の `resume` で `EVENT.fire` が（`EVENT.drive` を通して）そのイベントの ACT を渡し、それが包みの `act` になる。
-- シーン関数の戻り値は捨てられる。応答になるのは、途中の `yield` で渡した値か、最後の `build()` の値である。
+- シーン関数の戻り値は捨てられる。応答になるのは、途中の `yield` で渡した値か、最後の `PLAY.finish(act)` の値である。`PLAY.finish` は、区切らない act では `act:build()` を返す。区切る act では、最後のアクション行の 1 本を返して止まった後、残りを返す（[区切りと枠](talk-output.md#区切りと枠)）。
 - Call（`act:call`・`act:call_restore`）で呼んだ先のシーン関数は、同じコルーチンの中の通常の関数呼び出しとして動く。呼び先での中断はコルーチン全体の中断になり、再開すると呼び先の続きから進む。途中の Call（`act:call_restore`）は、再開後に呼び先から戻った時点で `current_scene` を呼ぶ前の値に戻す（[シーン文脈の復元](internal-modules.md#シーン文脈の復元call_restorerestore_scene)）。
 
 ### 再開の手順（EVENT.drive）
@@ -204,19 +210,22 @@ end
 ```text
 EVENT.drive(co, act, ...)
  1. kind = drive_kind(co)                      再開の前に割り込みの種類を決める（後述）
- 2. target = FAILURE.act_of(co) or act         target._spoke = nil・target._interrupted = nil
+ 2. target = FAILURE.act_of(co) or act         target._spoke = nil・target._interrupted = nil・target._interrupt_co = nil
+                                               PLAY.drive(target)（区切る act の印を付ける）
                                                kind が "interrupt" なら target._on_speech = run_interrupt_scene
  3. ok, value = resume_until_valid(co, ...)   ... は最初の resume にだけ渡す
  4. scene_act = FAILURE.act_of(co) or act      target と scene_act の _on_speech を nil に戻す（成否によらず）
- 5. ok が偽 → STOP.hold(co, value)             止まったコルーチンの act とエラーの値を控える
+ 5. ok が偽 → PLAY.abort(scene_act)            待っている 1 本と控えを捨てる
+             STOP.hold(co, value)             止まったコルーチンの act とエラーの値を控える
              CALLBACK.discard_staged()        中断の前にエラーで終わったシーンの予約を捨てる
              set_co_scene(nil, false)         STORE.co_scene を空にする
              return false, value
  6. CALLBACK.consume_staged(co, act)           予約があれば待機として登録し、真が返れば co = nil（後述）
  7. spoke = scene_act._spoke                   印が nil（組み立てていない）なら value が nil でも "" でもないか
- 8. scene_act._interrupted が真 → set_co_scene(nil, false)
+ 8. scene_act._interrupted が真 → set_co_scene(scene_act._interrupt_co, false)
     それ以外                    → set_co_scene(co, kind == "interrupt" and not spoke)
- 9. return true, value
+ 9. PLAY.after_drive(scene_act)                ＞演劇再開 の回なら、取っておいた演劇の続きを STORE.co_scene へ戻す
+10. return true, value
 ```
 
 - 応答の文字列は作らない。エラーを投げるか、続けるかも決めない。どちらも呼び出し元が決める。5 の `STOP.hold` は控えるだけで、控えから表記付きの応答を作るのは `SHIORI.request` と `CALLBACK.sweep` である（[止まるエラーの控えと応答](shiori.md#止まるエラーの控えと応答)）。
@@ -225,6 +234,7 @@ EVENT.drive(co, act, ...)
 - 4 で欄の関数を外すのは、失敗の後に `STOP.response` が `act:build()` を呼んでも、中断のシーンを動かさないためである。
 - 6 から 8 の間には、台詞の印を読むこと（7）のほかに処理を挟まない。予約の消費と継続の更新は必ず組で行われる。6 を先に行うのは、待ちに入った `co` を `set_co_scene` に渡さないためである（待ちのコルーチンは `CALLBACK.pending` だけが持つ）。
 - 7 で ACT の印が無いのは、ACT を通らない素のコルーチン（テストやゴーストが Lua で作ったもの）である。出力が空でなければ台詞に数える。
+- 2 の `PLAY.drive` の印が付いた ACT だけが、演劇と設定でアクション行ごとに区切る（[区切りと枠](talk-output.md#区切りと枠)）。走り方の確定は `EVENT.drive` でなく、要求の出口の `PLAY.commit_returned` が行う（[リクエストの流れ](shiori.md#lua-側の-shiori-エントリとイベント配送)）。
 - `act` は、`get_property` で中断したときに待機へ登録する ACT である。`EVENT.fire` ではそのイベントの ACT、`try_route`・`sweep` では待機を登録したときの ACT（`entry.act`）を渡す。
 - `resume_until_valid`・`drive_kind`・`set_co_scene`・`run_interrupt_scene` は `init.lua` のローカル関数である。`callback.lua` は `EVENT` を呼び出し時に `require` して `EVENT.drive` を使う（読み込み時に `require` すると循環する）。
 
@@ -258,7 +268,7 @@ loop
 
 ### 継続トーク（チェイントーク）と co_scene の更新
 
-`act:yield()`（`ACT_IMPL.yield`）は、それまでのトークを `build()` して `coroutine.yield` に渡す。DSL の `＞yield` は Call の検索で ACT のメソッド `yield` に、`＞チェイントーク` は `GLOBAL["チェイントーク"]`（`GLOBAL.yield` と同じ関数）に解決され、どちらも `act:yield()` になる（[ローカル優先の検索順](registry-search.md#ローカル優先の検索順)）。自動トークを止めている間（`STORE.auto_talk_paused`）に呼ばれたときは、先にログへ警告を 1 行出して `GLOBAL.resume_auto_talk` を呼び、その後は同じく区切る。
+`act:yield()`（`ACT_IMPL.yield`）は、それまでのトークを組み立てて（`PLAY.build_yield`。区切らない act では `build()`）`coroutine.yield` に渡す。区切る act で走り方が演劇か設定なら、何もしない。DSL の `＞yield` は Call の検索で ACT のメソッド `yield` に、`＞チェイントーク` は `GLOBAL["チェイントーク"]`（`GLOBAL.yield` と同じ関数）に解決され、どちらも `act:yield()` になる（[ローカル優先の検索順](registry-search.md#ローカル優先の検索順)）。自動トークを止めている間（`STORE.auto_talk_paused`）に呼ばれたときは、先にログへ警告を 1 行出して `GLOBAL.resume_auto_talk` を呼び、その後は同じく区切る。
 
 `EVENT.drive` は、再開の前に `drive_kind(co)` で割り込みの種類を決め、再開の後に台詞の印を読んで `set_co_scene(co, keep)` で `STORE.co_scene` を更新する。呼び出し元が `EVENT.fire`・`CALLBACK.try_route`・`CALLBACK.sweep` のどれでも、イベントの種類が何でも同じ規則である。利用者から見た決まりは [続きが捨てられるとき](../grammar/call-jump.md#続きが捨てられるとき) と [チェイントーク中断](../grammar/call-jump.md#チェイントーク中断) が正であり、ここではそれを実現する仕組みだけを書く。
 
@@ -284,7 +294,7 @@ set_co_scene(co, keep)
 | `resume` | エラーでない | `set_co_scene(co, false)` | `co` の結果で置き換える（区切れば `co`、終われば `nil`） | 動かさない |
 | `none` | エラーでない | `set_co_scene(co, false)` | 区切れば `co` の残りが続きになる | 動かさない |
 | `preempt` | エラーでない | `set_co_scene(co, false)` | 待っている続きを捨てる。区切れば `co` の残りが続きになる | 動かさない |
-| `interrupt` | 台詞あり・中断の台詞を出した（`_interrupted`） | `set_co_scene(nil, false)` | `nil`。`co` が区切っていても残りは捨てる | 反応の代わりに出す |
+| `interrupt` | 台詞あり・中断の台詞を出した（`_interrupted`） | `set_co_scene(scene_act._interrupt_co, false)` | トークの間は `nil`。1 行ずつの走り方の間は中断のシーンの残り。`co` が区切っていても残りは捨てる | 反応の代わりに出す |
 | `interrupt` | 台詞あり・中断が `nil` を返した | `set_co_scene(co, false)` | 待っている続きを捨てる。区切れば `co` の残りが続きになる | 動かしたが出さない（反応をそのまま出す） |
 | `interrupt` | 台詞なし・最後まで動いた | `set_co_scene(co, true)` | 待っている続きを残す | 動かさない |
 | `interrupt` | 台詞なし・区切った | `set_co_scene(co, true)` | 待っている続きを残す。`co` の残りは捨てる | 動かさない |
@@ -312,7 +322,8 @@ set_co_scene(co, keep)
 
 - 台詞を出さない割り込みには、何も積まないハンドラのシーンのほか、表情の単語・さくらスクリプト・`get_property` の get タグだけを出すシーンも含む。捨てた続きは参照を外すだけで、再開されない。
 - 中断のシーンを動かすのは、種類が "interrupt" で、組み立てが台詞を見つけたときだけである。続きが無い回・続きの再開・指名した再生・台詞を出さない回では、中断のシーンを探しもしない。
-- 継続を再開するのは仮想イベントの OnTalk だけである。`check_talk`（`crates/pasta_lua/pasta_scripts/pasta/shiori/event/virtual_dispatcher.lua`）は、トークの時刻に達したとき `STORE.co_scene` があれば新しいシーンを探さずにそれを返す。外から起こした `OnTalk`（`EVENT.no_entry` が `SCENE.co_exec` で探したシーン）は、ほかのイベントと同じく "interrupt" である。OnHour は OnTalk より先に判定されるが、`check_hour` が `SCENE.co_exec` で探したコルーチンに印は無く、ふつうの割り込みとして扱われる（時報のシーンが台詞を出せば続きを捨てる）。自動トークを止めている間（`STORE.auto_talk_paused`）は `check_talk` まで進まないため、継続は再開されず、捨てられもしない。
+- トークの間に継続を再開するのは仮想イベントの OnTalk だけである。`check_talk`（`crates/pasta_lua/pasta_scripts/pasta/shiori/event/virtual_dispatcher.lua`）は、トークの時刻に達したとき `STORE.co_scene` があれば新しいシーンを探さずにそれを返す。外から起こした `OnTalk`（`EVENT.no_entry` が `SCENE.co_exec` で探したシーン）は、ほかのイベントと同じく "interrupt" である。OnHour は OnTalk より先に判定されるが、`check_hour` が `SCENE.co_exec` で探したコルーチンに印は無く、ふつうの割り込みとして扱われる（時報のシーンが台詞を出せば続きを捨てる）。自動トークを止めている間（`STORE.auto_talk_paused`）は `check_talk` まで進まないため、継続は再開されず、捨てられもしない。
+- 1 行ずつの走り方の間は、`virtual_dispatcher.dispatch` が OnHour も OnTalk も出さない。継続を再開するのは、既定の OnPlayNext と `PLAY_EVENT.advance` である。どちらも `STORE.co_scene` を返すので、種類は "resume" になる（[1 行ずつの走り方のイベント](shiori.md#1-行ずつの走り方のイベント)）。
 - シーンの実行中にエラーが起きると、そのコルーチンは dead になり、`set_co_scene(nil, false)` で既存の継続も破棄される。中断のシーンのエラーも、割り込んだシーンのコルーチンの中で投げ直されるので、同じ枝を通る。エラーは、`EVENT.fire` と `CALLBACK.try_route` の経路では `SHIORI.request` の `xpcall` へ伝わり、`CALLBACK.sweep` では応答の候補になる（後述）。
 
 ### 台詞の印と中断のシーン
@@ -322,46 +333,54 @@ set_co_scene(co, keep)
 | 欄 | 型 | 書く所 | 意味 |
 | -- | -- | ------ | ---- |
 | `_spoke` | `boolean\|nil` | `EVENT.drive` が再開の前に `nil`、`build` が `self._spoke or 台詞あり` | この再開の間に組み立てた出力に台詞があったか。`nil` は組み立てていない |
-| `_on_speech` | `(fun(act): table[]\|nil)\|nil` | `EVENT.drive` が "interrupt" のときに `run_interrupt_scene` を掛け、使う前の `build` と再開の後の `EVENT.drive` が外す | 台詞を見つけたときに呼ぶ、中断の流し方 |
+| `_on_speech` | `(fun(act): table[]\|nil, table\|nil, table\|nil)\|nil` | `EVENT.drive` が "interrupt" のときに `run_interrupt_scene` を掛け、使う前の `build` と再開の後の `EVENT.drive` が外す | 台詞を見つけたときに呼ぶ、中断の流し方 |
 | `_interrupted` | `boolean\|nil` | `EVENT.drive` が再開の前に `nil`、`build` が差し替えたときに `true` | この再開で、中断の台詞を反応の代わりに出したか |
+| `_interrupt_co` | `thread\|nil` | `EVENT.drive` が再開の前に `nil`、`run_interrupt_scene` が 1 行ずつの走り方の間に中断のシーンのコルーチンを置く | 中断のシーンの残り。`EVENT.drive` の 8 が続きにする |
 
 ```text
 SHIORI_ACT_IMPL.build(self)
- 1. token = ACT.IMPL.build(self)                 まとめたトークン列（0 件なら nil）
- 2. spoke = token ~= nil and BUILDER.speaks(token)
+ 1. token = self._play_tokens or ACT.IMPL.build(self)   まとめたトークン列（0 件なら nil）
+ 2. spoke = token ~= nil and BUILDER.speaks(token)       演劇と設定の 1 本ではアクション行があれば真
     self._spoke = self._spoke or spoke           同じ再開の中では一度立てたら落とさない
- 3. token が nil → return nil
- 4. spoke で self._on_speech があれば
+ 3. spoke で self._on_speech があれば
       self._on_speech = nil                      呼ぶ前に外す（中断の組み立てから入れ子に呼ばせない）
-      head = on_speech(self)
+      head, marks, unit = on_speech(self)
       head があれば token = head、self._interrupted = true
- 5. BUILDER.build(token, …) で 1 回だけ文字列にする
+                    self.cue_marks = marks、self._play_unit = unit or self._play_unit
+ 4. frame = FRAME.open(self, config, token)      1 本の枠を決める
+ 5. token が nil → return nil
+ 6. BUILDER.build(token, …) で 1 回だけ文字列にし、FRAME.close で枠の字を足す
 ```
 
 - `BUILDER.speaks(groups)`（`sakura_builder.lua`）は、アクターのグループの中に、字が出る `talk`（`emits_text`。組み立ての段落の区切りと同じ判定）か `choice` があるかを返す。表情の単語（字が `\s[5]` だけの `talk`）・空の `talk`・`sakura_script`・`raw_script`（失敗の表記を含む）・`surface`・`wait`・`newline`・`clear`・`choice_timeout`・`spot`・`clear_spot`・`cue` は数えない。`get_property` が出す get タグだけの回は台詞にならず、待つ前によけた台詞はまだ出していないので数えない。
-- 4 で差し替えた割り込んだシーンのトークンは文字列にしないため、その表情・立ち位置は `STORE.appearance`・`STORE.actor_spots` に残らない。応答は中断の台詞だけの 1 本のスクリプトになる。
+- 3 で差し替えた割り込んだシーンのトークンは文字列にしないため、その表情・立ち位置は `STORE.appearance`・`STORE.actor_spots` に残らない。応答は中断の台詞だけの 1 本のスクリプトになる。`！クリック待ち` の印と枠の元（`_play_unit`）も中断のシーンの物に替えるので、割り込んだシーンの印は残らない。
+- `_play_tokens` は、`＞演劇再開` が出し直す 1 本の組み立て済みのトークン列である。
 - 素のコルーチンでも、渡された ACT に積んで `act:build()` するものは、組み立てが印を立てるので、ふつうのシーンと同じに数える。出力を自分で文字列にして返すコルーチンは印が立たず、`EVENT.drive` の 7 が出力の有無で決める。この場合、組み立てを通らないので中断の台詞は付かない。
 
-`run_interrupt_scene(act)` は、割り込んだシーンの組み立ての中（割り込んだシーンのコルーチンの中）で呼ばれ、`＊チェイントーク中断` を入れ子のコルーチンで 1 回だけ動かして、まとめたトークン列を返す。
+`run_interrupt_scene(act)` は、割り込んだシーンの組み立ての中（割り込んだシーンのコルーチンの中）で呼ばれ、`＊チェイントーク中断` を入れ子のコルーチンで 1 回だけ動かして、まとめたトークン列と、その 1 本の `！クリック待ち` の印と枠の元を返す。
 
 ```text
 run_interrupt_scene(act)
- 1. ico = SCENE.co_exec_exact("チェイントーク中断")       名前の完全一致。同名が複数ならふつうの選び方で 1 つ
+ 1. iact = SHIORI_ACT.new(STORE.actors, act.req)         割り込んだシーンの要求を持つ新しい ACT
+    ico = SCENE.co_exec_event_exact(iact, "チェイントーク中断")
+                                                         名前の完全一致。同名が複数ならふつうの選び方で 1 つ
     無ければ return nil
- 2. iact = SHIORI_ACT.new(STORE.actors, act.req)         割り込んだシーンの要求を持つ新しい ACT
-    iact.build = ACT.IMPL.build                          文字列にせず、まとめたトークン列で受け取る
+ 2. stepping = PLAY.stepping_now()                       真なら PLAY.drive(iact)（中断のシーンも 1 本ずつ区切る）
+    iact.build = 印と枠の元を控えて ACT.IMPL.build を呼ぶ関数
+                                                         文字列にせず、まとめたトークン列で受け取る
  3. ok, groups = resume_until_valid(ico, iact)           出力の無い区切りを飛ばし、最初に出力のある区切りまで
+    iact.build = nil                                     残りと止まるエラーの表記はふつうの組み立てで作る
  4. waited = CALLBACK.has_staged()
     CALLBACK.discard_staged()                            中断の中の予約で割り込んだシーンを待ちに登録しない
- 5. ok が偽 → iact.build = nil                           止まるエラーの表記をふつうの組み立てで作るため
-             FAILURE.bind(iact)                          止まった場所を中断のシーンとして控えさせる
+ 5. ok が偽 → FAILURE.bind(iact)                         止まった場所を中断のシーンとして控えさせる
              error(groups, 0)                            割り込んだシーンのコルーチンの中で投げ直す
  6. waited → return nil                                  get タグも出さない
- 7. return groups                                        nil なら中断の台詞は無い
+ 7. stepping で groups があれば act._interrupt_co = ico
+ 8. return groups, 印, 枠の元                             groups が nil なら中断の台詞は無い
 ```
 
 - 名前は固定の文字列 `"チェイントーク中断"` で、設定や別名表の特別扱いは無い。ふつうのシーンとして DSL で書け、`pasta_check` も特別な名前として扱わない。
-- 中断のシーンのコルーチンは `EVENT.drive` を通らないため、`STORE.co_scene` にも `CALLBACK.pending` にも入らず、割り込みの判断にも関わらない。区切っても残りは参照を外すだけで捨てる。
+- 中断のシーンのコルーチンは `EVENT.drive` を通らないため、`CALLBACK.pending` に入らず、割り込みの判断にも関わらない。トークの間は `STORE.co_scene` にも入らず、区切っても残りは参照を外すだけで捨てる。1 行ずつの走り方の間は、7 で置いた残りを `EVENT.drive` の 8 が `STORE.co_scene` に入れ、続きのイベントで 1 本ずつ進む。
 - 5 のエラーは `EVENT.drive` の失敗の枝 → `SHIORI.request` の `xpcall` → `STOP.response` の道を通る。表記の止まった場所は `＊チェイントーク中断` になり、中身は中断のシーンが止まるまでに積んだ出力と表記で、割り込んだシーンのその回の出力は載らない。待っている続きは失敗の枝で捨てる。
 - `STORE.last_global_scene` は中断のシーンの名前になる。選択肢の検索の親は Reference2 が持つので、戻さない。
 
@@ -433,6 +452,7 @@ VM の構築      register_persistence_module → persistence::register
                  保存先・obfuscate・debug_mode を PersistenceState にまとめて
                  load / save のクロージャに持たせ、@pasta_persistence として登録する
 初回の require  pasta.save → @pasta_persistence.load()（load_impl → load_from_file）
+                 → 既読スキップモードを消し、クリック待ちモードが無ければ "クリック" を入れる
                  → 返った表が package.loaded["pasta.save"] に入り、以後は同じ表を返す
 実行中          ACT.new が act.save に同じ表を入れる。生成コードの save.名前 = 式 や
                  act:init_scene の戻り値で読み書きする
@@ -469,7 +489,7 @@ VM の構築      register_persistence_module → persistence::register
 
 - VM は `PastaLuaRuntime` ごとに 1 つであり、1 つのスレッドだけが触る。`Lua::unsafe_new_with` の使用は、ライブラリの指定を検証済みの `RuntimeConfig` から作ることと、単一スレッドで使うことを前提にしている。
 - コルーチンを再開するのは `resume_until_valid` だけであり、それを呼ぶのは `EVENT.drive` と、`EVENT.drive` の再開の中で中断のシーンを動かす `run_interrupt_scene` だけである。`EVENT.drive` を呼ぶのは `EVENT.fire`・`CALLBACK.try_route`・`CALLBACK.sweep` だけである。Rust 側はコルーチンを再開しない。
-- `STORE.co_scene` は、中断中のコルーチン 1 つか `nil` だけを持ち、ランタイムの中で書くのは `set_co_scene` だけである（`STORE.reset` も `nil` に戻す）。コールバック待ちのコルーチンと中断のシーンのコルーチンは `STORE.co_scene` に入らない。
+- `STORE.co_scene` は、中断中のコルーチン 1 つか `nil` だけを持ち、ランタイムの中で書くのは `set_co_scene` と `PLAY.after_drive` だけである（`STORE.reset` も `nil` に戻す）。コールバック待ちのコルーチンは `STORE.co_scene` に入らない。中断のシーンのコルーチンは、1 行ずつの走り方の間だけ `STORE.co_scene` に入る。
 - 出力の無い中断（`nil` の `yield`）は、どの呼び出し元から再開した場合も同じリクエストの中で飛ばされる。
 - 継続したシーンは、最初の `resume` で受け取った ACT を使い続ける。イベントごとに作られる ACT は、新しく始まったシーンにだけ渡る。
 - 永続化されるのは `package.loaded["pasta.save"]` の表である。`act.save` に別の表を代入しても、その表は `Drop` では保存されない。
@@ -487,7 +507,7 @@ VM の構築      register_persistence_module → persistence::register
 - `crates/pasta_lua/src/runtime/`
 - `crates/pasta_lua/pasta_scripts/pasta/`
 
-本文で参照した主なファイルは次のとおりである。VM の構築は `crates/pasta_lua/src/runtime/mod.rs`・`crates/pasta_lua/src/runtime/factory.rs`・`crates/pasta_lua/src/runtime/module_registry.rs`、永続化は `crates/pasta_lua/src/runtime/persistence.rs`・`crates/pasta_lua/src/runtime/lifecycle.rs`・`crates/pasta_lua/pasta_scripts/pasta/save.lua`、イベントとコルーチンは `crates/pasta_lua/pasta_scripts/pasta/shiori/event/init.lua`・`crates/pasta_lua/pasta_scripts/pasta/shiori/event/callback.lua`・`crates/pasta_lua/pasta_scripts/pasta/scene.lua`・`crates/pasta_lua/pasta_scripts/pasta/act.lua`・`crates/pasta_lua/pasta_scripts/pasta/shiori/act.lua`、台詞の判定は `crates/pasta_lua/pasta_scripts/pasta/shiori/sakura_builder.lua`、はっきり捨てる印は `crates/pasta_lua/pasta_scripts/pasta/store.lua`・`crates/pasta_lua/pasta_scripts/pasta/shiori/event/scene_play.lua`、失敗の報告は `crates/pasta_lua/pasta_scripts/pasta/failure.lua` にある。`SHIORI.request` を呼ぶ側は `crates/pasta_shiori/src/shiori.rs`、構築を呼ぶローダは `crates/pasta_lua/src/loader/mod.rs` である。
+本文で参照した主なファイルは次のとおりである。VM の構築は `crates/pasta_lua/src/runtime/mod.rs`・`crates/pasta_lua/src/runtime/factory.rs`・`crates/pasta_lua/src/runtime/module_registry.rs`、永続化は `crates/pasta_lua/src/runtime/persistence.rs`・`crates/pasta_lua/src/runtime/lifecycle.rs`・`crates/pasta_lua/pasta_scripts/pasta/save.lua`、イベントとコルーチンは `crates/pasta_lua/pasta_scripts/pasta/shiori/event/init.lua`・`crates/pasta_lua/pasta_scripts/pasta/shiori/event/callback.lua`・`crates/pasta_lua/pasta_scripts/pasta/scene.lua`・`crates/pasta_lua/pasta_scripts/pasta/act.lua`・`crates/pasta_lua/pasta_scripts/pasta/shiori/act.lua`、1 行ずつの走り方は `crates/pasta_lua/pasta_scripts/pasta/play.lua`・`crates/pasta_lua/pasta_scripts/pasta/play_frame.lua`・`crates/pasta_lua/pasta_scripts/pasta/shiori/event/play.lua`、台詞の判定は `crates/pasta_lua/pasta_scripts/pasta/shiori/sakura_builder.lua`、はっきり捨てる印は `crates/pasta_lua/pasta_scripts/pasta/store.lua`・`crates/pasta_lua/pasta_scripts/pasta/shiori/event/scene_play.lua`、失敗の報告は `crates/pasta_lua/pasta_scripts/pasta/failure.lua` にある。`SHIORI.request` を呼ぶ側は `crates/pasta_shiori/src/shiori.rs`、構築を呼ぶローダは `crates/pasta_lua/src/loader/mod.rs` である。
 
 ## 経緯
 

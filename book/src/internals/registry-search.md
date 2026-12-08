@@ -38,7 +38,7 @@
 | `ActorFont`・`FontInput`・`FontValue`・`FONT_ATTRIBUTES` | `crates/pasta_core/src/actor_font.rs` | `pasta.toml` のアクターの装い（`font`）の検査と、`\f[属性名,値]` を書いた順に連ねたタグ列への変換。レジストリと検索表からは使わない。誤りは `crates/pasta_core/src/error.rs` の `ActorFontError`・`FontValueProblem` で返す。使う側は [設定読込](loader.md#設定読込) で扱う |
 | `CueAliasTable`・`CueAlias`・`WrittenCueAlias`・`CueAliasError`・`KNOWN_CUES`・`check_literal` | `crates/pasta_core/src/registry/cue_alias.rs` | ト書きの別名表（ト書きの名前 → タグの頭の並びと残る命令か）と、pasta が意味を知るト書き 12 個の決まり。`from_written` は `[cue.alias]` に書いた行（`WrittenCueAlias`）を検証して表にする。誤りの文言は `CueAliasError` だけが作り、`at_line` が名前と行番号を足す。`KNOWN_CUES`・`check_literal` は字面の引数を 12 個の決まりと照らす。レジストリと検索表からは使わない。使う側は [設定読込](loader.md#設定読込) と `pasta_check` の検査。規則は [[cue]](../reference/pasta-toml.md#cueト書き) が正である |
 | `LINE_END_WAIT_KEYS` | `crates/pasta_core/src/line_end_wait.rs` | 行末の待ちのキー 5 つの名前（字の種類の順）。レジストリと検索表からは使わない。使う側は [設定読込](loader.md#設定読込) と `pasta_check` の検査 |
-| `SceneId`・`SceneScope`・`SceneInfo` | `crates/pasta_core/src/registry/scene_types.rs` | 検索表が持つシーン情報。`SceneId` は `SceneTable` 内の 0 始まりの添字である。`SceneInfo.attributes` はシーンの属性の書いた順の並びで、項目は `SceneAttr`（宣言・条件・フラグ）、値は `SceneAttrValue`（整数・小数・文字列）、条件の演算子は `CmpOp` である（同じファイル） |
+| `SceneId`・`SceneScope`・`SceneInfo` | `crates/pasta_core/src/registry/scene_types.rs` | 検索表が持つシーン情報。`SceneId` は `SceneTable` 内の 0 始まりの添字である。`SceneInfo.attributes` はシーンの属性の書いた順の並びで、項目は `SceneAttr`（宣言・条件・フラグ）、値は `SceneAttrValue`（整数・小数・文字列）、条件の演算子は `CmpOp` である（同じファイル）。`scene_play_mode` は並びから `再生モード`・`play_mode` の最後の宣言の値（`PLAY_MODE_VALUES` の `トーク`・`演劇`・`設定`）を読み、無いかほかの値なら `None` を返す |
 | `SceneTable` | `crates/pasta_core/src/registry/scene_table.rs` | シーンの検索表。`SceneInfo` の `Vec`、前方一致の索引（`BTreeMap<String, Vec<SceneId>>`）、選択状態のキャッシュ、`RandomSelector` を持つ。前方一致の `resolve_scene_id_unified` と完全一致の `resolve_scene_id_exact` の 2 つの解決と、指定したローカルシーンを持つグローバルシーンだけから選ぶ `resolve_global_owning_local_exact` を持つ。3 つとも条件の述語（`CondFn`。`None` なら条件を見ない）を受け、条件漏れは `NoMatchingScene` で返す |
 | `WordDefRegistry`・`WordEntry` | `crates/pasta_core/src/registry/word_registry.rs` | 単語の定義を、検索キーと値のリストの組（`WordEntry`）として登録順に集める。グローバル・ローカル・アクターの 3 種の登録関数がキーの形式を決める |
 | `WordTable`・`WordCacheKey` | `crates/pasta_core/src/registry/word_table.rs` | 単語の検索表。`WordEntry` の `Vec`、前方一致の索引（`BTreeMap<String, Vec<usize>>`）、選択状態のキャッシュ、`RandomSelector` を持つ |
@@ -203,6 +203,7 @@ pasta.scene_dic
 - `how` がこの 3 つ以外（文字列でない値を含む）なら、`invalid scene match kind` の `InvalidArgument` を返し、検索しない。
 - `search_scene_exact` は `"exact"` と、`count_scene` は `nil` と、`count_scene_exact` は `"exact"` と同じ決め方である。
 - `PrefixNoUpper` で 1 つも除かなかったときは、`Prefix` と同じ候補であるため、順次消費の記録も `Prefix` と共有する。
+- `search_scene` の第 6 引数と `search_scene_exact` の第 5 引数 `staged` が真で、第 2 引数が無ければ、再生モード（`scene_play_mode`）が `演劇` か `設定` のシーンだけを選ぶ。候補は減らさず、選択の述語に足す（[候補の選択と乱数](#候補の選択と乱数)）。第 2 引数があれば `staged` は効かない。
 
 | 呼び出し | 検索表の処理 | 候補 |
 | -------- | ------------ | ---- |
@@ -252,8 +253,9 @@ pasta.scene_dic
 
 - 述語があれば、全候補を 1 回だけ評価し、満たす候補の最高の優先（`scene_priority`）を今の段とする。満たす候補が無ければ次の位置を末尾にして `NoMatchingScene` を返す（次の選択は新しい巡で始まる）。
 - 続けて、次の位置から並びを見て、満たす候補を返す。満たさない候補は見ただけで使ったものにする。段より低い候補か末尾に来たら、1 回だけ巡を始め直す。始め直した巡には段の候補が必ずあるので、空回りしない。
-- 述語が無ければ（`None`）、段を見ず、どの候補も満たすとする。名指しの再生と、表を渡さない Lua の `search_scene` がこの形である。並びは優先の降順のままなので、優先の高い候補が巡の前のほうに来るが、低い候補も同じ巡の中で選ばれる。
+- 述語が無ければ（`None`）、段を見ず、どの候補も満たすとする。名指しの再生と、表も `staged` も渡さない Lua の `search_scene` がこの形である。並びは優先の降順のままなので、優先の高い候補が巡の前のほうに来るが、低い候補も同じ巡の中で選ばれる。
 - 述語は `SearchContext` が `crates/pasta_lua/src/search/scene_cond.rs` の `cond_predicate` で作る。条件もフラグも無い候補は評価せずに満たすとし、宣言は見ない。条件とフラグは全部を満たすときだけ満たす（かつ）。`＄＊名前` は `save`、`＄名前` は `var` の表から読む。比べ方の規則は [比べ方](../grammar/block-structure.md#比べ方) が正である。
+- `staged` が効く検索では、`search_scene_lua` が上の述語に「再生モードが `演劇` か `設定`」をかつで重ねる。表を渡さなければ、再生モードだけを見る述語になる。
 
 #### 重み
 
@@ -371,7 +373,7 @@ skip_methods が真のとき（動的参照）
 
 ### 検索結果からシーン関数へ
 
-`SCENE.search(name, global_scene_name, act, how)` は、`act` があれば `act.var`・`act.save` を添え、`how` も渡して `@pasta_search` の `search_scene` を呼び、返った `(グローバル名, ローカル名)` で Lua 側のシーンテーブルから関数を引き、結果オブジェクトにして返す（手順と結果オブジェクトの形は [search と結果オブジェクト](internal-modules.md#search-と結果オブジェクト)）。Rust 側が返すのは名前だけであり、シーン関数そのものは Rust を通らない。`SCENE.co_exec` は `act:find_handler("scene", 名前, nil, "event")` で得た関数をコルーチンで包む。`SCENE.co_exec_exact(name, local_name)` は `search_scene_exact(name, nil)` か `search_local_scene_exact(name, local_name)` の結果で `SCENE.get` を引く `SCENE.get_exact` の関数を、`SCENE.wrap` でコルーチンにする（[co_exec_exact](internal-modules.md#co_exec_exact)）。コルーチンの実行は [ランタイム実行モデル](execution-model.md) で扱う。
+`SCENE.search(name, global_scene_name, act, how, staged)` は、`act` があれば `act.var`・`act.save` を添え、`how` と `staged` も渡して `@pasta_search` の `search_scene` を呼び、返った `(グローバル名, ローカル名)` で Lua 側のシーンテーブルから関数を引き、結果オブジェクトにして返す（手順と結果オブジェクトの形は [search と結果オブジェクト](internal-modules.md#search-と結果オブジェクト)）。Rust 側が返すのは名前だけであり、シーン関数そのものは Rust を通らない。`SCENE.co_exec` は `act:find_handler("scene", 名前, nil, "event")` で得た関数をコルーチンで包む。確定した走り方が演劇か設定のときは、`SCENE.co_exec` と `SCENE.co_exec_event_exact` が `PLAY.event_scene` で探す。今のシーンのグローバルシーンのローカルシーンを先に探し、次にグローバルシーンを `staged` を真にして探す。トークの間の `SCENE.co_exec_event_exact(act, name)` は `SCENE.co_exec_exact(name)` と同じである。`SCENE.co_exec_exact(name, local_name)` は `search_scene_exact(name, nil)` か `search_local_scene_exact(name, local_name)` の結果で `SCENE.get` を引く `SCENE.get_exact` の関数を、`SCENE.wrap` でコルーチンにする（[co_exec_exact](internal-modules.md#co_exec_exact)）。コルーチンの実行は [ランタイム実行モデル](execution-model.md) で扱う。
 
 ## 境界の受け渡し
 
@@ -394,7 +396,7 @@ skip_methods が真のとき（動的参照）
 - 候補の列挙順はキーのバイト列の辞書順で決まり、同じキーの中は登録順（辞書確定では（名前, 通し番号）の昇順）である。
 - 検索表は構築後に項目を追加・削除しない。変化するのは選択状態のキャッシュと `RandomSelector` だけである。
 - `SearchContext` は Lua VM ごとに 1 つであり、検索表の選択状態はその VM の中だけで共有される。
-- 属性のうち、条件・フラグは述語で、`＆優先`（`priority`）は並びと段で、`＆重み`（`weight`）は並びに乗せる回数で、`＆順番`（`index`）は並びを使わない番号の順の取り出しで、候補の選択を変える。そのほかの宣言は選択を変えない。述語は名前で候補を選ぶ検索（Call・イベント・選択肢の飛び先）にだけ渡り、名指しの再生（`search_scene_exact` を表なしで呼ぶ経路）と数える検索には渡らない。
+- 属性のうち、条件・フラグは述語で、`＆優先`（`priority`）は並びと段で、`＆重み`（`weight`）は並びに乗せる回数で、`＆順番`（`index`）は並びを使わない番号の順の取り出しで、候補の選択を変える。`＆再生モード`（`play_mode`）は `staged` が効く検索でだけ述語に入る。そのほかの宣言は選択を変えない。述語は名前で候補を選ぶ検索（Call・イベント・選択肢の飛び先）にだけ渡り、名指しの再生（`search_scene_exact` を表なしで呼ぶ経路）と数える検索には渡らない。
 
 ## ソースの所在
 
