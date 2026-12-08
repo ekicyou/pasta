@@ -1,6 +1,6 @@
 # Implementation Plan
 
-- [ ] 1. job `build` の並びに arm64 の行と、その行だけのビルドの step を足し、既存の step を arm64 の行から外す
+- [x] 1. job `build` の並びに arm64 の行と、その行だけのビルドの step を足し、既存の step を arm64 の行から外す
   - 並び（matrix）に `aarch64-pc-windows-msvc`・`arch: arm64` の行を、i686・x64 の行と同じ形で足す。
   - arm64 の行だけで動く「arm64 のビルド」の step を、設計の Arm64BuildStep の形（`shell: cmd`・vswhere → vcvarsall `x64_arm64` → `cargo build --release --target … -p pasta_shiori`、各行 `|| exit /b 1`）で足す。rustflags は渡さず、`$GITHUB_ENV` にも書かない。
   - 既存の「Build pasta_shiori」「Run tests」「Run FFI tests with LongPathsEnabled=0」に `matrix.arch != 'arm64'` の条件を付ける。それ以外の step（clippy・版 3 の 1 往復・Upload artifact ほか）とコマンドは変えない。`on:` も変えない。
