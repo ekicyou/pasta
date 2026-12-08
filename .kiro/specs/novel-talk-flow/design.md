@@ -580,7 +580,7 @@ return PLAY
 **区切る act の印（`PLAY.drive`）**
 
 - `act._play_driven = true` と、`act._play_mode = act._play_mode or STORE.play.mode` を置く。
-- `get_property` が列を一時の表に替えている間に組んだ 1 本には、枠を付けない（`FRAME.open` は `act.token` が本の列でなければ nil を返す）。
+- `get_property` が列を一時の表に替えている間に組んだ 1 本には、枠を付けない（`FRAME.open` は PLAY が置いた `act._play_unit` が無ければ nil を返す）。
 
 **中断のシーン（演劇と設定の間）**
 
@@ -634,7 +634,7 @@ local FRAME = {}
 ---@param act table
 ---@param config table BUILDER.build に渡す設定
 ---@return PlayFrame|nil
-function FRAME.open(act, config) end
+function FRAME.open(act, config, tokens) end
 
 --- 組み立ての後: 頭と末尾を足した字を返す
 ---@param act table
@@ -672,7 +672,7 @@ function FRAME.return_script(act, tokens, here, line) end
 
 --- 形の差し替えの口（"tail"・"read_skip"・"advance"）
 ---@param name "tail"|"read_skip"|"advance"
----@param fn fun(frame: PlayFrame): string
+---@param fn fun(frame: PlayFrame): string, string|nil 末尾と頭
 function FRAME.define_form(name, fn) end
 
 --- 枠の頭の口（ふつう・既読スキップ・出し直しの 1 本に同じに渡る）

@@ -59,7 +59,7 @@
   - _Dispatch: standard — 新しいモジュールの状態と柱の受け手_
   - _Requirements: 1.1, 1.3, 1.4, 1.7, 1.10, 4.7, 14.1, 14.9, 15.1, 15.2_
 
-- [ ] 2.2 1 本の枠（頭と末尾）を組む
+- [x] 2.2 1 本の枠（頭と末尾）を組む
   - 組み立ての前に枠（種類・形・ID・時間・今のシーン・N 行目）を決め、組み立ての後に頭と末尾を `\e` の手前へ足す
   - SSP の形: クリック待ち・時間付き（印の時間 → 引数の無い印 → クリック待ちモードのオートの順）・設定の `\__v[disable]` の区間・選択肢待ち・待たない 1 本・既読スキップの形
   - トークの枠は字を足さず、組み立ての設定も変えない
@@ -199,3 +199,4 @@
 - 1.6: `book/src/debug/validate.md` の表への `transpile-invalid-play-mode`・`scene-shadows-builtin` の行は 4.2 で足す
 - 2.1: 走り方は `PILLAR.collect` を通さず（collect は柱の名前だけに絞り `再生モード` を落とす）、`play.lua` の `declared_mode` が `STORE.scene_attrs` の `__start__`→ローカルを後勝ちで読む（Rust の `scene_play_mode` と同じ規則）。値の 3 つの検査はしていない
 - 2.1: `pasta.play` を require すると `PILLAR.arrive` の早道が効かなくなり、柱の無いシーンでも着地を控える。入口を足すタスクで特性化テストを通したまま確かめる。`arrive` の仮の知らせは pcall で守られていない
+- 2.2: 枠の元は `act._play_unit`（mode・here・line、省ける kind="none"・form="read_skip"・action）。2.3 と 2.5 は `act:build()` の前にこれを置く（置かないと枠が付かない）。`FRAME.open(act, config, tokens)` は 3 引数、形の受け手は `(末尾, 頭)` を返す、進めるの形は `FRAME.form(name, frame)` で引く

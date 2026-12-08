@@ -14,6 +14,7 @@ local CUE = require("pasta.cue")
 local CUE_RENDER = require("pasta.shiori.cue_render")
 local CUE_STATE = require("pasta.cue_state")
 local PILLAR = require("pasta.pillar")
+local FRAME = require("pasta.play_frame")
 local STORE = require("pasta.store")
 local TAG = require("pasta.shiori.tag")
 
@@ -64,6 +65,14 @@ function SHIORI_ACT.new(actors, req)
     return setmetatable(base, SHIORI_ACT_IMPL)
 end
 
+--- 演劇と設定の 1 本ではパラレルの印を消す（既読スキップでは区間を最後の表情だけに）
+local function frame_tokens(frame, token)
+    if frame and frame.mode ~= "トーク" then
+        return FRAME.strip_parallel(token, frame.form ~= "normal")
+    end
+    return token
+end
+
 --- build()オーバーライド: さくらスクリプト生成
 --- 親のbuild()でトークン取得＆リセット後、sakura_builderで変換
 --- @param self ShioriAct アクションオブジェクト
@@ -71,7 +80,14 @@ end
 function SHIORI_ACT_IMPL.build(self)
     local mark = PILLAR.mark()
     local token = ACT.IMPL.build(self)
-    -- 柱のクリック待ちは素の組み立ての中で印を立てるので、組み立ての後で読む
+    local config = {
+        spot_newlines = self._spot_newlines,
+        choice_newlines = self._choice_newlines,
+        after_choice_newlines = self._after_choice_newlines,
+        line_newlines = self._line_newlines,
+    }
+    -- 柱のクリック待ちは素の組み立ての中で印を立てるので、枠も印も組み立ての後で読む
+    local frame = FRAME.open(self, config, token)
     local marks = self.cue_marks
     self.cue_marks = nil
 
@@ -95,21 +111,19 @@ function SHIORI_ACT_IMPL.build(self)
         end
     end
 
-    local cue_ctx = CUE_RENDER.new({ instant = self.cue_instant ~= false })
+    token = frame_tokens(frame, token)
+
+    local cue_ctx = CUE_RENDER.new({ instant = self.cue_instant ~= false and config.cue_instant ~= false })
+    config.cue = cue_ctx
     -- STORE.appearance が nil（旧ストア）ならビルダーがビルドローカル状態を使う
-    local script = BUILDER.build(token, {
-        spot_newlines = self._spot_newlines,
-        choice_newlines = self._choice_newlines,
-        after_choice_newlines = self._after_choice_newlines,
-        line_newlines = self._line_newlines,
-        cue = cue_ctx,
-    }, STORE.actor_spots, STORE.appearance)
+    local script = BUILDER.build(token, config, STORE.actor_spots, STORE.appearance)
     local silent = cue_ctx.cue_only and cue_ctx.cue_seen and not cue_ctx.emitted
     if silent then
         script = nil
     end
 
     script = CUE.finish_built(self, script, marks)
+    script = FRAME.close(self, frame, script)
     PILLAR.stage(self, script, mark)
     -- 確定は要求の出口で、返した応答に入った物だけ
     if script then

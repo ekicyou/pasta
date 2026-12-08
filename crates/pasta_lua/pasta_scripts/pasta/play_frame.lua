@@ -1,0 +1,234 @@
+--- @module pasta.play_frame
+--- 1 本の枠（頭と末尾の字・形の差し替えの口・パラレルの印）を組む
+
+---@alias FrameKind "click"|"choice"|"none"
+---@alias FrameForm "normal"|"read_skip"|"again"|"return"
+
+---@class PlayFrame
+---@field mode PlayMode
+---@field kind FrameKind
+---@field form FrameForm
+---@field action boolean        アクション行を持つ 1 本か
+---@field id string|nil         待つ 1 本の ID
+---@field next_ms number|nil    `！クリック待ち（ミリ秒）` かオートの時間
+---@field here PlayHere|nil
+---@field line integer|nil      N 行目
+---@field head string[]         頭に足す字（on_head の受け手が足す）
+
+local FRAME = {}
+
+local function play() return require("pasta.play") end
+
+local TALK, STAGE, SETTING = "トーク", "演劇", "設定"
+
+local OPEN = "\\![parallel,1]"
+local CLOSE = "\\![parallel,0]"
+local TEXT_TYPES = { talk = true, sakura_script = true }
+
+local forms = {}
+local head_receivers = {}
+
+local function raise(id)
+    return "\\![raise,OnPlayNext," .. id .. "]"
+end
+
+-- 既定は SSP の形。どれも (末尾, 頭) を返す
+local DEFAULT = {}
+
+function DEFAULT.tail(frame)
+    local head, tail = "", ""
+    if frame.mode == SETTING then
+        head, tail = "\\__v[disable]", "\\__v"
+    end
+    if frame.kind ~= "click" then return tail, head end
+    if frame.next_ms then
+        tail = tail .. string.format("\\![timerraise,%d,1,OnPlayNext,%s]\\x\\![timerraise,0,1,OnPlayNext]",
+            math.floor(frame.next_ms), frame.id)
+    else
+        tail = tail .. "\\x"
+    end
+    return tail .. raise(frame.id), head
+end
+
+function DEFAULT.read_skip(frame)
+    return raise(frame.id), "\\_q"
+end
+
+-- SSP は拾わなかったクリックを受けて次の 1 本を返すだけ
+function DEFAULT.advance()
+    return "", ""
+end
+
+local function warn(msg)
+    require("@pasta_log").warn(msg)
+end
+
+local function has_choice(tokens)
+    for _, t in ipairs(tokens) do
+        if t.type == "choice" then return true end
+        if t.type == "actor" and t.tokens and has_choice(t.tokens) then return true end
+    end
+    return false
+end
+
+-- 印の時間 → 引数の無い印（時間を付けない）→ クリック待ちモードのオートの順
+local function next_ms(act, marks)
+    if marks and marks.next_ms then return marks.next_ms end
+    if marks and marks.click_only then return nil end
+    local save = act.save or require("pasta.save")
+    if save["クリック待ちモード"] == "オート" then return tonumber(save["クリック待ち時間"]) end
+    return nil
+end
+
+--- 組み立ての前: 枠を決め、組み立ての設定（no_wait・cue_instant）を変える。
+--- 枠の元は PLAY が組み立ての直前に置く act._play_unit（mode・here・line、省ける kind = "none"・form・action）で、
+--- 1 回の組み立てで使い切る。置かれていない組み立て（get_property の一時の列など）には枠を付けない
+---@param act table
+---@param config table BUILDER.build に渡す設定
+---@param tokens table[]|nil 組み立てるトークン列
+---@return PlayFrame|nil
+function FRAME.open(act, config, tokens)
+    local unit = act._play_unit
+    act._play_unit = nil
+    if unit == nil or tokens == nil then return nil end
+    local frame = {
+        mode = unit.mode,
+        kind = "none",
+        form = "normal",
+        action = unit.action ~= false,
+        here = unit.here,
+        line = unit.line,
+        head = {},
+    }
+    if frame.mode == TALK or unit.kind == "none" then return frame end
+    if has_choice(tokens) then
+        frame.kind = "choice"
+        return frame
+    end
+    frame.kind = "click"
+    frame.id = play().next_id()
+    if unit.form == "read_skip" and frame.mode == STAGE then
+        frame.form = "read_skip"
+        config.no_wait = true
+        config.cue_instant = false
+    else
+        frame.next_ms = next_ms(act, act.cue_marks)
+    end
+    return frame
+end
+
+--- 形を引く（登録が無いか受け手が失敗したら SSP の形）
+---@param name "tail"|"read_skip"|"advance"
+---@param frame PlayFrame
+---@return string tail
+---@return string head
+function FRAME.form(name, frame)
+    local fn = forms[name]
+    if fn then
+        local ok, tail, head = pcall(fn, frame)
+        if ok then return tail or "", head or "" end
+        warn(string.format("FRAME.form - receiver failed: name='%s': %s", name, tostring(tail)))
+    end
+    return DEFAULT[name](frame)
+end
+
+--- 組み立ての後: 頭と末尾（文字列の最後の \e の手前）を足した字を返す
+---@param act table
+---@param frame PlayFrame|nil
+---@param script string|nil
+---@return string|nil
+function FRAME.close(act, frame, script)
+    if script == nil or frame == nil or frame.mode == TALK then return script end
+    for _, fn in ipairs(head_receivers) do
+        local ok, err = pcall(fn, act, frame)
+        if not ok then warn("FRAME.close - head receiver failed: " .. tostring(err)) end
+    end
+    local tail, head = FRAME.form(frame.form == "read_skip" and "read_skip" or "tail", frame)
+    local at = script:match("^.*()\\e") or #script + 1
+    return head .. table.concat(frame.head) .. script:sub(1, at - 1) .. tail .. script:sub(at)
+end
+
+--- パラレルの印が tokens[from..] の talk と sakura_script の本文に在るか（まとまりの中も見る）
+---@param tokens table[]
+---@param from integer|nil
+---@return boolean
+function FRAME.has_parallel(tokens, from)
+    for i = from or 1, #tokens do
+        local t = tokens[i]
+        if t.type == "actor" and t.tokens and FRAME.has_parallel(t.tokens, 1) then return true end
+        if TEXT_TYPES[t.type] and t.text ~= nil and tostring(t.text):find(OPEN, 1, true) then return true end
+    end
+    return false
+end
+
+local function remove_marks(text)
+    return (text:gsub("\\!%[parallel,[01]%]", ""))
+end
+
+local function last_surface(section)
+    local last = ""
+    for pos in section:gmatch("()\\s") do
+        last = section:match("^\\s%b[]", pos) or section:match("^\\s%d", pos) or last
+    end
+    return last
+end
+
+-- 区間は開く印から閉じる印まで（無ければ本文の終わりまで）
+local function collapse(text)
+    local i, j = text:find(OPEN, 1, true)
+    if not i then return remove_marks(text) end
+    local rest = text:sub(j + 1)
+    local k, l = rest:find(CLOSE, 1, true)
+    local section = k and rest:sub(1, k - 1) or rest
+    local after = k and rest:sub(l + 1) or ""
+    return remove_marks(text:sub(1, i - 1)) .. last_surface(section) .. collapse(after)
+end
+
+local function copy(t)
+    local c = {}
+    for k, v in pairs(t) do c[k] = v end
+    return c
+end
+
+--- パラレルの印を消した列を返す（元の列は変えない）。collapse なら区間を中の最後の \s[n] だけにする
+---@param tokens table[]
+---@param collapse_section boolean
+---@return table[]
+function FRAME.strip_parallel(tokens, collapse_section)
+    local out = {}
+    for i, t in ipairs(tokens) do
+        if t.type == "actor" and t.tokens then
+            t = copy(t)
+            t.tokens = FRAME.strip_parallel(t.tokens, collapse_section)
+        elseif TEXT_TYPES[t.type] and type(t.text) == "string" and t.text:find("\\![parallel,", 1, true) then
+            t = copy(t)
+            t.text = collapse_section and collapse(t.text) or remove_marks(t.text)
+        end
+        out[i] = t
+    end
+    return out
+end
+
+--- 形の差し替えの口。fn(frame) は (末尾, 頭) を返す
+---@param name "tail"|"read_skip"|"advance"
+---@param fn fun(frame: PlayFrame): string, string|nil
+function FRAME.define_form(name, fn)
+    if DEFAULT[name] == nil then
+        error(string.format("FRAME.define_form: unknown form '%s'", tostring(name)), 2)
+    end
+    forms[name] = fn
+end
+
+--- 枠の頭の口（ふつう・既読スキップ・出し直しの 1 本に同じに渡る）。fn は frame.head に字を足す
+---@param fn fun(act: table, frame: PlayFrame)
+function FRAME.on_head(fn)
+    head_receivers[#head_receivers + 1] = fn
+end
+
+--- 登録した口を消す（テストの準備だけが呼ぶ）
+function FRAME._reset()
+    forms = {}
+    head_receivers = {}
+end
+
+return FRAME
