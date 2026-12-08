@@ -84,6 +84,7 @@ local specs = {
     "cue_test",                           -- pasta.cue_state 覚えた値・音量・写しと置き直し、pasta.cue 定義・検査・積むことのテスト
     "baseware_test",                      -- pasta.baseware 名前と版・areka の判定・版の比べ・保存からの復元のテスト
     "pillar_test",                        -- pasta.pillar 柱の引き方・値の読み方・名前の絞り込み・登録の口のテスト
+    "talk_output_characterization_test",  -- 柱を書かない辞書のトークの出力（イベント・チェイントーク・中断・近道・時報・選択肢・時間切れ）の特性化テスト
     -- 将来のテストスイートをここに追加
     -- "code_generator_test",
     -- "context_test",
