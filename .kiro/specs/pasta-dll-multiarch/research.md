@@ -1,5 +1,7 @@
 # ギャップ分析: pasta-dll-multiarch
 
+> **範囲の変更（2026-12-08 の要件の話し合い）**: 開発者は配布を変えないと決めた。この spec は、main の CI（`build.yml`）のビルドの並びに arm64 の行を x64 と同じ形で足し、arm64 の `pasta_shiori` のビルドを見張るところまでになった（テストは走らせない）。下の分析のうち、配布物・`release.ps1`・`release.yml`・.nar の大きさ・マニュアル・arm64 のランナーでの試験に関わる所は、今の要件には効かない。いつか配ると決めたときの資料として残す。今の要件に効くのは、4.1（LuaJIT の `msvcbuild.bat` が見る変数）と 6.1（arm64 のビルドの環境の作り方。環境を arm64 の行だけに閉じること）である。
+
 - 調べた日: 2026-12-08（worktree のブランチ `claude/kiro-start-pasta-dll-multiarch-873491`、`bdfd60f4`）
 - 入力: `requirements.md`（要件 1〜7）・`brief.md`・steering（`product.md`・`tech.md`・`structure.md`）
 - 方法: Grep・Read でリポジトリを読み、依存クレート（`luajit-src 210.7.4`・`find-msvc-tools 0.1.15`）のソースを cargo の registry で読んだ。DLL の圧縮後の大きさは、手元で作り済みの x64・arm64 の `pasta.dll` を zip にして測った。クロスのビルドは走らせ直していない（2026-12-08 に controller が確かめた事実を使う）。
