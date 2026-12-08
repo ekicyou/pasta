@@ -254,9 +254,13 @@ describe("pasta.play - 持ち越し", function()
         expect(frames[1].mode):toBe("演劇")
         expect(frames[1].here.global):toBe("ply23_元_1")
         expect(frames[1].line):toBe(1)
-        expect(frames[2].mode):toBe("設定")
-        expect(frames[2].here.global):toBe("ply23_設_1")
-        expect(frames[2].line):toBe(1)
+        -- 設定の 1 本は頭の口へ渡らないので、確定した状態で見る
+        expect(#frames):toBe(1)
+        PLAY.commit_returned({ id = "OnPlyTest", method = "get" },
+            "SHIORI/3.0 200 OK\r\nCharset: UTF-8\r\nValue: " .. outs[2] .. "\r\n\r\n")
+        expect(STORE.play.mode):toBe("設定")
+        expect(STORE.play.here.global):toBe("ply23_設_1")
+        expect(STORE.play.line):toBe(1)
     end)
 
     case("トークの字は最初の演劇の 1 本に入る", function()

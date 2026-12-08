@@ -156,6 +156,25 @@ function CUE_STATE.restore_actor(tbl)
     end
 end
 
+local function is_volume(key)
+    return key:sub(1, #"音量@") == "音量@"
+end
+
+--- アクターに付かない値を消してから、渡された写しを置き直す。音量は保存した値なので触らない
+--- @param tbl table<string, CueValue>
+function CUE_STATE.restore_cues(tbl)
+    for key, value in pairs(store().cue_state) do
+        if not value.actor and not is_volume(key) then
+            store().cue_state[key] = nil
+        end
+    end
+    for key, value in pairs(tbl or {}) do
+        if not value.actor and not is_volume(key) then
+            store().cue_state[key] = deep_copy(value)
+        end
+    end
+end
+
 --- 区分（曲・効果音・声）の音量。無い・数でない・範囲の外は 100
 --- @param category string
 --- @return number

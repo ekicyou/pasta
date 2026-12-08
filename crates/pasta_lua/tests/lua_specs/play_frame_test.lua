@@ -334,11 +334,11 @@ describe("pasta.play_frame - 形の差し替えの口と頭の口", function()
         expect(#warned):toBe(1)
     end)
 
-    case("頭の口の中身はふつうと既読スキップの 1 本に同じに渡る", function()
+    case("頭の口の中身はふつうと既読スキップの 1 本に同じに渡り、設定の 1 本には渡らない", function()
         FRAME.on_head(function(_, frame) frame.head[#frame.head + 1] = "<M" .. frame.line .. ">" end)
         expect(build(unit("演劇"))):toBe("<M3>\\p[0]あ。" .. TAIL)
         expect(build(unit("演劇", { form = "read_skip" }))):toBe("\\_q<M3>\\p[0]あ。\\![raise,OnPlayNext,2]\\e")
-        expect(build(unit("設定"))):toBe("\\__v[disable]<M3>\\p[0]あ。\\__v\\x\\![raise,OnPlayNext,3]\\e")
+        expect(build(unit("設定"))):toBe("\\__v[disable]\\p[0]あ。\\__v\\x\\![raise,OnPlayNext,3]\\e")
     end)
 
     case("頭の口のエラーはログに出して進む", function()

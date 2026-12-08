@@ -4,10 +4,12 @@
 --- REG.OnPlayNext: Reference0 が待っているクリック待ちの ID と同じなら、待ちを消して続きを返す。
 --- PLAY_EVENT.advance: どのシーンも拾わなかった左クリックと Enter・スペースで、クリック待ちを進める。
 --- PLAY_EVENT.observe: 入力のイベントで既読スキップモードを切にし、選択肢のイベントで選択肢の待ちを消す。
+--- GLOBAL.stage_resume（演劇再開）: 設定から、演劇中断で取っておいた演劇の待っていた 1 本へ戻す。
 --- ゴーストが先に REG.OnPlayNext を登録していれば上書きしない。
 
 local REG = require("pasta.shiori.event.register")
 local STORE = require("pasta.store")
+local GLOBAL = require("pasta.global")
 
 local PLAY_EVENT = {}
 
@@ -74,6 +76,73 @@ function PLAY_EVENT.reshow(act)
     if status:find("talking", 1, true) or status:find("choosing", 1, true) then return nil end
     return (require("pasta.play_frame").reshow(wait, act.req))
 end
+
+-- 演劇の待っていた 1 本の時点の残る命令を書き、設定の場面で鳴らして残っている物を止める（音量は保存した値なので書かない）
+local function push_cues(act, cues)
+    local CUE = require("pasta.cue")
+    local CUE_STATE = require("pasta.cue_state")
+    local names = CUE.names()
+    for _, list in ipairs({ names.known, names.alias }) do
+        for _, name in ipairs(list) do
+            local def = CUE.def(name)
+            if def.remain and def.target_rule ~= "actor" and def.known ~= "音量" then
+                local key = CUE_STATE.key_of(def, nil)
+                local v, now = cues[key], CUE_STATE.get(key)
+                if v and #v.args > 0 then
+                    act.token[#act.token + 1] = { type = "cue", def = def, args = v.args }
+                elseif now and #now.args > 0 then
+                    act.token[#act.token + 1] = { type = "cue", def = def, args = {} }
+                end
+            end
+        end
+    end
+end
+
+--- 演劇再開: 設定の待っていた 1 本を先に返し、演劇中断で取っておいた演劇の待っていた 1 本を、
+--- その時点の外見と残る命令で出し直しの形にして返す。変数は戻さない。
+--- 演劇が待っていなかった時は、設定へ入る前の走り方へ戻るだけ
+---@param act ShioriAct
+function GLOBAL.stage_resume(act)
+    local PLAY = require("pasta.play")
+    local mode = act._play_mode or STORE.play.mode
+    if mode ~= PLAY.MODE.SETTING then
+        local FAILURE = require("pasta.failure")
+        return FAILURE.report(act, {
+            label = FAILURE.LABEL.MISUSE,
+            subject = "＞演劇再開",
+            detail = "演劇再開は設定の間だけ",
+            warning = "GLOBAL.stage_resume - not in setting: mode='" .. tostring(mode) .. "'",
+        })
+    end
+    PLAY.flush(act)
+    local held = act._play_held_op or STORE.play.held or { mode = PLAY.MODE.TALK }
+    act._play_held_op = nil
+    local wait = held.wait
+    if wait == nil then
+        act._play_mode = held.mode
+        PLAY.stage_return(held)
+        return
+    end
+    local CUE = require("pasta.cue")
+    local now = CUE.snapshot_actor()
+    CUE.restore_actor(wait.actors)
+    CUE.push_actor_state(act)
+    CUE.restore_actor(now)
+    if wait.here then require("pasta.pillar").apply(act, wait.here.global, wait.here.local_key) end
+    push_cues(act, wait.cues or {})
+    local tokens = require("pasta.act").IMPL.build(act) or {}
+    for _, t in ipairs(wait.raw or {}) do tokens[#tokens + 1] = t end
+    act._play_tokens = tokens
+    act._play_unit = {
+        mode = wait.mode, here = wait.here, line = wait.line, kind = wait.kind, form = "again",
+        raw = wait.raw, next_ms = wait.next_ms, resume = held,
+    }
+    local script = act:build()
+    act._stage_resume = held
+    coroutine.yield(script)
+end
+
+GLOBAL["演劇再開"] = GLOBAL.stage_resume
 
 ---OnPlayNext デフォルトハンドラ
 ---@param act ShioriAct

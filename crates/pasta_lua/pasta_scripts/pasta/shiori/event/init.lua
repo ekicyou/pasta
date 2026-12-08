@@ -289,6 +289,7 @@ function EVENT.drive(co, act, ...)
         -- 台詞の無い割り込みだけが待っている続きを残す
         set_co_scene(co, kind == "interrupt" and not spoke)
     end
+    require("pasta.play").after_drive(scene_act)
     return true, value
 end
 

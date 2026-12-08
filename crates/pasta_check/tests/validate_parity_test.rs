@@ -1076,10 +1076,8 @@ fn builtin_names_match_runtime() {
     ]);
     let runtime = PastaLoader::load(temp.path()).unwrap();
     let lua = runtime.lua();
-    // shortcut: 再生の受け口の 6 つは実行時の GLOBAL にまだ無い。受け口が入ったらこの除外を消す
+    // shortcut: 再生の受け口の 4 つは実行時の GLOBAL にまだ無い。受け口が入ったらこの除外を消す
     let not_yet = [
-        "演劇再開",
-        "stage_resume",
         "クリック待ちモード",
         "click_wait_mode",
         "既読スキップモード",

@@ -740,3 +740,226 @@ describe("演劇と設定の間の自動のおしゃべり", function()
         end)
     end)
 end)
+
+describe("設定の走り方・演劇中断・演劇再開", function()
+    local EVENT = require("pasta.shiori.event")
+    local FRAME = require("pasta.play_frame")
+    local CUE = require("pasta.cue")
+    local CUE_STATE = require("pasta.cue_state")
+    local SAVE = require("pasta.save")
+
+    local seek_probe
+    PLAY.on_seek(function()
+        if seek_probe then seek_probe() end
+        return false
+    end)
+
+    local function wait_id(res)
+        return res:match("OnPlayNext,(%d+)%]")
+    end
+
+    -- 辞書の途中の ＞演劇再開 と同じ呼び方
+    local function stage_resume(act)
+        act:call_restore(nil, "演劇再開", nil)
+    end
+
+    local function position_of(actor)
+        local v = CUE_STATE.get(CUE_STATE.key_of(CUE.def("位置"), actor))
+        return v and v.args[1]
+    end
+
+    -- 1 行目で曲と位置を置き、2 行目を残して待つ演劇
+    local function stage_two()
+        return scene("OnPevStart", "演劇", function(act)
+            act:line()
+            act:cue("曲", nil, { n = 1, "stage.ogg" })
+            act:cue("位置", "さくら", { n = 2, "10", "20" })
+            act:actor_proxy("さくら"):talk("一行目。")
+            say(act, "さくら", "二行目。")
+        end)
+    end
+
+    -- 曲・環境音・位置を変えてから ＞演劇再開 を呼ぶ設定
+    local function setting_with_resume()
+        return scene("OnPevSet", "設定", function(act)
+            act:line()
+            act:cue("曲", nil, { n = 1, "set.ogg" })
+            act:cue("環境音", nil, { n = 1, "rain.ogg" })
+            act:cue("位置", "さくら", { n = 2, "50", "60" })
+            act:actor_proxy("さくら"):talk("設定です。")
+            SAVE["pev_設定の値"] = "設定で変えた"
+            stage_resume(act)
+            say(act, "さくら", "ここは出ない。")
+        end)
+    end
+
+    test("演劇の待ちの間にイベントで設定へ入ると演劇中断になり、＞演劇再開でその 1 本の時点の画面と音で出し直す", function()
+        with_env(function()
+            stage_two()
+            setting_with_resume()
+            local stage_id = wait_id(request("OnPevStart"))
+            local stage_co = STORE.co_scene
+            local set_res = request("OnPevSet")
+            expect(has(set_res, "設定です。")):toBe(true)
+            expect(STORE.play.mode):toBe("設定")
+            expect(STORE.play.held.mode):toBe("演劇")
+            expect(STORE.play.held.wait.id):toBe(stage_id)
+            expect(STORE.play.held.co):toBe(stage_co)
+            expect(STORE.co_scene ~= stage_co):toBe(true)
+            expect(position_of("さくら")):toBe("50")
+
+            local res = request("OnPlayNext", { [0] = wait_id(set_res) })
+            local new_id = wait_id(res)
+            expect(has(res, "一行目。")):toBe(true)
+            expect(has(res, "ここは出ない。")):toBe(false)
+            expect(res:find("\\_q\\__v[disable]", 1, true) ~= nil):toBe(true)
+            expect(has(res, "\\![sound,loop,stage.ogg]")):toBe(true)
+            expect(has(res, "\\![sound,stop,rain.ogg]")):toBe(true)
+            expect(has(res, "--X=10")):toBe(true)
+            expect(new_id ~= nil and new_id ~= stage_id):toBe(true)
+            expect(STORE.play.mode):toBe("演劇")
+            expect(STORE.play.held):toBeNil()
+            expect(STORE.play.wait.id):toBe(new_id)
+            expect(STORE.co_scene):toBe(stage_co)
+            expect(CUE_STATE.get("曲@").args[1]):toBe("stage.ogg")
+            expect(CUE_STATE.get("環境音@")):toBeNil()
+            expect(position_of("さくら")):toBe("10")
+            expect(SAVE["pev_設定の値"]):toBe("設定で変えた")
+            SAVE["pev_設定の値"] = nil
+
+            local after = request("OnPlayNext", { [0] = new_id })
+            expect(has(after, "二行目。")):toBe(true)
+        end)
+    end)
+
+    test("出し直しの 1 本が応答に入らなければ、画面と音と走り方を戻さない", function()
+        with_env(function()
+            stage_two()
+            setting_with_resume()
+            request("OnPevStart")
+            local set_res = request("OnPevSet")
+            local req = {
+                id = "OnPlayNext", method = "get", version = 30, reference = { [0] = wait_id(set_res) },
+                security_level = "local", dic = { ["X-Pasta-Time"] = "1" },
+            }
+            EVENT.fire(req)
+            CUE_STATE.commit_returned(req, NO_CONTENT)
+            PILLAR.commit_returned(req, NO_CONTENT)
+            PLAY.commit_returned(req, NO_CONTENT)
+            expect(STORE.play.mode):toBe("設定")
+            expect(CUE_STATE.get("曲@").args[1]):toBe("set.ogg")
+            expect(position_of("さくら")):toBe("50")
+            SAVE["pev_設定の値"] = nil
+        end)
+    end)
+
+    test("演劇から最後の行の ＞ で設定へ入った時は演劇中断にせず、＞演劇再開は演劇へ戻るだけ", function()
+        with_env(function()
+            local set = scene("設定画面", "設定", function(act)
+                say(act, "さくら", "設定です。")
+                stage_resume(act)
+                say(act, "さくら", "設定の後。")
+            end)
+            scene("OnPevStart", "演劇", function(act)
+                say(act, "さくら", "一行目。")
+                return SCENE.get(set, "__start__")(act)
+            end)
+            local first = request("OnPevStart")
+            expect(has(first, "一行目。")):toBe(true)
+            local set_res = request("OnPlayNext", { [0] = wait_id(first) })
+            expect(has(set_res, "設定です。")):toBe(true)
+            expect(STORE.play.mode):toBe("設定")
+            expect(STORE.play.held.mode):toBe("演劇")
+            expect(STORE.play.held.wait):toBeNil()
+            expect(STORE.play.held.co):toBeNil()
+
+            local res = request("OnPlayNext", { [0] = wait_id(set_res) })
+            expect(has(res, "設定の後。")):toBe(true)
+            expect(has(res, "一行目。")):toBe(false)
+            expect(has(res, "\\__v[disable]")):toBe(false)
+            expect(STORE.play.mode):toBe("演劇")
+            expect(STORE.play.held):toBeNil()
+        end)
+    end)
+
+    test("演劇が待っていない時（トークから開いた設定）の ＞演劇再開 は、トークへ戻るだけで演劇の行を出さない", function()
+        with_env(function()
+            scene("OnPevSet", "設定", function(act)
+                say(act, "さくら", "設定です。")
+                stage_resume(act)
+            end)
+            local set_res = request("OnPevSet")
+            expect(STORE.play.mode):toBe("設定")
+            expect(STORE.play.held.mode):toBe("トーク")
+            expect(STORE.play.held.wait):toBeNil()
+            expect(request("OnPlayNext", { [0] = wait_id(set_res) })):toBe(NO_CONTENT)
+            expect(STORE.play.mode):toBe("トーク")
+            expect(STORE.play.held):toBeNil()
+            expect(STORE.play.wait):toBeNil()
+        end)
+    end)
+
+    test("設定から最後の行の ＞ で演劇のシーンへ飛ぶと、取っておいた演劇を捨てる", function()
+        with_env(function()
+            stage_two()
+            local next_stage = scene("別の場面", "演劇", function(act) say(act, "さくら", "別の場面。") end)
+            scene("OnPevSet", "設定", function(act)
+                say(act, "さくら", "設定です。")
+                return SCENE.get(next_stage, "__start__")(act)
+            end)
+            request("OnPevStart")
+            local stage_co = STORE.co_scene
+            local set_res = request("OnPevSet")
+            expect(STORE.play.held.co):toBe(stage_co)
+            local res = request("OnPlayNext", { [0] = wait_id(set_res) })
+            expect(has(res, "別の場面。")):toBe(true)
+            expect(has(res, "一行目。")):toBe(false)
+            expect(STORE.play.mode):toBe("演劇")
+            expect(STORE.play.held):toBeNil()
+            expect(STORE.co_scene ~= stage_co):toBe(true)
+        end)
+    end)
+
+    test("設定でない時の ＞演劇再開 は使い方の誤りを今の出口で出し、続きは走る", function()
+        with_env(function()
+            scene("OnPevTalk", nil, function(act)
+                say(act, "さくら", "前。")
+                stage_resume(act)
+                say(act, "さくら", "後。")
+            end)
+            local res = request("OnPevTalk")
+            expect(has(res, "【使い方の誤り：＞演劇再開（演劇再開は設定の間だけ）】")):toBe(true)
+            expect(has(res, "後。")):toBe(true)
+            expect(STORE.play.mode):toBe("トーク")
+        end)
+    end)
+
+    test("設定の行は目印の口を呼ばず、頭出しを聞かず、既読にしない（演劇の行は呼ぶ）", function()
+        with_env(function()
+            local heads, seeks = 0, 0
+            SAVE.pasta_read = nil
+            FRAME.on_head(function() heads = heads + 1 end)
+            seek_probe = function() seeks = seeks + 1 end
+            local ok, err = pcall(function()
+                scene("OnPevSet", "設定", function(act)
+                    say(act, "さくら", "設定一。")
+                    say(act, "さくら", "設定二。")
+                end)
+                local res = request("OnPevSet")
+                request("OnPlayNext", { [0] = wait_id(res) })
+                expect(heads):toBe(0)
+                expect(seeks):toBe(0)
+                expect(SAVE.pasta_read == nil or SAVE.pasta_read["OnPevSet"] == nil):toBe(true)
+                STORE.play.mode, STORE.play.here, STORE.play.wait = "トーク", nil, nil
+                stage_two()
+                request("OnPevStart")
+                expect(heads > 0):toBe(true)
+                expect(seeks > 0):toBe(true)
+            end)
+            seek_probe = nil
+            FRAME._reset()
+            SAVE.pasta_read = nil
+            if not ok then error(err, 0) end
+        end)
+    end)
+end)

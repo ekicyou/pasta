@@ -9,6 +9,12 @@
 ---@field scene_name string    書いた名前
 ---@field local_scene_name string|nil
 
+---@class PlayHeld           演劇中断で取っておいた演劇
+---@field mode PlayMode        設定へ入る前の走り方
+---@field co thread|nil        演劇中断で取っておいた続き（演劇が待っていた時だけ）
+---@field wait table|nil       演劇の待っていた 1 本
+---@field here PlayHere|nil
+
 local PLAY = {}
 
 -- 読み直したモジュールを使うよう、呼ぶたびに引く
@@ -67,8 +73,20 @@ function PLAY.on_mode_arrive(notice)
     local act = notice.act
     if notice.phase ~= "仮" or type(act) ~= "table" then return end
     local local_key = notice.local_key or "__start__"
+    local before = act._play_mode
     local mode = declared_mode(notice.global, local_key)
     if mode ~= nil then act._play_mode = mode end
+    if act._play_mode == PLAY.MODE.SETTING and before ~= PLAY.MODE.SETTING then
+        local play = store().play
+        local held = { mode = before or play.mode, here = act._play_here or play.here }
+        -- 最後の行の ＞ で着いた時は act に前のシーンが在るので、演劇の待ちを取っておかない
+        if act._play_here == nil and play.wait ~= nil then
+            held.co, held.wait, held.here = store().co_scene, play.wait, play.here
+        end
+        act._play_held_op = held
+    elseif act._play_mode ~= PLAY.MODE.SETTING then
+        act._play_held_op = nil
+    end
     act._play_here = {
         global = notice.global,
         local_key = local_key,
@@ -167,7 +185,7 @@ local function mark_read(here, line)
 end
 
 local function unit_of(p, kind, action)
-    local unit = { mode = p.mode, here = p.here, line = p.line, kind = kind, action = action }
+    local unit = { mode = p.mode, here = p.here, line = p.line, kind = kind, action = action, held_op = p.held_op }
     if p.mode == PLAY.MODE.STAGE then
         unit.read = is_read(p.here, p.line)
         if unit.read and save()[READ_SKIP_MODE] == "入" then unit.form = "read_skip" end
@@ -199,6 +217,7 @@ local function build_front(act, unit, k)
 end
 
 local function seeking(act, p)
+    if p.mode == PLAY.MODE.SETTING then return false end
     for _, fn in ipairs(seek_receivers) do
         local ok, yes = pcall(fn, act, p.here, p.line)
         if not ok then
@@ -244,6 +263,7 @@ function PLAY.line(act, continued)
     else
         act._play_pending = {
             mode = act._play_mode, here = act._play_here, line = act._play_line, at = at, buf = act.token,
+            held_op = act._play_held_op,
         }
     end
 end
@@ -270,6 +290,16 @@ function PLAY.finish(act)
     return build_unit(act, unit_of(p, "none", false))
 end
 
+--- 待っている 1 本があれば今すぐ区切って返す（演劇再開の頭）
+---@param act table
+function PLAY.flush(act)
+    local p = act._play_pending
+    if not (act._play_driven and p and p.buf == act.token and stepping_mode(p.mode)) then return end
+    act._play_pending = nil
+    local script = build_front(act, unit_of(p), last_content(act.token))
+    if not seeking(act, p) then stop(act, script) end
+end
+
 --- ＞yield で返す 1 本を組む（ACT_IMPL.yield から）。区切る act ではアクション行の 1 本の枠を付ける
 ---@param act table
 ---@return any
@@ -291,6 +321,12 @@ function PLAY.stage(act, unit, script)
     staged[#staged + 1] = { unit = unit, script = script }
 end
 
+--- 演劇が待っていなかった時の演劇再開を、出口の確定まで控える（返す 1 本が無いので必ず確定する）
+---@param held PlayHeld
+function PLAY.stage_return(held)
+    staged[#staged + 1] = { held = held }
+end
+
 local function notify_stage_start(here)
     for _, fn in ipairs(stage_start_receivers) do
         local ok, err = pcall(fn, here)
@@ -300,9 +336,24 @@ local function notify_stage_start(here)
     end
 end
 
+local function leave_setting(req, before, mode)
+    local play = store().play
+    if mode == PLAY.MODE.TALK and before ~= PLAY.MODE.TALK then
+        play.held = nil
+        require("pasta.shiori.event.virtual_dispatcher").restart_timers({ req = req })
+    elseif before == PLAY.MODE.SETTING and mode ~= PLAY.MODE.SETTING then
+        play.held = nil
+    end
+end
+
 local function confirm(req, unit)
     local play = store().play
     local before = play.mode
+    if unit.resume then
+        local CUE_STATE = require("pasta.cue_state")
+        CUE_STATE.restore_actor(unit.resume.wait.actors)
+        CUE_STATE.restore_cues(unit.resume.wait.cues)
+    end
     play.mode, play.here, play.line = unit.mode, unit.here, unit.line
     if unit.kind == "none" then
         play.wait = nil
@@ -326,12 +377,19 @@ local function confirm(req, unit)
         local s = save()
         if s[READ_SKIP_MODE] == "入" then s[READ_SKIP_MODE] = "切" end
     end
-    if unit.mode == PLAY.MODE.TALK and before ~= PLAY.MODE.TALK then
-        play.held = nil
-        require("pasta.shiori.event.virtual_dispatcher").restart_timers({ req = req })
-    elseif unit.mode == PLAY.MODE.STAGE and before == PLAY.MODE.TALK then
+    leave_setting(req, before, unit.mode)
+    if unit.held_op then play.held = unit.held_op end
+    if unit.mode == PLAY.MODE.STAGE and before == PLAY.MODE.TALK then
         notify_stage_start(unit.here)
     end
+end
+
+local function confirm_return(req, held)
+    local play = store().play
+    local before = play.mode
+    play.mode, play.here, play.wait = held.mode, held.here, nil
+    leave_setting(req, before, held.mode)
+    play.held = nil
 end
 
 --- 要求の出口で、控えた 1 本が応答に入っていれば状態を確定する。入らなかった控えは捨てる
@@ -342,10 +400,23 @@ function PLAY.commit_returned(req, response)
     staged = {}
     local CUE_STATE = require("pasta.cue_state")
     for _, s in ipairs(list) do
-        if s.unit.action and CUE_STATE.returned(req, response, s.script) then
+        if s.held then
+            confirm_return(req, s.held)
+        elseif s.unit.action and CUE_STATE.returned(req, response, s.script) then
             confirm(req, s.unit)
         end
     end
+end
+
+--- EVENT.drive の最後。演劇再開なら取っておいた続きを続きへ戻す
+---@param scene_act table|nil
+function PLAY.after_drive(scene_act)
+    local held = scene_act and scene_act._stage_resume
+    if held == nil then return end
+    scene_act._stage_resume = nil
+    local co = held.co
+    if co and coroutine.status(co) ~= "suspended" then co = nil end
+    store().co_scene = co
 end
 
 --- 続きがエラーで止まった（待ちと控えを捨て、その act の枠を止める）

@@ -17,6 +17,8 @@
 ---@field advance boolean|nil   進めた続きの最初の 1 本か（形 advance を足す）
 ---@field raw table[]|nil       待つ 1 本の素のトークン（パラレルの区間は縮めた物。出し直しで組み直す）
 ---@field head string[]         頭に足す字（on_head の受け手が足す）
+---@field held_op PlayHeld|nil  確定で STORE.play.held に置く演劇中断
+---@field resume PlayHeld|nil   演劇再開の 1 本（確定で外見と残る命令を待ちの写しへ戻す）
 
 local FRAME = {}
 
@@ -104,6 +106,8 @@ function FRAME.open(act, config, tokens)
         read = unit.read,
         advance = act._play_advance,
         head = {},
+        held_op = unit.held_op,
+        resume = unit.resume,
     }
     unit.frame = frame
     act._play_advance = nil
@@ -158,9 +162,12 @@ end
 ---@return string|nil
 function FRAME.close(act, frame, script)
     if script == nil or frame == nil or frame.mode == TALK then return script end
-    for _, fn in ipairs(head_receivers) do
-        local ok, err = pcall(fn, act, frame)
-        if not ok then warn("FRAME.close - head receiver failed: " .. tostring(err)) end
+    -- 設定の行は記録しないので、目印の口を呼ばない
+    if frame.mode ~= SETTING then
+        for _, fn in ipairs(head_receivers) do
+            local ok, err = pcall(fn, act, frame)
+            if not ok then warn("FRAME.close - head receiver failed: " .. tostring(err)) end
+        end
     end
     local tail, head
     if frame.form == "return" then
@@ -290,7 +297,7 @@ function FRAME.define_form(name, fn)
     forms[name] = fn
 end
 
---- 枠の頭の口（ふつう・既読スキップ・出し直しの 1 本に同じに渡る）。fn は frame.head に字を足す
+--- 枠の頭の口（ふつう・既読スキップ・出し直しの 1 本に同じに渡る。設定の 1 本には渡らない）。fn は frame.head に字を足す
 ---@param fn fun(act: table, frame: PlayFrame)
 function FRAME.on_head(fn)
     head_receivers[#head_receivers + 1] = fn

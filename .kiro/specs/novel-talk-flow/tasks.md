@@ -153,7 +153,7 @@
   - _Dispatch: mechanical — 今の門の条件に 1 つ足す_
   - _Requirements: 10.1, 10.2, 10.4_
 
-- [ ] 3.4 設定の走り方・演劇中断・`＞演劇再開` を作る
+- [x] 3.4 設定の走り方・演劇中断・`＞演劇再開` を作る
   - 演劇が待っている間にイベントで設定のシーンへ着いたら、演劇の続き・待っていた 1 本・今のシーンを取っておく（演劇中断）。最後の行の `＞` で入った時は取っておかない
   - 設定の行は記録しない（目印の口を呼ばない・既読にしない・頭出しを聞かない）
   - 組み込みの呼び出し `演劇再開`／`stage_resume` で、設定の待っていた 1 本を先に返し、取っておいた演劇の待っていた 1 本を、その時点の画面と音で出し直しの形で返す。画面と音の状態を戻すのは、その 1 本が応答に入った時。変数は戻さない
@@ -209,3 +209,4 @@
 - 2.7: 中断は `SCENE.co_exec_event_exact(iact, "チェイントーク中断")` で探し、区切りの間は `PLAY.drive(iact)`。残りは `act._interrupt_co` を経て `STORE.co_scene` へ。差し替えは `FRAME.open` の前で、`cue_marks` と `_play_unit` を中断のものにする（トークでも割り込まれた側の印は捨てる）
 - 3.1: 受け口は `pasta/shiori/event/play.lua`（PLAY_EVENT: `observe`・`advance`・既定の `REG.OnPlayNext`）。進めるは `EVENT.no_entry` の `SCENE.co_exec(...) or PLAY_EVENT.advance(act)` だけから（mouse.lua に `OnMouseClick`・`OnKeyPress` の既定は無い）。形 advance は続きの act の `_play_advance` を `FRAME.open` が写す
 - 3.2: 待ちに `raw`（組み立て済みのまとまりの列）と `next_ms`（末尾に使った時間。引数の無い印は nil）を持たせる。出し直しは `FRAME.reshow(wait, req)` が `_play_tokens` で組み、決め直さない。戻る時の 1 本は `FRAME.return_script(act, tokens, here, line)`。出し直しの確定は未読扱いで、演劇のクリック待ちなら既読スキップモードを切にする（3.5 で動きを確かめる）
+- 3.4: 演劇中断の控えは `act._play_held_op` → 1 本の `held_op` → 枠 → 確定で `STORE.play.held`。演劇が待っていない時の `＞演劇再開` は `PLAY.stage_return` で要求の出口に必ず確定する（`act._stage_resume` は演劇が待っていた時だけ。置くと `after_drive` が設定の続きを捨てる）。状態を戻すのは `CUE_STATE.returned` の時だけ（`restore_actor`・新設 `restore_cues`）。使い方の誤りは新設 `FAILURE.LABEL.MISUSE`（17 種目。3.5 も使う・4.2 で runtime-failures.md とスキル references の一覧に足す）
