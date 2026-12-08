@@ -288,7 +288,7 @@ describe("pasta.pillar - ロード", function()
     case("階層の残る命令だけを並びの順に打ち、瞬間の命令は打たない", function()
         scene("pil91_ロード_1", {
             __start__ = { decl("曲", "朝.ogg"), decl("効果音", "ドア"), decl("待つ", 500) },
-            ["夕方_1"] = { decl("舞台", "開く"), decl("時間で次へ", 100), decl("転換", "フェード") },
+            ["夕方_1"] = { decl("舞台", "開く"), decl("クリック待ち", 100), decl("転換", "フェード") },
         })
         local ok, tokens = load("pil91_ロード_1", "夕方_1")
         expect(ok):toBe(true)
@@ -1164,13 +1164,13 @@ describe("pasta.pillar - 要求の出口", function()
         })
     end)
 
-    exit_case("柱の時間で次へは同じ 1 本の印として読む", function(env)
+    exit_case("柱のクリック待ちは同じ 1 本の印として読む", function(env)
         local seen = {}
         env.CUE.on_built(function(_, script, marks)
             seen[#seen + 1] = marks and marks.next_ms or false
             return script
         end)
-        local fn = gen("pil91_出時_1", "__start__", { decl("時間で次へ", 800) }, function(act)
+        local fn = gen("pil91_出時_1", "__start__", { decl("クリック待ち", 800) }, function(act)
             say(env, act, "HELLO")
         end)
         local act = env.SHIORI_ACT.new(env.STORE.actors, { id = "OnPil出時", method = "get" })

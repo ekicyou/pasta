@@ -265,7 +265,7 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
     ) -> Result<(), TranspileError> {
         let actor = &action_line.actor;
         *last_actor = Some(actor.clone());
-        self.generate_line_marker(action_line.span)?;
+        self.generate_line_marker(action_line.span, false)?;
 
         for action in &action_line.actions {
             self.generate_action(action, actor)?;
@@ -286,7 +286,7 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
                 return Err(TranspileError::invalid_continuation(&continue_action.span));
             }
         };
-        self.generate_line_marker(continue_action.span)?;
+        self.generate_line_marker(continue_action.span, true)?;
 
         for action in &continue_action.actions {
             self.generate_action(action, actor)?;
@@ -295,11 +295,16 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
         Ok(())
     }
 
-    /// Emit the value-independent line-head marker `act:line()` and record it
-    /// against the `.pasta` line's span.
-    fn generate_line_marker(&mut self, span: Span) -> Result<(), TranspileError> {
+    /// Emit the value-independent line-head marker (`act:line()`, or
+    /// `act:line(true)` for a continuation line) and record it against the
+    /// `.pasta` line's span.
+    fn generate_line_marker(&mut self, span: Span, continued: bool) -> Result<(), TranspileError> {
         let out_line_before = self.out_line();
-        self.writeln("act:line()")?;
+        self.writeln(if continued {
+            "act:line(true)"
+        } else {
+            "act:line()"
+        })?;
         self.record_span_since(out_line_before, span);
         Ok(())
     }

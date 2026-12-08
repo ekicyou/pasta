@@ -248,6 +248,7 @@ fn expected(kind: FindingKind) -> (Severity, &'static str) {
         TranspileInvalidPriority => (Error, "transpile-invalid-priority"),
         TranspileInvalidWeight => (Error, "transpile-invalid-weight"),
         TranspileInvalidOrder => (Error, "transpile-invalid-order"),
+        TranspileInvalidPlayMode => (Error, "transpile-invalid-play-mode"),
         TranspileWeightWithOrder => (Error, "transpile-weight-with-order"),
         CueUnknownName => (Warning, "cue-unknown-name"),
         CueBadArgs => (Error, "cue-bad-args"),
@@ -257,6 +258,7 @@ fn expected(kind: FindingKind) -> (Severity, &'static str) {
         GlobalSceneCollision => (Warning, "global-scene-collision"),
         LocalSceneCollision => (Warning, "local-scene-collision"),
         SceneShadowedByBuiltin => (Warning, "scene-shadowed-by-builtin"),
+        SceneShadowsBuiltin => (Warning, "scene-shadows-builtin"),
         SceneShadowedByPriority => (Warning, "scene-shadowed-by-priority"),
         SceneOrderDuplicate => (Error, "scene-order-duplicate"),
         CondVarUnassigned => (Warning, "cond-var-unassigned"),
@@ -299,6 +301,7 @@ fn every_kind_has_fixed_severity_and_code() {
         TranspileInvalidPriority,
         TranspileInvalidWeight,
         TranspileInvalidOrder,
+        TranspileInvalidPlayMode,
         TranspileWeightWithOrder,
         CueUnknownName,
         CueBadArgs,
@@ -308,6 +311,7 @@ fn every_kind_has_fixed_severity_and_code() {
         GlobalSceneCollision,
         LocalSceneCollision,
         SceneShadowedByBuiltin,
+        SceneShadowsBuiltin,
         SceneShadowedByPriority,
         SceneOrderDuplicate,
         CondVarUnassigned,
@@ -322,7 +326,7 @@ fn every_kind_has_fixed_severity_and_code() {
     let mut codes: Vec<&str> = kinds.iter().map(|k| expected(*k).1).collect();
     codes.sort();
     codes.dedup();
-    assert_eq!(codes.len(), 43);
+    assert_eq!(codes.len(), 45);
     for kind in kinds {
         let (sev, code) = expected(kind);
         assert_eq!(kind.severity(), sev, "{code}");

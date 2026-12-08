@@ -149,6 +149,7 @@
 | Call の文脈の復元・失敗表記・動的キー | `act_call_restore_test.lua`                                       | ✅ 完了 | 46テスト（`act:restore_scene`・`act:call_restore`・`act:failure` とさくらスクリプトまでの出力（スコープ切替をはさむ位置と段落区切りの改行の位置を含む。失敗表記にウェイトが入らないこと）・`act:call_key` の値ごとの判定・`act:call` の失敗の分岐・式の関数呼び出し／`＠＊関数`／単語の関数ハンドラの後に 4 つの欄が呼ぶ前の値へ戻ること・5 つの道の後の行のエラーの表記・`ACTOR.drop_self` で ACT の段とプロキシの段の関数が act やどのプロキシを返しても空になること）（call-execution-correctness） |
 | 選択肢の探索範囲（`\q` 第 3 引数）   | `act_choice_test.lua`<br>`sakura_builder_test.lua`                | ✅ 完了 | 3＋5テスト（選択肢トークンに出したグローバルシーン名を載せる・`\q[表示,ジャンプ先,探索範囲]` の出力とエスケープ・On／script: では付けない）（call-execution-correctness） |
 | 選択肢の行の配置と `choice_newlines`   | `sakura_builder_test.lua`<br>`shiori_act_test.lua`<br>`loader/config_defaults_test.rs`<br>`loader/startup_test.rs` | ✅ 完了 | 15＋2＋Rust 側（選択肢の前後の区切りの完全一致・`act:choice`・台詞に書いた `\c` を消去に数える・既定値の 3 者一致・`pasta.toml` の値が出力へ届く）（choice-line-layout） |
+| 1 行ずつの走り方（区切り・枠・続きのイベント） | `play_state_test.lua`<br>`play_split_test.lua`<br>`play_frame_test.lua`<br>`play_event_test.lua`<br>`scene_play_event_test.rs`<br>`validate_parity_test.rs` | ✅ 完了 | 走り方の決まり方・アクション行ごとの区切り・枠と既読・出し直し・演劇中断と `＞演劇再開`・イベントのシーンの探し方・進める・クリック待ちモードと既読スキップモード・組み込みの名前の一致（novel-talk-flow） |
 
 ### 2.5 解析器テスト（pasta_lsp・WASM の解析器）
 
@@ -200,6 +201,7 @@
 | Sample Ghost 画像構造検証     | `integration_test.rs::test_generated_images_structure`                                              | ✅ 完了 | 1テスト（shell/master/*.png 18枚＋surfaces.txt）                                                           |
 | チェイントーク E2E            | `runtime_scene_test.rs`                                                                             | ✅ 完了 | 2テスト（yield-continuation-token Pasta→Lua→実行）                                                         |
 | Call の実行の正しさ E2E       | `call_execution_correctness_e2e_test.rs`<br>`fixtures/call_execution_correctness/dic/`（`characterization`・`mid_call_context`・`choice_scope`・`failed_call`・`basic`） | ✅ 完了 | 36テスト（現行挙動の特性化・途中の Call から戻った後の文脈（入れ子・チェイントーク再開・Lua／`GLOBAL`／act のメソッドのターゲット・動的参照）・選択肢の探索範囲・失敗した Call の失敗表記と警告）（call-execution-correctness） |
+| 1 行ずつの走り方 E2E | `novel_talk_flow_e2e_test.rs` | ✅ 完了 | 4テスト（辞書から SHIORI の応答までの全文・OnPlayNext で 1 本ずつ・設定から `＞演劇再開`・クリック待ちモード）（novel-talk-flow） |
 
 ---
 

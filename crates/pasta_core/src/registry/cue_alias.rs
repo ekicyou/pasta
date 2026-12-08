@@ -218,6 +218,8 @@ pub enum ArgRule {
     Volume,
     /// 0 以上の数 1 つ
     Millis,
+    /// 0 以上の数 0 個か 1 個
+    MillisOpt,
     Numbers {
         counts: &'static [usize],
         range: Option<(f64, f64)>,
@@ -270,10 +272,10 @@ pub const KNOWN_CUES: [KnownCue; 12] = [
         args: ArgRule::Millis,
     },
     KnownCue {
-        name: "時間で次へ",
+        name: "クリック待ち",
         remain: false,
         target: TargetRule::None,
-        args: ArgRule::Millis,
+        args: ArgRule::MillisOpt,
     },
     KnownCue {
         name: "位置",
@@ -509,6 +511,9 @@ pub fn check_literal(cue: &KnownCue, has_target: bool, args: &[LiteralArg]) -> O
             .or_else(|| choice(0, VOLUME_KINDS))
             .or_else(|| number(1, Some((0.0, 100.0)))),
         ArgRule::Millis => count(len == 1).or_else(|| number(0, NON_NEGATIVE)),
+        ArgRule::MillisOpt => {
+            count(len <= 1).or_else(|| (0..len).find_map(|i| number(i, NON_NEGATIVE)))
+        }
         ArgRule::Numbers { counts, range } => {
             count(counts.contains(&len)).or_else(|| (0..len).find_map(|i| number(i, range)))
         }
@@ -777,7 +782,7 @@ mod tests {
                 ("効果音", false, No),
                 ("音量", true, No),
                 ("待つ", false, No),
-                ("時間で次へ", false, No),
+                ("クリック待ち", false, No),
                 ("位置", true, Actor),
                 ("重ね順", true, Actor),
                 ("大きさ", true, Actor),
@@ -867,13 +872,17 @@ mod tests {
 
     #[test]
     fn test_millis() {
-        for name in ["待つ", "時間で次へ"] {
+        for name in ["待つ", "クリック待ち"] {
             ok(name, false, &[n(0.0)]);
             ok(name, false, &[s("1500")]);
-            assert!(matches!(
-                bad(name, false, &[]),
-                CueArgError::Count { got: 0, .. }
-            ));
+            if name == "待つ" {
+                assert!(matches!(
+                    bad(name, false, &[]),
+                    CueArgError::Count { got: 0, .. }
+                ));
+            } else {
+                ok(name, false, &[]);
+            }
             assert!(matches!(
                 bad(name, false, &[n(1.0), n(2.0)]),
                 CueArgError::Count { got: 2, .. }

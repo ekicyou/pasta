@@ -245,7 +245,7 @@ end
 | 変数代入（プロパティ） | `act:set_property(名前, 式)`。右辺が単語参照・動的単語参照なら、式の代わりに上と同じ `act:word(…)` を渡す |
 | 式文（`＄＝`） | 式が関数呼び出しそのもの（`act:expr_fn(…)`・`act:global_fn(…)`・`act:expr_fn_var(…)`）なら、その呼び出しを 1 文として出力する。それ以外の式（演算・括弧・リテラル・変数参照）は Lua の文にならないため、`do local _ = 式 end` で値を捨てる（`element_gen.rs` の `generate_var_set`） |
 | Call | ローカルシーンの最後の項目なら `return act:call(SCENE.__global_name__, キー, {}, 明示した引数…, table.unpack(args))`、それ以外なら `act:call_restore(SCENE.__global_name__, キー, {}, 明示した引数…, table.unpack(args))`（[末尾呼び出し](#末尾呼び出し)）。3 つ目の引数は、`＞＞` の Call なら `{exact = true}`、`＞` なら `{}`。キーは、静的ターゲットなら `"名前"`、動的ターゲットなら `act:call_key(…)`（[動的コールのキー](#動的コールのキー)） |
-| アクション行・継続行 | 行の頭の印 `act:line()` の 1 行（[行の頭の印](#行の頭の印)）に続けて、アクションごとに 1 文。アクターは `act:actor_proxy("アクター")` で得たプロキシで書く。発言は `act:actor_proxy("アクター"):talk(文字列)`、単語参照は `act:actor_proxy("アクター"):talk(act:actor_proxy("アクター"):word(名前))`、動的単語参照は `act:actor_proxy("アクター"):talk(act:actor_proxy("アクター"):word(var.変数名, "var.変数名"))`、さくらスクリプトは `act:actor_proxy("アクター"):sakura_script(文字列)` |
+| アクション行・継続行 | 行の頭の印 `act:line()`（継続行は `act:line(true)`）の 1 行（[行の頭の印](#行の頭の印)）に続けて、アクションごとに 1 文。アクターは `act:actor_proxy("アクター")` で得たプロキシで書く。発言は `act:actor_proxy("アクター"):talk(文字列)`、単語参照は `act:actor_proxy("アクター"):talk(act:actor_proxy("アクター"):word(名前))`、動的単語参照は `act:actor_proxy("アクター"):talk(act:actor_proxy("アクター"):word(var.変数名, "var.変数名"))`、さくらスクリプトは `act:actor_proxy("アクター"):sakura_script(文字列)` |
 | 選択肢行 | `act:choice(ジャンプ先, 表示テキスト)`。条件のある行は 3 つ目の引数に条件の並びを付ける。`＠？手を振る「手を振ってみる」　＆＄＊数≧３` は `act:choice("手を振る", "手を振ってみる", { { key = "＄＊数", op = ">=", value = 3 } })`、フラグは `{ key = "＄フラグ" }` |
 | キューコマンド行 | `!select` は `act:choice_timeout(ミリ秒)`（引数が数値でなければ `nil`）。2 つ目の引数があれば、その名前を文字列で渡す（`！select（２００００、時間切れ）` は `act:choice_timeout(20000, "時間切れ")`）。ほかは `act:cue(名前, 対象, { n = 数, 引数… }[, refs])` の 1 文。対象が無ければ `nil`。`refs` は変数か `＠名前` があるときだけ付き、`[0]` が対象、`[1]` から後が引数の、変数の経路の文字列か `false`（`＠名前`）である。`＠名前` の引数は `{ cue_word = 名前 }` になる。`！位置＠＄０（＄１、１００）` は `act:cue("位置", args[1], { n = 2, args[2], 100 }, { [0] = "args[1]", [1] = "args[2]" })` |
 
@@ -304,7 +304,7 @@ end
 - 項目は、宣言が `{ key = 名前, value = 値 }`（値を「」で囲んだ宣言は `{ key = 名前, value = 値, quoted = true }`）、条件が `{ key = "＄…", op = "正規形の演算子", value = 値 }`、フラグが `{ key = "＄…" }` である。数は式の数値と同じ表記、文字列は `StringLiteralizer` のリテラルで書く。
 - 行を足さずに同じ行へ続けるため、生成コードの行の数と `init_scene` に渡す行の対応は、属性の有無で変わらない。
 - 文を作る前に、`優先`・`priority` の宣言の値を確かめる。値が整数（倉の規則で整数になる小数を含む。`pasta_core` の `priority_value`）でなければ、属性の位置の `TranspileError::InvalidPriority` で変換を止める（`「1」` の引用は文字列なので誤り）。
-- 同じく、`重み`・`weight` の宣言の値が 1 以上の整数（`weight_value`）でなければ `TranspileError::InvalidWeight`、`順番`・`index` の宣言の値が整数（`priority_value` と同じ規則）でなければ `TranspileError::InvalidOrder` で止める。受け継いで畳んだ後の並びに重みと順番の宣言が両方あれば、順番の属性の位置の `TranspileError::WeightWithOrder` で止める。番号の重なりは、全ファイルの登録がそろう辞書確定で調べる（[辞書確定](registry-search.md#辞書確定)）。
+- 同じく、`重み`・`weight` の宣言の値が 1 以上の整数（`weight_value`）でなければ `TranspileError::InvalidWeight`、`順番`・`index` の宣言の値が整数（`priority_value` と同じ規則）でなければ `TranspileError::InvalidOrder`、`再生モード`・`play_mode` の宣言の値が文字列の `トーク`・`演劇`・`設定`（`pasta_core` の `PLAY_MODE_VALUES`）のどれでもなければ `TranspileError::InvalidPlayMode` で止める。受け継いで畳んだ後の並びに重みと順番の宣言が両方あれば、順番の属性の位置の `TranspileError::WeightWithOrder` で止める。番号の重なりは、全ファイルの登録がそろう辞書確定で調べる（[辞書確定](registry-search.md#辞書確定)）。
 - `PASTA.set_scene_attrs` は `SCENE.set_attrs` そのもので、生成コードのための関数である。倉に書いた並びは、辞書確定が Rust の登録へ運び（[辞書確定](registry-search.md#辞書確定)）、`SCENE.attrs` が Lua から読む（[SCENE.attrs](../lua/script-api.md#sceneattrsglobal_name-local_name)）。
 
 #### init_scene の引数
@@ -366,16 +366,16 @@ Lua は末尾位置の関数呼び出しで呼び出し元のスタックフレ�
 
 #### 行の頭の印
 
-アクション行と継続行は、アクションの文の前に `act:line()` の 1 行を出す（`element_gen.rs` の `generate_line_marker`。呼ぶのは `generate_action_line` と `generate_continue_action` だけ）。継続行では、`InvalidContinuation` の確認の後に出す。エラーになる継続行は何も書かない。印の行は、その行の `Span` で `record_span_since` に記録する（印の行は、その行の `.pasta` の行に当たる）。変数代入・Call・選択肢・キューコマンド・空行・コメントには出さない。
+アクション行はアクションの文の前に `act:line()` の 1 行を、継続行は `act:line(true)` の 1 行を出す（`element_gen.rs` の `generate_line_marker`。呼ぶのは `generate_action_line` と `generate_continue_action` だけ）。継続行では、`InvalidContinuation` の確認の後に出す。エラーになる継続行は何も書かない。印の行は、その行の `Span` で `record_span_since` に記録する（印の行は、その行の `.pasta` の行に当たる）。変数代入・Call・選択肢・キューコマンド・空行・コメントには出さない。
 
-印は [line_newlines](../reference/pasta-toml.md#line_newlines) の値にも話し手にもよらず、いつも同じ形である。改行を入れるかは実行時に決める（[同じ話し手の行の改行](talk-output.md#同じ話し手の行の改行)）。
+印は [line_newlines](../reference/pasta-toml.md#line_newlines) の値にも話し手にもよらず、アクション行と継続行のそれぞれでいつも同じ形である。改行を入れるかは実行時に決める（[同じ話し手の行の改行](talk-output.md#同じ話し手の行の改行)）。引数の `true` は、1 行ずつの走り方で継続行を前の行と同じ 1 本に入れるために使う（[区切りと枠](talk-output.md#区切りと枠)）。
 
 `　ぱすた：なら。` の次の `　　　　：＠注目　みんなに会ってみたいかも。` は、次のように生成する。
 
 ```lua
 act:line()
 act:actor_proxy("ぱすた"):talk("なら。")
-act:line()
+act:line(true)
 act:actor_proxy("ぱすた"):talk(act:actor_proxy("ぱすた"):word("注目"))
 act:actor_proxy("ぱすた"):talk("みんなに会ってみたいかも。")
 ```

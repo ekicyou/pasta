@@ -131,7 +131,7 @@ Phase 12（初心者向けの入門ガイド）は、2026-10-17 の入門ガイ�
 
 ### 統合して閉じたもの（2026-11-20）
 
-- `shell-element-click`（絵の中の当たり判定のクリックを、選択肢と同じ振り分けで場面へ届ける）— `novel-talk-flow` に入れて閉じた（開発者の承認。2026-11-19 の暫定設計の議論の議題 14）。暫定の設計に降りたら、中身のほとんど（今の場面のローカルシーンを先に探す・どのシーンも拾わないクリックは進める・画面の場面の決め方）が、`novel-talk-flow` と、今の条件の属性（`＆＄ｒ４＝「…」`）に吸収されていた。残る物（イベントのシーンを探す所を 1 つの関数にする・選択肢の振り分けを関数として取り出す）は、`novel-talk-flow` が持つ。元の brief と暫定の設計は、`.kiro/specs/novel-talk-flow/merged-shell-element-click/` に移した。
+- `shell-element-click`（絵の中の当たり判定のクリックを、選択肢と同じ振り分けで場面へ届ける）— `novel-talk-flow` に入れて閉じた（開発者の承認。2026-11-19 の暫定設計の議論の議題 14）。暫定の設計に降りたら、中身のほとんど（今の場面のローカルシーンを先に探す・どのシーンも拾わないクリックは進める・画面の場面の決め方）が、`novel-talk-flow` と、今の条件の属性（`＆＄ｒ４＝「…」`）に吸収されていた。残る物（イベントのシーンを探す所を 1 つの関数にする・選択肢の振り分けを関数として取り出す）は、`novel-talk-flow` が持つ。元の brief と暫定の設計は、`.kiro/specs/completed/novel-talk-flow/merged-shell-element-click/` に移した。
 
 ## 0.7.0 の範囲：ノベルゲームの、今の SSP で動く分（2026-11-20 棚卸の推奨・開発者の承認待ち）
 
@@ -149,7 +149,7 @@ Phase 12（初心者向けの入門ガイド）は、2026-10-17 の入門ガイ�
 | 4 | scene-stage-attributes | Opus | 7〜9（柱） | **完了（2026-12-06）**。ウェーブ 2。`cue-command-runtime`（`act.lua`・`sakura_builder.lua`・`shiori/act.lua`・`scope_gen.rs` を共有する。別名表も引く）の後 |
 | 5 | scene-exact-match | Opus | 9〜11 | **完了（2026-12-07）**。ウェーブ 3（`act.lua`・文法を共有する。`scene-stage-attributes` とは `act.lua` の別の関数だけを共有する） |
 | 6 | choice-condition-timeout | Opus | 6〜8 | **完了（2026-12-08）**。ウェーブ 4（`act.lua`・文法・`scope_gen.rs` を共有する）。2026-11-20 に `novel-talk-flow` から分けた |
-| 7 | novel-talk-flow | Opus | 15〜18 | **開発中（ウェーブ 1。2026-12-08 にタスクまで済んだ）**。先の 4 本は全部入った。話者の名前を `novel-areka-output` へ移せば 14〜17 |
+| 7 | novel-talk-flow | Opus | 15〜18 | **完了（2026-12-09）**。先の 4 本は全部入った。話者の名前を `novel-areka-output` へ移せば 14〜17 |
 | 8 | novel-checkpoint-rollback | Opus | 16〜20（控えと再開・スロット） | ウェーブ 2 の見込み。`novel-talk-flow` の後。2026-11-20 に巻き戻しの行の分を `novel-backlog-rollback` へ分けた。2026-12-08 に `novel-save-slots` を件 2 としてまとめた |
 | 9 | hello-novel-sample | Opus | 23〜29（見本とノベルの章） | ウェーブ 3 の見込み。`novel-checkpoint-rollback` の後（SSP の物語。areka は要らない）。2026-12-08 に `manual-novel-guide` を件 2 としてまとめた |
 | 10 | 0.7.0 のリリース（`release` スキル） | Opus | — | ウェーブ 4 の見込み。上の全部の後 |
@@ -431,7 +431,7 @@ Wave 4（見込み）リリース（0.7.0 の spec は 0 本）
 - [ ] shiori4-v4-host -- 版 4 に本格対応する Rust の土台。ホストのテーブルを受け、アクタースレッドからの `host->request` を SHIORI のスレッドへ中継する。post（SSTP に揃えた `SEND`＋`Script`・`Option: nobreak`、`NOTIFY`）と `Tag` の Rust の側、unload での無効化、ホストの `log` への転送、Lua への低い入口と「版 4 で読まれた」の印（キックの即時化は、0.5.0 の `debug-mcp-runtime` がキックを消したので要らない）。取り決めの正本は shiori4 の `abi-conventions`・`host-protocol`（2026-10-23 起票。2 段の 2 段目。同じ日の棚卸で、Lua と DSL の口を `shiori4-v4-lua-api` へ分けた）。版は未定（ノベルと同じリリースにする理由は、2026-11-20 の再測定で無くなった）。`debug-mcp-runtime` と同じウェーブに置かない（`actor/`・`shiori.rs` のキックの道を共有する。あちらは 2026-11-03 に入った）。Dependencies: none（`shiori4-v3-portable`・`ponytail-shiori`・`debug-mcp-runtime` は入った）
 - [ ] shiori4-v4-lua-api -- 版 4 のホストの機能を Lua と DSL から使う口。ホストのプロパティの読み出し（今の `act:get_property` と `CALLBACK.pending` の上に作る）、シーンからの SEND・NOTIFY、終わりを待って `OnHostComplete` で待っているシーンを再開する書き方（`REG:register` との並び・チェイントークの `STORE.co_preempt` との関係・待っている間の unload）、SHIORI3 だけのときの扱い、`pasta_check` の組み込みの名前、マニュアル（2026-10-23 の棚卸で `shiori4-v4-host` から分けた）。版は未定。要件定義は Opus（2026-11-20 に Fable から替えた）。Dependencies: shiori4-v4-host
 - [ ] scene-anchor-link -- 台詞の中の `＠？シーン名`（`「表示名」` も付けられる）を、さくらスクリプトのアンカー `\_a` として出す。クリックで、`OnAnchorSelectEx` からそのシーンへ飛ぶ。選択肢の振り分けを共有し、LSP・VSCode の着色とマニュアル、`pasta_check validate` の飛び先の検査まで揃える（2026-10-08 起票）。版は未定。Dependencies: none（先に置いた `scene-condition-attributes` は 2026-11-05 に入った。`novel-talk-flow` とは `act.lua`・`sakura_builder.lua`・`choice_route.lua`・`element_gen.rs` を共有するので、同じウェーブに置かない）
-- [ ] novel-talk-flow -- ノベル向けの出力に切り替える設定。台詞ごとのクリック待ち、話者名と声と変わらない行 ID、ランダムトークと時報の停止、起動時の場面、「次の場面へ」、完全一致の場面選びの切り替え（2026-10-21 に仕組みを `scene-exact-match` へ移し、2026-12-07 に入った）。0.7.0 のウェーブ 1（2026-12-08）。Dependencies: none（`scene-stage-attributes`・`scene-exact-match`・`choice-condition-timeout`・`novel-areka-contract` は入った）
+- [x] novel-talk-flow -- ノベル向けの出力に切り替える設定。台詞ごとのクリック待ち、話者名と声と変わらない行 ID、ランダムトークと時報の停止、起動時の場面、「次の場面へ」、完全一致の場面選びの切り替え（2026-10-21 に仕組みを `scene-exact-match` へ移し、2026-12-07 に入った）。0.7.0 のウェーブ 1（2026-12-08）。2026-12-09 に完了。Dependencies: none（`scene-stage-attributes`・`scene-exact-match`・`choice-condition-timeout`・`novel-areka-contract` は入った）
 - [ ] novel-areka-output -- areka にしか無い出力（舞台・並び・転換・ウインドウモードの位置と重ね順・スポットの座標・続きの在る 1 本 `next`・高速再生の入切 `fastmode`・並走で返す早送り `fastforward`）。フェーズ 3（areka の実装を待つ）。版は未定（2026-11-20 の棚卸で `cue-command-runtime`・`novel-talk-flow` から分けた）。Dependencies: novel-talk-flow（`scene-stage-attributes`・`novel-areka-contract` は入った）
 - [ ] novel-checkpoint-rollback -- 演劇の 1 本ごとに、再生位置・変数・アクター状態を控え（さくらスクリプトは控えない）、ロードのときに一番新しい控えから再開する。「スロット」で始まるグローバル変数を写し取る・戻す口も持つ（2026-11-19 に `novel-variable-scope` を閉じた）。フェーズ 1。2026-11-20 の棚卸で、バックログの行へ戻る分を `novel-backlog-rollback` へ分けた。2026-12-08 の棚卸で、`novel-save-slots`（スロットを選ぶセーブとロード。控えをスロットへ読み書きし、スロットの中身（日時・章の名前）を場面から読む）を件 2 としてまとめた。Dependencies: novel-talk-flow
 - [ ] novel-backlog-rollback -- さくらスクリプトに目印を埋め、控えの輪を持ち、ベースウェアが知らせた目印の時点へ戻す（後の控えを捨てる・バックログを消す合図・戻れない行）。フェーズ 2（SSP の対応待ち）。版は未定（2026-11-20 の棚卸で `novel-checkpoint-rollback` から分けた）。Dependencies: novel-checkpoint-rollback, novel-areka-contract

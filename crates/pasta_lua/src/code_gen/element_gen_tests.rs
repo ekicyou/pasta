@@ -169,7 +169,7 @@ fn continue_action_inherits_actor_from_preceding_action_line() {
     });
     assert_eq!(
         text,
-        "act:line()\nact:actor_proxy(\"うにゅう\"):talk(\"やあ\")\nact:line()\nact:actor_proxy(\"うにゅう\"):talk(\"続き\")\n",
+        "act:line()\nact:actor_proxy(\"うにゅう\"):talk(\"やあ\")\nact:line(true)\nact:actor_proxy(\"うにゅう\"):talk(\"続き\")\n",
         "each line starts with the marker; continuation reuses the inherited speaker"
     );
 }

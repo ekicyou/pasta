@@ -641,6 +641,10 @@ local function timeout_ms(ms)
     return ms >= 0 and math.floor(ms) or math.ceil(ms)
 end
 
+-- 1 回の組み立ての間だけ talk_to_script へ渡す設定（BUILDER.build の頭で毎回決め直す）
+local talk_opts = nil
+local NO_WAIT = { no_wait = true }
+
 --- actorグループ内の単一トークンをさくらスクリプト文字列へ変換する
 --- @param actor table|nil グループの発言アクター
 --- @param inner table グループ内トークン
@@ -653,7 +657,7 @@ local function inner_token_to_string(actor, inner, column, line_newlines, ends)
 
     if inner_type == "talk" or inner_type == "sakura_script" then
         local text, mapped = join_lines(inner, column, line_newlines, ends or NO_LINE_ENDS)
-        return SAKURA_SCRIPT.talk_to_script(actor, text, column, mapped)
+        return SAKURA_SCRIPT.talk_to_script(actor, text, column, mapped, talk_opts)
     elseif inner_type == "surface" then
         return string.format("\\s[%s]", tostring(inner.id))
     elseif inner_type == "wait" then
@@ -748,6 +752,7 @@ end
 --- @field line_newlines number|nil 同じ話し手の行の頭の改行幅（nil・0 なら入れない）
 --- @field columns_out table|nil 渡すと終わりの列の状態（スポット ID → BudouxColumn）を書き出す（テスト用。公開の API ではない）
 --- @field cue CueRenderCtx|nil ト書きの組み立ての文脈（無ければ瞬間の命令を出す文脈を作る）
+--- @field no_wait boolean|nil 真なら句読点の後の待ちと行末の待ちを出さない
 
 --- 終わりの列の状態を columns_out に書き出す（無ければ何もしない。今までどおり捨てる）
 --- @param out table|nil
@@ -825,6 +830,7 @@ function BUILDER.build(grouped_tokens, config, input_actor_spots, appearance) --
     local choice_newlines = config.choice_newlines or 1.5
     local after_choice_newlines = config.after_choice_newlines or 1.0
     local line_newlines = config.line_newlines
+    talk_opts = config.no_wait and NO_WAIT or nil
     local buffer = tracking_buffer(buf.new())
 
     local actor_spots = input_actor_spots or {}

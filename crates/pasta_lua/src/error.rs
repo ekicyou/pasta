@@ -53,6 +53,10 @@ pub enum TranspileError {
     #[error("`＆順番` の値は整数で書く: `{value}` at {span}")]
     InvalidOrder { value: String, span: SpanDisplay },
 
+    /// `＆再生モード` の値が トーク・演劇・設定 のどれでもない。value は書いた値
+    #[error("`＆再生モード` の値は トーク・演劇・設定 のどれかで書く: `{value}` at {span}")]
+    InvalidPlayMode { value: String, span: SpanDisplay },
+
     /// 同じシーンに `＆重み` と `＆順番` の両方。span は順番の属性
     #[error("`＆重み` と `＆順番` は同じシーンに書けない at {span}")]
     WeightWithOrder { span: SpanDisplay },
@@ -97,6 +101,14 @@ impl TranspileError {
     /// Create an InvalidPriority error.
     pub fn invalid_priority(span: &Span, value: &str) -> Self {
         TranspileError::InvalidPriority {
+            span: SpanDisplay::from(*span),
+            value: value.to_string(),
+        }
+    }
+
+    /// Create an InvalidPlayMode error.
+    pub fn invalid_play_mode(span: &Span, value: &str) -> Self {
+        TranspileError::InvalidPlayMode {
             span: SpanDisplay::from(*span),
             value: value.to_string(),
         }

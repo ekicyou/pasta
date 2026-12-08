@@ -25,6 +25,7 @@ FAILURE.LABEL = {
     NOT_TABLE          = "表にできない値",
     BAD_CUE_ARGS       = "ト書きの引数が合わない",
     CUE_NO_SPOT        = "対象のアクターが割り当てに無い",
+    MISUSE             = "使い方の誤り",
 }
 
 local ESCAPE = { ["\\"] = "\\\\", ["%"] = "\\%", ["\r"] = " ", ["\n"] = " " }

@@ -114,10 +114,10 @@ end
 
 --- 候補の名前を上から完全一致で探し、最初に見つかったシーンのコルーチンと名前を返す
 ---@return thread|nil, string|nil
-local function find_shortcut(kind, actor, part)
+local function find_shortcut(act, kind, actor, part)
     local SCENE = require("pasta.scene")
     for _, name in ipairs(M.candidates(kind, actor, part)) do
-        local co = SCENE.co_exec_exact(name)
+        local co = SCENE.co_exec_event_exact(act, name)
         if co then return co, name end
     end
     return nil, nil
@@ -145,7 +145,7 @@ local function on_poke(act)
     end
     local ref = act.req.reference or {}
     local actor = M.resolve_actor(ref[3])
-    local co, name = find_shortcut("poke", actor, ref[4])
+    local co, name = find_shortcut(act, "poke", actor, ref[4])
     if co then
         log.debug(string.format("つつき: %s/%s → %s", tostring(ref[3]), tostring(ref[4]), name))
         return co
@@ -163,7 +163,7 @@ local function on_touch(act)
     log.trace("OnMouseMove")
     if M.check_stroke(ref[3], ref[4], request_time(req),
             STORE.auto_talk_paused or dispatcher.is_blocked(req.status)) then
-        local co, name = find_shortcut("touch", M.resolve_actor(ref[3]), ref[4])
+        local co, name = find_shortcut(act, "touch", M.resolve_actor(ref[3]), ref[4])
         log.debug(string.format("撫で: %s/%s → %s", tostring(ref[3]), tostring(ref[4]), tostring(name)))
         if co then return co end
     end

@@ -337,6 +337,7 @@ fn transpile_findings(text: &str) -> Vec<(FindingKind, Option<u32>, Option<u32>,
                     | FindingKind::TranspileInvalidPriority
                     | FindingKind::TranspileInvalidWeight
                     | FindingKind::TranspileInvalidOrder
+                    | FindingKind::TranspileInvalidPlayMode
                     | FindingKind::TranspileWeightWithOrder
             )
         })
@@ -453,6 +454,36 @@ fn transpile_errors_found_in_every_file_and_occurrence() {
             (FindingKind::TranspileContinuationWithoutActor, Some(5)),
         ]
     );
+}
+
+/// `＆再生モード` の値が 3 つ以外なら、pasta.dll と同じく誤り。位置は属性の位置
+#[test]
+fn invalid_play_mode_is_error_at_attribute() {
+    let err = |line, col, msg: &str| {
+        vec![(
+            FindingKind::TranspileInvalidPlayMode,
+            Some(line),
+            Some(col),
+            msg.to_string(),
+        )]
+    };
+    assert_eq!(
+        transpile_findings("＊場面　＆再生モード：劇\n  さくら：はい。\n"),
+        err(
+            1,
+            5,
+            "＆再生モード の値は トーク・演劇・設定 のどれかで書きます: 劇"
+        )
+    );
+    assert_eq!(
+        transpile_findings("＆play_mode：「劇」\n＊場面\n  さくら：はい。\n"),
+        err(
+            1,
+            1,
+            "＆play_mode の値は トーク・演劇・設定 のどれかで書きます: 「劇」"
+        )
+    );
+    assert!(transpile_findings("＊場面　＆再生モード：演劇\n  さくら：はい。\n").is_empty());
 }
 
 /// `＆優先` の値が整数でなければ、pasta.dll と同じく誤り。位置は属性の位置

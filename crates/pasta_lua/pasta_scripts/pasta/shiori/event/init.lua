@@ -80,6 +80,7 @@ local CALLBACK = require("pasta.shiori.event.callback")
 local STOP = require("pasta.shiori.stop")
 local CLOCK = require("pasta.shiori.clock")
 local BASEWARE = require("pasta.baseware")
+local PLAY_EVENT = require("pasta.shiori.event.play")
 
 -- デフォルトイベントハンドラをロード
 require("pasta.shiori.event.boot")
@@ -173,29 +174,42 @@ local function resume_until_valid(co, ...)
     end
 end
 
---- 中断のシーンを動かして、まとめたトークン列を返す。
+--- 中断のシーンを動かして、まとめたトークン列と、その 1 本の ！クリック待ち の印と枠の元を返す。
 --- 見つからない・出力が無い・待ちに入ったなら nil を返す。
+--- 区切りの間は中断のシーンも 1 本ずつ区切り、残りのコルーチンを act._interrupt_co に置く（トークでは捨てる）。
 --- 中断のシーンがエラーで止まったら、そのエラーを投げ直す（割り込んだシーンのコルーチンが止まる）
 --- @param act table 割り込んだシーンの act（act.req を中断の act に渡す）
---- @return table[]|nil
+--- @return table[]|nil groups
+--- @return table|nil marks
+--- @return table|nil unit
 local function run_interrupt_scene(act)
     -- 遅延ロードで循環参照回避
     local SCENE = require("pasta.scene")
-    local ico = SCENE.co_exec_exact("チェイントーク中断")
+    local PLAY = require("pasta.play")
+    local iact = create_act(act.req)
+    local ico = SCENE.co_exec_event_exact(iact, "チェイントーク中断")
     if not ico then
         return nil
     end
-    local iact = create_act(act.req)
+    local stepping = PLAY.stepping_now()
+    if stepping then
+        PLAY.drive(iact)
+    end
     -- 文字列にせず、まとめたトークン列で受け取る（割り込んだ側の組み立てが差し替えて 1 回で文字列にする）
-    iact.build = require("pasta.act").IMPL.build
-    -- 最初に出力のある区切りまで。残りのコルーチンは参照を外して捨てる
+    local marks, unit
+    iact.build = function(self)
+        marks, unit = self.cue_marks, self._play_unit
+        self.cue_marks, self._play_unit = nil, nil
+        return require("pasta.act").IMPL.build(self)
+    end
+    -- 最初に出力のある区切りまで
     local ok, groups = resume_until_valid(ico, iact)
+    -- 続きに置いた残りと止まるエラーの表記は、ふつうの組み立てで文字列にする
+    iact.build = nil
     -- 中断の中の get_property の予約で、割り込んだシーンが待ちに登録されないようにする
     local waited = CALLBACK.has_staged()
     CALLBACK.discard_staged()
     if not ok then
-        -- 止まるエラーの表記をふつうの組み立てで作るため、インスタンスの build を外す
-        iact.build = nil
         -- 投げ直す前に結び直す: STOP.hold が止まった場所を中断のシーンとして控えるため
         require("pasta.failure").bind(iact)
         error(groups, 0)
@@ -203,18 +217,22 @@ local function run_interrupt_scene(act)
     if waited then
         return nil
     end
-    return groups
+    if stepping and groups ~= nil then
+        act._interrupt_co = ico
+    end
+    return groups, marks, unit
 end
 
 --- デフォルトハンドラ（未登録イベント用）
 --- シーン関数をイベント名で検索し、見つかった場合はthreadを返す。
---- 見つからない場合はnilを返す（EVENT.fireでRES.no_content()に変換される）。
+--- 見つからなければ、拾わなかったクリックとキーで続きを進める（PLAY_EVENT.advance）。
+--- どちらも無ければnilを返す（EVENT.fireでRES.no_content()に変換される）。
 --- @param act ShioriAct actオブジェクト
 --- @return thread|nil シーンコルーチン、またはnil
 function EVENT.no_entry(act)
     -- 遅延ロードで循環参照回避
     local SCENE = require("pasta.scene")
-    return SCENE.co_exec(act, act.req.id, nil, nil)
+    return SCENE.co_exec(act, act.req.id, nil, nil) or PLAY_EVENT.advance(act)
 end
 
 --- シーンコルーチンを出力が得られるか終わるまで再開し、予約の消費と継続の更新までを行う
@@ -234,6 +252,8 @@ function EVENT.drive(co, act, ...)
     if target then
         target._spoke = nil
         target._interrupted = nil
+        target._interrupt_co = nil
+        require("pasta.play").drive(target)
         if kind == "interrupt" then
             target._on_speech = run_interrupt_scene
         end
@@ -244,6 +264,7 @@ function EVENT.drive(co, act, ...)
     if target then target._on_speech = nil end
     if scene_act then scene_act._on_speech = nil end
     if not ok then
+        require("pasta.play").abort(scene_act)
         -- 止まった場所の表記のため、失敗したコルーチンとエラーの値を控える
         STOP.hold(co, value)
         -- 予約の後、中断の前にエラーで終わったシーンの予約を残さない
@@ -261,12 +282,14 @@ function EVENT.drive(co, act, ...)
         spoke = value ~= nil and value ~= ""
     end
     if scene_act and scene_act._interrupted then
-        -- 中断の台詞が出たので、古い続きも co の残りも捨てる
-        set_co_scene(nil, false)
+        -- 中断の台詞が出たので、古い続きも co の残りも捨て、中断のシーンの残り（区切りの間だけ）を続きにする
+        set_co_scene(scene_act._interrupt_co, false)
+        scene_act._interrupt_co = nil
     else
         -- 台詞の無い割り込みだけが待っている続きを残す
         set_co_scene(co, kind == "interrupt" and not spoke)
     end
+    require("pasta.play").after_drive(scene_act)
     return true, value
 end
 
@@ -279,6 +302,7 @@ end
 --- @return string SHIORI レスポンス
 function EVENT.fire(req)
     BASEWARE.observe(req)
+    PLAY_EVENT.observe(req)
     local cb_response = CALLBACK.try_route(req)
     if cb_response then
         return cb_response

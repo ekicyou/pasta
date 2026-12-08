@@ -17,6 +17,8 @@ local specs = {
     "line_newlines_test",                -- 行の頭の印と継ぎ目・組み立ての行の改行のテスト
     "line_end_wait_test",                -- 行末と作者の待ちの判定のテスト
     "shiori_act_test",                   -- pasta.shiori.act さくらスクリプトビルダーテスト
+    "play_frame_test",                   -- pasta.play_frame 1 本の枠（頭と末尾）の SSP の形・既読スキップ・パラレルの印・口のテスト
+    "play_split_test",                   -- pasta.play アクション行ごとの区切り・シーンの終わり・柱と印の持ち越し・N 行目のテスト
     "virtual_dispatcher_spec",           -- OnTalk/OnHour virtual event dispatcher tests
     "store_coroutine_test",              -- STORE.co_scene coroutine management tests
     "event_coroutine_test",              -- EVENT.fire coroutine support tests
@@ -84,6 +86,9 @@ local specs = {
     "cue_test",                           -- pasta.cue_state 覚えた値・音量・写しと置き直し、pasta.cue 定義・検査・積むことのテスト
     "baseware_test",                      -- pasta.baseware 名前と版・areka の判定・版の比べ・保存からの復元のテスト
     "pillar_test",                        -- pasta.pillar 柱の引き方・値の読み方・名前の絞り込み・登録の口のテスト
+    "talk_output_characterization_test",  -- 柱を書かない辞書のトークの出力（イベント・チェイントーク・中断・近道・時報・選択肢・時間切れ）の特性化テスト
+    "play_state_test",                    -- pasta.play 走り方の状態・柱からの受け取り・区切る act の印・ID・口のテスト
+    "play_event_test",                    -- 1 行ずつの走り方のイベントのシーンの探し方・選ばれたシーンの続きのテスト
     -- 将来のテストスイートをここに追加
     -- "code_generator_test",
     -- "context_test",

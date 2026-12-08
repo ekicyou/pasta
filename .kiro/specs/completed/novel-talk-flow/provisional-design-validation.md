@@ -1,6 +1,6 @@
 # novel-talk-flow 暫定設計の検証（2026-11-19）
 
-対象: `.kiro/specs/novel-talk-flow/provisional-design.md`（以下「設計」）。正とした物: 骨子（`completed/novel-areka-contract/final-model-2026-11-19.md`）、この spec の brief の「決定（2026-11-19。最終形）」の節。突き合わせた他の暫定設計: `cue-command-runtime`・`novel-checkpoint-rollback`・`shell-element-click` の `provisional-design.md`。
+対象: `.kiro/specs/completed/novel-talk-flow/provisional-design.md`（以下「設計」）。正とした物: 骨子（`completed/novel-areka-contract/final-model-2026-11-19.md`）、この spec の brief の「決定（2026-11-19。最終形）」の節。突き合わせた他の暫定設計: `cue-command-runtime`・`novel-checkpoint-rollback`・`shell-element-click` の `provisional-design.md`。
 
 - 進め方: `kiro-validate-design` と `design-review.md` の手順を、対話なしで回した。件数の上限は外し、重大と主要の問題を全部並べた。設計は直していない。
 - コードは読んだだけである。ビルドもテストもしていない。行番号は、この worktree の今のファイルで確かめた。

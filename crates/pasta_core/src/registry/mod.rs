@@ -33,9 +33,9 @@ pub use scene_match_mode::{SceneMatchError, SceneMatchMode};
 pub use scene_registry::{SceneEntry, SceneRegistry};
 pub use scene_table::{CondFn, OrderDuplicate, PickWarning, SceneMatch, SceneTable};
 pub use scene_types::{
-    CmpOp, ORDER_KEYS, PRIORITY_KEYS, SceneAttr, SceneAttrValue, SceneId, SceneInfo, SceneScope,
-    WEIGHT_KEYS, has_conditions, priority_value, scene_order, scene_priority, scene_weight,
-    weight_value,
+    CmpOp, ORDER_KEYS, PLAY_MODE_KEYS, PLAY_MODE_VALUES, PRIORITY_KEYS, SceneAttr, SceneAttrValue,
+    SceneId, SceneInfo, SceneScope, WEIGHT_KEYS, has_conditions, priority_value, scene_order,
+    scene_play_mode, scene_priority, scene_weight, weight_value,
 };
 pub use word_registry::{WordDefRegistry, WordEntry};
 pub use word_table::WordTable;

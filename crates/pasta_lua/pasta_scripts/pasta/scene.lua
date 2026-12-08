@@ -178,9 +178,10 @@ end
 --- @param global_scene_name string|nil ローカル検索の場合のグローバルシーン名
 --- @param act Act|nil 渡せば act.var・act.save で条件を評価する。nil なら条件を見ない
 --- @param how nil|"exact"|"event" 呼び方の種類（nil はモードどおり、"event" は受け口の探し方）
+--- @param staged boolean|nil 真ならグローバルを再生モードが演劇か設定のシーンだけに絞る（ローカルには効かない）
 --- @return SceneSearchResult|nil 検索結果、またはnil
 --- @return "unmet"|nil miss 結果が nil で、名前に合うシーンはあるが条件を満たす候補が無いとき "unmet"
-function SCENE.search(name, global_scene_name, act, how)
+function SCENE.search(name, global_scene_name, act, how, staged)
     if type(name) ~= "string" then
         return nil
     end
@@ -188,7 +189,8 @@ function SCENE.search(name, global_scene_name, act, how)
     -- @pasta_search を遅延ロード（初期化タイミング問題を回避）
     local SEARCH = require("@pasta_search")
 
-    local global_name, local_name = SEARCH:search_scene(name, global_scene_name, act and act.var, act and act.save, how)
+    local global_name, local_name = SEARCH:search_scene(
+        name, global_scene_name, act and act.var, act and act.save, how, staged)
 
     if not global_name then
         return nil, local_name
@@ -209,14 +211,14 @@ end
 
 --- シーン関数をコルーチンで包む（実行しない）。
 ---
---- 最初の resume で受けた act と残りの引数で fn を呼び、最後に act:build() の結果を返す。
+--- 最初の resume で受けた act と残りの引数で fn を呼び、最後に PLAY.finish（区切らない act では act:build()）の結果を返す。
 --- fn の戻り値は捨てる。
 --- @param fn fun(act: Act, ...): any シーン関数
 --- @return thread シーンコルーチン
 function SCENE.wrap(fn)
     return coroutine.create(function(act, ...)
         fn(act, ...)
-        return act:build()
+        return require("pasta.play").finish(act)
     end)
 end
 
@@ -224,6 +226,7 @@ end
 ---
 --- イベントの受け口の探し方（act:find_handler の how = "event"）でシーンを検索し、
 --- 見つかった場合はシーン関数をコルーチンでラップして返す。見つからない・条件漏れのときは nil を返す。
+--- 確定した走り方が演劇か設定の間は PLAY.event_scene で探す。
 ---
 --- @param act Act アクションオブジェクト（find_handler による名前解決に使用）
 --- @param name string 検索するシーン名
@@ -231,6 +234,10 @@ end
 --- @param attrs table|nil 未使用（互換性のため残す）
 --- @return thread|nil シーンコルーチン、またはnil
 function SCENE.co_exec(act, name, global_scene_name, attrs)
+    local PLAY = require("pasta.play")
+    if PLAY.stepping_now() then
+        return PLAY.event_scene(act, name, "event")
+    end
     local fn = act:find_handler("scene", name, nil, "event")
     if type(fn) ~= "function" then
         return nil
@@ -282,6 +289,22 @@ function SCENE.co_exec_exact(name, local_name)
         return nil, miss
     end
     return SCENE.wrap(fn)
+end
+
+--- イベントの完全一致の道（近道など）でシーンを探し、コルーチンを返す（実行しない）。
+---
+--- トークの間は SCENE.co_exec_exact と同じ。演劇か設定の間は PLAY.event_scene で探す。
+---
+--- @param act Act 条件の評価に使う act
+--- @param name string 大域シーンの書いた名前
+--- @return thread|nil co シーンコルーチン。見つからなければ nil
+--- @return "global"|nil miss トークの間に co が nil のとき "global"
+function SCENE.co_exec_event_exact(act, name)
+    local PLAY = require("pasta.play")
+    if PLAY.stepping_now() then
+        return PLAY.event_scene(act, name, "exact")
+    end
+    return SCENE.co_exec_exact(name)
 end
 
 --- 登録名の組（例: "会話_1", "__start__" / "会話_1", "挨拶_1"）からコルーチンを返す（実行しない）。

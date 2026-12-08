@@ -8,8 +8,8 @@ use super::scene_cond::{choice_conds_met, cond_predicate};
 use mlua::{IntoLuaMulti, MultiValue, Table, UserData, UserDataMethods};
 use pasta_core::registry::{
     CondFn, DefaultRandomSelector, MockRandomSelector, PickWarning, RandomSelector,
-    SceneAliasTable, SceneMatch, SceneMatchMode, SceneRegistry, SceneTable, WordDefRegistry,
-    WordTable,
+    SceneAliasTable, SceneInfo, SceneMatch, SceneMatchMode, SceneRegistry, SceneTable,
+    WordDefRegistry, WordTable, scene_play_mode,
 };
 
 /// [`SearchContext::search_scene_where`] の結果。
@@ -455,29 +455,43 @@ impl SearchContext {
     /// どちらかが表なら述語を渡す（渡されない方は空の表として扱う）
     fn search_scene_lua(
         &mut self,
-        (name, gsn, var, save): SceneSearchArgs,
+        (name, gsn, var, save, staged): SceneSearchArgs,
         how: SceneMatch,
     ) -> mlua::Result<SceneLookup> {
-        let result = if var.is_none() && save.is_none() {
+        let staged = staged.unwrap_or(false) && gsn.is_none();
+        let result = if var.is_none() && save.is_none() && !staged {
             self.search_scene_by(&name, gsn.as_deref(), how, None)
         } else {
-            let mut cond = cond_predicate(&name, var, save);
+            let mut base =
+                (var.is_some() || save.is_some()).then(|| cond_predicate(&name, var, save));
+            let mut cond = |scene: &SceneInfo| {
+                base.as_mut().is_none_or(|c| c(scene))
+                    && (!staged
+                        || matches!(scene_play_mode(&scene.attributes), Some("演劇" | "設定")))
+            };
             self.search_scene_where(&name, gsn.as_deref(), how, &mut cond)
         };
         result.map_err(mlua::Error::from)
     }
 }
 
-/// Lua の `search_scene_exact(name, gsn?, var?, save?)` の引数
-type SceneSearchArgs = (String, Option<String>, Option<Table>, Option<Table>);
+/// Lua の `search_scene_exact(name, gsn?, var?, save?, staged?)` の引数
+type SceneSearchArgs = (
+    String,
+    Option<String>,
+    Option<Table>,
+    Option<Table>,
+    Option<bool>,
+);
 
-/// Lua の `search_scene(name, gsn?, var?, save?, how?)` の引数
+/// Lua の `search_scene(name, gsn?, var?, save?, how?, staged?)` の引数
 type SceneSearchHowArgs = (
     String,
     Option<String>,
     Option<Table>,
     Option<Table>,
     Option<mlua::Value>,
+    Option<bool>,
 );
 
 fn invalid_match_kind(found: &str) -> SearchError {
@@ -505,23 +519,23 @@ fn parse_selector_args(args: &MultiValue) -> mlua::Result<Vec<usize>> {
 
 impl UserData for SearchContext {
     fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
-        // search_scene(name, global_scene_name?, var?, save?, how?)
+        // search_scene(name, global_scene_name?, var?, save?, how?, staged?)
         //   -> (global_name, local_name) or nil / nil, "unmet"
         //   how: nil（モードどおり）| "exact" | "event"
         methods.add_method_mut(
             "search_scene",
-            |lua, this, (name, gsn, var, save, how): SceneSearchHowArgs| {
+            |lua, this, (name, gsn, var, save, how, staged): SceneSearchHowArgs| {
                 let how = match how {
                     None => this.scene_match(None),
                     Some(mlua::Value::String(s)) => this.scene_match(Some(&s.to_str()?)),
                     Some(other) => Err(invalid_match_kind(other.type_name())),
                 }?;
-                this.search_scene_lua((name, gsn, var, save), how)?
+                this.search_scene_lua((name, gsn, var, save, staged), how)?
                     .into_lua(lua)
             },
         );
 
-        // search_scene_exact(name, global_scene_name?, var?, save?) -> search_scene と同じ
+        // search_scene_exact(name, global_scene_name?, var?, save?, staged?) -> search_scene と同じ
         methods.add_method_mut("search_scene_exact", |lua, this, args: SceneSearchArgs| {
             let how = this.scene_match(Some("exact"))?;
             this.search_scene_lua(args, how)?.into_lua(lua)

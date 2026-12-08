@@ -234,7 +234,7 @@ describe("OnMouseMove - 時刻の飛びをまたぐ撫で", function()
         local saved_scene = package.loaded["pasta.scene"]
         package.loaded["pasta.scene"] = {
             co_exec = function() return nil end,
-            co_exec_exact = function() return nil end,
+            co_exec_event_exact = function() return nil end,
         }
         package.loaded["pasta.shiori.event.mouse"] = nil
         REG.OnMouseMove = nil

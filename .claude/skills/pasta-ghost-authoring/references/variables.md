@@ -464,6 +464,7 @@ SHIORI のイベントを受けると、pasta.dll はシーンを選ぶ前に、
 | `＄＊pasta_volume_music` | 曲の音量（0〜100。[`！音量`](block-structure.md#pasta-が意味を知るト書き) で変わる） | `100` |
 | `＄＊pasta_volume_effect` | 効果音の音量（0〜100） | `100` |
 | `＄＊pasta_volume_voice` | 声の音量（0〜100） | `100` |
+| `＄＊pasta_read` | 演劇の既読の位置の表（[既読](call-jump.md#クリック待ちモード既読スキップモード)） | なし |
 | `＄＊pasta_baseware_name` | ベースウェアの名前（`basewareversion` の Reference1。届くたびに入る） | なし |
 | `＄＊pasta_baseware_version` | ベースウェアの版（`basewareversion` の Reference0。届くたびに入る） | なし |
 | `＄＊デバッグ` | デバッグの有効・無効。真偽値（[保存変数による有効化](https://ekicyou.github.io/pasta/debug/index.html#保存変数による有効化)） | なし |

@@ -49,6 +49,7 @@ pub enum FindingKind {
     TranspileInvalidPriority,
     TranspileInvalidWeight,
     TranspileInvalidOrder,
+    TranspileInvalidPlayMode,
     TranspileWeightWithOrder,
     CueUnknownName,
     CueBadArgs,
@@ -58,6 +59,7 @@ pub enum FindingKind {
     GlobalSceneCollision,
     LocalSceneCollision,
     SceneShadowedByBuiltin,
+    SceneShadowsBuiltin,
     SceneShadowedByPriority,
     SceneOrderDuplicate,
     CondVarUnassigned,
@@ -83,6 +85,7 @@ impl FindingKind {
             | GlobalSceneCollision
             | LocalSceneCollision
             | SceneShadowedByBuiltin
+            | SceneShadowsBuiltin
             | SceneShadowedByPriority
             | CondVarUnassigned
             | CallTargetMissing
@@ -495,6 +498,10 @@ pub mod msg {
     pub fn transpile_invalid_order(key: &str, value: &str) -> String {
         format!("＆{key} の値は整数で書きます: {value}")
     }
+    /// `key` は書いた名前（再生モード・play_mode）、`value` は書いたままの値
+    pub fn transpile_invalid_play_mode(key: &str, value: &str) -> String {
+        format!("＆{key} の値は トーク・演劇・設定 のどれかで書きます: {value}")
+    }
     /// 受け継ぎと畳みの後の宣言の、書いた名前と書いたままの値
     pub fn transpile_weight_with_order(
         weight_key: &str,
@@ -552,6 +559,11 @@ pub mod msg {
     }
     pub fn scene_shadowed_by_builtin(name: &str) -> String {
         format!("シーン「{name}」は組み込みの飛び先と同じ名前のため、＞{name} では呼ばれません")
+    }
+    pub fn scene_shadows_builtin(name: &str, builtin: &str) -> String {
+        format!(
+            "シーン「{name}」は組み込みの飛び先「{builtin}」で始まるため、＞{builtin} で組み込みとシーンのどちらかが呼ばれません"
+        )
     }
     /// 塞いでいるのは、条件もフラグも無い優先 `priority` のシーン
     pub fn scene_shadowed_by_priority(

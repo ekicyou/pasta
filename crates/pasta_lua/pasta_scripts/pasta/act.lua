@@ -11,6 +11,7 @@ local STORE = require("pasta.store")
 local WORD = require("pasta.word")
 local FAILURE = require("pasta.failure")
 local PILLAR = require("pasta.pillar")
+local PLAY = require("pasta.play")
 
 -- ============================================================================
 -- グループ化ローカル関数
@@ -235,10 +236,12 @@ local function take_seam(self)
 end
 
 --- 行の頭の印（トランスパイラがアクション行と継続行の頭に出す）
---- 改行の設定によらず、次に積む台詞に継ぎ目を付ける
+--- 改行の設定によらず、次に積む台詞に継ぎ目を付ける。区切る act では、先に前のアクション行の 1 本を返して止まる
 --- @param self Act アクションオブジェクト
+--- @param continued boolean|nil 継続行なら true
 --- @return Act self メソッドチェーン用
-function ACT_IMPL.line(self)
+function ACT_IMPL.line(self, continued)
+    PLAY.line(self, continued)
     self._seam_next = true
     if self._line_buf ~= self.token then self._line_heads = {} end
     self._line_buf = self.token
@@ -689,9 +692,11 @@ end
 
 --- build()結果をyield
 --- 自動トークを止めている間に呼ばれたら、警告を 1 行出して再開してから区切る。
+--- 行ごとに区切る act（演劇と設定）では何もしない。
 --- @param self Act アクションオブジェクト
 --- @return Act self メソッドチェーン用
 function ACT_IMPL.yield(self)
+    if PLAY.stepping(self) then return self end
     if STORE.auto_talk_paused then
         -- ログはテストが差し替えるので呼んだ時点で引く
         require("@pasta_log").warn(
@@ -699,7 +704,7 @@ function ACT_IMPL.yield(self)
             .. "止めた区間の区切りには選択肢やイベントを使ってください。")
         GLOBAL.resume_auto_talk(self)
     end
-    local resumed = coroutine.yield(self:build())
+    local resumed = coroutine.yield(PLAY.build_yield(self))
     -- 続きの get_property の期限は、再開した要求から数える（引数なしの再開では控えを変えない）
     if type(resumed) == "table" then
         self._resume_req = resumed.req

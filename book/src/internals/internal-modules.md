@@ -92,7 +92,7 @@ ACT は、シーン関数が第 1 引数で受け取るオブジェクトであ�
 
 `SHIORI_ACT.new(actors, req)` は `ACT.new(actors)` で作った表に、`_spot_newlines`・`_choice_newlines`・`_after_choice_newlines`・`_line_newlines`（`pasta.config` から読む `[ghost]` の `spot_newlines`・`choice_newlines`・`after_choice_newlines`・`line_newlines`。既定は 1.5・1.5・1.0・0.0）と `req`（SHIORI のリクエストの表）を足し、メタテーブルを `SHIORI_ACT_IMPL` に付け替える。`act.req` のフィールドは [act.req](../lua/shiori-events.md#actreq) が正である。
 
-`ACT.new` が作らず、後から付くフィールドが 2 つある。`cue_marks` は `act:cue` が `！時間で次へ` の印を残すときに作り、SHIORI 用の `build` が読んで `nil` に戻す。`cue_instant` はランタイムのモジュールが書かないフィールドで、`false` なら SHIORI 用の `build` が瞬間の命令を出さない（[ト書きの出力](talk-output.md#ト書きの出力)）。
+`ACT.new` が作らず、後から付くフィールドが 2 つある。`cue_marks` は `act:cue` が `！クリック待ち` の印を残すときに作り、SHIORI 用の `build` が読んで `nil` に戻す。`cue_instant` はランタイムのモジュールが書かないフィールドで、`false` なら SHIORI 用の `build` が瞬間の命令を出さない（[ト書きの出力](talk-output.md#ト書きの出力)）。
 
 シーンのコルーチンに渡った ACT は、そのコルーチンが終わるまで使われ続ける（[再開のループ](execution-model.md#再開のループresume_until_valid)）。Call で呼んだ先のシーン関数も同じ ACT を受け取るため、`var` と `token` は呼び出しの連鎖の全体で共有される。
 
@@ -243,6 +243,7 @@ ACT の `word`・`expr_fn`・`expr_fn_var`・`find_scene`・`call`・`call_resto
 - `FAILURE.fn_succeeded(act, ...)` は、関数の参照が成功して呼んだ関数が戻った後に「報告済み」の印を偽にし、残りの引数をそのまま返す（`pasta.act`・`pasta.actor` の関数の呼び出しが使う）。act はメソッドを呼ぶだけで、`require` はしない。
 - `FAILURE.raise(record)` は、記録の表にメタ表を付けて `error` で投げる（戻らない）。止まるエラーのうち「条件に合うシーンが無い」（`FAILURE.LABEL.SCENE_UNMET`）がこれを使う（`act:call` と `CHOICE_ROUTE.route`）。`FAILURE.is_raised(v)` はその値かを見分け、`STOP.response` は記録の種類と対象を表記に、止まった場所を説明に使う。`tostring` は表記の中身（`種類：対象`）になる。
 - `act:cue` の失敗は、種類 `FAILURE.LABEL.BAD_CUE_ARGS`（ト書きの引数が合わない）を `pasta.cue` が、`FAILURE.LABEL.CUE_NO_SPOT`（対象のアクターが割り当てに無い）を `pasta.shiori.cue_render` が報告する。
+- 組み込みの呼び出しの使い方の誤り（`FAILURE.LABEL.MISUSE`）は、`pasta.shiori.event.play` の `GLOBAL.stage_resume`・`GLOBAL.click_wait_mode`・`GLOBAL.read_skip_mode` が報告する。
 - `FAILURE.enabled()` は報告のたびに `pasta.config` の `get("logging", "balloon_warning", true)` を読み、真偽値でなければ `true` を返す。`@pasta_log` と `pasta.config` は報告の時点で `require` するため、`pasta.failure` は読み込みの時点では他のモジュールを `require` しない。そのため `pasta.act`・`pasta.actor`・`pasta.word`・`pasta.shiori.sakura_builder` のどれから `require` しても循環は生じない。
 - 状態は弱参照の表 3 つで持ち、永続化しない。`RUNNING`（スレッド → 実行中の act。`init_scene` が `FAILURE.bind` で書き、`ACT.num`・`ACT.str` が `FAILURE.running_act` で引く）、`FN_FAILED`（act → 直前の関数の参照が報告済みか。`set_fn_failed`・`take_fn_failed`）、`UNREGISTERED`（アクターの表 → 未登録の印。`mark_unregistered_actor`・`is_unregistered_actor`。`sakura_builder` の `emit_actor_switch` が、印のあるアクターでは立ち位置の警告を出さないために読む）である。
 
@@ -392,7 +393,7 @@ STORE.scenes = {
 
 戻り値は、見つかれば関数（`co_exec_exact` はコルーチン）1 つである。見つからないか、引いた値が関数でなければ、`nil` と見つからなかった側（`"global"` か `"local"`）の 2 値を返す。`local_name` が `nil` のときは常に `"global"` である。`local_name` を渡したときは、グローバルシーンが無ければ `"global"`、グローバルシーンはあるがローカルシーンが無いか関数でなければ `"local"` である。
 
-つつき・撫での既定ハンドラ（`pasta.shiori.event.mouse`）は、`local_name` を渡さずにショートカットの 1〜8 段の名前を探す（[つつき・撫でのショートカット](../lua/shiori-events.md#つつき撫でのショートカット)）。`OnPastaScene` の既定ハンドラ（`pasta.shiori.event.scene_play`）は、Reference0 と Reference1（空の文字列なら `nil`）を渡し、戻り値の 2 つ目で失敗の表記を選ぶ（[OnPastaScene](../lua/shiori-events.md#onpastascene名前でシーンを再生)）。おすすめメニューの `run_menu` は、`local_name` を渡さずに `get_exact` で関数だけを引く。
+つつき・撫での既定ハンドラ（`pasta.shiori.event.mouse`）は、`SCENE.co_exec_event_exact(act, name)` でショートカットの 1〜8 段の名前を探す。トークの走り方では `co_exec_exact(name)` と同じで、1 行ずつの走り方では今のシーンのローカルを先に探し、走り方で絞る（[つつき・撫でのショートカット](../lua/shiori-events.md#つつき撫でのショートカット)）。`OnPastaScene` の既定ハンドラ（`pasta.shiori.event.scene_play`）は、Reference0 と Reference1（空の文字列なら `nil`）を渡し、戻り値の 2 つ目で失敗の表記を選ぶ（[OnPastaScene](../lua/shiori-events.md#onpastascene名前でシーンを再生)）。おすすめメニューの `run_menu` は、`local_name` を渡さずに `get_exact` で関数だけを引く。
 
 ### co_exec_registered
 
