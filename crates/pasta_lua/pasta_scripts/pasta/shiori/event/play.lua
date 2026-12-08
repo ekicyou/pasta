@@ -5,6 +5,7 @@
 --- PLAY_EVENT.advance: どのシーンも拾わなかった左クリックと Enter・スペースで、クリック待ちを進める。
 --- PLAY_EVENT.observe: 入力のイベントで既読スキップモードを切にし、選択肢のイベントで選択肢の待ちを消す。
 --- GLOBAL.stage_resume（演劇再開）: 設定から、演劇中断で取っておいた演劇の待っていた 1 本へ戻す。
+--- GLOBAL.click_wait_mode（クリック待ちモード）・GLOBAL.read_skip_mode（既読スキップモード）: モードを変える呼び出し。
 --- ゴーストが先に REG.OnPlayNext を登録していれば上書きしない。
 
 local REG = require("pasta.shiori.event.register")
@@ -143,6 +144,49 @@ function GLOBAL.stage_resume(act)
 end
 
 GLOBAL["演劇再開"] = GLOBAL.stage_resume
+
+local function misuse(act, subject, detail)
+    local FAILURE = require("pasta.failure")
+    return FAILURE.report(act, {
+        label = FAILURE.LABEL.MISUSE,
+        subject = subject,
+        detail = detail,
+        warning = "GLOBAL." .. subject .. " - " .. detail,
+    })
+end
+
+--- クリック待ちモード: "オート"（2 つ目にミリ秒。省くと覚えている時間）か "クリック"。誤りは使い方の誤りでモードを変えない
+---@param act ShioriAct
+---@param value string
+---@param ms number|string|nil
+function GLOBAL.click_wait_mode(act, value, ms)
+    local save = require("pasta.save")
+    if value == "オート" then
+        local time = ms == nil and tonumber(save["クリック待ち時間"]) or tonumber(ms)
+        if time == nil or time <= 0 then
+            return misuse(act, "＞クリック待ちモード", ms == nil and "オートの時間が無い" or "オートの時間はミリ秒の正の数")
+        end
+        save["クリック待ちモード"], save["クリック待ち時間"] = "オート", time
+    elseif value == "クリック" and ms == nil then
+        save["クリック待ちモード"] = "クリック"
+    else
+        return misuse(act, "＞クリック待ちモード", "値は オート か クリック")
+    end
+end
+
+GLOBAL["クリック待ちモード"] = GLOBAL.click_wait_mode
+
+--- 既読スキップモード: "入" か "切"。誤りは使い方の誤りでモードを変えない
+---@param act ShioriAct
+---@param value string
+function GLOBAL.read_skip_mode(act, value)
+    if value ~= "入" and value ~= "切" then
+        return misuse(act, "＞既読スキップモード", "値は 入 か 切")
+    end
+    require("pasta.save")["既読スキップモード"] = value
+end
+
+GLOBAL["既読スキップモード"] = GLOBAL.read_skip_mode
 
 ---OnPlayNext デフォルトハンドラ
 ---@param act ShioriAct

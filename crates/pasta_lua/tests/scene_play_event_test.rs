@@ -542,7 +542,12 @@ obfuscate = true
         Some("まさお"),
         "{text}"
     );
-    assert_eq!(doc.len(), 2, "only the save variables: {text}");
+    assert_eq!(
+        doc.get("クリック待ちモード").and_then(|v| v.as_str()),
+        Some("クリック"),
+        "{text}"
+    );
+    assert_eq!(doc.len(), 3, "only the save variables: {text}");
 
     // 2 回目はそのときの値で置き換わる
     runtime.exec(r#"require("pasta.save").好感度 = 4"#).unwrap();

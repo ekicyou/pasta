@@ -657,6 +657,22 @@ describe("待っている 1 本の出し直し", function()
         end)
     end)
 
+    test("演劇のクリック待ちの出し直しは未読扱いで、確定で既読スキップモードを切にする", function()
+        with_env(function()
+            local SAVE = require("pasta.save")
+            local saved = SAVE["既読スキップモード"]
+            local ok, err = pcall(function()
+                two_lines()
+                request("OnPevStart")
+                SAVE["既読スキップモード"] = "入"
+                expect(wait_id(second("")) ~= nil):toBe(true)
+                expect(SAVE["既読スキップモード"]):toBe("切")
+            end)
+            SAVE["既読スキップモード"] = saved
+            if not ok then error(err, 0) end
+        end)
+    end)
+
     test("選択肢待ちの出し直しは、同じ選択肢を付け、選択肢の待ちを置き直す", function()
         with_env(function()
             scene("OnPevStart", "演劇", function(act)
@@ -961,5 +977,150 @@ describe("設定の走り方・演劇中断・演劇再開", function()
             SAVE.pasta_read = nil
             if not ok then error(err, 0) end
         end)
+    end)
+end)
+
+describe("クリック待ちモードと既読スキップモードの呼び出し", function()
+    local SAVE = require("pasta.save")
+
+    local KEYS = { "クリック待ちモード", "クリック待ち時間", "既読スキップモード" }
+
+    local function clean(fn)
+        local saved = {}
+        for _, k in ipairs(KEYS) do saved[k], SAVE[k] = SAVE[k], nil end
+        local ok, err = pcall(fn)
+        for _, k in ipairs(KEYS) do SAVE[k] = saved[k] end
+        if not ok then error(err, 0) end
+    end
+
+    local calls = 0
+    local function call(name, ...)
+        local args = { n = select("#", ...), ... }
+        calls = calls + 1
+        local id = "OnPevCfg" .. calls
+        scene(id, nil, function(act)
+            act:call_restore(nil, name, nil, table.unpack(args, 1, args.n))
+            say(act, "さくら", "後。")
+        end)
+        return request(id)
+    end
+
+    test("日本語名と英名が同じ関数", function()
+        local GLOBAL = require("pasta.global")
+        expect(GLOBAL["クリック待ちモード"]):toBe(GLOBAL.click_wait_mode)
+        expect(GLOBAL["既読スキップモード"]):toBe(GLOBAL.read_skip_mode)
+    end)
+
+    test("オートと時間を覚え、次の演劇の 1 本が時間付きの形になる", function()
+        clean(function()
+            with_env(function()
+                local res = call("クリック待ちモード", "オート", 3000)
+                expect(has(res, "使い方の誤り")):toBe(false)
+                expect(SAVE["クリック待ちモード"]):toBe("オート")
+                expect(SAVE["クリック待ち時間"]):toBe(3000)
+                scene("OnPevStart", "演劇", function(act)
+                    say(act, "さくら", "一行目。")
+                    say(act, "さくら", "二行目。")
+                end)
+                expect(has(request("OnPevStart"), "timerraise,3000,1,OnPlayNext,")):toBe(true)
+            end)
+        end)
+    end)
+
+    test("クリックに戻すと時間付きの形にならない。時間は覚えたまま", function()
+        clean(function()
+            with_env(function()
+                call("クリック待ちモード", "オート", 3000)
+                call("click_wait_mode", "クリック")
+                expect(SAVE["クリック待ちモード"]):toBe("クリック")
+                expect(SAVE["クリック待ち時間"]):toBe(3000)
+                scene("OnPevStart", "演劇", function(act)
+                    say(act, "さくら", "一行目。")
+                    say(act, "さくら", "二行目。")
+                end)
+                expect(has(request("OnPevStart"), "timerraise")):toBe(false)
+            end)
+        end)
+    end)
+
+    test("時間を省くと覚えた時間を使う。覚えた時間が無ければ使い方の誤りでモードは変わらない", function()
+        clean(function()
+            with_env(function()
+                local res = call("クリック待ちモード", "オート")
+                expect(has(res, "【使い方の誤り：＞クリック待ちモード")):toBe(true)
+                expect(has(res, "後。")):toBe(true)
+                expect(SAVE["クリック待ちモード"]):toBeNil()
+                SAVE["クリック待ち時間"] = 1500
+                call("クリック待ちモード", "オート")
+                expect(SAVE["クリック待ちモード"]):toBe("オート")
+                expect(SAVE["クリック待ち時間"]):toBe(1500)
+            end)
+        end)
+    end)
+
+    test("値の誤りと時間の誤りは使い方の誤りで、何も変えない", function()
+        clean(function()
+            with_env(function()
+                SAVE["クリック待ちモード"], SAVE["クリック待ち時間"] = "クリック", 2000
+                for _, args in ipairs({
+                    { "ふつう" }, { "オート", 0 }, { "オート", -5 }, { "オート", "あ" }, { "クリック", 100 }, {},
+                }) do
+                    local res = call("クリック待ちモード", table.unpack(args))
+                    expect(has(res, "【使い方の誤り：＞クリック待ちモード")):toBe(true)
+                    expect(SAVE["クリック待ちモード"]):toBe("クリック")
+                    expect(SAVE["クリック待ち時間"]):toBe(2000)
+                end
+            end)
+        end)
+    end)
+
+    test("既読スキップモードは 入 と 切 だけ。誤りは使い方の誤りで変えない", function()
+        clean(function()
+            with_env(function()
+                call("既読スキップモード", "入")
+                expect(SAVE["既読スキップモード"]):toBe("入")
+                local res = call("read_skip_mode", "たぶん")
+                expect(has(res, "【使い方の誤り：＞既読スキップモード")):toBe(true)
+                expect(SAVE["既読スキップモード"]):toBe("入")
+                call("read_skip_mode", "切")
+                expect(SAVE["既読スキップモード"]):toBe("切")
+            end)
+        end)
+    end)
+
+    test("再起動（save の読み込み）で既読スキップモードは消え、クリック待ちモードと時間は残る", function()
+        local persistence = package.loaded["@pasta_persistence"]
+        local loaded_save = package.loaded["pasta.save"]
+        package.loaded["@pasta_persistence"] = {
+            load = function()
+                return { ["既読スキップモード"] = "入", ["クリック待ちモード"] = "オート", ["クリック待ち時間"] = 2500 }
+            end,
+        }
+        package.loaded["pasta.save"] = nil
+        local ok, err = pcall(function()
+            local reloaded = require("pasta.save")
+            expect(reloaded["既読スキップモード"]):toBeNil()
+            expect(reloaded["クリック待ちモード"]):toBe("オート")
+            expect(reloaded["クリック待ち時間"]):toBe(2500)
+        end)
+        package.loaded["@pasta_persistence"] = persistence
+        package.loaded["pasta.save"] = loaded_save
+        if not ok then error(err, 0) end
+    end)
+
+    test("保存に無ければ、読み込みでクリック待ちモードはクリックになる", function()
+        local persistence = package.loaded["@pasta_persistence"]
+        local loaded_save = package.loaded["pasta.save"]
+        package.loaded["@pasta_persistence"] = { load = function() return {} end }
+        package.loaded["pasta.save"] = nil
+        local ok, err = pcall(function()
+            local reloaded = require("pasta.save")
+            expect(reloaded["クリック待ちモード"]):toBe("クリック")
+            expect(reloaded["クリック待ち時間"]):toBeNil()
+            expect(reloaded["既読スキップモード"]):toBeNil()
+        end)
+        package.loaded["@pasta_persistence"] = persistence
+        package.loaded["pasta.save"] = loaded_save
+        if not ok then error(err, 0) end
     end)
 end)
