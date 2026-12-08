@@ -235,3 +235,94 @@ brief の約束（`act.lua`・`sakura_builder.lua` は入口だけ）は、ど�
 - 触るファイルは brief の一覧に、`crates/pasta_lua/src/search/context.rs`・`crates/pasta_lua/src/search/scene_cond.rs`（候補の絞り）、`shiori/event/boot.lua`・`sys_resume.lua`・`choice_timeout.lua`・`choice_select.lua`・`recommend.lua`（探し方の付け替え。各 1 行）、`pasta/scene.lua` の `SCENE.wrap`（シーンの終わりの残り）を足す。
 - 先に置くテスト: トークの走り方の出力の特性化（2.1）。`＆再生モード` を書かない辞書で、今の結合テストが全部同じに通ること（2.3）。
 - 次は `/kiro-design novel-talk-flow`（要件の承認の後）。
+
+## 10. 設計の調査（2026-12-08・設計フェーズ）
+
+- 種類: 拡張（今のイベントの流れ・柱・ト書きの上に足す）。調べ方は軽い方（`design-discovery-light`）。新しい依存は無いので、外の調べ物はしない。
+- 読んだ物: `pasta/pillar.lua`（全部）、`pasta/cue.lua`（`push`・`on_push`・`on_built`・`push_actor_state`）、`pasta/act.lua`（`line`・`talk`・`choice`・`build`・`yield`・`call`・`restore_scene`・`find_act_handler`・`group_by_actor`・`merge_consecutive_talks`）、`pasta/scene.lua`（`search`・`wrap`・`co_exec`・`co_exec_exact`）、`pasta/store.lua`、`pasta/choice_route.lua`・`choice_timeout.lua`、`pasta/failure.lua` の種類の表、`pasta/shiori/act.lua`（`build`・`get_property`）、`shiori/entry.lua`、`shiori/event/init.lua`（全部）・`second_change.lua`・`virtual_dispatcher.lua`（門・`restart_timers`・`wake_talk`）・`mouse.lua`・`choice_select.lua`・`choice_timeout.lua`・`boot.lua`、`search/context.rs`（`search_scene_by`・Lua の口）・`scene_cond.rs` の `cond_predicate`、`pasta_core` の `scene_types.rs`（`last_decl`）、`code_gen/scope_gen.rs`（項目の生成・`generate_cue`・`append_set_scene_attrs`）・`element_gen.rs`（`generate_line_marker`・`generate_action`）、`sakura_script/mod.rs`（`talk_to_script` の引数）、`pasta_check` の `transpile_rules.rs`・`builtins.rs`、`book/src/reference/baseware-contract.md` の出し分けの表、`book/src/grammar/block-structure.md` の柱の節。
+- 使ったスキルの決まり: `kiro-spec-design` の `design-principles`・`design-discovery-light`・`design-synthesis`・`design-review-gate`。
+
+### 10.1 調べて分かったこと（設計を決めた物）
+
+1. **ト書きの行は、生成で `act:cue(…)` 1 行になる**（`scope_gen.rs` の `generate_cue`）。台詞の中にト書きは入らない（文法でト書きは行の単位）。だから、1 本の終わりは「最後の中身のトークン」の後ろで決まる。中身のトークンは `talk`・`sakura_script`・アクター付きの `raw_script`・`choice`・`choice_timeout`・`surface`・`wait`・`newline`・`clear`。ト書き（`cue`）・`spot`・`clear_spot` と、着いた時の柱（組み立ての時に差し込む）は、次の 1 本の頭に入る。
+2. **区切りは「次のアクション行の頭」で遅れて決めれば足りる。** 継続行の前にト書きを挟んでも（3.4）、継続行のトークンが後ろに来るので、最後の中身は継続行になり、間のト書きは前の 1 本に入る。行の頭ごとの知らせが要るのは、アクション行と継続行を分けるためだけである（生成の `act:line(true)`）。ト書きの受け手（`CUE.on_push`）にも `act:call` にも、入口は要らない。
+3. **柱の差し込みは、列の表の同じさで位置を見る**（`PILLAR.settle` の `split_ready`。表が違う着地は位置 1 へ入る）。列を 2 つに切って前だけを組み立てると、後ろの着地が前へ入ってしまう。切る時に、後ろの着地を `act._pillar` から外し、組み立ての後で後ろの列に結び直す関数を `pillar.lua` に 1 つ足す（`PILLAR.cut`・`PILLAR.rejoin`）。
+4. **`！時間で次へ` は、トークンを積まず `act.cue_marks.next_ms` に値だけを残す**（`cue.lua` 259〜263 行）。切った時にどちらの 1 本の印かが分からないので、印に積んだ位置を 1 つ足す（`cue.lua` 1 行）。
+5. **着いた時の知らせは、受け手が在れば台詞の無い着地にも来る**（`PILLAR.arrive` 201 行は、柱も受け手も無い時だけ黙る）。仮は `init_scene`（深さ 0）の中で同期に来るので、区切りの判定に使う走り方を、その場で act に置ける。確定・取り消しは要求の出口で来る。
+6. **控えて出口で確定する型が 3 つ在る**（`CUE_STATE.stage`／`commit_returned`、`PILLAR.stage`／`commit_returned`、`CHOICE_TIMEOUT.stage`／`commit_returned`）。待っている 1 本も同じ型にすれば、暫定設計の検証の重大 1（組み立ての中で書き換わる）が起きない。
+7. **イベントの名前でシーンを選ぶ口は `SCENE.co_exec` 1 つに集まっている**（`no_entry`・`boot`・`sys_resume`・`choice_timeout` の受け皿・`choice_select` の明示のシーン・`mouse` の 9 段目・`virtual_dispatcher`・`recommend` の項目の無い時）。完全一致の `SCENE.co_exec_exact` は、近道（`mouse.lua`）と中断（`event/init.lua`）と、外に置く道（おすすめの項目・開発の操作）が共有する。
+8. **Rust の述語はシーンの属性を見られる**（`cond_predicate` は `SceneInfo.attributes` を見る。グローバルはファイル属性を受け継ぐ。ローカルは受け継がない）。宣言の後勝ちの読み方は `scene_types.rs` の `last_decl` が在る。絞りはグローバルの検索だけに掛ければよい（7.2 のローカルは絞らない）。
+9. **`talk_to_script` は、自動の待ち（句読点・行末）を止める引数を持たない**（4 つの引数）。高速再生と出し直し（13.2・9.3）のために、5 つ目の省ける引数を足す。
+10. **`get_property` は列を一時の表に替えて、取り出しのタグだけを組み立てて止まる**（`shiori/act.lua` 333 行〜）。区切りの状態を列の表に結べば、この止まり方と混ざらない（6 章の 2 の答え）。
+11. **組み立ての最後は必ず `\e`**（`sakura_builder.lua`）。枠の末尾は `\e` の手前へ文字列で差し込めば足り、`sakura_builder.lua` に頭と末尾の口を作らなくてよい（入口は待ちを止める旨を渡す数行だけ）。
+12. **`ACT_IMPL.build` は元のトークンの表を書き換えない**（まとめは写しを作る）。出し直しに使う素のトークンは、表の並びを写すだけでよい。
+
+### 10.2 6 章の「調べる物」への答え
+
+| 番号 | 答え |
+| ---- | ---- |
+| 1 | 取り決めの表のとおり、高速再生は `\_q` に加えて自動の待ちを出さない。`talk_to_script` に 5 つ目の引数を足す |
+| 2 | 混ざらない。区切りの状態は列の表に結ぶ。`get_property` の 1 本は枠を付けない（区切りの印が無いため） |
+| 3 | 早回しは組み立てて捨て、止まらずに先へ走る（yield しない）。`resume_until_valid` の上限には当たらない |
+| 4 | 出し直しは新しい act（か一時の列）で、外見の全部書き＋控えた素のトークンを組み直す。柱は差し込まれない（素のトークンに柱は無い）。残る命令は同じ値なら打たれない。瞬間の命令は `cue_instant` で止める。選択肢の時間切れの記憶は、出し直しの 1 本でもう一度控えられる（同じ飛び先なので害が無い。SSP の時間切れの数えは、出し直しから数え直す） |
+| 5 | 行ごとの集合（書いた名前 → 行の番号の文字列 → true）。1 万行で 1 万項目。TOML の書き出しは読み込みと終了の時だけなので、重さは問題にならない見込み |
+| 6 | SHIORI の再読み込みは実行環境を作り直すので、状態は消えてトークで始まる（15.2 と同じ） |
+| 7 | 合う。仮の知らせの時は、`EVENT.drive` がまだ続きを置き換えていない。物語の続き・待っている 1 本・外見の写しを仮で控え、確定で持ち、取り消しで捨てる |
+
+### 10.3 案の比べ（決めた物）
+
+| 論点 | 採った案 | 採らなかった案と理由 |
+| ---- | -------- | -------------------- |
+| 区切りの止まり方（8.2 の 6） | 次のアクション行の頭で、前の 1 本を「最後の中身のトークン」まで切って組み、yield する。継続行は生成の `act:line(true)` で見分ける | ト書きの頭・`＞` の頭で区切る（暫定設計）: 継続行の前のト書き（3.4）で継続行が次へ落ちる。`act:call`・`CUE.on_push` に入口が増える |
+| 枠を付ける所（8.2 の 7） | `SHIORI_ACT_IMPL.build` の入口 2 か所（開く・閉じる）から、新しいモジュールを呼ぶ。末尾は `\e` の手前へ文字列で入れる | `CUE.on_built` の受け手だけ: 割り込みの差し替え・待ちを止める旨・台詞の印を組み立ての前に決められない。`sakura_builder.lua` に頭と末尾: 入口の約束より多い |
+| 絞りの口（8.2 の 8） | `SEARCH:search_scene` に 6 つ目の真偽 `staged` を足し、グローバルの検索でだけ「`＆再生モード` が演劇か設定」の述語を条件に重ねる | `how` を増やす: 比べ方と候補の絞りは別の話。Lua で選び直す: 順番と重みが崩れる |
+| 出し直し（8.2 の 9） | 区切りの時に素のトークン（待たない印を縮めた物）を待っている 1 本と一緒に控え、外見の全部書きを前に足して組み直す | 文字列を加工する: 瞬間の命令と自動の待ちを文字列から抜けない |
+| 設定の控え（8.2 の 10） | 仮の知らせで、物語の続き・待っている 1 本・外見の写し・走り方を控え、確定で持つ | 確定で控える: `EVENT.drive` が続きを置き換えた後になる |
+| 区切る act の印（8.2 の 11） | `EVENT.drive` が再開する act と、中断の act に印を付ける | コルーチンの中かで見る: おすすめメニューの走りも区切ってしまう |
+| 待たない印（8.2 の 12） | 区切りの時に素のトークンの字を見る。SSP の形では印を消す。高速再生と出し直しでは、印から単語の終わり（そのトークンの終わり）までを、中の最後の `\s[…]` に縮める | `act:talk` で読む（暫定設計）: `act.lua` に入口が増える。まとめた後: 単語の終わりが分からない |
+| 待ちを止める口（8.2 の 13） | `talk_to_script` の 5 つ目の引数 `{ no_wait = true }` と、`BUILDER.build` の設定 `no_wait` を通す数行 | アクターの表を差し替えて待ちを 0 にする: 0 の扱いが Rust の中に頼る |
+| 割り込みの印（8.2 の 14） | `run_interrupt_scene` が、まとめたトークンと一緒に中断の act の `cue_marks` と素のトークンを返し、`SHIORI_ACT_IMPL.build` が差し替えの時に印も差し替える | 中断の印を足し合わせる: 12.7 は差し替えられた側の印を捨てる |
+| ID（8.2 の 15） | `STORE.play.seq` を 1 足した十進の文字列。読み込みで 0 に戻る（1 回の起動の中で重ならない） | 起動ごとの頭を付ける: 4.7 は起動の中だけを求める |
+| 高速再生を切る所（8.2 の 16） | `EVENT.fire` の頭（`BASEWARE.observe` の隣）で要求を見せる | 各ハンドラ: 鎖の新しいハンドラが先に拾うと届かない |
+| 早回しの道（8.2 の 17） | 区切りで後の spec に聞き、早回しなら組み立てて捨て、行の番号だけ進めて yield しない | nil を yield: 上限 10000 回に当たりうる |
+| 組み込みの名前（8.2 の 18） | `GLOBAL` に 3 組（日本語と英字）。act のメソッドは足さない（`ACT_METHODS` は変わらない） | — |
+
+### 10.4 まとめ方の 3 つの見方（design-synthesis）
+
+- **一般化**: 区切りは 1 つの仕組み（次のアクション行の頭で、前の 1 本を切る）で、シーンの終わり・`＞演劇再開` の頭・早回しも同じ関数を通す。1 本の形も 1 つの「枠」（種類 click・choice・none と、形 normal・fast・again・return）で表し、SSP の形と後の spec の差し替えは同じ口を通る。イベントの名前で選ぶ道は `SCENE.co_exec`（と近道・中断の完全一致の 1 つ）に集め、走り方の決まりはその中の 1 か所に置く。
+- **作るか使うか**: 止まり方はチェイントーク（コルーチン・`STORE.co_scene`・`EVENT.drive`）を使う。着いた時の判定は柱の知らせを使う。確定は「控えて出口で確定」の型を使う。外見の全部書きは `CUE.push_actor_state`、外見の写しは `CUE.snapshot_actor`・`restore_actor` を使う。選択肢の振り分けは `CHOICE_ROUTE.route` を呼ぶだけ。新しい依存は無い。
+- **削った物**: `act:talk`・`act:choice`・`act:call` への入口（区切りの終わりを遅れて決めるので要らない）。`sakura_builder.lua` の頭と末尾の口（文字列で足りる）。`＄演劇` の転記（取り下げ済み）。areka の形の分岐（後の spec の差し替えの口に任せる）。
+
+### 10.5 規模の見積もり（設計の後）
+
+| まとまり | 数 |
+| -------- | -- |
+| トークの出力の特性化（先に置く） | 1 |
+| `pasta_core` の再生モードの名前と値・読み込みの誤り | 1 |
+| `pasta_check`（誤りの種類・組み込みの名前・一致テスト） | 1 |
+| 生成の継続行の印 `act:line(true)` | 1 |
+| Rust の検索の絞り（`staged`） | 1 |
+| `talk_to_script` の待ちを止める引数と組み立ての数行 | 1 |
+| 状態・走り方・着いた時の知らせと確定（`pasta/play.lua` の前半・`store.lua`） | 1 |
+| 区切り（行の頭・シーンの終わり・`PILLAR.cut`・印の持ち越し・`act:yield`・区切る act の印・割り込みの印） | 2 |
+| 枠（種類・ID・SSP の末尾・時間・設定の頭・待たない印・差し替えの口・頭の口・控えと確定・台詞の印） | 2 |
+| 続きのイベント・進める・入力で高速再生を切る・選択肢の待ちを消す・走りの失敗・時報と雑談の門 | 1 |
+| イベントの探し方（`SCENE.co_exec` の枝・近道と中断・`SCENE.search` の口） | 1 |
+| 出し直し | 1 |
+| 設定のモードと `＞演劇再開` | 1 |
+| オートと時間で次へ（組み込みの呼び出し） | 1 |
+| 高速再生と既読（組み込みの呼び出し・形・印） | 1 |
+| 端から端の結合テスト | 1 |
+| マニュアルとスキル references | 1 |
+| 合計 | 19 |
+
+上限の 20 に収まる。超えた時に切る物（brief のとおり、オート・高速再生・既読の 2）は、今は切らない。
+
+### 10.6 設計の決めごと（design.md の決定の写し）
+
+- 区切りは遅れて決める（10.3）。止まり方はチェイントークのまま。
+- 走り方の値は仮の知らせで act に置き、区切りと枠はその値で決める。残る状態（`STORE.play`）は要求の出口でだけ変わる。
+- 待っている 1 本を消すのは、それを使った受け口（`OnPlayNext`・進める・選択肢の選びと時間切れ・走りの失敗）だけで、その場で消す。置くのは出口の確定だけである。
+- 演劇と設定の間、イベントの名前で選ぶのはシーンだけ（今のシーンのローカル → 絞ったグローバル）。Lua の `GLOBAL` の関数と act のメソッドは見ない（作者の Lua は `REG` で書く。7.12）。
+- `＞演劇再開` は、設定のシーンの待っていた 1 本を先に区切ってから、物語の 1 本を出し直しの形で返す。続きの置き換えは `EVENT.drive` の最後の 1 行で行う。
+- 物語の外見は、設定へ入る時の写し（`CUE.snapshot_actor`）を戻してから全部書く（11.9）。物語の柱は `PILLAR.apply` で打ち直す（brief「音は、物語の行の階層の柱を打つ」）。後者は開発者に確かめる（design.md の未決 1）。

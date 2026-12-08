@@ -1,16 +1,16 @@
 {
   "feature_name": "novel-talk-flow",
   "created_at": "2026-12-08T02:05:19Z",
-  "updated_at": "2026-12-08T02:07:40Z",
+  "updated_at": "2026-12-08T03:12:11Z",
   "language": "ja",
-  "phase": "requirements-generated",
+  "phase": "design-generated",
   "approvals": {
     "requirements": {
       "generated": true,
-      "approved": false
+      "approved": true
     },
     "design": {
-      "generated": false,
+      "generated": true,
       "approved": false
     },
     "tasks": {
