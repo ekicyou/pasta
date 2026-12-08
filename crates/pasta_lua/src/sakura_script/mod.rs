@@ -29,6 +29,9 @@
 //! -- 省くと最後の見える字が行末（直後に \_w[…] があれば作者の待ち）。
 //! -- 行末には script_wait_*_eol（アクター → [talk]）の値が入る。
 //! SAKURA.talk_to_script(CONFIG.actor.sakura, "雨？", nil, { { pos = 6 } })
+//!
+//! -- 5 つ目の引数は省ける設定の表。no_wait が真なら、句読点の後の待ちと行末の待ちを出さない。
+//! SAKURA.talk_to_script(CONFIG.actor.sakura, "雨？", nil, nil, { no_wait = true })
 //! ```
 //!
 //! アクターの `budoux` が空でない表のときだけ、`budoux_newlines`（改行の幅の倍率。
@@ -88,9 +91,9 @@ pub fn register(lua: &Lua, config: Option<&TalkConfig>) -> LuaResult<Table> {
 
     let state_clone = Arc::clone(&state);
     let talk_to_script = lua.create_function(
-        move |_lua, args: (Value, Option<String>, Option<Table>, Value)| {
-            let (actor, talk, column, line_ends) = args;
-            talk_to_script_impl(&state_clone, actor, talk, column, line_ends)
+        move |_lua, args: (Value, Option<String>, Option<Table>, Value, Option<Table>)| {
+            let (actor, talk, column, line_ends, opts) = args;
+            talk_to_script_impl(&state_clone, actor, talk, column, line_ends, opts)
         },
     )?;
 
@@ -114,6 +117,7 @@ fn talk_to_script_impl(
     talk: Option<String>,
     column: Option<Table>,
     line_ends: Value,
+    opts: Option<Table>,
 ) -> LuaResult<String> {
     // Return empty string for nil or empty input
     let talk = match talk {
@@ -121,15 +125,25 @@ fn talk_to_script_impl(
         _ => return Ok(String::new()),
     };
 
-    let wait_values = resolve_wait_values(&actor, &state.default_wait_values)?;
+    let mut wait_values = resolve_wait_values(&actor, &state.default_wait_values)?;
+    let no_wait = match &opts {
+        Some(t) => t.get::<bool>("no_wait")?,
+        None => false,
+    };
 
     let tokens = state.tokenizer.tokenize(&talk);
 
-    let line_ends = match &line_ends {
+    let mut line_ends = match &line_ends {
         Value::Nil => default_line_ends(&tokens),
         Value::Table(t) => read_line_ends(t, talk.len())?,
         _ => return Err(mlua::Error::external(LINE_ENDS_SHAPE_ERROR)),
     };
+    if no_wait {
+        wait_values.period = 0;
+        wait_values.comma = 0;
+        wait_values.strong = 0;
+        line_ends.clear();
+    }
 
     let result = wait_inserter::insert_waits(&tokens, &wait_values, &line_ends);
 
