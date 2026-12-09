@@ -432,8 +432,8 @@ local function default_parts(dressup, cat)
     return out
 end
 
---- 復旧対象カテゴリ（既定と記録の和集合。非空文字列のみ）をバイト昇順で返す
-local function dressup_categories(dressup, ac_binds)
+--- 復旧対象カテゴリ（既定と記録とスポット側の和集合。非空文字列のみ）をバイト昇順で返す
+local function dressup_categories(dressup, ac_binds, spot_binds)
     local seen, cats = {}, {}
     local function add(cat)
         if type(cat) == "string" and cat ~= "" and not seen[cat] then
@@ -447,6 +447,9 @@ local function dressup_categories(dressup, ac_binds)
         end
     end
     for cat in pairs(ac_binds) do
+        add(cat)
+    end
+    for cat in pairs(spot_binds or {}) do
         add(cat)
     end
     table.sort(cats)
@@ -562,6 +565,51 @@ function APPEARANCE.restore(state, actor, spot, tokens)
     local leading = leading_tags(tokens)
     -- サーフェス復旧が先、着せ替え復旧が後
     return restore_surface(state, actor, spot, leading) .. restore_dressup(state, actor, spot, leading)
+end
+
+--- 戻り先の並びに無く、スポットで付いている部品（名前昇順）。全脱衣の戻り先は全部外すので空、不明の戻り先は付いていないと言えないので空
+local function worn_only_now(spot_cat, rec, list)
+    if not spot_cat or rec == false or (list[1] and list[1].part == "") then
+        return {}
+    end
+    local listed = {}
+    for _, e in ipairs(list) do
+        listed[e.part] = true
+    end
+    local parts = {}
+    for q in pairs(spot_cat) do
+        if q ~= "" and not listed[q] and spot_effective(spot_cat, q) == 1 then
+            parts[#parts + 1] = q
+        end
+    end
+    table.sort(parts)
+    return parts
+end
+
+--- アクター 1 人の表情と着せ替えを全部書くタグ列（状態は変えない。組み立ての観測が進める）
+---@param state table AppearanceState（今の画面の記録）
+---@param actor table name・surface・dressup を読む
+---@param spot integer そのアクターを置くスポット
+---@param look table|nil 戻り先の記録（STORE.appearance.actors[name] の形。nil は既定）
+---@return string
+function APPEARANCE.write_all(state, actor, spot, look)
+    local ac = look and { binds = look.binds or {}, order = look.order }
+    local out = {}
+    local surface = (look and look.surface) or default_surface(actor)
+    if surface then
+        out[1] = "\\s[" .. surface .. "]"
+    end
+    local spot_binds = state.spots[spot] and state.spots[spot].binds or {}
+    for _, cat in ipairs(dressup_categories(actor.dressup, ac and ac.binds or {}, spot_binds)) do
+        local list = known_dressup(actor.dressup, ac, cat)
+        for _, e in ipairs(list) do
+            out[#out + 1] = "\\![bind-noevent," .. cat .. "," .. e.part .. "," .. e.value .. "]"
+        end
+        for _, part in ipairs(worn_only_now(spot_binds[cat], ac and ac.binds[cat], list)) do
+            out[#out + 1] = "\\![bind-noevent," .. cat .. "," .. part .. ",0]"
+        end
+    end
+    return table.concat(out)
 end
 
 return APPEARANCE
