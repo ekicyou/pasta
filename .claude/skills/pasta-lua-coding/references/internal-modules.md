@@ -89,6 +89,8 @@ ACT は、シーン関数が第 1 引数で受け取るオブジェクトであ�
 
 `ACT.new` が作らず、後から付くフィールドが 2 つある。`cue_marks` は `act:cue` が `！クリック待ち` の印を残すときに作り、SHIORI 用の `build` が読んで `nil` に戻す。`cue_instant` はランタイムのモジュールが書かないフィールドで、`false` なら SHIORI 用の `build` が瞬間の命令を出さない（[ト書きの出力](https://ekicyou.github.io/pasta/internals/talk-output.html#ト書きの出力)）。
 
+1 行ずつの走り方では、`pasta.play` と `pasta.checkpoint` が `_play_` で始まる欄と、控えの下書き（`_checkpoint`・`_checkpoint_arrival`・`_checkpoint_args`）・頭出しの印（`_play_seek`）を付ける（[区切りと枠](https://ekicyou.github.io/pasta/internals/talk-output.html#区切りと枠)・[控えと戻り方](https://ekicyou.github.io/pasta/internals/talk-output.html#控えと戻り方)）。
+
 シーンのコルーチンに渡った ACT は、そのコルーチンが終わるまで使われ続ける（[再開のループ](https://ekicyou.github.io/pasta/internals/execution-model.html#再開のループresume_until_valid)）。Call で呼んだ先のシーン関数も同じ ACT を受け取るため、`var` と `token` は呼び出しの連鎖の全体で共有される。
 
 ### メソッドとアクタープロキシの解決（__index）
@@ -116,7 +118,7 @@ act[key]（ACT のフィールドに無いとき）
 
 ### init_scene
 
-`ACT_IMPL.init_scene(self, scene, scene_name, local_scene_name, local_key, args, line_map)` は、シーン関数の実行を始めるときに ACT を初期化し、着いたシーンなら柱を控え、永続化データの表とローカル変数の表を返す。
+`ACT_IMPL.init_scene(self, scene, scene_name, local_scene_name, local_key, args, line_map)` は、シーン関数の実行を始めるときに ACT を初期化し、着いたシーンなら柱を仮置きし、永続化データの表とローカル変数の表を返す。
 
 ```lua
 --- @param scene SceneTable シーンテーブル（生成コードの SCENE）
@@ -144,7 +146,7 @@ end
 2. `self.current_scene = scene` とする。
 3. `scene_name`・`local_scene_name`・`line_map` を同名のフィールドに書く（省略した引数は `nil`）。
 4. `FAILURE.bind(self)` で、実行中のスレッドにこの ACT を対応させる（[失敗の報告](#失敗の報告pastafailure)）。
-5. `local_key` があり、`self._call_depth` が `0` か `nil` なら、`PILLAR.arrive(self, scene, scene_name, local_scene_name, local_key, args)` で着いたことを控える（[柱](https://ekicyou.github.io/pasta/internals/talk-output.html#柱)）。`local_key`・`args` はフィールドに控えない。
+5. `local_key` があり、`self._call_depth` が `0` か `nil` なら、`PILLAR.arrive(self, scene, scene_name, local_scene_name, local_key, args)` で柱を仮置きし、着いた時の知らせ（仮）を出す（[柱](https://ekicyou.github.io/pasta/internals/talk-output.html#柱)）。走り方（`PLAY.on_mode_arrive`）と控えの下書き（[控えと戻り方](https://ekicyou.github.io/pasta/internals/talk-output.html#控えと戻り方)）は、この知らせの受け手で決まる。`local_key`・`args` はフィールドに控えない。
 6. `self.save, self.var` を返す。新しい表は作らない。
 
 - トランスパイラは、すべてのシーン関数の先頭に `local save, var = act:init_scene(SCENE, 書いた名前 2 つ, 登録名, args, 行の対応)` を生成する（[init_scene の引数](https://ekicyou.github.io/pasta/internals/transpiler.html#init_scene-の引数)）。作者が Lua で書いたシーン関数のように引数を省いた呼び出しでは、3 つのフィールドは `nil` になり、着かない。
@@ -400,17 +402,17 @@ STORE.scenes = {
 
 ### 時間切れの飛び先の記憶（pasta.choice_timeout）
 
-`pasta.choice_timeout`（`CHOICE_TIMEOUT`）は、pasta が最後に返したさくらスクリプトの `！select` の飛び先を `STORE.choice_timeout` に覚える。組み立てで控え、`SHIORI.request` の出口で返した応答に入った物だけを確定する（`pasta.cue_state`・`pasta.pillar` と同じ型）。
+`pasta.choice_timeout`（`CHOICE_TIMEOUT`）は、pasta が最後に返したさくらスクリプトの `！select` の飛び先を `STORE.choice_timeout` に覚える。組み立てで仮置きし、`SHIORI.request` の出口で返した応答に入った物だけを確定する（`pasta.cue_state`・`pasta.pillar` と同じ型）。
 
-- `CHOICE_TIMEOUT.stage(script, tok)` は、`pasta.shiori.act` の `build` が、組み立てた 1 本と、そのトークン列の最後の `choice_timeout` トークン（`BUILDER.last_choice_timeout`。選択肢が無ければ `nil`）を控える。`nil` なら控えない。
-- `CHOICE_TIMEOUT.commit_returned(req, response)` は、控えを空にしてから次の表で確定する。
+- `CHOICE_TIMEOUT.stage(script, tok)` は、`pasta.shiori.act` の `build` が、組み立てた 1 本と、そのトークン列の最後の `choice_timeout` トークン（`BUILDER.last_choice_timeout`。選択肢が無ければ `nil`）を仮置きする。`nil` なら仮置きしない。
+- `CHOICE_TIMEOUT.commit_returned(req, response)` は、仮置きを空にしてから次の表で確定する。
 - `CHOICE_TIMEOUT.take()` は確定した値を返して消す。OnChoiceTimeout の既定ハンドラが呼ぶ。
 
 | 要求・応答 | 記憶 |
 | ---------- | ---- |
 | NOTIFY・ID が `On` で始まらない要求 | 変えない |
 | ID が `OnChoiceSelect`・`OnChoiceSelectEx` | 消す。続けて下の行を当てる |
-| ID が `On` で始まる要求の 200 | 応答に入った控え（`CUE_STATE.returned` で判定）の最後の 1 つの飛び先とグローバルシーン名に置き換える。入った控えが無いか、飛び先が無ければ消す |
+| ID が `On` で始まる要求の 200 | 応答に入った仮置き（`CUE_STATE.returned` で判定）の最後の 1 つの飛び先とグローバルシーン名に置き換える。入った仮置きが無いか、飛び先が無ければ消す |
 | 200 以外 | 変えない |
 
 ### DSL の Lua ブロックとの接続
@@ -440,6 +442,7 @@ return save
 
 - `load()` が呼ばれるのは、`pasta.save` が最初に `require` されたときの 1 回だけである。
 - `ACT.new` が ACT ごとに `require("pasta.save")` を `act.save` に入れるため、全 ACT と `init_scene` の戻り値 `save` は同じ表を指す。
+- スロットは、この表の予約の欄 `pasta_slots` に入る（[スロットの保存と読込](https://ekicyou.github.io/pasta/internals/shiori.html#スロットの保存と読込)）。
 - ランタイムの破棄時に保存されるのは `package.loaded["pasta.save"]` の表である。読み書きの時点と保存の処理は [永続化](https://ekicyou.github.io/pasta/internals/execution-model.html#永続化) で、`@pasta_persistence` の API と設定は [@pasta_persistence](pasta-persistence.md) で扱う。キーの命名規約とアクセスの方法は [スクリプト用ランタイム API](script-api.md) で扱う。
 
 ## finalize_scene

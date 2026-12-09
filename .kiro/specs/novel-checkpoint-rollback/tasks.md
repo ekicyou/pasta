@@ -227,7 +227,7 @@
   - _Dispatch: standard — 設計の流れを内部の章に書く_
   - _Requirements: 16.2, 16.8_
 
-- [ ] 7.4 スキル references を再生成する
+- [x] 7.4 スキル references を再生成する
   - 前提: `book/node_modules` が無ければ先に入れる（`book` で `npm ci`）
   - `gen-skill-refs.mjs` で `.claude/skills/pasta-ghost-authoring/references/`・`pasta-lua-coding/references/` を再生成し、`gen-skill-refs-test.mjs` が通る。書き込みを拒まれたら、入った分と残りを示して開発者の許可を求める
   - _Depends: 7.2, 7.3_
