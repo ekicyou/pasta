@@ -64,21 +64,27 @@ end
 -- 頭出しのコルーチンが止まる所で yield する印
 local SEEK_STOP = {}
 
+-- 着いたなら、続きのイベントで再開した要求を act に置いて先へ進む
 ---@param why RestoreFailure|nil 着いたなら nil
-local function seek_stop(why)
-    coroutine.yield(SEEK_STOP, why)
+local function seek_stop(act, why)
+    local resumed = coroutine.yield(SEEK_STOP, why)
+    if type(resumed) == "table" then act._resume_req = resumed.req end
 end
 
 local function seek_arrive(act, notice)
     local s = act._play_seek
     local cp = s.cp
     s.arrivals = (s.arrivals or 0) + 1
-    if s.arrivals > 1 then return seek_stop("line") end
+    if s.arrivals > 1 then return seek_stop(act, "line") end
     if notice.scene_name ~= cp.here.scene_name or notice.local_scene_name ~= cp.here.local_scene_name then
-        return seek_stop("scene")
+        return seek_stop(act, "scene")
     end
-    if act._play_mode ~= play().MODE.STAGE then return seek_stop("mode") end
-    if cp.arrived then seek_stop() end
+    if act._play_mode ~= play().MODE.STAGE then return seek_stop(act, "mode") end
+    if not cp.arrived then return end
+    seek_stop(act)
+    -- 取り消しの知らせと結ばないよう id は持たない（頭出しの着地は戻った時に捨てている）
+    act._checkpoint = cp
+    act._checkpoint_arrival = { draft = cp, unused = true }
 end
 
 local function on_arrive(notice)
@@ -109,7 +115,9 @@ end
 local function on_line_start(act, pending)
     local s = act._play_seek
     if s then
-        if not s.cp.arrived and pending.line == s.cp.line then seek_stop() end
+        if s.cp.arrived or pending.line ~= s.cp.line then return end
+        seek_stop(act)
+        pending.checkpoint, act._checkpoint = s.cp, s.cp
         return
     end
     if pending.mode ~= play().MODE.STAGE then return end
@@ -264,34 +272,66 @@ local function seek(act, cp, co)
     if not ok then return nil, "error", tostring(mark) end
     if mark ~= SEEK_STOP then return nil, "line" end
     if why then return nil, why end
-    return { act = b, co = co }
+    return b
 end
 
---- 控えへ戻る。目当てのシーンを頭から頭出しし、着いた所で止めたコルーチンと act を返す。
+local function has_text(tokens)
+    for _, t in ipairs(tokens) do
+        if t.type == "talk" or t.type == "sakura_script" then return true end
+    end
+    return false
+end
+
+-- 頭出しで動いた変数を控えの値へ置き直し、前の控えと待っている物を捨てる
+local function settle(act, b, cp, before)
+    SLOT_VARS.restore(cp.slot)
+    -- 生成コードはローカル変数の表を手元に持つので、表は取り替えない
+    for k in pairs(b.var) do b.var[k] = nil end
+    for k, v in pairs(SLOT_VARS.writable(cp.var, "var") or {}) do b.var[k] = v end
+    SLOT_VARS.restore_shared(before.shared)
+    -- 頭出しの着地は捨てる（柱は 1 本目に積む）
+    b._play_seek, b._pillar, b._checkpoint_args = nil, nil, cp.args
+    CHECKPOINT.discard(act, "restore")
+    require("pasta.shiori.event.callback").pending = {}
+    require("pasta.choice_timeout").take()
+    act._play_held_op, act._on_speech = nil, nil
+end
+
+--- 控えへ戻る。成功すると 1 本目を yield して戻らない（続きは目当てのシーンのコルーチン）。
 --- 失敗はスロット変数・スロット変数でないグローバル変数・最後のグローバルシーンを戻して理由を返す。
 --- "error" の時は 3 つ目にエラーの文言を返す
 ---@param act table 呼んだシーンの act（シーンのコルーチンの中で呼ぶ）
 ---@param cp Checkpoint
----@return { act: table, co: thread }|nil target
----@return RestoreFailure|nil why
+---@return nil
+---@return RestoreFailure why
 ---@return string|nil message
 function CHECKPOINT.restore(act, cp)
     if misplaced(act) then return nil, "notify" end
     local co = require("pasta.scene").co_exec_registered(cp.here.global, cp.here.local_key)
     if co == nil then return nil, "scene" end
+    local PLAY = play()
+    local talk = not PLAY.stepping(act)
+    if not talk then PLAY.flush(act) end
     local s = store()
     local before = {
         slot = SLOT_VARS.copy(), shared = SLOT_VARS.copy_shared(), last_global_scene = s.last_global_scene,
     }
     SLOT_VARS.restore(cp.slot)
-    local target, why, message = seek(act, cp, co)
-    if target == nil then
+    local b, why, message = seek(act, cp, co)
+    if b == nil then
         SLOT_VARS.restore(before.slot)
         SLOT_VARS.restore_shared(before.shared)
         s.last_global_scene = before.last_global_scene
         return nil, why, message
     end
-    return target
+    settle(act, b, cp, before)
+    -- 前の字の後のクリック待ちは、失敗の時に残さないよう成功してから積む
+    if talk and has_text(act.token) then act:raw_script("\\x") end
+    CHECKPOINT.push_screen(act, cp)
+    require("pasta.pillar").apply(act, cp.here.global, cp.here.local_key)
+    local first = require("pasta.play_frame").return_script(act, {}, cp.here, cp.line, cp)
+    act._stage_resume = { co = co }
+    coroutine.yield(first)
 end
 
 -- PLAY の受け手は消す口が無いので、同じ PLAY には 1 回だけ登録する

@@ -14,6 +14,8 @@ local FRAME = require("pasta.play_frame")
 local CUE_STATE = require("pasta.cue_state")
 local SHIORI_ACT = require("pasta.shiori.act")
 local CHECKPOINT = require("pasta.checkpoint")
+local FAILURE = require("pasta.failure")
+local CALLBACK = require("pasta.shiori.event.callback")
 
 local SAKURA = { name = "さくら", spot = 0, script_wait_period = 50 }
 local UNYU = { name = "うにゅう", spot = 1, script_wait_period = 50 }
@@ -26,6 +28,8 @@ CHECKPOINT.on_discard(function(reason) discarded[#discarded + 1] = reason end)
 
 local function case(name, fn)
     test(name, function()
+        -- 前のテストが返さなかった 1 本の残る命令を確定させない
+        CUE_STATE.commit_returned({ method = "notify" }, nil)
         FRAME._reset()
         PILLAR._reset()
         PLAY._register()
@@ -498,16 +502,23 @@ describe("pasta.checkpoint - 頭出し", function()
         return cp
     end
 
-    -- 呼んだシーンのコルーチンの中で戻る（act を渡さなければ区切る act）
+    -- 呼んだシーンのコルーチンの中で戻る（act を渡さなければ区切る act）。成功なら 1 本目の字が返る
     local function restore_in(cp, act)
         if act == nil then
             act = SHIORI_ACT.new({}, REQ)
             PLAY.drive(act)
         end
         local co = coroutine.create(function() return CHECKPOINT.restore(act, cp) end)
-        local ok, target, why, msg = coroutine.resume(co)
-        if not ok then error(target, 0) end
-        return target, why, msg
+        local ok, first, why, msg = coroutine.resume(co)
+        if not ok then error(first, 0) end
+        return first, why, msg, act, co
+    end
+
+    -- 1 本目を返した後の、続きに置いた目当てのコルーチンとその act
+    local function target_of(act)
+        PLAY.after_drive(act)
+        local co = STORE.co_scene
+        return co, co and FAILURE.act_of(co)
     end
 
     -- 頭で好感度と見た数を足し、行ごとに log へ書く 3 行のシーン
@@ -540,19 +551,20 @@ describe("pasta.checkpoint - 頭出し", function()
         SAVE[LIKE], SAVE[SHARED] = 3, 0
         local log = {}
         counted("cpt43_止_1", "演劇", log)
-        local target, why = restore_in(cp_of("cpt43_止_1", 2, { var = { x = "控え" }, args = { "引数" } }))
+        local first, why, _, act = restore_in(cp_of("cpt43_止_1", 2, { var = { x = "控え" }, args = { "引数" } }))
         expect(why):toBeNil()
-        expect(coroutine.status(target.co)):toBe("suspended")
-        expect(CHECKPOINT.seeking(target.act)):toBe(true)
+        expect(type(first)):toBe("string")
+        expect(coroutine.status(target_of(act))):toBe("suspended")
         expect(log):toEqual({ { like = 7, x = "控え", arg = "引数" }, "1" })
     end)
 
     case("着いた時の控えは、最初の着いた知らせの中で止まる", function()
         local log = {}
         counted("cpt43_着_1", "演劇", log)
-        local target, why = restore_in(cp_of("cpt43_着_1", 1, { arrived = true }))
+        local first, why, _, act = restore_in(cp_of("cpt43_着_1", 1, { arrived = true }))
         expect(why):toBeNil()
-        expect(coroutine.status(target.co)):toBe("suspended")
+        expect(type(first)):toBe("string")
+        expect(coroutine.status(target_of(act))):toBe("suspended")
         expect(log):toEqual({})
     end)
 
@@ -569,9 +581,10 @@ describe("pasta.checkpoint - 頭出し", function()
         local before = {
             appearance = copy(STORE.appearance), spots = copy(STORE.actor_spots), cues = copy(STORE.cue_state),
         }
-        local target = restore_in(cp_of("cpt43_静_1", 3))
+        -- 戻った時の画面を積まないよう、全部の行を頭出しで走らせてから「行」で失敗させる
+        local _, why = restore_in(cp_of("cpt43_静_1", 4))
         exit(res("\\0別の字\\e"))
-        expect(target).not_:toBeNil()
+        expect(why):toBe("line")
         expect(called):toBe(1)
         expect(interrupted):toBe(false)
         expect((SAVE.pasta_read or {})["cpt43_静_1"]):toBeNil()
@@ -641,5 +654,148 @@ describe("pasta.checkpoint - 頭出し", function()
         menu.build = require("pasta.act").IMPL.build
         expect(fails(cp, menu)):toBe("notify")
         expect(log):toEqual({})
+    end)
+
+    -- 頭で変数を足してローカル変数を書き、2 行目の始まりのローカル変数を log へ書く 3 行のシーン
+    local function returning(global, log)
+        return gen(global, "演劇", function(act)
+            log[#log + 1] = "頭"
+            SAVE[LIKE] = SAVE[LIKE] + 1
+            SAVE[SHARED] = SAVE[SHARED] + 1
+            act.var.x = "頭"
+            say(act, SAKURA, "\\s[5]あ。")
+            say(act, UNYU, "う。")
+            log[#log + 1] = act.var.x
+            say(act, SAKURA, "い。")
+        end)
+    end
+
+    local function has(script, s)
+        return script:find(s, 1, true) ~= nil
+    end
+
+    local function ends_with_raise(script)
+        return script:match("\\!%[raise,OnPlayNext,%d+%]\\e$") ~= nil
+    end
+
+    case("戻り方: N=2 へ戻ると 1 本目は字も \\x も無く raise で終わり、2 本目が N 行目", function()
+        SAVE[LIKE], SAVE[SHARED] = 3, 0
+        local log = {}
+        returning("cpt44_戻_1", log)
+        local cp = cp_of("cpt44_戻_1", 2, { slot = { [LIKE] = 4 }, var = { x = "控え" } })
+        local first, why, _, act, caller = restore_in(cp)
+        expect(why):toBeNil()
+        expect(has(first, "\\x")):toBe(false)
+        expect(has(first, "あ。")):toBe(false)
+        expect(has(first, "う。")):toBe(false)
+        expect(ends_with_raise(first)):toBe(true)
+        expect(coroutine.status(caller)):toBe("suspended")
+        -- 頭出しで足した分は控えの値へ戻り、スロット変数でないグローバル変数は元へ戻る
+        expect(SAVE[LIKE]):toBe(4)
+        expect(SAVE[SHARED]):toBe(0)
+        expect(discarded):toEqual({ "restore" })
+        exit(res(first))
+        expect(STORE.play.checkpoint):toBe(cp)
+        expect(STORE.play.wait.kind):toBe("click")
+
+        local co, b = target_of(act)
+        expect(CHECKPOINT.seeking(b)):toBe(false)
+        local resumed = { req = { method = "get", id = "OnPlayNext" } }
+        local ok, second = coroutine.resume(co, resumed)
+        expect(ok):toBe(true)
+        expect(b._resume_req):toBe(resumed.req)
+        expect(has(second, "う。")):toBe(true)
+        expect(has(second, "あ。")):toBe(false)
+        expect(has(second, "\\x")):toBe(true)
+        expect(log):toEqual({ "頭", "控え" })
+        expect(SAVE[LIKE]):toBe(4)
+        expect(SAVE[SHARED]):toBe(0)
+        exit(res(second))
+        expect(STORE.play.checkpoint):toBe(cp)
+        expect(STORE.play.line):toBe(2)
+        expect(STORE.play.wait.kind):toBe("click")
+    end)
+
+    case("戻り方: 着いた時の控えへ戻ると、2 本目が 1 行目で控えをそのまま使う", function()
+        SAVE[LIKE], SAVE[SHARED] = 3, 0
+        local log = {}
+        counted("cpt44_着_1", "演劇", log)
+        local cp = cp_of("cpt44_着_1", 1, { arrived = true, args = { "引数" } })
+        local first, why, _, act = restore_in(cp)
+        expect(why):toBeNil()
+        expect(ends_with_raise(first)):toBe(true)
+        exit(res(first))
+        local co, b = target_of(act)
+        local second = step(co)
+        expect(has(second, "あ。")):toBe(true)
+        expect(log):toEqual({ { like = 7, arg = "引数" }, "1" })
+        exit(res(second))
+        expect(STORE.play.checkpoint):toBe(cp)
+        exit(res(step(co)))
+        expect(STORE.play.checkpoint.line):toBe(2)
+        expect(STORE.play.checkpoint.args):toEqual({ "引数" })
+        expect(b._checkpoint):toBe(STORE.play.checkpoint)
+    end)
+
+    case("戻り方: 書く物が何も無い控えでも 1 本目が文字列で返る", function()
+        STORE.actor_spots = {}
+        SAVE[LIKE], SAVE[SHARED] = 3, 0
+        counted("cpt44_空_1", "演劇", {})
+        local first, why = restore_in(cp_of("cpt44_空_1", 2))
+        expect(why):toBeNil()
+        expect(type(first)):toBe("string")
+        expect(ends_with_raise(first)):toBe(true)
+    end)
+
+    case("戻り方: トークの走り方からは前の字 → \\x → 1 本目の順に 1 つの応答で返す", function()
+        SAVE[LIKE], SAVE[SHARED] = 3, 0
+        counted("cpt44_話_1", "演劇", {})
+        local act = SHIORI_ACT.new({}, REQ)
+        PLAY.drive(act)
+        say(act, SAKURA, "前の字。")
+        local first, why = restore_in(cp_of("cpt44_話_1", 2), act)
+        expect(why):toBeNil()
+        local text = first:find("前の字。", 1, true)
+        local x = first:find("\\x", 1, true)
+        local raise = first:find("\\![raise,OnPlayNext,", 1, true)
+        expect(text ~= nil and x ~= nil and raise ~= nil):toBe(true)
+        expect(text < x and x < raise):toBe(true)
+        expect(ends_with_raise(first)):toBe(true)
+    end)
+
+    case("戻り方: 演劇の走り方からは前の 1 本を先に返す", function()
+        SAVE[LIKE], SAVE[SHARED] = 3, 0
+        counted("cpt44_劇_1", "演劇", {})
+        local act = SHIORI_ACT.new({}, REQ)
+        act._play_mode = "演劇"
+        PLAY.drive(act)
+        say(act, SAKURA, "前の字。")
+        local prev, why, _, _, caller = restore_in(cp_of("cpt44_劇_1", 2), act)
+        expect(why):toBeNil()
+        expect(has(prev, "前の字。")):toBe(true)
+        exit(res(prev))
+        local first = step(caller)
+        expect(has(first, "前の字。")):toBe(false)
+        expect(has(first, "\\x")):toBe(false)
+        expect(ends_with_raise(first)):toBe(true)
+    end)
+
+    case("戻り方: コールバック待ち・時間切れの飛び先・取っておいた演劇・中断の口を消す", function()
+        SAVE[LIKE], SAVE[SHARED] = 3, 0
+        counted("cpt44_片_1", "演劇", {})
+        local act = SHIORI_ACT.new({}, REQ)
+        PLAY.drive(act)
+        act._play_held_op = { mode = "演劇" }
+        act._on_speech = function() end
+        CALLBACK.pending = { OnCpt44 = { co = coroutine.create(function() end) } }
+        STORE.choice_timeout = { target = "どこか" }
+        local _, why = restore_in(cp_of("cpt44_片_1", 2), act)
+        local left = next(CALLBACK.pending)
+        CALLBACK.reset()
+        expect(why):toBeNil()
+        expect(left):toBeNil()
+        expect(STORE.choice_timeout):toBeNil()
+        expect(act._play_held_op):toBeNil()
+        expect(act._on_speech):toBeNil()
     end)
 end)

@@ -126,7 +126,7 @@
   - _Dispatch: standard, effort xhigh — コルーチンの再開と受け手の中の yield を扱う_
   - _Requirements: 5.1, 5.3, 5.4, 5.9, 6.1, 6.3, 6.6, 6.7, 11.6, 11.7, 11.8, 11.9_
 
-- [ ] 4.4 戻りの成功の道と 1 本目を作る
+- [x] 4.4 戻りの成功の道と 1 本目を作る
   - 成功で控えの変数を置き直し、スロット変数でないグローバル変数を戻し、印を外す。前の控えを全部捨て、コールバック待ち・時間切れの飛び先・取っておいた演劇を消す
   - 走り方が演劇か設定なら前の 1 本を先に返し、トークなら前の字の後に `\x` を挟む
   - 戻る時の画面と階層の柱を積んで、形 `return` の 1 本目を組み、続きを演劇再開と同じ欄に目当てのコルーチンで置き、1 本目を yield して呼んだシーンの残りを走らせない
@@ -248,3 +248,4 @@
 - 4.1: `pasta/checkpoint.lua` の控えは here・line・arrived・slot・var・args・actors（spots・looks・cues）。下書きは `act._checkpoint`、着いた時の覚えは `act._checkpoint_arrival`。PLAY の `on_line_start` の受け手は外せないので、checkpoint を読んだ後のスイートは受け手が残ったまま走る（演劇の区切る act でだけ動く）。Lua のテストは前からスイートの順に頼る所がある
 - 4.2: 設計の「restore → push_actor_state → restore」だけでは重ね順を控えの値で書けなかった。`CUE.push_actor_state(act, actors, spots)` に省ける第 3 引数を足し、渡すと和の各アクターの重ね順を `quiet` のトークン（`cue_render` が `ctx.pending` に値を置くだけで字を出さない）で積み、重ね順を出す 1 人も `spots` から選ぶ。spots を渡さない `stage_resume`・`FRAME.reshow` は今のまま。kiro-complete で design.md の「戻る時の画面」に反映する
 - 4.3: `CHECKPOINT.restore` は今、成功で `{ act = B, co = co }` を返す仮の形（4.4 で成功の手順に替え、頭出しのテストの `target.act`/`target.co` を直す）。止まる所は `on_line_start`（N 行目）と `seek_arrive`（着いた時の控え）の `seek_stop()` の直後で、4.4 はそこで `pending.checkpoint, act._checkpoint = cp, cp` を置ける。成功で B の着地が `B._pillar` と PILLAR の open に残る（扱いは 4.4 で決める）。"error" の時は 3 つ目の戻り値にエラーの文言（5.2 の警告用。kiro-complete で design.md の Service Interface に反映）。`cp.args` は写さずに渡している
+- 4.4: 成功の手順は 判定 → flush（`PLAY.stepping` の時）→ 頭出し → settle → `\x`（トークで前の字が在る時。失敗で `\x` を残さないよう設計の手順 2 から成功の後へ移した。kiro-complete で design.md に反映）→ push_screen → PILLAR.apply → `FRAME.return_script(act, {}, cp.here, cp.line, cp)` → `act._stage_resume = { co = co }` → yield。成功で `B._pillar = nil`。着いた時の控えを戻すと 1 行目で `cp.actors` を取り直す（渡した cp を書き換える）ので、5.2 は保存したスロットの写しを `restore` に渡す
