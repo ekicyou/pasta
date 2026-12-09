@@ -41,11 +41,11 @@ end
 
 local function take(act, here, line)
     return {
-        here = here and SLOT_VARS.writable(here, "here"),
+        here = here and SLOT_VARS.writable(here, "here", 0),
         line = line,
         slot = SLOT_VARS.copy(),
-        var = SLOT_VARS.writable(act.var or {}, "var") or {},
-        args = SLOT_VARS.writable(act._checkpoint_args or {}, "args") or {},
+        var = SLOT_VARS.writable(act.var or {}, "var", 0) or {},
+        args = SLOT_VARS.writable(act._checkpoint_args or {}, "args", 0) or {},
         actors = actors(),
     }
 end
@@ -256,7 +256,7 @@ local function seek(act, cp, co)
     local PLAY = play()
     local CALLBACK = require("pasta.shiori.event.callback")
     local b = require("pasta.shiori.act").new(act.actors, act.req)
-    b.var = SLOT_VARS.writable(cp.var, "var") or {}
+    b.var = SLOT_VARS.writable(cp.var, "var", 0) or {}
     b._play_mode = PLAY.mode_for_restore(nil)
     PLAY.drive(b)
     b._play_seek = { cp = cp }
@@ -287,7 +287,7 @@ local function settle(act, b, cp, before)
     SLOT_VARS.restore(cp.slot)
     -- 生成コードはローカル変数の表を手元に持つので、表は取り替えない
     for k in pairs(b.var) do b.var[k] = nil end
-    for k, v in pairs(SLOT_VARS.writable(cp.var, "var") or {}) do b.var[k] = v end
+    for k, v in pairs(SLOT_VARS.writable(cp.var, "var", 0) or {}) do b.var[k] = v end
     SLOT_VARS.restore_shared(before.shared)
     -- 頭出しの着地は捨てる（柱は 1 本目に積む）
     b._play_seek, b._pillar, b._checkpoint_args = nil, nil, cp.args

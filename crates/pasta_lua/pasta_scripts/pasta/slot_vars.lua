@@ -90,9 +90,9 @@ end
 
 --- 写しと、何かを外したかを返す。外した道筋は 1 回だけ警告する
 --- @return any, boolean
-local function writable_root(value, where)
+local function writable_root(value, where, depth)
     local dropped = {}
-    local out, reason = convert(value, 1, {}, where, dropped)
+    local out, reason = convert(value, depth or 1, {}, where, dropped)
     if out == nil then dropped = { { path = where, reason = reason } } end
     for _, d in ipairs(dropped) do
         if not warned[d.path] then
@@ -104,11 +104,14 @@ local function writable_root(value, where)
 end
 
 --- 値の、TOML に書ける深い写し。書けない値は nil（where は警告に出す道筋）
+--- 段は変数そのものを 1 と数える。変数を入れた表を渡す時は、その表の段を depth に渡す
+--- （変数の表は 0、控え全体は -1）
 --- @param value any
 --- @param where string
+--- @param depth integer|nil
 --- @return any
-function SLOT_VARS.writable(value, where)
-    return (writable_root(value, where))
+function SLOT_VARS.writable(value, where, depth)
+    return (writable_root(value, where, depth))
 end
 
 local function names(pred)

@@ -183,7 +183,7 @@
   - _Dispatch: standard — 実物の辞書で応答の列を照らす_
   - _Requirements: 2.1, 5.5, 5.6, 5.10, 8.1, 10.1, 11.1, 11.10, 11.11, 13.5, 13.8, 17.1, 17.10_
 
-- [ ] 6.2 控えの物差しと保存ファイルの物差しの一致を確かめる
+- [x] 6.2 控えの物差しと保存ファイルの物差しの一致を確かめる
   - 見本の値（関数・巡る表・混ぜた表・穴のある配列・深い表・頭に 0 の付く数のキーの表）を、`SLOT_VARS.writable` と `@pasta_persistence.save` → `load` の両方に通し、残る値が同じになる Rust のテストを足して通す
   - _Depends: 1.1_
   - _Dispatch: mechanical — 期待値は保存の物差しが与える_
@@ -252,3 +252,4 @@
 - 5.1: スロットの関数は `pasta/shiori/event/slot.lua`（`shiori/event/init.lua` が読み、本番ではここで `pasta.checkpoint` が初めて読まれる）。形の確かめ `valid(entry)` は 5.2 で使える。`pasta_check` の `GLOBAL_NAMES` には保存・消去・情報の 6 つを 5.1 で先に足した（22 → 28。一致テストを緑に保つため）。5.4 は読込の 2 つを足して 30 にする
 - 5.2: 読込の 2 つの名前も `GLOBAL_NAMES` に足した（30 になった）。5.4 に残るのは「4 つの関数を呼ぶ辞書で見つからない飛び先が出ない」の確かめだけ
 - 6.1: 戻る時の 1 本目に字の無い `\p` の行き来（`\p[1]\![set,scaling,100]\p[0]\p[1]\![set,alpha,100]\p[0]`）が出る。quiet のトークンのせいではなく、前からの `CUE.push_actor_state` の並びと `sakura_builder` のグループの組み方による（novel-talk-flow の演劇再開でも同じ形）。出力は正しい。`novel_checkpoint_e2e_test` の期待値はこの形に頼るので、builder で `\p` の連続をまとめる時は一緒に直す（この spec の外。kiro-complete の棚卸で扱う）
+- 6.2: `SLOT_VARS.writable(value, where, depth)` の depth は保存ファイルの入れ子に合わせて数え始めを決める（省けば 1＝変数そのもの）。スロットの entry 全体は -1、控えの here・var・args の表は 0。前は entry から数えていたので、深さ 27〜28 の値がスロット保存の時だけ外れていた。読み込んだ空の配列（`[]`）は writable を通ると `{}` で書かれる（mlua の配列の印が Lua から見えず、直すには Rust 側の口が要る。`restore_shared` を通るので巻き戻しの後の普通のグローバル変数にも及ぶ）。kiro-complete の棚卸で扱う

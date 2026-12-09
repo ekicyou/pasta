@@ -92,7 +92,7 @@ function GLOBAL.slot_save(act, slot)
     if key == nil then return end
     require("pasta.play").flush(act)
     local cp = CHECKPOINT.latest(act)
-    local entry = cp and SLOT_VARS.writable(cp, "pasta_slots") or { slot = SLOT_VARS.copy() }
+    local entry = cp and SLOT_VARS.writable(cp, "pasta_slots", -1) or { slot = SLOT_VARS.copy() }
     entry.saved = saved_at(act)
     slots_table(true)[key] = entry
     local ok, err = require("@pasta_persistence").save(require("pasta.save"))
@@ -132,7 +132,7 @@ function GLOBAL.slot_load(act, slot)
         CHECKPOINT.discard(act, "clear")
         return
     end
-    local cp = SLOT_VARS.writable(entry, "pasta_slots")
+    local cp = SLOT_VARS.writable(entry, "pasta_slots", -1)
     local _, why, message = CHECKPOINT.restore(act, cp)
     local f = LOAD_FAILURE[why] or LOAD_FAILURE.error
     local warning = string.format("GLOBAL.slot_load - %s: slot=%s scene=%s line=%s", f[3], key,
