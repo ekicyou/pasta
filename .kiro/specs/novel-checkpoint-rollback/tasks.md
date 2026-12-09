@@ -81,7 +81,7 @@
   - _Dispatch: standard — novel-talk-flow の口に欄の運びを足す_
   - _Requirements: 1.1, 3.2, 3.3, 3.4, 4.5, 6.3, 8.1_
 
-- [ ] 3.2 (P) 頭出しの印の付いた act は組み立てない
+- [x] 3.2 (P) 頭出しの印の付いた act は組み立てない
   - 頭出しの印の付いた act の組み立ては、トークンを捨てて値なしを返し、外見の記録・割り当て・残る命令・続きの決まりの欄・出口の仮置きを通らない
   - Lua のテストが通る: 印の付いた act で、ト書きとアクター指定とチェイントーク中断を書いても、記録と出力が動かない。`novel-talk-flow` の Lua のテストが全部通る
   - _Boundary: ShioriAct_
@@ -243,3 +243,4 @@
 - 2.4: 条件のキーを割る `split_cond_key` の実体は `pasta_core::registry`（2.5 で pasta_check の wasm 版から使うため移した。`pasta_lua::search` は出し直し）。キーの変数の値が i64 に収まらない数や小数の時、文字列で引き直すキーが Rust の表記になり `PASTA.field`（Lua の tostring）とずれる。整数では一致する
 - 2.7: 色付けで、式の中の `＾` の続きは `）` の直後だけに付ける（`＾ｖ＾`・`^_^` のような `＾` で始まる裸の文字列を文字列の色のまま残すため）。数字だけの名前のキーの変数（`＾＄１`）は TM の規則に無い（まれな形）
 - 3.1: 形 `return` の 1 本は既読にも未読にも数えない（既読スキップモードも切り替えない）。`FRAME.return_script` は組み立てが値なしでも `"\e"` で閉じて控え、続きのイベントを付けた文字列を返す。`on_line_start` の受け手は Lua の `pcall` だけで包むので、受け手の中で yield できる
+- 3.2: 頭出しの印の欄は act の `_play_seek`。`SHIORI_ACT_IMPL.build` は luacheck の複雑度の上限（15）ぎりぎりなので、分岐を足す時は出口の仮置き `stage_exits` のようにローカル関数へ切り出す。luacheck は crates/pasta_lua で `pasta_scripts tests`（129 ファイル）にかける

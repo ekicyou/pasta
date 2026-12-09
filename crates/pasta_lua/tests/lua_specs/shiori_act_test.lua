@@ -1084,3 +1084,40 @@ describe("SHIORI_ACT - choice-line-layout: act:choice の行の配置", function
         STORE.reset()
     end)
 end)
+
+describe("SHIORI_ACT - 頭出しの印の付いた act", function()
+    test("ト書き・アクター指定・チェイントーク中断を書いても、組み立ては値なしで何も動かない", function()
+        local STORE = require("pasta.store")
+        STORE.reset()
+        local act, actors = new_act()
+        local staged = {}
+        local spied = {}
+        for _, name in ipairs({ "pasta.cue_state", "pasta.choice_timeout", "pasta.play", "pasta.pillar" }) do
+            local m = require(name)
+            spied[name] = m.stage
+            m.stage = function() staged[#staged + 1] = name end
+        end
+        local interrupted = false
+        act._play_seek = true
+        act._on_speech = function()
+            interrupted = true
+        end
+        act:set_spot("sakura", 0)
+        act:talk(actors.sakura, "やあ")
+        act:sakura_script(actors.sakura, string.char(92) .. "s[1]")
+        act.cue_marks = { { at = 1 } }
+
+        local built = act:build()
+        for name, fn in pairs(spied) do
+            require(name).stage = fn
+        end
+        expect(built):toBe(nil)
+        expect(#staged):toBe(0)
+        expect(interrupted):toBe(false)
+        expect(act._spoke):toBe(nil)
+        expect(act.cue_marks):toBe(nil)
+        expect(#act.token):toBe(0)
+        expect(next(STORE.appearance.actors)):toBe(nil)
+        STORE.reset()
+    end)
+end)

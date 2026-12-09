@@ -79,11 +79,27 @@ local function speaks(unit, token)
     return token ~= nil and BUILDER.speaks(token)
 end
 
+--- 確定は要求の出口で、返した応答に入った物だけ
+local function stage_exits(script, silent, cue_ctx, token)
+    if script then
+        CUE_STATE.stage(script, cue_ctx.pending)
+        CHOICE_TIMEOUT.stage(script, BUILDER.last_choice_timeout(token))
+    elseif silent and next(cue_ctx.pending) then
+        -- タグを出さない値（声の音量）は画面と合わせる物が無いので、何も返さない応答でも確定する
+        CUE_STATE.stage("", cue_ctx.pending)
+    end
+end
+
 --- build()オーバーライド: さくらスクリプト生成
 --- 親のbuild()でトークン取得＆リセット後、sakura_builderで変換
 --- @param self ShioriAct アクションオブジェクト
 --- @return string|nil さくらスクリプト文字列、またはnil（トークン0件時・出さなかったト書きだけの時）
 function SHIORI_ACT_IMPL.build(self)
+    if self._play_seek then
+        ACT.IMPL.build(self)
+        self._play_unit, self._play_tokens, self.cue_marks = nil, nil, nil
+        return nil
+    end
     local mark = PILLAR.mark()
     -- 出し直しは組み立て済みのトークン列をそのまま組み直す
     local token = self._play_tokens or ACT.IMPL.build(self)
@@ -136,14 +152,7 @@ function SHIORI_ACT_IMPL.build(self)
     script = FRAME.close(self, frame, script)
     require("pasta.play").stage(self, frame, script)
     PILLAR.stage(self, script, mark)
-    -- 確定は要求の出口で、返した応答に入った物だけ
-    if script then
-        CUE_STATE.stage(script, cue_ctx.pending)
-        CHOICE_TIMEOUT.stage(script, BUILDER.last_choice_timeout(token))
-    elseif silent and next(cue_ctx.pending) then
-        -- タグを出さない値（声の音量）は画面と合わせる物が無いので、何も返さない応答でも確定する
-        CUE_STATE.stage("", cue_ctx.pending)
-    end
+    stage_exits(script, silent, cue_ctx, token)
     return script
 end
 
