@@ -450,7 +450,13 @@ fn builtin_names_are_listed() {
             "クリック待ちモード",
             "click_wait_mode",
             "既読スキップモード",
-            "read_skip_mode"
+            "read_skip_mode",
+            "スロット保存",
+            "slot_save",
+            "スロット消去",
+            "slot_clear",
+            "スロット情報",
+            "slot_info"
         ]
     );
     assert_eq!(ACT_METHODS.len(), 29);

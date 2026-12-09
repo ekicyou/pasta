@@ -136,7 +136,7 @@
   - _Requirements: 5.2, 5.5, 5.6, 5.7, 5.8, 5.10, 6.7, 7.4, 7.5, 8.1, 8.2, 11.2, 11.10, 11.11, 16.5_
 
 - [ ] 5. スロットの関数と演劇再開
-- [ ] 5.1 スロットの保存・消去・情報と予約の表を作る
+- [x] 5.1 スロットの保存・消去・情報と予約の表を作る
   - 札「スロットを使えない」を足す
   - スロットの名前（数は文字列へ、空でない文字列はそのまま、ほかは札「名前にならない値」）と、予約の表（表でなければ読む時は空、書く時は作り直して警告）を作る
   - 保存は、前の 1 本を先に返してから、いちばん新しい控えの写しと日時（pasta の時計、`2026/12/09 21:30` の形）をスロットに置き、保存ファイルを 1 回書く。控えが無ければスロット変数と日時だけ。書けなければ札と警告でメモリのスロットを残す
@@ -249,3 +249,4 @@
 - 4.2: 設計の「restore → push_actor_state → restore」だけでは重ね順を控えの値で書けなかった。`CUE.push_actor_state(act, actors, spots)` に省ける第 3 引数を足し、渡すと和の各アクターの重ね順を `quiet` のトークン（`cue_render` が `ctx.pending` に値を置くだけで字を出さない）で積み、重ね順を出す 1 人も `spots` から選ぶ。spots を渡さない `stage_resume`・`FRAME.reshow` は今のまま。kiro-complete で design.md の「戻る時の画面」に反映する
 - 4.3: `CHECKPOINT.restore` は今、成功で `{ act = B, co = co }` を返す仮の形（4.4 で成功の手順に替え、頭出しのテストの `target.act`/`target.co` を直す）。止まる所は `on_line_start`（N 行目）と `seek_arrive`（着いた時の控え）の `seek_stop()` の直後で、4.4 はそこで `pending.checkpoint, act._checkpoint = cp, cp` を置ける。成功で B の着地が `B._pillar` と PILLAR の open に残る（扱いは 4.4 で決める）。"error" の時は 3 つ目の戻り値にエラーの文言（5.2 の警告用。kiro-complete で design.md の Service Interface に反映）。`cp.args` は写さずに渡している
 - 4.4: 成功の手順は 判定 → flush（`PLAY.stepping` の時）→ 頭出し → settle → `\x`（トークで前の字が在る時。失敗で `\x` を残さないよう設計の手順 2 から成功の後へ移した。kiro-complete で design.md に反映）→ push_screen → PILLAR.apply → `FRAME.return_script(act, {}, cp.here, cp.line, cp)` → `act._stage_resume = { co = co }` → yield。成功で `B._pillar = nil`。着いた時の控えを戻すと 1 行目で `cp.actors` を取り直す（渡した cp を書き換える）ので、5.2 は保存したスロットの写しを `restore` に渡す
+- 5.1: スロットの関数は `pasta/shiori/event/slot.lua`（`shiori/event/init.lua` が読み、本番ではここで `pasta.checkpoint` が初めて読まれる）。形の確かめ `valid(entry)` は 5.2 で使える。`pasta_check` の `GLOBAL_NAMES` には保存・消去・情報の 6 つを 5.1 で先に足した（22 → 28。一致テストを緑に保つため）。5.4 は読込の 2 つを足して 30 にする
