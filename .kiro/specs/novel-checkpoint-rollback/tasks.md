@@ -189,7 +189,7 @@
   - _Dispatch: mechanical — 期待値は保存の物差しが与える_
   - _Requirements: 1.7, 14.5_
 
-- [ ] 6.3 変えないことを確かめる
+- [x] 6.3 変えないことを確かめる
   - 演劇を使わない今の e2e の応答と `save.toml` が変わらない。表の記法を使わない辞書の変換結果のフィクスチャが変わらない
   - `novel-talk-flow` の Lua のテストと e2e、ワークスペースの `cargo test`・clippy が全部通る
   - `pasta_sample_ghost` とリリースの席（`release.yml`・`release.ps1`・`.claude/skills/release/`）に差分が無い
@@ -202,7 +202,7 @@
   - _Dispatch: standard — 実機で動かして読み取る_
   - _Requirements: 7.4, 7.5_
 
-- [ ] 7. 文書と言い換え
+- [x] 7. 文書と言い換え
 - [x] 7.1 (P) Lua のコメントの「控える」を「仮置き」に言い換える
   - 設計の一覧の Lua のファイルで、出口の確定まで仮に持つ意味の「控える」「控え」を「仮置きする」「仮置き」に直す。覚えておくだけの意味と、英字の名前とコードの動きは変えない
   - `git diff` がコメントの行だけで、Lua のテストが通る
