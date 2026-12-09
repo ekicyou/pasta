@@ -168,3 +168,55 @@ fn test_attribute_marker_stays_decorator() {
         "{tokens:?}"
     );
 }
+
+// ============================================================================
+// 表の記法（＾）
+// ============================================================================
+
+fn variables(rhs: &str) -> Vec<(u32, u32)> {
+    rhs_tokens(rhs)
+        .into_iter()
+        .filter(|t| t.2 == token_type::VARIABLE)
+        .map(|t| (t.0, t.1))
+        .collect()
+}
+
+#[test]
+fn test_table_path_name_and_number_continue_variable() {
+    assert_eq!(variables("＄一覧＾１＾表題"), vec![(4, 3), (7, 2), (9, 3)]);
+    assert_eq!(variables("＄＊一覧^1^表題"), vec![(4, 4), (8, 2), (10, 3)]);
+}
+
+#[test]
+fn test_table_path_key_variable_is_variable() {
+    assert_eq!(
+        variables("＄一覧＾＄番号＾表題"),
+        vec![(4, 3), (7, 4), (11, 3)]
+    );
+    assert_eq!(variables("＄一覧＾＄＊番号"), vec![(4, 3), (7, 5)]);
+}
+
+#[test]
+fn test_table_path_after_fn_call_and_dynamic_call() {
+    let vt = rhs_tokens("＠スロット情報（１）＾表題");
+    assert_eq!(
+        vt.last().copied(),
+        Some((14, 3, token_type::VARIABLE)),
+        "{vt:?}"
+    );
+    let vt = rhs_tokens("＠＄ｆ＾名（１）＾表題");
+    assert!(vt.contains(&(7, 2, token_type::VARIABLE)), "{vt:?}");
+    assert!(vt.contains(&(12, 3, token_type::VARIABLE)), "{vt:?}");
+}
+
+#[test]
+fn test_table_path_after_dynamic_word_ref() {
+    assert_eq!(
+        rhs_tokens("＠＄ｘ＾表題")
+            .into_iter()
+            .filter(|t| t.2 == token_type::VARIABLE)
+            .map(|t| (t.0, t.1))
+            .collect::<Vec<_>>(),
+        vec![(7, 3)]
+    );
+}

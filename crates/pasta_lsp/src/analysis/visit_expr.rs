@@ -158,9 +158,9 @@ impl super::AnalysisEngine {
             SetValue::DynamicWordRef {
                 var_name,
                 var_scope,
-                ..
+                fields,
             } => {
-                Self::push_dynamic_ref_token(
+                if let Some(end) = Self::push_dynamic_ref_token(
                     text,
                     base_offset,
                     line,
@@ -168,7 +168,17 @@ impl super::AnalysisEngine {
                     var_scope,
                     tokens,
                     line_text,
-                );
+                ) {
+                    Self::push_field_tokens(
+                        text,
+                        end,
+                        base_offset,
+                        line,
+                        fields,
+                        tokens,
+                        line_text,
+                    );
+                }
             }
         }
     }
@@ -193,6 +203,30 @@ impl super::AnalysisEngine {
             modifiers: 0,
         });
         Some(end)
+    }
+
+    /// `from` 以降に続く表の道筋を、キーごとの VARIABLE トークンにして、道筋の終わりを返す。
+    fn push_field_tokens(
+        text: &str,
+        from: usize,
+        base_offset: usize,
+        line: u32,
+        fields: &[FieldKey],
+        tokens: &mut Vec<RawToken>,
+        line_text: &str,
+    ) -> usize {
+        let mut end = from;
+        for (s, e) in field_path_spans(&text[from..], fields) {
+            tokens.push(RawToken {
+                line,
+                start_char: utf8_offset_to_utf16(line_text, base_offset + from + s),
+                length: utf8_len_to_utf16(&text[from + s..from + e]),
+                token_type: token_type::VARIABLE,
+                modifiers: 0,
+            });
+            end = from + e;
+        }
+        end
     }
 
     /// Recursively tokenize an Expr by scanning the source text.
@@ -232,7 +266,11 @@ impl super::AnalysisEngine {
                 }
             }
             Expr::BlankString => {}
-            Expr::VarRef { name, scope, .. } => {
+            Expr::VarRef {
+                name,
+                scope,
+                fields,
+            } => {
                 let patterns = match scope {
                     VarScope::Global => vec![format!("＄＊{}", name), format!("$*{}", name)],
                     VarScope::Args(_) => vec![format!("＄{}", name), format!("${}", name)],
@@ -249,11 +287,26 @@ impl super::AnalysisEngine {
                             token_type: token_type::VARIABLE,
                             modifiers: 0,
                         });
+                        let after = pos + pat.len();
+                        Self::push_field_tokens(
+                            text,
+                            after,
+                            base_offset,
+                            line,
+                            fields,
+                            tokens,
+                            line_text,
+                        );
                         break;
                     }
                 }
             }
-            Expr::FnCall { name, scope, .. } => {
+            Expr::FnCall {
+                name,
+                scope,
+                fields,
+                ..
+            } => {
                 let patterns = match scope {
                     FnScope::Global => vec![format!("＠＊{}", name), format!("@*{}", name)],
                     FnScope::Local => vec![format!("＠{}", name), format!("@{}", name)],
@@ -269,11 +322,21 @@ impl super::AnalysisEngine {
                             modifiers: 0,
                         });
                         let after_name = pos + pat.len();
-                        Self::tokenize_args_text(
+                        let after_args = Self::tokenize_args_text(
                             &text[after_name..],
                             base_offset + after_name,
                             line,
                             expr,
+                            tokens,
+                            line_text,
+                        )
+                        .map_or(after_name, |e| after_name + e);
+                        Self::push_field_tokens(
+                            text,
+                            after_args,
+                            base_offset,
+                            line,
+                            fields,
                             tokens,
                             line_text,
                         );
@@ -317,6 +380,8 @@ impl super::AnalysisEngine {
             Expr::DynamicFnCall {
                 var_name,
                 var_scope,
+                var_fields,
+                fields,
                 ..
             } => {
                 if let Some(end) = Self::push_dynamic_ref_token(
@@ -328,14 +393,33 @@ impl super::AnalysisEngine {
                     tokens,
                     line_text,
                 ) {
-                    Self::tokenize_args_text(
+                    let end = Self::push_field_tokens(
+                        text,
+                        end,
+                        base_offset,
+                        line,
+                        var_fields,
+                        tokens,
+                        line_text,
+                    );
+                    if let Some(e) = Self::tokenize_args_text(
                         &text[end..],
                         base_offset + end,
                         line,
                         expr,
                         tokens,
                         line_text,
-                    );
+                    ) {
+                        Self::push_field_tokens(
+                            text,
+                            end + e,
+                            base_offset,
+                            line,
+                            fields,
+                            tokens,
+                            line_text,
+                        );
+                    }
                 }
             }
         }
@@ -406,7 +490,7 @@ impl super::AnalysisEngine {
         );
     }
 
-    /// Tokenize arguments inside parentheses of a function call.
+    /// Tokenize arguments inside parentheses of a function call; returns the byte end of the closing paren.
     fn tokenize_args_text(
         text: &str,
         base_offset: usize,
@@ -414,7 +498,7 @@ impl super::AnalysisEngine {
         fn_expr: &Expr,
         tokens: &mut Vec<RawToken>,
         line_text: &str,
-    ) {
+    ) -> Option<usize> {
         if let Expr::FnCall { args, .. } | Expr::DynamicFnCall { args, .. } = fn_expr {
             // Find opening paren
             if let Some(paren_pos) = find_open_paren(text) {
@@ -455,9 +539,12 @@ impl super::AnalysisEngine {
                 }
 
                 if let Some(cp) = close_pos {
-                    Self::push_char_op_token(text, cp, base_offset, line, tokens, line_text);
+                    let len =
+                        Self::push_char_op_token(text, cp, base_offset, line, tokens, line_text);
+                    return Some(cp + len);
                 }
             }
         }
+        None
     }
 }
