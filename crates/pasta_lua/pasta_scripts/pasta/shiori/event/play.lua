@@ -104,6 +104,8 @@ end
 --- 演劇が待っていなかった時は、設定へ入る前の走り方へ戻るだけ
 ---@param act ShioriAct
 function GLOBAL.stage_resume(act)
+    local CHECKPOINT = require("pasta.checkpoint")
+    if CHECKPOINT.seeking(act) then return end
     local PLAY = require("pasta.play")
     local mode = act._play_mode or STORE.play.mode
     if mode ~= PLAY.MODE.SETTING then
@@ -124,11 +126,15 @@ function GLOBAL.stage_resume(act)
         PLAY.stage_return(held)
         return
     end
-    local CUE = require("pasta.cue")
-    local now = CUE.snapshot_actor()
-    CUE.restore_actor(wait.actors)
-    CUE.push_actor_state(act)
-    CUE.restore_actor(now)
+    if STORE.play.checkpoint then
+        CHECKPOINT.push_screen(act, STORE.play.checkpoint)
+    else
+        local CUE = require("pasta.cue")
+        local now = CUE.snapshot_actor()
+        CUE.restore_actor(wait.actors)
+        CUE.push_actor_state(act)
+        CUE.restore_actor(now)
+    end
     if wait.here then require("pasta.pillar").apply(act, wait.here.global, wait.here.local_key) end
     push_cues(act, wait.cues or {})
     local tokens = require("pasta.act").IMPL.build(act) or {}
