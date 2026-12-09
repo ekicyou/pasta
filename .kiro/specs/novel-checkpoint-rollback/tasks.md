@@ -173,7 +173,7 @@
   - _Requirements: 16.1_
 
 - [ ] 6. つなぎと確かめ
-- [ ] 6.1 保存から読込までを SHIORI の応答で確かめる
+- [x] 6.1 保存から読込までを SHIORI の応答で確かめる
   - `novel_checkpoint_e2e_test.rs` を作る: 導入の辞書で、2 本目を待つ間に設定のシーンから `スロット１` へ保存 → 起動し直し → 読込 → 1 本目（出し直しの形・柱）→ `OnPlayNext` → 2 本目「せやな。」・好感度 4
   - 章の頭の自動保存（前の章の最後の 1 本が先に返り、読込で章の頭から前の章の最後の表情のまま続き、2 本目で保存がもう一度走る）
   - トークの走り方のタイトルのシーンから読込（前の字 → `\x` → 1 本目）
@@ -251,3 +251,4 @@
 - 4.4: 成功の手順は 判定 → flush（`PLAY.stepping` の時）→ 頭出し → settle → `\x`（トークで前の字が在る時。失敗で `\x` を残さないよう設計の手順 2 から成功の後へ移した。kiro-complete で design.md に反映）→ push_screen → PILLAR.apply → `FRAME.return_script(act, {}, cp.here, cp.line, cp)` → `act._stage_resume = { co = co }` → yield。成功で `B._pillar = nil`。着いた時の控えを戻すと 1 行目で `cp.actors` を取り直す（渡した cp を書き換える）ので、5.2 は保存したスロットの写しを `restore` に渡す
 - 5.1: スロットの関数は `pasta/shiori/event/slot.lua`（`shiori/event/init.lua` が読み、本番ではここで `pasta.checkpoint` が初めて読まれる）。形の確かめ `valid(entry)` は 5.2 で使える。`pasta_check` の `GLOBAL_NAMES` には保存・消去・情報の 6 つを 5.1 で先に足した（22 → 28。一致テストを緑に保つため）。5.4 は読込の 2 つを足して 30 にする
 - 5.2: 読込の 2 つの名前も `GLOBAL_NAMES` に足した（30 になった）。5.4 に残るのは「4 つの関数を呼ぶ辞書で見つからない飛び先が出ない」の確かめだけ
+- 6.1: 戻る時の 1 本目に字の無い `\p` の行き来（`\p[1]\![set,scaling,100]\p[0]\p[1]\![set,alpha,100]\p[0]`）が出る。quiet のトークンのせいではなく、前からの `CUE.push_actor_state` の並びと `sakura_builder` のグループの組み方による（novel-talk-flow の演劇再開でも同じ形）。出力は正しい。`novel_checkpoint_e2e_test` の期待値はこの形に頼るので、builder で `\p` の連続をまとめる時は一緒に直す（この spec の外。kiro-complete の棚卸で扱う）
