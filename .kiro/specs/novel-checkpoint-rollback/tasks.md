@@ -63,7 +63,7 @@
   - _Dispatch: mechanical — 今の変数の字句の作り方に沿って足す_
   - _Requirements: 16.7_
 
-- [ ] 2.7 (P) VS Code とマニュアルの色付けに表の記法を足す
+- [x] 2.7 (P) VS Code とマニュアルの色付けに表の記法を足す
   - `pasta.tmLanguage.json` の変数と関数の規則に、`＾` と名前・数字・変数の続きを足す
   - 前提: `book/node_modules` が無ければ先に入れる（`book` で `npm ci`）
   - `tokenizer-test.mjs`・`highlight-html-test.mjs` に表の記法の例（`＄一覧＾１＾表題`・`＄ユーザー＾＾`）を足し、通る
@@ -241,3 +241,4 @@
 - 2.2: 道筋の付いた関数の結果を台詞に出すと、関数が無い時は `expr_fn` の報告と talk の「値の無い変数」の 2 つが出る。2.3 で talk の扱いを決める時に見る
 - 2.3: `PASTA.field` の引き方（2.4 の `scene_cond.rs` の `lookup` も同じにする）: 数 k は rawget(k) → rawget(tostring(k))。半角数字だけの文字列は rawget(tonumber) → rawget(書いたまま)（`"01"` は 1 → `"01"`、`"1"` も 1 が先）。ほかの文字列はそのまま。文字列・数のほかは nil。途中が表でなければ nil。メタテーブルは通さない。キー 0 個なら元の値
 - 2.4: 条件のキーを割る `split_cond_key` の実体は `pasta_core::registry`（2.5 で pasta_check の wasm 版から使うため移した。`pasta_lua::search` は出し直し）。キーの変数の値が i64 に収まらない数や小数の時、文字列で引き直すキーが Rust の表記になり `PASTA.field`（Lua の tostring）とずれる。整数では一致する
+- 2.7: 色付けで、式の中の `＾` の続きは `）` の直後だけに付ける（`＾ｖ＾`・`^_^` のような `＾` で始まる裸の文字列を文字列の色のまま残すため）。数字だけの名前のキーの変数（`＾＄１`）は TM の規則に無い（まれな形）
