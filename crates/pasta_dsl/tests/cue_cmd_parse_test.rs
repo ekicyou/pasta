@@ -466,19 +466,23 @@ fn test_cue_arg_variable_forms() {
         vec![
             CueArgToken::Var {
                 name: "１".into(),
-                scope: VarScope::Args(1)
+                scope: VarScope::Args(1),
+                fields: vec![]
             },
             CueArgToken::Var {
                 name: "名前".into(),
-                scope: VarScope::Global
+                scope: VarScope::Global,
+                fields: vec![]
             },
             CueArgToken::Var {
                 name: "x".into(),
-                scope: VarScope::Local
+                scope: VarScope::Local,
+                fields: vec![]
             },
             CueArgToken::Var {
                 name: "０".into(),
-                scope: VarScope::Args(0)
+                scope: VarScope::Args(0),
+                fields: vec![]
             },
         ]
     );

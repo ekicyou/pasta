@@ -154,10 +154,12 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
             Expr::BlankString => {
                 write!(buf, "\"\"")?;
             }
-            Expr::VarRef { name, scope } => {
+            Expr::VarRef { name, scope, .. } => {
                 write!(buf, "{}", Self::resolve_var_path(name, scope)?)?;
             }
-            Expr::FnCall { name, args, scope } => {
+            Expr::FnCall {
+                name, args, scope, ..
+            } => {
                 let args_str = self.generate_args_string(args)?;
                 match scope {
                     pasta_dsl::parser::FnScope::Local => {
@@ -185,6 +187,7 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
                 var_name,
                 var_scope,
                 args,
+                ..
             } => {
                 // act:expr_fn_var(var.f, "var.f", 引数...)
                 let ref_args = Self::dynamic_ref_args(var_name, var_scope)?;
@@ -254,7 +257,7 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
 
     pub(super) fn operand_desc(expr: &Expr) -> Result<Option<String>, TranspileError> {
         Ok(match expr {
-            Expr::VarRef { name, scope } => Some(Self::resolve_var_path(name, scope)?),
+            Expr::VarRef { name, scope, .. } => Some(Self::resolve_var_path(name, scope)?),
             Expr::FnCall {
                 name,
                 scope: pasta_dsl::parser::FnScope::Local,

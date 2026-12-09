@@ -20,6 +20,7 @@ pub enum Action {
     VarRef {
         name: String,
         scope: VarScope,
+        fields: Vec<FieldKey>,
         span: Span,
     },
     /// Function call (@func() or @*func())
@@ -27,6 +28,7 @@ pub enum Action {
         name: String,
         args: Args,
         scope: FnScope,
+        fields: Vec<FieldKey>,
         span: Span,
     },
     /// Sakura script (\\command[args])
@@ -37,13 +39,18 @@ pub enum Action {
     DynamicWordRef {
         var_name: String,
         var_scope: VarScope,
+        fields: Vec<FieldKey>,
         span: Span,
     },
     /// Dynamic function call (@$var(args))
     DynamicFnCall {
         var_name: String,
         var_scope: VarScope,
+        /// 呼ぶ名前を持つ変数の欄の道筋
+        var_fields: Vec<FieldKey>,
         args: Args,
+        /// 呼び出しの結果の欄の道筋
+        fields: Vec<FieldKey>,
         span: Span,
     },
 }
@@ -277,12 +284,17 @@ pub enum Expr {
     /// Empty string literal ("" or 「」)
     BlankString,
     /// Variable reference
-    VarRef { name: String, scope: VarScope },
+    VarRef {
+        name: String,
+        scope: VarScope,
+        fields: Vec<FieldKey>,
+    },
     /// Function call
     FnCall {
         name: String,
         args: Args,
         scope: FnScope,
+        fields: Vec<FieldKey>,
     },
     /// Parenthesized expression
     Paren(Box<Expr>),
@@ -296,7 +308,11 @@ pub enum Expr {
     DynamicFnCall {
         var_name: String,
         var_scope: VarScope,
+        /// 呼ぶ名前を持つ変数の欄の道筋
+        var_fields: Vec<FieldKey>,
         args: Args,
+        /// 呼び出しの結果の欄の道筋
+        fields: Vec<FieldKey>,
     },
 }
 
@@ -318,7 +334,23 @@ pub enum SetValue {
     DynamicWordRef {
         var_name: String,
         var_scope: VarScope,
+        fields: Vec<FieldKey>,
     },
+}
+
+// ============================================================================
+// FieldKey - Table Field Path
+// ============================================================================
+
+/// 表の欄を読むキー（`＾` の後ろ）。参照の `fields` が空なら欄を読まない。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FieldKey {
+    /// 名前のキー（`＾表題`）
+    Name(String),
+    /// 数のキー（半角へそろえた数字）
+    Number(String),
+    /// 変数のキー（`＾＄番号`・`＾＄＊番号`）
+    Var { name: String, scope: VarScope },
 }
 
 // ============================================================================

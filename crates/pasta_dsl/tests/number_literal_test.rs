@@ -344,7 +344,8 @@ fn scene_arg_255_is_args() {
         var_expr("＄２５５"),
         Expr::VarRef {
             name: "２５５".to_string(),
-            scope: VarScope::Args(255)
+            scope: VarScope::Args(255),
+            fields: vec![]
         }
     );
     assert!(parse_str("＊s\n　さくら：＄２５５＠＄２５５\n", "num.pasta").is_ok());

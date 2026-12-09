@@ -158,6 +158,7 @@ impl super::AnalysisEngine {
             SetValue::DynamicWordRef {
                 var_name,
                 var_scope,
+                ..
             } => {
                 Self::push_dynamic_ref_token(
                     text,
@@ -231,7 +232,7 @@ impl super::AnalysisEngine {
                 }
             }
             Expr::BlankString => {}
-            Expr::VarRef { name, scope } => {
+            Expr::VarRef { name, scope, .. } => {
                 let patterns = match scope {
                     VarScope::Global => vec![format!("＄＊{}", name), format!("$*{}", name)],
                     VarScope::Args(_) => vec![format!("＄{}", name), format!("${}", name)],

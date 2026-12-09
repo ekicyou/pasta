@@ -293,6 +293,7 @@ mod tests {
         let mut word = Action::DynamicWordRef {
             var_name: "x".into(),
             var_scope: VarScope::Local,
+            fields: vec![],
             span,
         };
         shift_action(&mut word, 100, 3);
@@ -304,10 +305,12 @@ mod tests {
         let mut call = Action::DynamicFnCall {
             var_name: "f".into(),
             var_scope: VarScope::Global,
+            var_fields: vec![],
             args: Args {
                 items: vec![],
                 span: Span::new(1, 3, 1, 5, 4, 8),
             },
+            fields: vec![],
             span,
         };
         shift_action(&mut call, 100, 3);

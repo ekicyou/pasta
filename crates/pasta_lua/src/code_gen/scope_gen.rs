@@ -449,7 +449,7 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
                         StringLiteralizer::literalize_with_span(name, &cmd.span)?
                     )
                 }
-                CueArgToken::Var { name, scope } => {
+                CueArgToken::Var { name, scope, .. } => {
                     let path = Self::resolve_var_path(name, scope)?;
                     refs.push(format!(
                         "[{}] = {}",

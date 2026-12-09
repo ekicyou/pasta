@@ -27,6 +27,7 @@ fn test_cue_command_node_with_scope_and_args() {
         name: "笑顔".to_string(),
         var: None,
         span: Span::default(),
+        fields: vec![],
     };
     let node = CueCommandNode {
         command: "emote".to_string(),
@@ -49,6 +50,7 @@ fn test_scoped_name_simple() {
         name: "笑顔".to_string(),
         var: None,
         span: Span::default(),
+        fields: vec![],
     };
     assert!(name.actor.is_none());
     assert_eq!(name.name, "笑顔");
@@ -61,6 +63,7 @@ fn test_scoped_name_with_actor() {
         name: "笑顔".to_string(),
         var: None,
         span: Span::default(),
+        fields: vec![],
     };
     assert_eq!(name.actor, Some("さくら".to_string()));
     assert_eq!(name.name, "笑顔");
@@ -73,12 +76,14 @@ fn test_scoped_name_equality() {
         name: "test".to_string(),
         var: None,
         span: Span::default(),
+        fields: vec![],
     };
     let b = ScopedName {
         actor: None,
         name: "test".to_string(),
         var: None,
         span: Span::default(),
+        fields: vec![],
     };
     assert_eq!(a, b);
 }
@@ -90,12 +95,14 @@ fn test_scoped_name_inequality_different_actor() {
         name: "test".to_string(),
         var: None,
         span: Span::default(),
+        fields: vec![],
     };
     let b = ScopedName {
         actor: Some("actor2".to_string()),
         name: "test".to_string(),
         var: None,
         span: Span::default(),
+        fields: vec![],
     };
     assert_ne!(a, b);
 }

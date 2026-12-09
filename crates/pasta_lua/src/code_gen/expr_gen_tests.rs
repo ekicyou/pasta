@@ -55,6 +55,7 @@ fn expr_renders_float_blank_string_paren_and_all_binary_ops() {
         rhs: Box::new(Expr::VarRef {
             name: "x".to_string(),
             scope: VarScope::Local,
+            fields: vec![],
         }),
     };
     let text = gen_to_string(|cg| cg.generate_var_set(&expr_stmt(expr)));
@@ -78,6 +79,7 @@ fn expr_args_var_ref_converts_to_one_based_lua_index() {
         cg.generate_var_set(&expr_stmt(Expr::VarRef {
             name: "2".to_string(),
             scope: VarScope::Args(2),
+            fields: vec![],
         }))
     });
     assert_eq!(text, "do local _ = args[3] end\n");
@@ -92,6 +94,7 @@ fn expr_fn_call_local_and_global_spellings() {
             name: "時刻".to_string(),
             args: Args::empty(),
             scope: FnScope::Local,
+            fields: vec![],
         }))
     });
     assert_eq!(local_text, "act:expr_fn(\"時刻\")\n");
@@ -104,6 +107,7 @@ fn expr_fn_call_local_and_global_spellings() {
                 span: Span::default(),
             },
             scope: FnScope::Global,
+            fields: vec![],
         }))
     });
     assert_eq!(global_text, "act:global_fn(\"rand\", 6)\n");
@@ -118,6 +122,7 @@ fn expr_global_fn_call_uses_act_global_fn() {
             name: "end".to_string(),
             args: Args::empty(),
             scope: FnScope::Global,
+            fields: vec![],
         }))
     });
     assert_eq!(no_args, "act:global_fn(\"end\")\n");
@@ -145,6 +150,7 @@ fn var(name: &str, scope: VarScope) -> Expr {
     Expr::VarRef {
         name: name.to_string(),
         scope,
+        fields: vec![],
     }
 }
 
@@ -229,6 +235,7 @@ fn arith_operand_descriptions() {
         name: "f".to_string(),
         args: Args::empty(),
         scope: FnScope::Local,
+        fields: vec![],
     };
     let cases: Vec<(Expr, &str)> = vec![
         // ＄x＋＠f（）＊2
@@ -275,6 +282,7 @@ fn arith_operand_descriptions() {
                         span: Span::default(),
                     },
                     scope: FnScope::Global,
+                    fields: vec![],
                 },
                 vec![(
                     Mul,
@@ -282,6 +290,8 @@ fn arith_operand_descriptions() {
                         var_name: "h".to_string(),
                         var_scope: VarScope::Local,
                         args: Args::empty(),
+                        fields: vec![],
+                        var_fields: vec![],
                     },
                 )],
             ),
@@ -313,6 +323,7 @@ fn arith_in_function_argument_uses_same_generator() {
             span: Span::default(),
         },
         scope: FnScope::Local,
+        fields: vec![],
     };
     assert_eq!(expr_text(expr), r#"act:expr_fn("f", (1 + (2 * 3)))"#);
 }
@@ -533,6 +544,7 @@ fn concat_operand_descriptions() {
                         name: "f".to_string(),
                         args: Args::empty(),
                         scope: FnScope::Local,
+                        fields: vec![],
                     },
                 )],
             ),

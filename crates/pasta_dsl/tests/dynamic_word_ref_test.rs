@@ -272,6 +272,7 @@ fn test_dynamic_word_ref_ast_has_scope_name_and_span() {
                 var_name: n,
                 var_scope: sc,
                 span,
+                ..
             } => {
                 assert_eq!(n, var_name, "body {body:?}");
                 assert_eq!(*sc, var_scope, "body {body:?}");
@@ -350,6 +351,7 @@ fn test_var_set_rhs_dynamic_word_ref() {
             SetValue::DynamicWordRef {
                 var_name: var_name.to_string(),
                 var_scope,
+                fields: vec![]
             },
             "line {line:?}"
         );
@@ -371,6 +373,7 @@ fn test_dynamic_fn_call_in_action_line() {
             var_scope,
             args,
             span,
+            ..
         } => {
             assert_eq!(var_name, "f");
             assert_eq!(*var_scope, VarScope::Local);
@@ -381,6 +384,7 @@ fn test_dynamic_fn_call_in_action_line() {
                     Arg::Positional(Expr::VarRef {
                         name: "a".to_string(),
                         scope: VarScope::Local,
+                        fields: vec![]
                     }),
                 ]
             );
@@ -405,7 +409,7 @@ fn test_dynamic_fn_call_scopes_in_action_line() {
 fn is_dyn_call(expr: &Expr, var_name: &str, items: &[Arg]) -> bool {
     matches!(
         expr,
-        Expr::DynamicFnCall { var_name: n, var_scope: VarScope::Local, args }
+        Expr::DynamicFnCall { var_name: n, var_scope: VarScope::Local, args, ..  }
             if n == var_name && args.items == items
     )
 }

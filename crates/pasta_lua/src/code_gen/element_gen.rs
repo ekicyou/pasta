@@ -77,6 +77,7 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
                 if let SetValue::Expr(Expr::VarRef {
                     name: ref prop_name,
                     scope: VarScope::Property,
+                    ..
                 }) = var_set.value
                 {
                     let prop_literal = StringLiteralizer::literalize(prop_name)?;
@@ -102,6 +103,7 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
                     SetValue::DynamicWordRef {
                         var_name,
                         var_scope,
+                        ..
                     } => {
                         let ref_args = Self::dynamic_ref_args(var_name, var_scope)?;
                         self.writeln(&format!("{} = act:word({})", var_path, ref_args))?;
@@ -131,6 +133,7 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
                     SetValue::DynamicWordRef {
                         var_name,
                         var_scope,
+                        ..
                     } => {
                         let ref_args = Self::dynamic_ref_args(var_name, var_scope)?;
                         self.writeln(&format!("act:word({})", ref_args))?;
@@ -169,6 +172,7 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
             SetValue::DynamicWordRef {
                 var_name,
                 var_scope,
+                ..
             } => {
                 let ref_args = Self::dynamic_ref_args(var_name, var_scope)?;
                 self.writeln(&format!(
@@ -240,7 +244,7 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
         while let Expr::Paren(e) = inner {
             inner = e;
         }
-        if let Expr::VarRef { name, scope } = inner {
+        if let Expr::VarRef { name, scope, .. } = inner {
             return Ok(format!(
                 "act:call_key({})",
                 Self::dynamic_ref_args(name, scope)?

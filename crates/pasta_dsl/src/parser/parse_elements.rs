@@ -26,7 +26,9 @@ pub(crate) fn parse_attr(pair: Pair<Rule>, filename: &str) -> Result<Attr, Parse
                 let mut value = AttrValue::AttrString(String::new());
                 for c in inner.into_inner() {
                     match c.as_rule() {
-                        Rule::attr_var_global | Rule::attr_var_local => key = attr_var_key(&c),
+                        Rule::attr_var_global | Rule::attr_var_local => {
+                            key = attr_var_key(&c, filename)?
+                        }
                         Rule::cmp_op => op = cmp_op(c.as_str()),
                         _ => {
                             if let Some(v) = parse_attr_value(&c, filename)? {
@@ -39,7 +41,7 @@ pub(crate) fn parse_attr(pair: Pair<Rule>, filename: &str) -> Result<Attr, Parse
             }
             Rule::attr_flag => {
                 if let Some(var) = inner.into_inner().next() {
-                    key = attr_var_key(&var);
+                    key = attr_var_key(&var, filename)?;
                 }
             }
             _ => {}
@@ -63,19 +65,32 @@ fn parse_attr_value(pair: &Pair<Rule>, filename: &str) -> Result<Option<AttrValu
     }))
 }
 
-/// 条件・フラグの変数の名前（印は全角に揃え、名前は書いたまま）。
-fn attr_var_key(pair: &Pair<Rule>) -> String {
-    let mark = if pair.as_rule() == Rule::attr_var_global {
-        "＄＊"
-    } else {
-        "＄"
-    };
-    let name = pair
-        .clone()
-        .into_inner()
-        .next()
-        .map_or("", |id| id.as_str());
-    format!("{mark}{name}")
+/// 条件・フラグの変数の名前（印は全角に揃え、名前は書いたまま）。欄の道筋は全角の `＾` で続ける。
+fn attr_var_key(pair: &Pair<Rule>, filename: &str) -> Result<String, ParseError> {
+    let mut key = String::from(var_mark(pair.as_rule() == Rule::attr_var_global));
+    for inner in pair.clone().into_inner() {
+        match inner.as_rule() {
+            Rule::id => key.push_str(inner.as_str()),
+            Rule::fields => {
+                for field in parse_fields(inner, filename)? {
+                    key.push('＾');
+                    match field {
+                        FieldKey::Name(s) | FieldKey::Number(s) => key.push_str(&s),
+                        FieldKey::Var { name, scope } => {
+                            key.push_str(var_mark(scope == VarScope::Global));
+                            key.push_str(&name);
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(key)
+}
+
+fn var_mark(global: bool) -> &'static str {
+    if global { "＄＊" } else { "＄" }
 }
 
 /// 比較演算子の字句（`Rule::cmp_op`）を正規形の型へ。
@@ -262,12 +277,14 @@ pub(crate) fn parse_var_set(pair: Pair<Rule>, filename: &str) -> Result<VarSet, 
             }
             Rule::word_ref_dynamic => {
                 // Explicit arm: the default arm would not yield the dynamic reference
-                word_ref_value = parse_dyn_name(inner, filename)?.map(|(var_name, var_scope)| {
-                    SetValue::DynamicWordRef {
-                        var_name,
-                        var_scope,
-                    }
-                });
+                word_ref_value =
+                    parse_dyn_name(inner, filename)?.map(|(var_name, var_scope, fields)| {
+                        SetValue::DynamicWordRef {
+                            var_name,
+                            var_scope,
+                            fields,
+                        }
+                    });
             }
             rule => {
                 if let Some(op) = bin_op_from_rule(rule) {
