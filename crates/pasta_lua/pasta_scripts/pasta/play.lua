@@ -26,6 +26,7 @@ local MODE_KEYS = { ["再生モード"] = true, play_mode = true }
 
 local seek_receivers = {}
 local stage_start_receivers = {}
+local line_start_receivers = {}
 
 -- 階層（ファイル属性を含むグローバル → ローカル）で最後に宣言された再生モード
 local function declared_mode(global, local_key)
@@ -185,7 +186,10 @@ local function mark_read(here, line)
 end
 
 local function unit_of(p, kind, action)
-    local unit = { mode = p.mode, here = p.here, line = p.line, kind = kind, action = action, held_op = p.held_op }
+    local unit = {
+        mode = p.mode, here = p.here, line = p.line, kind = kind, action = action, held_op = p.held_op,
+        checkpoint = p.checkpoint,
+    }
     if p.mode == PLAY.MODE.STAGE then
         unit.read = is_read(p.here, p.line)
         if unit.read and save()[READ_SKIP_MODE] == "入" then unit.form = "read_skip" end
@@ -229,6 +233,15 @@ local function seeking(act, p)
     return false
 end
 
+local function notify_line_start(act, p)
+    for _, fn in ipairs(line_start_receivers) do
+        local ok, err = pcall(fn, act, p)
+        if not ok then
+            require("@pasta_log").warn("PLAY - line start receiver failed: " .. tostring(err))
+        end
+    end
+end
+
 local function stop(act, script)
     local resumed = coroutine.yield(script)
     if type(resumed) == "table" then
@@ -265,6 +278,7 @@ function PLAY.line(act, continued)
             mode = act._play_mode, here = act._play_here, line = act._play_line, at = at, buf = act.token,
             held_op = act._play_held_op,
         }
+        notify_line_start(act, act._play_pending)
     end
 end
 
@@ -346,6 +360,17 @@ local function leave_setting(req, before, mode)
     end
 end
 
+local function confirm_read(unit)
+    -- 戻る時の 1 本目は N 行目をまだ見せていないので、既読にも未読にも数えない
+    local shown = unit.form ~= "return"
+    if shown and unit.mode == PLAY.MODE.STAGE and unit.kind == "click" then mark_read(unit.here, unit.line) end
+    if unit.kind == "choice"
+        or (shown and unit.kind == "click" and unit.mode == PLAY.MODE.STAGE and not unit.read) then
+        local s = save()
+        if s[READ_SKIP_MODE] == "入" then s[READ_SKIP_MODE] = "切" end
+    end
+end
+
 local function confirm(req, unit)
     local play = store().play
     local before = play.mode
@@ -372,11 +397,8 @@ local function confirm(req, unit)
             mode = unit.mode,
         }
     end
-    if unit.mode == PLAY.MODE.STAGE and unit.kind == "click" then mark_read(unit.here, unit.line) end
-    if unit.kind == "choice" or (unit.kind == "click" and unit.mode == PLAY.MODE.STAGE and not unit.read) then
-        local s = save()
-        if s[READ_SKIP_MODE] == "入" then s[READ_SKIP_MODE] = "切" end
-    end
+    if unit.mode == PLAY.MODE.STAGE and unit.checkpoint ~= nil then play.checkpoint = unit.checkpoint end
+    confirm_read(unit)
     leave_setting(req, before, unit.mode)
     if unit.held_op then play.held = unit.held_op end
     if unit.mode == PLAY.MODE.STAGE and before == PLAY.MODE.TALK then
@@ -449,6 +471,13 @@ end
 ---@param fn fun(act: table, here: PlayHere, line: integer): boolean
 function PLAY.on_seek(fn)
     seek_receivers[#seek_receivers + 1] = fn
+end
+
+--- 新しい 1 本の持ち物を作った直後の知らせ（パラレルで前の 1 本に続く行では呼ばない）。
+--- 受け手は pending.checkpoint に控えを置ける。受け手の中の yield は、行の頭で止まる
+---@param fn fun(act: table, pending: table)
+function PLAY.on_line_start(fn)
+    line_start_receivers[#line_start_receivers + 1] = fn
 end
 
 --- 演劇が始まった知らせ（トークから演劇へ確定した時）
