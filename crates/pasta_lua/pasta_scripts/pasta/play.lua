@@ -397,7 +397,9 @@ local function confirm(req, unit)
             mode = unit.mode,
         }
     end
-    if unit.mode == PLAY.MODE.STAGE and unit.checkpoint ~= nil then play.checkpoint = unit.checkpoint end
+    if unit.mode == PLAY.MODE.STAGE and (unit.checkpoint ~= nil or before == PLAY.MODE.TALK) then
+        play.checkpoint = unit.checkpoint
+    end
     confirm_read(unit)
     leave_setting(req, before, unit.mode)
     if unit.held_op then play.held = unit.held_op end

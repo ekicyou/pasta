@@ -826,6 +826,15 @@ describe("pasta.play - 1 本の始まりの知らせと控えの運び", functio
         expect(STORE.play.checkpoint):toEqual({ line = 2 })
     end)
 
+    cp_case("トークから演劇へ入った 1 本が控えを持たなければ、前の演劇の控えは消える", function()
+        STORE.play.mode = PLAY.MODE.TALK
+        STORE.play.checkpoint = { line = 9 }
+        on_line_start(function(_, p) p.checkpoint = nil end)
+        local script = start(gen("ply26_始_1", "演劇", two_lines))
+        exit(res(script))
+        expect(STORE.play.checkpoint):toBeNil()
+    end)
+
     cp_case("返さなかった 1 本の控えは確定しない", function()
         place_line()
         start(gen("ply26_捨_1", "演劇", two_lines))
