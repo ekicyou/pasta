@@ -420,9 +420,10 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
             None => "nil".to_string(),
             Some(scoped) => match &scoped.var {
                 Some(scope) => {
-                    let path = Self::resolve_var_path(&scoped.name, scope)?;
+                    let (value, path) =
+                        Self::var_value_and_path(&scoped.name, scope, &scoped.fields)?;
                     refs.push(format!("[0] = {}", StringLiteralizer::literalize(&path)?));
-                    path
+                    value
                 }
                 None => {
                     let text = match &scoped.actor {
@@ -449,14 +450,18 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
                         StringLiteralizer::literalize_with_span(name, &cmd.span)?
                     )
                 }
-                CueArgToken::Var { name, scope, .. } => {
-                    let path = Self::resolve_var_path(name, scope)?;
+                CueArgToken::Var {
+                    name,
+                    scope,
+                    fields,
+                } => {
+                    let (value, path) = Self::var_value_and_path(name, scope, fields)?;
                     refs.push(format!(
                         "[{}] = {}",
                         i + 1,
                         StringLiteralizer::literalize(&path)?
                     ));
-                    path
+                    value
                 }
             };
             argv.push_str(", ");

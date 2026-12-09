@@ -5,8 +5,8 @@ use super::expr_gen::{format_args_suffix, global_fn_call};
 use crate::error::TranspileError;
 use crate::string_literalizer::StringLiteralizer;
 use pasta_dsl::parser::{
-    Action, ActionLine, CallScene, CodeBlock, ContinueAction, Expr, KeyWords, SetValue, Span,
-    VarScope, VarSet,
+    Action, ActionLine, CallScene, CodeBlock, ContinueAction, Expr, FieldKey, KeyWords, SetValue,
+    Span, VarScope, VarSet,
 };
 use std::io::Write;
 
@@ -41,12 +41,102 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
     /// Runtime arguments of a dynamic reference: the variable's value and its path
     /// as a string literal (e.g. `var.x, "var.x"`). The value is passed as-is (never
     /// `tostring`-ed) so the runtime can tell nil / empty / bad types apart.
-    pub(super) fn dynamic_ref_args(name: &str, scope: &VarScope) -> Result<String, TranspileError> {
-        let var_path = Self::resolve_var_path(name, scope)?;
-        let path_literal = StringLiteralizer::literalize(&var_path)?;
-        Ok(format!("{}, {}", var_path, path_literal))
+    pub(super) fn dynamic_ref_args(
+        name: &str,
+        scope: &VarScope,
+        fields: &[FieldKey],
+    ) -> Result<String, TranspileError> {
+        let (value, path) = Self::var_value_and_path(name, scope, fields)?;
+        Ok(format!(
+            "{}, {}",
+            value,
+            StringLiteralizer::literalize(&path)?
+        ))
     }
 
+    /// A variable's value expression and its path for failure messages, the
+    /// written field path appended (`PASTA.field(var.x, 1)`, `"var.x＾１"`).
+    pub(super) fn var_value_and_path(
+        name: &str,
+        scope: &VarScope,
+        fields: &[FieldKey],
+    ) -> Result<(String, String), TranspileError> {
+        let path = Self::resolve_var_path(name, scope)?;
+        let value = Self::field_expr(path.clone(), fields)?;
+        // FAILURE.var only converts a bare `args[n]`, so an argument with fields is described as written.
+        let desc = if matches!(scope, VarScope::Args(_)) && !fields.is_empty() {
+            dsl_var(name, scope)
+        } else {
+            path
+        };
+        Ok((value, format!("{}{}", desc, field_suffix(fields))))
+    }
+
+    /// `PASTA.field(base, キー…)`, or `base` itself when there is no field path.
+    pub(super) fn field_expr(base: String, fields: &[FieldKey]) -> Result<String, TranspileError> {
+        if fields.is_empty() {
+            return Ok(base);
+        }
+        let mut out = format!("PASTA.field({}", base);
+        for key in fields {
+            out.push_str(", ");
+            match key {
+                FieldKey::Name(n) => out.push_str(&StringLiteralizer::literalize(n)?),
+                // A leading zero is lost in a Lua number, so `＾０１` passes the digits as written.
+                FieldKey::Number(n) if n.len() > 1 && n.starts_with('0') => {
+                    out.push_str(&StringLiteralizer::literalize(n)?)
+                }
+                FieldKey::Number(n) => out.push_str(n),
+                FieldKey::Var { name, scope } => {
+                    out.push_str(&Self::resolve_var_path(name, scope)?)
+                }
+            }
+        }
+        out.push(')');
+        Ok(out)
+    }
+}
+
+/// The field path as written in the dictionary (`＾１＾表題＾＄番号`).
+pub(super) fn field_suffix(fields: &[FieldKey]) -> String {
+    let mut out = String::new();
+    for key in fields {
+        out.push('＾');
+        match key {
+            FieldKey::Name(n) => out.push_str(n),
+            FieldKey::Number(n) => out.push_str(&fullwidth_digits(n)),
+            FieldKey::Var { name, scope } => out.push_str(&dsl_var(name, scope)),
+        }
+    }
+    out
+}
+
+/// A variable as written in the dictionary (`＄x`・`＄＊x`・`＄０`).
+pub(super) fn dsl_var(name: &str, scope: &VarScope) -> String {
+    match scope {
+        VarScope::Local => format!("＄{}", name),
+        VarScope::Global => format!("＄＊{}", name),
+        VarScope::Args(i) => format!("＄{}", fullwidth_digits(&i.to_string())),
+        VarScope::Property => format!("＄％{}", name),
+    }
+}
+
+/// A function call with a field path as written in the dictionary
+/// (`＠名前（）＾表題`); `callee` is `名前`・`＊名前`・`＄x＾１`.
+pub(super) fn fn_field_desc(callee: &str, fields: &[FieldKey]) -> String {
+    format!("＠{}（）{}", callee, field_suffix(fields))
+}
+
+fn fullwidth_digits(s: &str) -> String {
+    s.chars()
+        .map(|c| match c.to_digit(10) {
+            Some(d) => char::from_u32('０' as u32 + d).unwrap_or(c),
+            None => c,
+        })
+        .collect()
+}
+
+impl<'a, W: Write> LuaCodeGenerator<'a, W> {
     /// Generate variable assignment.
     ///
     /// Local: `var.変数名 = 値`
@@ -103,9 +193,9 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
                     SetValue::DynamicWordRef {
                         var_name,
                         var_scope,
-                        ..
+                        fields,
                     } => {
-                        let ref_args = Self::dynamic_ref_args(var_name, var_scope)?;
+                        let ref_args = Self::dynamic_ref_args(var_name, var_scope, fields)?;
                         self.writeln(&format!("{} = act:word({})", var_path, ref_args))?;
                     }
                 }
@@ -133,9 +223,9 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
                     SetValue::DynamicWordRef {
                         var_name,
                         var_scope,
-                        ..
+                        fields,
                     } => {
-                        let ref_args = Self::dynamic_ref_args(var_name, var_scope)?;
+                        let ref_args = Self::dynamic_ref_args(var_name, var_scope, fields)?;
                         self.writeln(&format!("act:word({})", ref_args))?;
                     }
                 }
@@ -172,9 +262,9 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
             SetValue::DynamicWordRef {
                 var_name,
                 var_scope,
-                ..
+                fields,
             } => {
-                let ref_args = Self::dynamic_ref_args(var_name, var_scope)?;
+                let ref_args = Self::dynamic_ref_args(var_name, var_scope, fields)?;
                 self.writeln(&format!(
                     "act:set_property({}, act:word({}))",
                     name_literal, ref_args
@@ -244,10 +334,15 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
         while let Expr::Paren(e) = inner {
             inner = e;
         }
-        if let Expr::VarRef { name, scope, .. } = inner {
+        if let Expr::VarRef {
+            name,
+            scope,
+            fields,
+        } = inner
+        {
             return Ok(format!(
                 "act:call_key({})",
-                Self::dynamic_ref_args(name, scope)?
+                Self::dynamic_ref_args(name, scope, fields)?
             ));
         }
         let value = self.expr_to_string(expr)?;
@@ -334,7 +429,12 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
                 let word_literal = StringLiteralizer::literalize(word_name)?;
                 self.writeln(&format!("{}:talk({}:word({}))", actor, actor, word_literal))?;
             }
-            Action::VarRef { name, scope, .. } => {
+            Action::VarRef {
+                name,
+                scope,
+                fields,
+                ..
+            } => {
                 match scope {
                     VarScope::Property => {
                         let prop_literal = StringLiteralizer::literalize(name)?;
@@ -344,42 +444,36 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
                         ))?;
                     }
                     _ => {
-                        // SAFETY: VarScope::Property is handled in the arm above;
-                        // resolve_var_path returns Err for Property as a defensive guard.
                         // Pass the value as-is: talk() renders nil as empty and warns with
                         // the variable path (2nd arg) instead of printing "nil".
-                        let var_path = Self::resolve_var_path(name, scope)?;
-                        let path_literal = StringLiteralizer::literalize(&var_path)?;
-                        self.writeln(&format!("{}:talk({}, {})", actor, var_path, path_literal))?;
+                        let ref_args = Self::dynamic_ref_args(name, scope, fields)?;
+                        self.writeln(&format!("{}:talk({})", actor, ref_args))?;
                     }
                 }
             }
             Action::FnCall {
-                name, args, scope, ..
+                name,
+                args,
+                scope,
+                fields,
+                ..
             } => {
                 let args_str = self.generate_args_string(args)?;
-                match scope {
-                    pasta_dsl::parser::FnScope::Local => {
-                        // act:actor_proxy("アクター"):expr_fn("関数名", 引数...)
-                        // Outer parens keep only the first return value; talk() renders nil as empty.
-                        let name_literal = StringLiteralizer::literalize(name)?;
-                        self.writeln(&format!(
-                            "{}:talk(({}:expr_fn({}{})))",
+                let (call, callee) = match scope {
+                    pasta_dsl::parser::FnScope::Local => (
+                        format!(
+                            "{}:expr_fn({}{})",
                             actor,
-                            actor,
-                            name_literal,
+                            StringLiteralizer::literalize(name)?,
                             format_args_suffix(&args_str)
-                        ))?;
-                    }
+                        ),
+                        name.clone(),
+                    ),
                     pasta_dsl::parser::FnScope::Global => {
-                        // act:global_fn("関数名", 引数...)
-                        self.writeln(&format!(
-                            "{}:talk(({}))",
-                            actor,
-                            global_fn_call(name, &args_str)?
-                        ))?;
+                        (global_fn_call(name, &args_str)?, format!("＊{}", name))
                     }
-                }
+                };
+                self.write_talk_of_call(actor, call, &callee, fields)?;
             }
             Action::SakuraScript { script, .. } => {
                 // SakuraScript is output as act:actor_proxy("アクター"):sakura_script()
@@ -404,34 +498,62 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
             Action::DynamicWordRef {
                 var_name,
                 var_scope,
+                fields,
                 ..
             } => {
                 // act:actor_proxy("アクター"):talk(act:actor_proxy("アクター"):word(var.x, "var.x"))
-                let ref_args = Self::dynamic_ref_args(var_name, var_scope)?;
+                let ref_args = Self::dynamic_ref_args(var_name, var_scope, fields)?;
                 self.writeln(&format!("{}:talk({}:word({}))", actor, actor, ref_args))?;
             }
             Action::DynamicFnCall {
                 var_name,
                 var_scope,
+                var_fields,
                 args,
+                fields,
                 ..
             } => {
-                // act:actor_proxy("アクター"):talk((act:actor_proxy("アクター"):expr_fn_var(var.f, "var.f", 引数...)))
-                let ref_args = Self::dynamic_ref_args(var_name, var_scope)?;
+                let ref_args = Self::dynamic_ref_args(var_name, var_scope, var_fields)?;
                 let args_str = self.generate_args_string(args)?;
-                self.writeln(&format!(
-                    "{}:talk(({}:expr_fn_var({}{})))",
-                    actor,
+                let call = format!(
+                    "{}:expr_fn_var({}{})",
                     actor,
                     ref_args,
                     format_args_suffix(&args_str)
-                ))?;
+                );
+                let callee = format!(
+                    "{}{}",
+                    dsl_var(var_name, var_scope),
+                    field_suffix(var_fields)
+                );
+                self.write_talk_of_call(actor, call, &callee, fields)?;
             }
         }
 
         self.record_span_since(out_line_before, span);
 
         Ok(())
+    }
+
+    /// Talk a function call's result. Outer parens keep only the first return
+    /// value; with a field path the written path is passed for the failure message.
+    fn write_talk_of_call(
+        &mut self,
+        actor: &str,
+        call: String,
+        callee: &str,
+        fields: &[FieldKey],
+    ) -> Result<(), TranspileError> {
+        if fields.is_empty() {
+            return self.writeln(&format!("{}:talk(({}))", actor, call));
+        }
+        let desc = StringLiteralizer::literalize(&fn_field_desc(callee, fields))?;
+        self.writeln(&format!(
+            "{}:talk({}, {})",
+            actor,
+            Self::field_expr(call, fields)?,
+            desc
+        ))
     }
 
     /// Generate code block.
