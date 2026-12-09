@@ -1,7 +1,8 @@
 --- @module pasta.checkpoint
---- 演劇の 1 本ごとの控えを取り、いちばん新しい控えを答える
+--- 演劇の 1 本ごとの控えを取り、いちばん新しい控えを答え、控えへ戻る
 ---
 --- 下書きは act の欄（_checkpoint・着いた時の引数 _checkpoint_args）、確定した控えは STORE.play.checkpoint に持つ。
+--- 頭出しの間は act の印 _play_seek（{ cp = 控え }）1 つで決まる。
 
 ---@class Checkpoint
 ---@field here PlayHere             再生位置のシーン（登録名と書いた名前）
@@ -16,6 +17,8 @@
 ---@field spots table<string, integer>   並び（STORE.actor_spots の写し）
 ---@field looks table<string, table>     表情と着せ替え（STORE.appearance.actors の写し）
 ---@field cues table<string, CueValue>   位置・重ね順・大きさ・透明度（CUE.snapshot_actor の写し）
+
+---@alias RestoreFailure "scene"|"line"|"mode"|"error"|"notify"
 
 local SLOT_VARS = require("pasta.slot_vars")
 
@@ -55,12 +58,36 @@ local function unused_arrival(act)
 end
 
 local function taking(act)
-    return act._play_driven == true and act._play_mode == play().MODE.STAGE and act._play_seek == nil
+    return act._play_driven == true and act._play_mode == play().MODE.STAGE
+end
+
+-- 頭出しのコルーチンが止まる所で yield する印
+local SEEK_STOP = {}
+
+---@param why RestoreFailure|nil 着いたなら nil
+local function seek_stop(why)
+    coroutine.yield(SEEK_STOP, why)
+end
+
+local function seek_arrive(act, notice)
+    local s = act._play_seek
+    local cp = s.cp
+    s.arrivals = (s.arrivals or 0) + 1
+    if s.arrivals > 1 then return seek_stop("line") end
+    if notice.scene_name ~= cp.here.scene_name or notice.local_scene_name ~= cp.here.local_scene_name then
+        return seek_stop("scene")
+    end
+    if act._play_mode ~= play().MODE.STAGE then return seek_stop("mode") end
+    if cp.arrived then seek_stop() end
 end
 
 local function on_arrive(notice)
     local act = notice.act
     if type(act) ~= "table" then return end
+    if act._play_seek then
+        if notice.phase == "仮" then seek_arrive(act, notice) end
+        return
+    end
     if notice.phase == "仮" then
         if not taking(act) then return end
         local prev, prev_args = act._checkpoint, act._checkpoint_args
@@ -80,7 +107,12 @@ local function on_arrive(notice)
 end
 
 local function on_line_start(act, pending)
-    if pending.mode ~= play().MODE.STAGE or act._play_seek ~= nil then return end
+    local s = act._play_seek
+    if s then
+        if not s.cp.arrived and pending.line == s.cp.line then seek_stop() end
+        return
+    end
+    if pending.mode ~= play().MODE.STAGE then return end
     local a = pending.line == 1 and unused_arrival(act)
     local cp
     if a then
@@ -200,6 +232,68 @@ function CHECKPOINT.seeking(act)
     return act._play_seek ~= nil
 end
 
+-- 1 本目の yield が出口へ届くのは、EVENT.drive が再開するシーンのコルーチンだけ
+local function misplaced(act)
+    local co, main = coroutine.running()
+    local req = act.req
+    -- おすすめメニューと中断のシーンは、組み立てを act の欄で差し替えて走る
+    return co == nil or main or act._play_driven ~= true or rawget(act, "build") ~= nil
+        or (type(req) == "table" and type(req.method) == "string" and req.method:lower() == "notify")
+end
+
+local SEEK_LIMIT = 10000
+
+-- 目当てのシーンのコルーチンを、控えのローカル変数と引数で、頭出しの印を付けて着いた所まで走らせる
+local function seek(act, cp, co)
+    local PLAY = play()
+    local CALLBACK = require("pasta.shiori.event.callback")
+    local b = require("pasta.shiori.act").new(act.actors, act.req)
+    b.var = SLOT_VARS.writable(cp.var, "var") or {}
+    b._play_mode = PLAY.mode_for_restore(nil)
+    PLAY.drive(b)
+    b._play_seek = { cp = cp }
+    local ok, mark, why = coroutine.resume(co, b, table.unpack(cp.args))
+    local n = 0
+    while ok and mark ~= SEEK_STOP and coroutine.status(co) == "suspended" do
+        CALLBACK.discard_staged()
+        n = n + 1
+        if n > SEEK_LIMIT then return nil, "error", "seek yielded more than " .. SEEK_LIMIT .. " times" end
+        ok, mark, why = coroutine.resume(co)
+    end
+    CALLBACK.discard_staged()
+    if not ok then return nil, "error", tostring(mark) end
+    if mark ~= SEEK_STOP then return nil, "line" end
+    if why then return nil, why end
+    return { act = b, co = co }
+end
+
+--- 控えへ戻る。目当てのシーンを頭から頭出しし、着いた所で止めたコルーチンと act を返す。
+--- 失敗はスロット変数・スロット変数でないグローバル変数・最後のグローバルシーンを戻して理由を返す。
+--- "error" の時は 3 つ目にエラーの文言を返す
+---@param act table 呼んだシーンの act（シーンのコルーチンの中で呼ぶ）
+---@param cp Checkpoint
+---@return { act: table, co: thread }|nil target
+---@return RestoreFailure|nil why
+---@return string|nil message
+function CHECKPOINT.restore(act, cp)
+    if misplaced(act) then return nil, "notify" end
+    local co = require("pasta.scene").co_exec_registered(cp.here.global, cp.here.local_key)
+    if co == nil then return nil, "scene" end
+    local s = store()
+    local before = {
+        slot = SLOT_VARS.copy(), shared = SLOT_VARS.copy_shared(), last_global_scene = s.last_global_scene,
+    }
+    SLOT_VARS.restore(cp.slot)
+    local target, why, message = seek(act, cp, co)
+    if target == nil then
+        SLOT_VARS.restore(before.slot)
+        SLOT_VARS.restore_shared(before.shared)
+        s.last_global_scene = before.last_global_scene
+        return nil, why, message
+    end
+    return target
+end
+
 -- PLAY の受け手は消す口が無いので、同じ PLAY には 1 回だけ登録する
 local line_start_play
 
@@ -208,6 +302,7 @@ function CHECKPOINT._register()
     local PLAY = play()
     require("pasta.pillar").on_arrive(on_arrive)
     if line_start_play ~= PLAY then
+        PLAY.on_seek(CHECKPOINT.seeking)
         PLAY.on_line_start(on_line_start)
         line_start_play = PLAY
     end

@@ -116,7 +116,7 @@
   - _Dispatch: standard — 今のト書きの口を組み合わせる_
   - _Requirements: 7.1, 7.2, 7.3, 7.6_
 
-- [ ] 4.3 頭出しと、失敗の時の戻しを作る
+- [x] 4.3 頭出しと、失敗の時の戻しを作る
   - 区切りの口へ「頭出しの間」を答える受け手を登録する
   - 頭出しの前に、スロット変数・スロット変数でないグローバル変数・最後のグローバルシーンを写し、控えのスロット変数とローカル変数を置いて、目当てのシーンのコルーチンを頭出しの印で走らせる
   - 着いた所（着いた時の控えなら最初の着いた知らせ、そうでなければ N 行目の行の始まり）の受け手の中で止める。書いた名前が違えば「シーン」、走り方が演劇でなければ「走り方」、その前に終わるか別のシーンに着けば「行」、エラーなら「エラー」で失敗する
@@ -247,3 +247,4 @@
 - 3.3: `APPEARANCE.write_all(state, actor, spot, look)` は文字列を返す。戻り先のカテゴリが全脱衣か不明なら、今だけ付いている部品の 0 を書かない
 - 4.1: `pasta/checkpoint.lua` の控えは here・line・arrived・slot・var・args・actors（spots・looks・cues）。下書きは `act._checkpoint`、着いた時の覚えは `act._checkpoint_arrival`。PLAY の `on_line_start` の受け手は外せないので、checkpoint を読んだ後のスイートは受け手が残ったまま走る（演劇の区切る act でだけ動く）。Lua のテストは前からスイートの順に頼る所がある
 - 4.2: 設計の「restore → push_actor_state → restore」だけでは重ね順を控えの値で書けなかった。`CUE.push_actor_state(act, actors, spots)` に省ける第 3 引数を足し、渡すと和の各アクターの重ね順を `quiet` のトークン（`cue_render` が `ctx.pending` に値を置くだけで字を出さない）で積み、重ね順を出す 1 人も `spots` から選ぶ。spots を渡さない `stage_resume`・`FRAME.reshow` は今のまま。kiro-complete で design.md の「戻る時の画面」に反映する
+- 4.3: `CHECKPOINT.restore` は今、成功で `{ act = B, co = co }` を返す仮の形（4.4 で成功の手順に替え、頭出しのテストの `target.act`/`target.co` を直す）。止まる所は `on_line_start`（N 行目）と `seek_arrive`（着いた時の控え）の `seek_stop()` の直後で、4.4 はそこで `pending.checkpoint, act._checkpoint = cp, cp` を置ける。成功で B の着地が `B._pillar` と PILLAR の open に残る（扱いは 4.4 で決める）。"error" の時は 3 つ目の戻り値にエラーの文言（5.2 の警告用。kiro-complete で design.md の Service Interface に反映）。`cp.args` は写さずに渡している
