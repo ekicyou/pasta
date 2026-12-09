@@ -325,17 +325,17 @@ end
 
 local staged = {}
 
---- 組み立てた 1 本を出口の確定まで控える（FRAME.close から）
+--- 組み立てた 1 本を出口の確定まで仮置きする（FRAME.close から）
 ---@param act table
 ---@param unit PlayFrame|nil 枠（FRAME.open の戻り）
 ---@param script string|nil
 function PLAY.stage(act, unit, script)
-    -- 空の 1 本は返した応答に入ったと判定されてしまうので控えない
+    -- 空の 1 本は返した応答に入ったと判定されてしまうので仮置きしない
     if unit == nil or type(script) ~= "string" or script == "" then return end
     staged[#staged + 1] = { unit = unit, script = script }
 end
 
---- 演劇が待っていなかった時の演劇再開を、出口の確定まで控える（返す 1 本が無いので必ず確定する）
+--- 演劇が待っていなかった時の演劇再開を、出口の確定まで仮置きする（返す 1 本が無いので必ず確定する）
 ---@param held PlayHeld
 function PLAY.stage_return(held)
     staged[#staged + 1] = { held = held }
@@ -414,7 +414,7 @@ local function confirm_return(req, held)
     play.held = nil
 end
 
---- 要求の出口で、控えた 1 本が応答に入っていれば状態を確定する。入らなかった控えは捨てる
+--- 要求の出口で、仮置きした 1 本が応答に入っていれば状態を確定する。入らなかった仮置きは捨てる
 ---@param req table
 ---@param response string|nil
 function PLAY.commit_returned(req, response)
@@ -441,7 +441,7 @@ function PLAY.after_drive(scene_act)
     store().co_scene = co
 end
 
---- 続きがエラーで止まった（待ちと控えを捨て、その act の枠を止める）
+--- 続きがエラーで止まった（待ちと仮置きを捨て、その act の枠を止める）
 ---@param scene_act table|nil
 function PLAY.abort(scene_act)
     staged = {}
@@ -491,7 +491,7 @@ function PLAY._register()
     require("pasta.pillar").on_arrive(PLAY.on_mode_arrive)
 end
 
---- 控えを空にする（テスト用）
+--- 仮置きを空にする（テスト用）
 function PLAY._reset()
     staged = {}
 end

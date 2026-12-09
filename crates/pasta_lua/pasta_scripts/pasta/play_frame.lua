@@ -251,7 +251,7 @@ function FRAME.strip_parallel(tokens, collapse_section)
 end
 
 --- 出し直しの 1 本（待っている 1 本の時点のアクター状態を全部書き、素のトークンを新しい ID で組み直す）。
---- 控えは PLAY.stage に入り、応答に入った時の確定で新しい ID が待ちになる
+--- 仮置きは PLAY.stage に入り、応答に入った時の確定で新しい ID が待ちになる
 ---@param wait PlayWait
 ---@param req table|nil
 ---@return string|nil script

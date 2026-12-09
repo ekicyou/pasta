@@ -187,7 +187,7 @@ local function is_notify(req)
     return type(req) == "table" and type(req.method) == "string" and req.method:lower() == "notify"
 end
 
---- 着いた時の控え（init_scene から、深さ 0 のときだけ呼ばれる）
+--- 着いた時の仮置き（init_scene から、深さ 0 のときだけ呼ばれる）
 --- @param act table
 --- @param scene_table table SCENE（__global_name__ を持つ）
 --- @param scene_name string|nil

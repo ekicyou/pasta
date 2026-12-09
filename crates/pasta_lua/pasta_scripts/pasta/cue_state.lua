@@ -2,7 +2,7 @@
 --- 残る命令の確定した値と区分ごとの音量を持つ
 ---
 --- 確定した値は STORE.cue_state（読み込みで空）、音量は pasta.save の予約名 pasta_volume_* に置く。
---- 組み立てた 1 本の仮の値は stage で控え、要求の出口の commit_returned で返した物だけを確定する。
+--- 組み立てた 1 本の仮の値は stage で仮置きし、要求の出口の commit_returned で返した物だけを確定する。
 
 local function store()
     return require("pasta.store")
@@ -61,7 +61,7 @@ function CUE_STATE.get(key)
     return store().cue_state[key]
 end
 
---- 組み立てた 1 本の仮の値を、返す文字列と組で控える
+--- 組み立てた 1 本の仮の値を、返す文字列と組で仮置きする
 --- @param script string
 --- @param pending table<string, CueValue>
 function CUE_STATE.stage(script, pending)
@@ -100,8 +100,8 @@ function CUE_STATE.returned(req, response, script)
     return response:find((script:gsub("[\r\n]", " ")), 1, true) ~= nil
 end
 
---- 要求の出口で、NOTIFY でなく 200 の本文に入った控えだけを確定する。控えはいつも空にする
---- 空の文字列の控え（タグを出さない値だけの 1 本）は、NOTIFY でない 200・204 の応答の時に確定する
+--- 要求の出口で、NOTIFY でなく 200 の本文に入った仮置きだけを確定する。仮置きはいつも空にする
+--- 空の文字列の仮置き（タグを出さない値だけの 1 本）は、NOTIFY でない 200・204 の応答の時に確定する
 --- @param req table
 --- @param response string|nil
 function CUE_STATE.commit_returned(req, response)
