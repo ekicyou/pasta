@@ -90,6 +90,7 @@ local specs = {
     "play_state_test",                    -- pasta.play 走り方の状態・柱からの受け取り・区切る act の印・ID・口のテスト
     "play_event_test",                    -- 1 行ずつの走り方のイベントのシーンの探し方・選ばれたシーンの続きのテスト
     "slot_vars_test",                     -- pasta.slot_vars スロット変数の見分け・写す口・戻す口・TOML に書ける写しのテスト
+    "table_field_test",                   -- PASTA.field 欄の辿り方と、台詞に表を出した時の失敗の表記のテスト
     -- 将来のテストスイートをここに追加
     -- "code_generator_test",
     -- "context_test",
