@@ -4,6 +4,7 @@
 //! 選ぶ時点の Lua の変数表（`＄＊` は save、`＄` は var）の値で評価する。
 
 use mlua::{Table, Value};
+pub use pasta_core::registry::split_cond_key;
 use pasta_core::registry::{CmpOp, SceneAttr, SceneAttrValue, SceneInfo};
 
 /// 比べる値。Lua の値と右辺の値を同じ形に揃える
@@ -127,13 +128,6 @@ fn evaluate(attr: &SceneAttr, value: &Operand) -> CondOutcome {
         CmpOp::Ne => pass(!equal),
         _ => CondOutcome::NotNumber,
     }
-}
-
-/// 条件のキーを頭の変数と段の並びに割る（`＄一覧＾1＾表題` → `＄一覧`・`["1", "表題"]`）。`＄` で始まる段はキーの変数
-pub fn split_cond_key(key: &str) -> (&str, Vec<&str>) {
-    let mut parts = key.split('＾');
-    let head = parts.next().unwrap_or_default();
-    (head, parts.collect())
 }
 
 /// `＄＊名前` は save、`＄名前` は var から素の表として引く（メタメソッドを呼ばない）

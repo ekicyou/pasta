@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use pasta_core::SceneRegistry;
-use pasta_core::registry::{SceneAttr, has_conditions, scene_priority};
+use pasta_core::registry::{SceneAttr, has_conditions, scene_priority, split_cond_key};
 use pasta_dsl::PastaFile;
 use pasta_dsl::parser::{Attr, AttrBody, FileItem, LocalSceneItem, Span, VarScope, merge_attrs};
 
@@ -18,7 +18,7 @@ pub(crate) fn check(model: &SceneModel, parsed: &[(String, PastaFile)]) -> Vec<F
     findings
 }
 
-/// 条件・フラグの `＄＊名前` のうち、辞書のどこでも `＄＊名前＝…` していないもの
+/// 条件・フラグの頭とキーの変数の `＄＊名前` のうち、辞書のどこでも `＄＊名前＝…` していないもの
 fn unassigned(parsed: &[(String, PastaFile)]) -> Vec<Finding> {
     let mut assigned = BTreeSet::new();
     // 属性は書いた所ごとに 1 回（ファイル属性は受け継いだシーンの数でなく、その行に 1 回）
@@ -52,7 +52,13 @@ fn unassigned(parsed: &[(String, PastaFile)]) -> Vec<Finding> {
     written
         .into_iter()
         .filter(|(_, a)| !matches!(a.body, AttrBody::Decl(_)))
-        .filter_map(|(path, a)| Some((path, a, a.key.strip_prefix("＄＊")?)))
+        .flat_map(|(path, a)| {
+            let (head, steps) = split_cond_key(&a.key);
+            std::iter::once(head)
+                .chain(steps)
+                .filter_map(|var| var.strip_prefix("＄＊"))
+                .map(move |name| (path, a, name))
+        })
         .filter(|(_, _, name)| !assigned.contains(name))
         .map(|(path, a, name)| {
             finding(

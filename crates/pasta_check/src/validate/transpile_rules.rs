@@ -11,8 +11,8 @@ use pasta_core::registry::{
 };
 use pasta_dsl::PastaFile;
 use pasta_dsl::parser::{
-    Action, Args, Attr, AttrBody, AttrValue, CallTarget, Expr, FileItem, LocalSceneItem, SetValue,
-    Span, VarScope, VarSet, merge_attrs,
+    Action, Args, Attr, AttrBody, AttrValue, CallTarget, Expr, FieldKey, FileItem, LocalSceneItem,
+    SetValue, Span, VarScope, VarSet, merge_attrs,
 };
 
 use super::scenes::scene_attr_value;
@@ -192,7 +192,9 @@ fn var_set_error(var_set: &VarSet) -> Option<FindingKind> {
     let bad = match &var_set.value {
         SetValue::Expr(expr) => has_property(expr),
         SetValue::WordRef { .. } => false,
-        SetValue::DynamicWordRef { var_scope, .. } => *var_scope == VarScope::Property,
+        SetValue::DynamicWordRef {
+            var_scope, fields, ..
+        } => *var_scope == VarScope::Property || fields_have_property(fields),
     };
     bad.then_some(FindingKind::TranspilePropertyInExpr)
 }
@@ -200,14 +202,27 @@ fn var_set_error(var_set: &VarSet) -> Option<FindingKind> {
 /// `generate_action`: 台詞の中の `＄％名前` は許す。動的な参照の名前と関数の引数は式として読む
 fn action_error_span(action: &Action) -> Option<Span> {
     let bad = match action {
-        Action::FnCall { args, .. } => args_have_property(args),
-        Action::DynamicWordRef { var_scope, .. } => *var_scope == VarScope::Property,
+        Action::FnCall { args, fields, .. } => {
+            args_have_property(args) || fields_have_property(fields)
+        }
+        Action::VarRef { fields, .. } => fields_have_property(fields),
+        Action::DynamicWordRef {
+            var_scope, fields, ..
+        } => *var_scope == VarScope::Property || fields_have_property(fields),
         Action::DynamicFnCall {
-            var_scope, args, ..
-        } => *var_scope == VarScope::Property || args_have_property(args),
+            var_scope,
+            var_fields,
+            args,
+            fields,
+            ..
+        } => {
+            *var_scope == VarScope::Property
+                || fields_have_property(var_fields)
+                || args_have_property(args)
+                || fields_have_property(fields)
+        }
         Action::Talk { .. }
         | Action::WordRef { .. }
-        | Action::VarRef { .. }
         | Action::SakuraScript { .. }
         | Action::Escape { .. } => false,
     };
@@ -234,15 +249,41 @@ fn args_have_property(args: &Args) -> bool {
 /// `generate_expr_to_buffer`: 式のどこかにプロパティの参照があれば `resolve_var_path` が失敗する
 fn has_property(expr: &Expr) -> bool {
     match expr {
-        Expr::VarRef { scope, .. } => *scope == VarScope::Property,
-        Expr::FnCall { args, .. } => args_have_property(args),
+        Expr::VarRef { scope, fields, .. } => {
+            *scope == VarScope::Property || fields_have_property(fields)
+        }
+        Expr::FnCall { args, fields, .. } => {
+            args_have_property(args) || fields_have_property(fields)
+        }
         Expr::DynamicFnCall {
-            var_scope, args, ..
-        } => *var_scope == VarScope::Property || args_have_property(args),
+            var_scope,
+            var_fields,
+            args,
+            fields,
+            ..
+        } => {
+            *var_scope == VarScope::Property
+                || fields_have_property(var_fields)
+                || args_have_property(args)
+                || fields_have_property(fields)
+        }
         Expr::Paren(inner) => has_property(inner),
         Expr::Binary { lhs, rhs, .. } => has_property(lhs) || has_property(rhs),
         Expr::Integer(_) | Expr::Float(_) | Expr::String(_) | Expr::BlankString => false,
     }
+}
+
+/// 道筋のキーの変数も変数の参照として `resolve_var_path` を通る
+fn fields_have_property(fields: &[FieldKey]) -> bool {
+    fields.iter().any(|key| {
+        matches!(
+            key,
+            FieldKey::Var {
+                scope: VarScope::Property,
+                ..
+            }
+        )
+    })
 }
 
 #[cfg(test)]
@@ -275,5 +316,62 @@ mod tests {
         assert_eq!(found[0].code, FindingKind::TranspileArgAssign);
         assert_eq!((found[0].line, found[0].column), (Some(4), Some(3)));
         assert_eq!(found[0].message, msg::transpile_arg_assign());
+    }
+
+    /// 道筋のキーの変数も変数として辿る。`＄％名前` は今の文法では道筋に書けないが、AST に来れば
+    /// pasta_lua と同じく誤りにする
+    #[test]
+    fn property_key_variable_in_field_path_is_error() {
+        let src = "＊場面
+  ＄x＝＄y＾＄k
+  ＄x＝（＄y＾＄k）
+  Alice：＄y＾＄k
+";
+        let mut file = pasta_dsl::parse_str(src, "dic/a.pasta").unwrap();
+        assert!(check(&[("dic/a.pasta".into(), file.clone())], &[]).is_empty());
+
+        let FileItem::GlobalSceneScope(scene) = &mut file.items[0] else {
+            panic!("グローバルシーン");
+        };
+        let to_property = |fields: &mut Vec<FieldKey>| {
+            let Some(FieldKey::Var { scope, .. }) = fields.last_mut() else {
+                panic!("キーの変数");
+            };
+            *scope = VarScope::Property;
+        };
+        for item in &mut scene.local_scenes[0].items {
+            match item {
+                LocalSceneItem::VarSet(VarSet {
+                    value: SetValue::Expr(Expr::VarRef { fields, .. }),
+                    ..
+                }) => to_property(fields),
+                LocalSceneItem::VarSet(VarSet {
+                    value: SetValue::Expr(Expr::Paren(inner)),
+                    ..
+                }) => {
+                    let Expr::VarRef { fields, .. } = inner.as_mut() else {
+                        panic!("括弧の中の変数");
+                    };
+                    to_property(fields)
+                }
+                LocalSceneItem::ActionLine(line) => {
+                    let Action::VarRef { fields, .. } = &mut line.actions[0] else {
+                        panic!("台詞の変数");
+                    };
+                    to_property(fields)
+                }
+                _ => {}
+            }
+        }
+        let found = check(&[("dic/a.pasta".into(), file)], &[]);
+        let lines: Vec<_> = found.iter().map(|f| (f.code, f.line)).collect();
+        assert_eq!(
+            lines,
+            vec![
+                (FindingKind::TranspilePropertyInExpr, Some(2)),
+                (FindingKind::TranspilePropertyInExpr, Some(3)),
+                (FindingKind::TranspilePropertyInExpr, Some(4)),
+            ]
+        );
     }
 }

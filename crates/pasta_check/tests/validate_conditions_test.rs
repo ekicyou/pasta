@@ -266,3 +266,26 @@ fn skipped_when_a_file_cannot_be_read() {
         ]
     );
 }
+
+#[test]
+fn table_path_in_condition_checks_head_and_key_variables() {
+    let report = validate(&[(
+        "dic/a.pasta",
+        text(concat!(
+            "＊雑談＆＄＊一覧＾自動保存\n",
+            "　＄＊一覧＝1\n",
+            "＊雑談＆＄＊一覧＾＄＊番号＾表題＝「a」＆＄一覧＾＄番号\n",
+            "　Alice：あ\n",
+            "＊雑談＆＄＊無い表＾＄＊一覧\n",
+            "　Alice：い\n",
+        )),
+    )]);
+    // 道筋の名前は変数でない。頭とキーの保存変数だけを見る。ローカル変数は見ない
+    assert_eq!(
+        condition_findings(&report),
+        vec![
+            unassigned("dic/a.pasta", 3, "番号"),
+            unassigned("dic/a.pasta", 5, "無い表"),
+        ]
+    );
+}
