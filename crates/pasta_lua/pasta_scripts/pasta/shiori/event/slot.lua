@@ -1,7 +1,8 @@
 ---@module pasta.shiori.event.slot
---- スロットの保存・消去・情報と、予約の表 pasta_slots
+--- スロットの保存・読込・消去・情報と、予約の表 pasta_slots
 ---
 --- GLOBAL.slot_save（スロット保存）: いちばん新しい控えの写しと日時をスロットに置き、保存ファイルを 1 回書く。
+--- GLOBAL.slot_load（スロット読込）: スロット変数を戻し、続きの場所が在ればスロットの写しの控えへ戻る。
 --- GLOBAL.slot_clear（スロット消去）: スロット変数を全部消し、控えを全部捨てる。保存したスロットには触れない。
 --- GLOBAL.slot_info（スロット情報）: スロットの表題と日時の新しい表を返す。
 --- スロットは pasta.save の pasta_slots に、文字列にそろえたスロットの名前をキーにして持つ。
@@ -102,6 +103,45 @@ function GLOBAL.slot_save(act, slot)
 end
 
 GLOBAL["スロット保存"] = GLOBAL.slot_save
+
+-- 戻れなかった理由 → 札・詳細・警告の頭
+local LOAD_FAILURE = {
+    scene = { "SCENE_NOT_FOUND", nil, "scene not found" },
+    line = { "SLOT", "その行に着かない", "line not reached" },
+    mode = { "SLOT", "その行に着かない", "line not reached in stage mode" },
+    error = { "SLOT", "途中でエラー", "error while seeking" },
+    notify = { "MISUSE", "シーンの中から呼ぶ", "not in a scene coroutine" },
+}
+
+--- スロット読込: スロット変数を戻し、続きの場所が在ればスロットの写しの控えへ戻る（成功すると戻らない）
+---@param act ShioriAct
+---@param slot number|string
+function GLOBAL.slot_load(act, slot)
+    if CHECKPOINT.seeking(act) then return end
+    local subject = "＞スロット読込"
+    local key = slot_key(act, subject, slot)
+    if key == nil then return end
+    local entry = slots_table(false)[key]
+    if entry == nil or not valid(entry) then
+        local detail = entry == nil and "保存が無い" or "形が崩れている"
+        report(act, "SLOT", subject, detail, "GLOBAL.slot_load - " .. detail .. ": " .. key)
+        return
+    end
+    if entry.here == nil then
+        SLOT_VARS.restore(entry.slot)
+        CHECKPOINT.discard(act, "clear")
+        return
+    end
+    local cp = SLOT_VARS.writable(entry, "pasta_slots")
+    local _, why, message = CHECKPOINT.restore(act, cp)
+    local f = LOAD_FAILURE[why] or LOAD_FAILURE.error
+    local warning = string.format("GLOBAL.slot_load - %s: slot=%s scene=%s line=%s", f[3], key,
+        cp.here.global, tostring(cp.line))
+    if message then warning = warning .. ": " .. message end
+    report(act, f[1], subject, f[2], warning)
+end
+
+GLOBAL["スロット読込"] = GLOBAL.slot_load
 
 --- スロット消去: スロット変数を全部消し、控えを全部捨てる（保存したスロットは変えない）
 ---@param act ShioriAct

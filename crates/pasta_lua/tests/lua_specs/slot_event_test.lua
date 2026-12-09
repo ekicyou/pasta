@@ -391,3 +391,173 @@ describe("pasta.shiori.event.slot - 情報", function()
         expect(#ctx.warns):toBe(1)
     end)
 end)
+
+describe("pasta.shiori.event.slot - 読込", function()
+    local function entry_of(global, line, slot)
+        return {
+            saved = SAVED, here = here_of(global), line = line, slot = slot, var = {}, args = {},
+            actors = { spots = { ["さくら"] = 0, ["うにゅう"] = 1 }, looks = {}, cues = {} },
+        }
+    end
+
+    -- 3 行の演劇のシーン。頭で好感度を足す
+    local function three(global)
+        return gen(global, mode("演劇"), function(a)
+            SAVE[LIKE] = (SAVE[LIKE] or 0) + 1
+            say(a, SAKURA, "\\s[5]あ。")
+            say(a, UNYU, "う。")
+            say(a, SAKURA, "い。")
+        end)
+    end
+
+    -- 呼んだシーンのコルーチンの中で読み込み、続く行を書く。成功なら 1 本目、失敗なら続きの字が返る
+    local function load_in(slot, play_mode)
+        local act = SHIORI_ACT.new({}, REQ)
+        act._play_mode = play_mode
+        PLAY.drive(act)
+        local co = coroutine.create(function()
+            GLOBAL["スロット読込"](act, slot)
+            say(act, SAKURA, "続き。")
+            return "終わり"
+        end)
+        local ok, v = coroutine.resume(co)
+        if not ok then error(v, 0) end
+        return v, act, co
+    end
+
+    local function unchanged(ctx, act, label)
+        expect(notations(act)):toEqual({ label })
+        expect(SAVE[LIKE]):toBe(3)
+        expect(STORE.play.checkpoint):toEqual({ line = 9 })
+        expect(discarded):toEqual({})
+        expect(#ctx.warns):toBe(1)
+    end
+
+    case("イベントの読み込みで、日本語と英字の名前で在る", function()
+        expect(type(GLOBAL.slot_load)):toBe("function")
+        expect(GLOBAL["スロット読込"]):toBe(GLOBAL.slot_load)
+    end)
+
+    case("保存の無いスロットは、札を出して何も変えない", function(ctx)
+        SAVE[LIKE] = 3
+        STORE.play.checkpoint = { line = 9 }
+        local v, act = load_in(1)
+        expect(v):toBe("終わり")
+        unchanged(ctx, act, "【スロットを使えない：＞スロット読込（保存が無い）】")
+    end)
+
+    case("形の崩れたスロットは、札を出して何も変えない", function(ctx)
+        three("slt52_崩_1")
+        local broken = entry_of("slt52_崩_1", 2, { [LIKE] = 7 })
+        broken.actors = nil
+        SAVE[LIKE] = 3
+        SAVE.pasta_slots = { ["1"] = broken }
+        STORE.play.checkpoint = { line = 9 }
+        local v, act = load_in(1)
+        expect(v):toBe("終わり")
+        unchanged(ctx, act, "【スロットを使えない：＞スロット読込（形が崩れている）】")
+    end)
+
+    case("名前にならない値は札を出して何もしない", function(ctx)
+        local _, act = load_in(true)
+        expect(notations(act)):toEqual({ "【名前にならない値：＞スロット読込（真偽値）】" })
+        expect(#ctx.warns):toBe(1)
+    end)
+
+    case("続きの場所の無いスロットは、スロット変数だけを戻し、控えを全部捨てて先へ続く", function(ctx)
+        SAVE[LIKE], SAVE[SHARED], SAVE.slot_x = 3, 7, "x"
+        local entry = { slot = { [LIKE] = 5, slot_tbl = { 1 } }, saved = SAVED }
+        SAVE.pasta_slots = { ["1"] = entry }
+        STORE.play.checkpoint = { line = 9 }
+        local v, act = load_in(1)
+        expect(v):toBe("終わり")
+        expect(#notations(act)):toBe(0)
+        expect(SAVE[LIKE]):toBe(5)
+        expect(SAVE.slot_x):toBeNil()
+        expect(SAVE[SHARED]):toBe(7)
+        expect(STORE.play.checkpoint):toBeNil()
+        expect(discarded):toEqual({ "clear" })
+        SAVE.slot_tbl[1] = 2
+        expect(entry.slot.slot_tbl):toEqual({ 1 })
+        expect(#ctx.warns):toBe(0)
+    end)
+
+    case("シーンが無いスロットは「シーンが見つからない」で変数を変えずに先へ続く", function(ctx)
+        SAVE[LIKE] = 3
+        SAVE.pasta_slots = { ["1"] = entry_of("slt52_無い_1", 2, { [LIKE] = 7 }) }
+        STORE.play.checkpoint = { line = 9 }
+        local v, act = load_in("1")
+        expect(v):toBe("終わり")
+        unchanged(ctx, act, "【シーンが見つからない：＞スロット読込】")
+    end)
+
+    case("その行に着かないスロットは「その行に着かない」", function(ctx)
+        three("slt52_超_1")
+        SAVE[LIKE] = 3
+        SAVE.pasta_slots = { ["1"] = entry_of("slt52_超_1", 4, { [LIKE] = 7 }) }
+        STORE.play.checkpoint = { line = 9 }
+        local v, act = load_in(1)
+        expect(v):toBe("終わり")
+        unchanged(ctx, act, "【スロットを使えない：＞スロット読込（その行に着かない）】")
+    end)
+
+    case("頭出しの中のエラーは「途中でエラー」で、警告にエラーの文言", function(ctx)
+        gen("slt52_誤_1", mode("演劇"), function(a)
+            say(a, SAKURA, "あ。")
+            error("壊れた")
+        end)
+        SAVE[LIKE] = 3
+        SAVE.pasta_slots = { ["1"] = entry_of("slt52_誤_1", 3, { [LIKE] = 7 }) }
+        STORE.play.checkpoint = { line = 9 }
+        local _, act = load_in(1)
+        unchanged(ctx, act, "【スロットを使えない：＞スロット読込（途中でエラー）】")
+        expect(ctx.warns[1]:find("壊れた", 1, true) ~= nil):toBe(true)
+    end)
+
+    case("シーンのコルーチンの外からは「使い方の誤り」", function(ctx)
+        three("slt52_外_1")
+        SAVE[LIKE] = 3
+        SAVE.pasta_slots = { ["1"] = entry_of("slt52_外_1", 2, { [LIKE] = 7 }) }
+        STORE.play.checkpoint = { line = 9 }
+        local act = talk_act()
+        PLAY.drive(act)
+        GLOBAL.slot_load(act, 1)
+        unchanged(ctx, act, "【使い方の誤り：＞スロット読込（シーンの中から呼ぶ）】")
+    end)
+
+    for _, m in ipairs({ { nil, "トーク" }, { "演劇", "演劇" }, { "設定", "設定" } }) do
+        case(m[2] .. "の走り方から読み込むと、スロットの写しへ戻り、呼んだシーンの残りを走らせない", function(ctx)
+            three("slt52_戻_" .. m[2])
+            SAVE[LIKE] = 3
+            local entry = entry_of("slt52_戻_" .. m[2], 2, { [LIKE] = 7 })
+            SAVE.pasta_slots = { ["1"] = entry }
+            local first, act, caller = load_in(1, m[1])
+            expect(type(first)):toBe("string")
+            expect(first:match("\\!%[raise,OnPlayNext,%d+%]\\e$") ~= nil):toBe(true)
+            expect(first:find("続き。", 1, true)):toBeNil()
+            expect(coroutine.status(caller)):toBe("suspended")
+            expect(SAVE[LIKE]):toBe(7)
+            expect(#notations(act)):toBe(0)
+            exit(res(first))
+            -- 控えはスロットの写しで、スロットそのものではない
+            expect(STORE.play.checkpoint == entry):toBe(false)
+            expect(STORE.play.checkpoint.here):toEqual(entry.here)
+            expect(entry.actors.spots):toEqual({ ["さくら"] = 0, ["うにゅう"] = 1 })
+            expect(#ctx.warns):toBe(0)
+        end)
+    end
+
+    case("頭出しの印の在る act では、読込は何もせず失敗の表記も出さない", function(ctx)
+        SAVE[LIKE] = 3
+        STORE.play.checkpoint = { line = 9 }
+        local act = talk_act()
+        act._play_seek = { cp = { line = 2 } }
+        GLOBAL.slot_load(act, 1)
+        GLOBAL.slot_load(act, true)
+        expect(#act.token):toBe(0)
+        expect(SAVE[LIKE]):toBe(3)
+        expect(STORE.play.checkpoint):toEqual({ line = 9 })
+        expect(discarded):toEqual({})
+        expect(#ctx.warns):toBe(0)
+    end)
+end)

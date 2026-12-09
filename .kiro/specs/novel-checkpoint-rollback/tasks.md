@@ -147,7 +147,7 @@
   - _Dispatch: standard — 4 つの関数と予約の表を作る_
   - _Requirements: 6.2, 8.3, 10.1, 10.2, 10.3, 10.4, 10.5, 10.6, 12.1, 12.2, 12.3, 13.1, 13.2, 13.3, 13.4, 13.5, 13.6, 13.7, 13.9, 14.1, 14.2, 14.3, 14.4, 14.6_
 
-- [ ] 5.2 スロットの読込をつなぐ
+- [x] 5.2 スロットの読込をつなぐ
   - 保存が無い・形が崩れている（欄の型で見分ける）なら札「スロットを使えない」で何も変えない
   - 続きの場所が無ければ、スロット変数だけを戻し、控えを全部捨てて先へ続く
   - 続きの場所が在れば、スロットの写しを控えにして戻る。戻ってきた失敗の理由を、札（シーンが見つからない・その行に着かない・途中でエラー・呼ぶ所の誤り）にする。頭出しの間は何もしない
@@ -250,3 +250,4 @@
 - 4.3: `CHECKPOINT.restore` は今、成功で `{ act = B, co = co }` を返す仮の形（4.4 で成功の手順に替え、頭出しのテストの `target.act`/`target.co` を直す）。止まる所は `on_line_start`（N 行目）と `seek_arrive`（着いた時の控え）の `seek_stop()` の直後で、4.4 はそこで `pending.checkpoint, act._checkpoint = cp, cp` を置ける。成功で B の着地が `B._pillar` と PILLAR の open に残る（扱いは 4.4 で決める）。"error" の時は 3 つ目の戻り値にエラーの文言（5.2 の警告用。kiro-complete で design.md の Service Interface に反映）。`cp.args` は写さずに渡している
 - 4.4: 成功の手順は 判定 → flush（`PLAY.stepping` の時）→ 頭出し → settle → `\x`（トークで前の字が在る時。失敗で `\x` を残さないよう設計の手順 2 から成功の後へ移した。kiro-complete で design.md に反映）→ push_screen → PILLAR.apply → `FRAME.return_script(act, {}, cp.here, cp.line, cp)` → `act._stage_resume = { co = co }` → yield。成功で `B._pillar = nil`。着いた時の控えを戻すと 1 行目で `cp.actors` を取り直す（渡した cp を書き換える）ので、5.2 は保存したスロットの写しを `restore` に渡す
 - 5.1: スロットの関数は `pasta/shiori/event/slot.lua`（`shiori/event/init.lua` が読み、本番ではここで `pasta.checkpoint` が初めて読まれる）。形の確かめ `valid(entry)` は 5.2 で使える。`pasta_check` の `GLOBAL_NAMES` には保存・消去・情報の 6 つを 5.1 で先に足した（22 → 28。一致テストを緑に保つため）。5.4 は読込の 2 つを足して 30 にする
+- 5.2: 読込の 2 つの名前も `GLOBAL_NAMES` に足した（30 になった）。5.4 に残るのは「4 つの関数を呼ぶ辞書で見つからない飛び先が出ない」の確かめだけ

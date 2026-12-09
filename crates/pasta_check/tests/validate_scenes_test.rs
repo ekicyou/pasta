@@ -453,6 +453,8 @@ fn builtin_names_are_listed() {
             "read_skip_mode",
             "スロット保存",
             "slot_save",
+            "スロット読込",
+            "slot_load",
             "スロット消去",
             "slot_clear",
             "スロット情報",
