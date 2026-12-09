@@ -565,6 +565,13 @@ fn call_to_scene_count_builtin_is_found() {
     assert_eq!(reference_findings(TOML, text), vec![]);
 }
 
+/// スロットの 4 つの関数は日本語名も英字名も組み込みの飛び先として見つかる
+#[test]
+fn call_to_slot_builtin_is_found() {
+    let text = "＊会話\n  ＞スロット保存（１）\n  ＞slot_save（１）\n  ＞スロット読込（１）\n  ＞slot_load（１）\n  ＞スロット消去（１）\n  ＞slot_clear（１）\n  ＞スロット情報（１）\n  ＞slot_info（１）\n";
+    assert_eq!(reference_findings(TOML, text), vec![]);
+}
+
 /// 自動トークの停止・再開も組み込みは完全一致だけ。途中まで・全角英字は見つからない
 #[test]
 fn call_to_partial_or_fullwidth_builtin_name_is_missing() {
