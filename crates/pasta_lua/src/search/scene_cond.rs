@@ -129,15 +129,73 @@ fn evaluate(attr: &SceneAttr, value: &Operand) -> CondOutcome {
     }
 }
 
+/// 条件のキーを頭の変数と段の並びに割る（`＄一覧＾1＾表題` → `＄一覧`・`["1", "表題"]`）。`＄` で始まる段はキーの変数
+pub fn split_cond_key(key: &str) -> (&str, Vec<&str>) {
+    let mut parts = key.split('＾');
+    let head = parts.next().unwrap_or_default();
+    (head, parts.collect())
+}
+
 /// `＄＊名前` は save、`＄名前` は var から素の表として引く（メタメソッドを呼ばない）
-fn lookup(key: &str, var: Option<&Table>, save: Option<&Table>) -> Operand {
-    let (table, name) = match key.strip_prefix("＄＊") {
+fn lookup_var(name: &str, var: Option<&Table>, save: Option<&Table>) -> Value {
+    let (table, name) = match name.strip_prefix("＄＊") {
         Some(name) => (save, name),
-        None => (var, key.strip_prefix("＄").unwrap_or(key)),
+        None => (var, name.strip_prefix("＄").unwrap_or(name)),
     };
     table
         .and_then(|t| t.raw_get::<Value>(name).ok())
-        .map_or(Operand::Nil, Operand::from_lua)
+        .unwrap_or(Value::Nil)
+}
+
+/// 欄を 1 段引く（`PASTA.field` と同じ決まり）。数は数 → 文字列、半角数字だけの文字列は数 → 書いたまま。
+/// ほかの型のキーは nil
+fn field_step(table: &Table, key: Value) -> Value {
+    let get = |k: Value| table.raw_get::<Value>(k).unwrap_or(Value::Nil);
+    match key {
+        Value::Integer(_) | Value::Number(_) => match get(key.clone()) {
+            Value::Nil => get_text(table, &key.to_string().unwrap_or_default()),
+            found => found,
+        },
+        Value::String(s) => match s.to_str() {
+            Ok(text) => field_step_text(table, &text),
+            Err(_) => get(Value::String(s)),
+        },
+        _ => Value::Nil,
+    }
+}
+
+fn field_step_text(table: &Table, text: &str) -> Value {
+    let digits = !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
+    let by_number = match text.parse::<f64>() {
+        Ok(n) if digits => table.raw_get::<Value>(n).unwrap_or(Value::Nil),
+        _ => Value::Nil,
+    };
+    match by_number {
+        Value::Nil => get_text(table, text),
+        found => found,
+    }
+}
+
+fn get_text(table: &Table, text: &str) -> Value {
+    table.raw_get::<Value>(text).unwrap_or(Value::Nil)
+}
+
+/// キーの頭の変数を引き、残りの段を辿る。途中が表でなければ nil
+fn lookup_value(key: &str, var: Option<&Table>, save: Option<&Table>) -> Value {
+    let (head, steps) = split_cond_key(key);
+    steps
+        .into_iter()
+        .fold(lookup_var(head, var, save), |value, step| match value {
+            Value::Table(table) if step.starts_with('＄') => {
+                field_step(&table, lookup_var(step, var, save))
+            }
+            Value::Table(table) => field_step_text(&table, step),
+            _ => Value::Nil,
+        })
+}
+
+fn lookup(key: &str, var: Option<&Table>, save: Option<&Table>) -> Operand {
+    Operand::from_lua(lookup_value(key, var, save))
 }
 
 /// 条件の表記（`＄＊経験値 >= 500`・フラグは `＄＊初回待ち`）
