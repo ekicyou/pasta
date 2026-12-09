@@ -48,16 +48,16 @@
 ### Allowed Dependencies
 
 - `pasta.store`・`pasta.save`・`@pasta_persistence`（`save` だけ）・`@pasta_log`。
-- `pasta.play`（`on_seek`・`on_stage_start`・`mode_for_restore`・`flush`・`drive`・この spec が足す `on_line_start`・`continue_with`）・`pasta.play_frame`（`return_script`）。
+- `pasta.play`（`on_seek`・`mode_for_restore`・`flush`・`drive`・この spec が足す `on_line_start`）・`pasta.play_frame`（`return_script`）。
 - `pasta.pillar`（`on_arrive`・`apply`）・`pasta.cue`（`snapshot_actor`・`restore_actor`・`push_actor_state`）・`pasta.shiori.appearance`・`pasta.scene`（`get`・`co_exec_registered`）・`pasta.shiori.clock`（`date`）・`pasta.failure`。
 - `pasta.shiori.act`（頭出しの act を作る）・`pasta.shiori.event.callback`（`discard_staged`・`pending`）・`pasta.choice_timeout`（`take`）。`checkpoint` は、この 3 つを関数の中で引く（`pillar.lua`・`play_frame.lua` と同じ流儀で、読み込みの輪を作らない）。
 - 向き: `store` → `save`・`slot_vars` → `cue`・`appearance`・`pillar`・`play`・`play_frame` → `checkpoint` → `shiori/event/slot`。`shiori/event/play.lua`（演劇再開）は、関数の中で `pasta.checkpoint` を引く。`shiori/act.lua` は `checkpoint` を読み込まない（act の欄 `_play_seek` を見るだけ）。
-- この spec は `novel-backlog-rollback` の関数を呼ばない。後の spec は `FRAME.on_head`（枠の `checkpoint` を読む）・`CHECKPOINT.restore`・`CHECKPOINT.on_discard` に登録する。
+- この spec は `novel-backlog-rollback` の関数を呼ばない。後の spec は `FRAME.on_head`（枠の `checkpoint` を読む）・`CHECKPOINT.restore`・`CHECKPOINT.on_discard`・`PLAY.on_stage_start` に登録する。
 
 ### Revalidation Triggers
 
 - `Checkpoint` の欄・`pasta_slots` の形が変わる（`novel-backlog-rollback`・`hello-novel-sample` が読む）。
-- `CHECKPOINT.restore`・`latest`・`on_discard`、`PLAY.on_line_start`・`continue_with`、枠の `checkpoint` の欄、`STORE.play.checkpoint` の形か呼ぶ時が変わる。
+- `CHECKPOINT.restore`・`latest`・`on_discard`、`PLAY.on_line_start`、枠の `checkpoint` の欄、`STORE.play.checkpoint` の形か呼ぶ時が変わる。
 - 頭出しの印（`act._play_seek`）の意味か、組み立てが頭出しの間に何もしない決まりが変わる。
 - 表の記法の文法（`＾` の後に読む物）・`PASTA.field` の引き方・条件のキーの文字列の形が変わる。
 - この spec は `novel-talk-flow` の Revalidation Triggers（`STORE.play` の欄・口の呼ぶ時）に当たる変更を入れる。`novel-talk-flow` の Lua のテストと e2e を全部通すことを、実装の関門にする。
@@ -148,10 +148,10 @@ crates/pasta_lua/tests/
 
 Lua（`crates/pasta_lua/pasta_scripts/pasta/`）:
 
-- `play.lua` — `PLAY.on_line_start`（1 本の持ち物を作った直後の受け手）・`PLAY.continue_with`（続きの置き換え）を足す。`unit_of` が `checkpoint` を写し、`confirm` が演劇の 1 本の `checkpoint` を `STORE.play.checkpoint` に置く。形 `return` の 1 本は既読にしない。
+- `play.lua` — `PLAY.on_line_start`（1 本の持ち物を作った直後の受け手）を足す。`unit_of` が `checkpoint` を写し、`confirm` が演劇の 1 本の `checkpoint` を `STORE.play.checkpoint` に置く。形 `return` の 1 本は既読にしない。
 - `play_frame.lua` — `FRAME.open` が unit の `checkpoint` を枠へ写す。`FRAME.return_script` が 5 つ目の引数（省ける `checkpoint`）を unit に置く。
 - `shiori/act.lua` — 頭出しの印の付いた act の `build` は、トークンを捨てて `nil` を返す。
-- `shiori/event/play.lua` — `GLOBAL.stage_resume` が、頭出しの間は何もせずに戻る。待っていた 1 本の始まりのアクター状態を `CHECKPOINT.push_screen` で書く。続きの置き換えを `PLAY.continue_with` に替える。
+- `shiori/event/play.lua` — `GLOBAL.stage_resume` が、頭出しの間は何もせずに戻る。待っていた 1 本の始まりのアクター状態を `CHECKPOINT.push_screen` で書く。
 - `shiori/event/init.lua` — `require("pasta.shiori.event.slot")` を足す（一致テストが読み込みの後の `GLOBAL` を数えるため）。
 - `shiori/appearance.lua` — `APPEARANCE.write_all`（アクター 1 人の表情と着せ替えを全部書くタグ列）を足す。
 - `act.lua` — `ACT_IMPL.talk` が表を受けたら「文字列にできない値」を出す。
@@ -165,7 +165,7 @@ Rust:
 - `crates/pasta_dsl/src/parser/grammar.pest`・`ast/action.rs`・`ast/cue.rs`・`parse_action.rs`・`parse_elements.rs`・`partial.rs` — 規則 `fields` と、変数・関数・条件・ト書きの引数の AST に欄の道筋を足す。
 - `crates/pasta_lua/src/code_gen/element_gen.rs`・`expr_gen.rs`・`scope_gen.rs` — 道筋のある参照を `PASTA.field(…)` に出す。条件のキーの文字列に道筋を付ける。
 - `crates/pasta_lua/src/search/scene_cond.rs` — `lookup` が道筋を辿る。
-- `crates/pasta_check/src/validate/builtins.rs`（`GLOBAL_NAMES` 22 → 30）・`transpile_rules.rs`・`references.rs`・`recommend.rs` — 新しい名前と、道筋の中の変数の参照。
+- `crates/pasta_check/src/validate/builtins.rs`（`GLOBAL_NAMES` 22 → 30）・`transpile_rules.rs`・`references.rs`・`recommend.rs`・`conditions.rs` — 新しい名前と、道筋の中の変数の参照。条件のキーは、道筋を割ってから変数として見る。
 - `crates/pasta_lsp/src/analysis/visit_expr.rs`・`visit_action.rs`・`visit_scope.rs`・`token_types.rs` — 道筋の字句。
 - テスト: `pasta_dsl` のパーサーのテスト、`pasta_lua` の変換器のテストと `scene_cond` のテスト、`crates/pasta_check/tests/validate_parity_test.rs`、`pasta_lsp` のテスト。
 
@@ -225,7 +225,7 @@ sequenceDiagram
 
 - 頭出しは、読込の要求の中で走る（ギャップ分析の (i)）。だから、シーンが無い・N 行目に着かない、は 1 本目を返す前に分かる。
 - 目当てのコルーチン B が止まる所は 2 つ。着いた時に取り直した控えなら「着いた知らせ（仮）の受け手の中」、そうでなければ「N 行目の `on_line_start` の受け手の中」。どちらも受け手の中で `coroutine.yield` する。
-- 成功したら、呼んだコルーチン A は 1 本目を `yield` して終わる（再開されない）。続きは `PLAY.continue_with` で B に置き換わる。
+- 成功したら、呼んだコルーチン A は 1 本目を `yield` して終わる（再開されない）。続きは、演劇再開と同じ欄（`act._stage_resume = { co = B }`）で B に置き換わる。
 
 ## Requirements Traceability
 
@@ -259,7 +259,7 @@ sequenceDiagram
 | 5.5 | 1 本目 | Checkpoint・FRAME | `push_screen`＋`FRAME.return_script` |
 | 5.6 | 2 本目 | 既存 | `OnPlayNext` の受け口が B を再開 |
 | 5.7 | 戻った先は演劇 | Checkpoint | `PLAY.mode_for_restore`・着いた後の走り方の確かめ |
-| 5.8 | 続きを置き換える | Checkpoint・PLAY | `PLAY.continue_with`・`CALLBACK.pending`・`CHOICE_TIMEOUT.take` |
+| 5.8 | 続きを置き換える | Checkpoint・PLAY | `act._stage_resume`（`PLAY.after_drive` が今も読む）・`CALLBACK.pending`・`CHOICE_TIMEOUT.take` |
 | 5.9 | 抽選をやり直す | Checkpoint | 何も覚えない |
 | 5.10 | 2 本目はふつうの再生 | Checkpoint | 止まる所で印を外す |
 | 6.1 | 区切りの口へ答える | Checkpoint | `PLAY.on_seek` の受け手 |
@@ -276,7 +276,7 @@ sequenceDiagram
 | 7.5 | 階層に無い残る物を止める | 既存 | `PILLAR.apply` |
 | 7.6 | 記録を画面にそろえる | Checkpoint | 画面はトークンで書き、組み立てと出口の確定が記録を進める |
 | 7.7 | 演劇再開の出し直し | StageResume | `push_screen(act, STORE.play.checkpoint)` |
-| 8.1 | 演劇の始まりで捨てる | Checkpoint | `PLAY.on_stage_start` → `discard("stage_start")` |
+| 8.1 | 演劇の始まりで捨てる | PLAY | 確定した控えは 1 つだけで、新しい演劇の最初の 1 本の確定が前の控えを置き換える（読み込んだ控えは、その 1 本目の物なので残る）。列を持つ後の spec は `PLAY.on_stage_start` に自分で登録する |
 | 8.2 | 読込で前の控えを捨てる | Checkpoint | `restore` の成功の手順 |
 | 8.3 | 消去で捨てる | SlotEvent | `CHECKPOINT.discard` |
 | 8.4 | 終了で捨てる | 既存 | `STORE.play` は保存しない |
@@ -416,7 +416,7 @@ function SLOT_VARS.restore_shared(values) end
 **Implementation Notes**
 
 - Validation: `SLOT_VARS.writable` が残した値と、`@pasta_persistence.save` → `load` で残る値が同じであることを、見本の値（関数・巡る表・混ぜた表・穴のある配列・深い表）で照らす。
-- Risks: `copy_shared` は関数などの書けない値を写せないので、頭出しの後にその値は元の参照のまま残す（写しに無い名前を消す時、元が書けない値だった名前は消さない）。
+- Risks: `copy_shared` は関数などの書けない値を写せない。写す時に何かを外した名前（値そのものが書けない・表の中の欄を外した）は、`restore_shared` で戻さず消さず、元の参照のまま残す。
 
 #### Checkpoint（`pasta/checkpoint.lua`）
 
@@ -436,7 +436,7 @@ function SLOT_VARS.restore_shared(values) end
 **Dependencies**
 
 - Inbound: SlotEvent — `latest`・`restore`・`discard`（P0）。StageResume — `push_screen`（P1）。`novel-backlog-rollback` — `restore`・`on_discard`（後で）。
-- Outbound: PLAY（`on_line_start`・`on_seek`・`on_stage_start`・`flush`・`drive`・`mode_for_restore`・`continue_with`）・FRAME（`return_script`）・PILLAR（`on_arrive`・`apply`）・CUE・APPEARANCE・SCENE・SlotVars（P0）。
+- Outbound: PLAY（`on_line_start`・`on_seek`・`flush`・`drive`・`mode_for_restore`）・FRAME（`return_script`）・PILLAR（`on_arrive`・`apply`）・CUE・APPEARANCE・SCENE・SlotVars（P0）。
 
 **Contracts**: Service [x] / State [x]
 
@@ -479,11 +479,11 @@ function CHECKPOINT.push_screen(act, cp) end
 
 --- 控えを全部捨て、受け手へ知らせる
 ---@param act table|nil
----@param reason "clear"|"restore"|"stage_start"
+---@param reason "clear"|"restore"
 function CHECKPOINT.discard(act, reason) end
 
---- 控えを捨てる時の知らせ（keep は捨ててはいけない控え。無ければ nil）
----@param fn fun(reason: string, keep: Checkpoint|nil)
+--- 控えを捨てる時の知らせ
+---@param fn fun(reason: string)
 function CHECKPOINT.on_discard(fn) end
 
 --- 頭出しの間か
@@ -501,20 +501,20 @@ function CHECKPOINT._register() end
 - 着いた知らせ「取り消し」: その `id` の下書きが今の下書きなら、前の下書きへ戻す。
 - `PLAY.on_line_start(act, pending)`（`pending.mode` が演劇）: `pending.line == 1` で、着いた時の下書きがまだ 1 行目に使われていなければ、その下書きの `actors` だけを取り直して使う。それ以外は新しく取る。どちらも `pending.checkpoint` と `act._checkpoint` に置く。
 - `CHECKPOINT.latest(act)`: 走り方は `act._play_mode or STORE.play.mode`。演劇なら `act._checkpoint or STORE.play.checkpoint`。設定なら、演劇中断で取っておいた演劇（`act._play_held_op or STORE.play.held` の `mode` が演劇）が在る時だけ `STORE.play.checkpoint`。ほかは `nil`。
-- `discard`: `reason` が `clear`・`restore` の時は、`STORE.play.checkpoint`・act の下書き・`act._play_pending.checkpoint` を消す。`stage_start` の時は、この部品が消す物は無い（確定した控えは、いま確定した 1 本の物）。どれも `on_discard` の受け手へ知らせ、`stage_start` では `keep` に `STORE.play.checkpoint` を渡す。
+- `discard`: `STORE.play.checkpoint`・act の下書き・`act._play_pending.checkpoint` を消し、`on_discard` の受け手へ知らせる。
 
 **戻り方（`CHECKPOINT.restore` の手順）**
 
-1. シーンのコルーチンの外・NOTIFY の要求なら `"notify"` を返す。`SCENE.get(cp.here.global, cp.here.local_key)` が無ければ `"scene"` を返す。
+1. シーンのコルーチンの外・NOTIFY の要求・`EVENT.drive` が再開していないコルーチン（おすすめメニューのシーン・`＊チェイントーク中断` のシーン。1 本目の `yield` が出口へ届かない）なら `"notify"` を返す。`SCENE.get(cp.here.global, cp.here.local_key)` が無ければ `"scene"` を返す。
 2. 走り方が演劇か設定なら `PLAY.flush(act)`（同じ 1 本の前の字を先に返して止まる。`＞演劇再開` と同じ）。トークなら、前の字が在る時だけ `\x` を積む（1 本目と同じ応答に入る）。
-3. `before = { slot = SLOT_VARS.copy(), shared = SLOT_VARS.copy_shared() }` を取る。`SLOT_VARS.restore(cp.slot)`。新しい act B を作り、`B.var` に控えのローカル変数を入れ、`PLAY.drive(B)`・`B._play_mode = PLAY.mode_for_restore(nil)`・`B._play_seek = { cp = cp }` を置く。
+3. `before = { slot = SLOT_VARS.copy(), shared = SLOT_VARS.copy_shared(), last_global_scene = STORE.last_global_scene }` を取る（`last_global_scene` は B の頭で `build` の外から書き換わる。おすすめメニューの黙った走りと同じに覚えて戻す）。`SLOT_VARS.restore(cp.slot)`。新しい act B を作り、`B.var` に控えのローカル変数を入れ、`PLAY.drive(B)`・`B._play_mode = PLAY.mode_for_restore(nil)`・`B._play_seek = { cp = cp }` を置く。
 4. `SCENE.co_exec_registered` のコルーチン B を、`B` と控えの引数で再開する。B が印（着いた・失敗）を `yield` するまで繰り返し再開する（ほかの `yield` は捨てて引数なしで再開する。10000 回で失敗）。再開のたびに `CALLBACK.discard_staged()` を呼ぶ。
    - B の最初の着いた知らせで、書いた名前（グローバルとローカル）が控えと違えば `"scene"`、着いた後の走り方が演劇でなければ `"mode"`。
    - `cp.arrived` なら、最初の着いた知らせの受け手の中で止まる（着いた）。
    - そうでなければ、`on_line_start` で `pending.line == cp.line` の時に止まる（着いた）。その前にシーンが終わる・別のシーンに着く（2 度目の着いた知らせ）なら `"line"`。エラーで終われば `"error"`。
-5. 失敗: `SLOT_VARS.restore(before.slot)`・`SLOT_VARS.restore_shared(before.shared)` で戻し、理由を返す。
+5. 失敗: `SLOT_VARS.restore(before.slot)`・`SLOT_VARS.restore_shared(before.shared)`・`STORE.last_global_scene = before.last_global_scene` で戻し、理由を返す。
 6. 成功: `SLOT_VARS.restore(cp.slot)`・`B.var` の中身を控えのローカル変数に入れ直す（表は取り替えない）・`SLOT_VARS.restore_shared(before.shared)`・`B._play_seek = nil`。`CHECKPOINT.discard(act, "restore")`。`CALLBACK.pending` を空にし、`CHOICE_TIMEOUT.take()` で時間切れの飛び先を消す。`act._play_held_op = nil`・`act._on_speech = nil`。
-7. `push_screen(act, cp)` と `PILLAR.apply(act, cp.here.global, cp.here.local_key)` を積み、`FRAME.return_script(act, {}, cp.here, cp.line, cp)` で 1 本目を組む（5 つ目の引数が枠の `checkpoint` になり、確定で `STORE.play.checkpoint` に入る）。`PLAY.continue_with(act, B のコルーチン)`。`coroutine.yield(1 本目)`。
+7. `push_screen(act, cp)` と `PILLAR.apply(act, cp.here.global, cp.here.local_key)` を積み、`FRAME.return_script(act, {}, cp.here, cp.line, cp)` で 1 本目を組む（5 つ目の引数が枠の `checkpoint` になり、確定で `STORE.play.checkpoint` に入る）。`act._stage_resume = { co = B のコルーチン }`（`PLAY.after_drive` が今も読む欄）。`coroutine.yield(1 本目)`。1 本目は、書く物が何も無い控え（表情も値も柱も今と同じ）でも、続きのイベントを付けた文字列として必ず返す（値なしを返すと、出口が呼んだコルーチンを再開してしまうため。`FRAME.return_script` の形 `return` の 1 本で守る）。
 8. 続きのイベントで B が再開される。受け手は再開した要求を `B._resume_req` に置き、止まった所から先へ進む（着いた時の下書きか、N 行目の控えとして `cp` をそのまま使う）。
 
 **戻る時の画面（`push_screen` が積むトークン）**
@@ -586,7 +586,7 @@ function GLOBAL.slot_info(act, slot) end     -- GLOBAL["スロット情報"]
 
 | Field | Detail |
 |-------|--------|
-| Intent | 1 本の始まりを知らせ、控えを確定の欄まで運び、続きの置き換えを受ける |
+| Intent | 1 本の始まりを知らせ、控えを確定の欄まで運ぶ |
 | Requirements | 1.1, 3.2, 3.3, 3.4, 4.5, 5.8, 6.3 |
 
 ```lua
@@ -594,17 +594,13 @@ function GLOBAL.slot_info(act, slot) end     -- GLOBAL["スロット情報"]
 --- 受け手は pending.checkpoint に控えを置ける。受け手の中の yield は、行の頭で止まる
 ---@param fn fun(act: table, pending: table)
 function PLAY.on_line_start(fn) end
-
---- この再開の後、待っている続きを co に置き換える（PLAY.after_drive が読む）
----@param act table 再開されている act
----@param co thread
-function PLAY.continue_with(act, co) end
 ```
 
 - 受け手は `on_seek` と同じに `pcall` で包み、失敗は警告にする。
 - `unit_of` は `pending.checkpoint` を unit へ、`FRAME.open` は unit の `checkpoint` を枠へ写す。`FRAME.return_script(act, tokens, here, line, checkpoint)` は、省ける 5 つ目の引数を unit の `checkpoint` に置く。`confirm` は、`unit.mode` が演劇で `unit.checkpoint` が在る時に `STORE.play.checkpoint = unit.checkpoint` と書く。出し直しの 1 本（`checkpoint` を持たない）では書き換わらない。`PLAY.abort` は `STORE.play.checkpoint` に触れない。
 - `confirm` は、枠の形が `return` の 1 本を既読にしない（1 本目は N 行目をまだ見せていない）。
-- `PLAY.after_drive` は `act._play_next_co`（`continue_with` が置く）を読む。`GLOBAL.stage_resume` の `act._stage_resume = held` は `PLAY.continue_with(act, held.co)` に替える。
+- `PLAY.after_drive` と `GLOBAL.stage_resume` の続きの置き換え（`act._stage_resume`）は変えない。読込も同じ欄に `{ co = B }` を置く。
+- 形 `return` の 1 本は、中身が空でも続きのイベントを付けた文字列を返す。
 
 #### StageResume の変更（`pasta/shiori/event/play.lua`）
 
@@ -666,14 +662,15 @@ pub enum FieldKey {
 }
 ```
 
-- `Action::VarRef`・`Expr::VarRef`・`Action::FnCall`・`Expr::FnCall`・動的な参照と呼び出し・`AttrBody` の条件とフラグの変数・`CueArgToken::Var`・`ScopedName` の変数に `fields: Vec<FieldKey>` を足す（空なら今と同じ）。
+- `Action::VarRef`・`Expr::VarRef`・`Action::FnCall`・`Expr::FnCall`・動的な参照と呼び出し・`CueArgToken::Var`・`ScopedName` の変数に `fields: Vec<FieldKey>` を足す（空なら今と同じ）。
+- 条件とフラグの変数は、今のとおり `Attr.key` の文字列で持つ（`AttrBody` は変えない）。道筋はその文字列に続ける。
 
 **変換結果**
 
 - 道筋の無い参照は、今の出力のまま（1 文字も変えない）。
 - 道筋の在る参照は `PASTA.field(元の式, キー…)` に出す。名前は文字列、数は数、変数は今の道筋（`var.番号`）。例: `＄一覧＾１＾表題` → `PASTA.field(var.一覧, 1, "表題")`。`＠スロット情報（１）＾表題` → `PASTA.field(act:expr_fn("スロット情報", 1), "表題")`。
 - 台詞・被演算子の説明・失敗の表記に渡す道筋の文字列は、今の道筋に書いたままの道筋を全角の `＾` で続ける（`"var.一覧＾３＾表題"`）。`FAILURE.var` は `var.` の後ろを全部取るので、`【値の無い変数：＄一覧＾３＾表題】` になる（`failure.lua` の関数は変えない）。関数の結果に付けた時は、関数の表記（今の `FAILURE.fn` の形）に道筋を続ける。
-- 条件とフラグのキーの文字列は、道筋を全角の `＾` で続けた形（`"＄一覧＾1＾表題"`）。`SceneAttr` の型は変えない。
+- 条件とフラグのキーの文字列は、道筋を全角の `＾` で続けた形（`"＄一覧＾1＾表題"`）。`SceneAttr` の型は変えない。この文字列を「頭の変数」と「段の並び」に割る関数を `pasta_lua` に 1 つ置き、`scene_cond.rs` の `lookup` と `pasta_check` の `conditions.rs`（代入していない変数の指摘。頭の変数とキーの変数だけを変数として見る）が同じ物を使う。`pasta_lua/src/context.rs` と `pasta_check` の `scenes.rs` は、キーをそのまま通すので変えない。
 
 **実行時**
 
@@ -687,12 +684,13 @@ function PASTA.field(base, ...) end
 ```
 
 - キーに書いた変数の値が数の時も、同じに引く。値が文字列・数のほかなら `nil`。
+- 引き方の端は、`PASTA.field` と `scene_cond.rs` の `lookup` で同じにする: 頭に 0 の付く数（`＾０１`）は、数 1 → 書いたままの数字の文字列 `"01"` の順に引く。メタテーブルは通さない（`rawget`）。
 - `ACT_IMPL.talk` は、表を受けたら札 `NOT_STRING`（「文字列にできない値」）を、変数の道筋を対象にして出す。
 - `scene_cond.rs` の `lookup` は、キーを `＾` で割り、頭を今のとおり `save`／`var` から引いた後、残りを同じ決まりで辿る（数字だけの段は数 → 文字列、`＄` で始まる段はその変数の値をキーにする）。フラグは、辿った先の値で今と同じに見る。
 
 **Implementation Notes**
 
-- Validation: `PASTA.field` と `scene_cond` の `lookup` に、同じ見本の表と道筋を通して、同じ値になることを照らす。
+- Validation: `PASTA.field` と `scene_cond` の `lookup` に、同じ見本の表と道筋を通して、同じ値になることを照らす。見本に、頭に 0 の付く数・キーの変数の値が文字列でも数でもない時・メタテーブルの付いた表を入れる。`pasta_check` は、`＆＄＊一覧＾自動保存` に「代入していない」の指摘が出ないことを確かめる。
 - Risks: 台詞で変数の直後に `＾` と名前・数字・`＄` を続けた今の書き方は、欄として読まれる（要件 15.3 の例外。リポジトリの辞書とマニュアルには 0 件）。台詞に表を出していた辞書は、`table: 0x…` の代わりに失敗の表記が出る（要件 17.9。演劇を使わないゴーストにも効く、ただ 1 つの出力の変化）。
 
 ### ツールと文書
@@ -716,7 +714,6 @@ function PASTA.field(base, ...) end
 [pasta_slots."1"]
 saved = "2026/12/09 21:30"
 line = 2
-args = []
 
 [pasta_slots."1".here]
 global = "第一章_1"
@@ -770,7 +767,7 @@ saved = "2026/12/09 20:10"
 | シーンが無い・書いた名前が違う（11.6） | `SCENE_NOT_FOUND` | — | 変数を戻す |
 | N 行目に着かない・走り方が演劇でない（11.7） | `SLOT` | その行に着かない | 変数を戻す |
 | 頭出しの中のエラー | `SLOT` | 頭出しでエラー（警告にエラーの文言） | 変数を戻す |
-| シーンのコルーチンの外・NOTIFY の要求からの読込 | `MISUSE` | シーンの中から呼ぶ | 何もしない |
+| シーンのコルーチンの外・NOTIFY の要求・おすすめメニューや `＊チェイントーク中断` のシーンからの読込 | `MISUSE` | シーンの中から呼ぶ | 何もしない |
 | 保存ファイルを書けない（10.6） | `SLOT` | 保存ファイルを書けない | メモリのスロットは残す |
 | 予約の表が表でない（14.6） | 警告だけ | — | 読む時は空、書く時は作り直す |
 | 欄が無い・読む元が表でない（17.8） | `UNDEFINED_VAR`（台詞の時だけ） | — | 値なし |
@@ -786,7 +783,7 @@ saved = "2026/12/09 20:10"
 
 - `slot_vars_test`: `is_slot`（`スロット`・`slot_`・`slots`・`ｓｌｏｔ＿`・`pasta_slots`）。`restore` の後も `pasta.save` が同じ表で、ほかの変数と `pasta_` の名前が残る（5.4・9.5・9.6）。`writable` が関数・巡る表・混ぜた表・穴のある配列を外し、警告が 1 回だけ（1.7）。写しを変えても元が変わらない（1.6）。
 - `checkpoint_test`: 導入の例で、1〜3 本目の控えの中身（1.1〜1.5）。着いた時の取り直しと取り消し（2.1・2.2）。途中の `＞` で取り直さない（2.3）。設定・トーク・エラーの 200 で `latest` が変わらない（3.1・3.2）。返さなかった 1 本の控えが確定しない（3.3）。走り方ごとの `latest`（4.1〜4.4）。
-- `checkpoint_test`（戻り方）: N=2 へ戻ると、1 本目は字も `\x` も無く `\![raise,OnPlayNext,…]` で終わり、2 本目が N 行目になる（5.1〜5.6）。頭出しの加算が二重にならない（5.2）。頭出しの間に、4 つの関数・演劇再開・既読・チェイントーク中断・外見の記録が動かない（6.1〜6.5）。スロット変数でないグローバル変数が元へ戻る（6.7）。シーンが無い・名前が違う・N が行の数を超える、で変数が元のまま（11.6〜11.8）。
+- `checkpoint_test`（戻り方）: 書く物が何も無い控えへ戻っても 1 本目が文字列で返り、読込が成功する。失敗した読込の後、`STORE.last_global_scene` が元のまま。N=2 へ戻ると、1 本目は字も `\x` も無く `\![raise,OnPlayNext,…]` で終わり、2 本目が N 行目になる（5.1〜5.6）。頭出しの加算が二重にならない（5.2）。頭出しの間に、4 つの関数・演劇再開・既読・チェイントーク中断・外見の記録が動かない（6.1〜6.5）。スロット変数でないグローバル変数が元へ戻る（6.7）。シーンが無い・名前が違う・N が行の数を超える、で変数が元のまま（11.6〜11.8）。
 - `checkpoint_test`（画面）: 1 本目に、変わっていない表情と値も出る（7.1）。今だけ付いている部品が 0 で出る（7.2）。控えに無い大きさ・透明度が 100 になる（7.3）。1 本目の後、次の 1 本が同じ値を出し損ねない（7.6）。
 - `slot_event_test`: 保存 → `save.toml` が 1 回書かれる（10.1・10.3）。トークの時は変数と日時だけ（10.2）。`（１）` と `（「1」）` が同じスロットで `「１」` は別（14.2）。`slot_info` が新しい表を返し、書き換えてもスロットが変わらない（13.3・13.7）。`＆表題` の階層の引き方と、書いていない時の名前（13.1・13.6）。消去が保存したスロットを変えない（12.1・12.2）。
 - `table_field_test`: `PASTA.field` の数 → 文字列の引き方・途中が表でない時の `nil`（17.5・17.8）。台詞の表が「文字列にできない値」（17.9）。
@@ -825,8 +822,8 @@ saved = "2026/12/09 20:10"
 | B-2 | 頭出しは読込の要求の中で走らせる（(i)）。目当てのコルーチンは、受け手（`pcall` の中を含む）の中の `yield` で止める | 要件 11.7・11.8 のとおり、返す前に失敗が分かる。`pcall` の中の `yield` は、この LuaJIT で動くことを確かめた（下の検証） |
 | B-3 | 物差しは Lua で書く（`SLOT_VARS.writable`）。`persistence.rs` は変えない | 控えは保存より前にメモリで要る。分類は Rust と同じにし、テストで照らす。巡る表は辿っている祖先で見分ける。外見の記録は文字列のキーの部分だけを写す。警告は道筋ごとに 1 回 |
 | B-4 | 1 本目は、今あるトークン（`clear_spot`・`spot`・話者のトークン・同じ値でも出す `cue`）で書く。足すのは `APPEARANCE.write_all` 1 つ。外す部品の差は、頭出しで動かない今の記録から取る。位置を既定へ戻すタグは SSP の正典に無い（`\![reset,position]` は CROW の固定の解除）ので、マニュアルに書く | 記録を直に書き換えず、組み立ての観測と出口の確定に任せると、記録と画面がひとりでにそろう（7.6） |
-| B-5 | 頭出しの印の付いた act の `build` は何もしない。これで、続きの決まりの欄・出口の仮置き・外見の記録・割り当てが動かない。`get_property` は待たずに値なしで戻る。頭出しの中のエラーは読込の失敗。失敗で戻すのは、スロット変数・スロット変数でないグローバル変数。戻らないのは、作者の Lua の外への働きと抽選の位置 | 止める所が 1 か所で済み、失敗の時に戻す物が変数だけになる |
-| B-6 | 続きは `PLAY.continue_with(act, co)` で置く（今の `_stage_resume` の読み取りを、名前の合う口にする）。コールバック待ちは `CALLBACK.pending` を空にし、時間切れの飛び先は `CHOICE_TIMEOUT.take()` で消す | 演劇再開と同じ道を使い、新しい仕組みを作らない |
+| B-5 | 頭出しの印の付いた act の `build` は何もしない。これで、続きの決まりの欄・出口の仮置き・外見の記録・割り当てが動かない。`get_property` は待たずに値なしで戻る。頭出しの中のエラーは読込の失敗。失敗で戻すのは、スロット変数・スロット変数でないグローバル変数・`STORE.last_global_scene`。戻らないのは、作者の Lua の外への働き・抽選の位置・頭出しで走ったほかの組み込み（`＞自動トーク停止` など）が動かした値 | 止める所が 1 か所で済み、失敗の時に戻す物が変数だけになる |
+| B-6 | 続きは、演劇再開が今使っている欄 `act._stage_resume = { co = … }` に置く（新しい口は足さない）。コールバック待ちは `CALLBACK.pending` を空にし、時間切れの飛び先は `CHOICE_TIMEOUT.take()` で消す | 演劇再開と同じ道を使い、新しい仕組みを作らない |
 | B-7 | スロットは「控えの欄＋`saved`」。欄は `here`・`line`・`arrived`・`slot`・`var`・`args`・`actors`。版の印は持たない。崩れは欄の型で見分ける | 控えをそのまま写せば足りる。版の印は、形を変える時に足せる |
 | B-8 | 札は 1 つ足す（`SLOT`「スロットを使えない」）。詳細で分ける。名前にならない値は `BAD_NAME`、シーンは `SCENE_NOT_FOUND`、呼ぶ所の誤りは `MISUSE` | 今の札に、保存や読込の失敗を言う物が無い。4 つに分けるほどの違いは無い |
 | B-9 | 控えの英字は `checkpoint`（モジュール `pasta.checkpoint`・欄 `checkpoint`） | `stage` は演劇、`cue` はト書きで使っている |
@@ -859,7 +856,7 @@ saved = "2026/12/09 20:10"
 5. **並びに居ないスポットの立ち絵**。仮定: 1 本目は消さない（今は出ていて、控えの並びに無いアクターの立ち絵は残る）。
 6. **`スロット情報` の表題で、保存した所のシーンが今の台本に無い時**。仮定: 値なし（読込は「シーンが見つからない」で失敗する）。
 7. **失敗の札の文言**。仮定: 札は 1 つ「スロットを使えない」で、詳細は「保存が無い」「形が崩れている」「その行に着かない」「頭出しでエラー」「保存ファイルを書けない」。
-8. **英字の名前**。仮定: 控え＝`checkpoint`、欄を読む関数＝`PASTA.field`、変数の係＝`slot_vars`、足す口＝`PLAY.on_line_start`・`PLAY.continue_with`。
+8. **英字の名前**。仮定: 控え＝`checkpoint`、欄を読む関数＝`PASTA.field`、変数の係＝`slot_vars`、足す口＝`PLAY.on_line_start`。
 9. **表の記法の端**。仮定: キーの変数の値が数の時も、数 → 文字列の順に引く。数のキーの直後の名前の字（`＾１番`）は字として出る。動的な参照（`＠＄一覧＾１`）とト書きの対象の変数にも付けられる。
 10. **「控える」の言い換えの範囲**。仮定: 仮置きの意味の所だけを直す（要件 16.8 のとおり）。覚えておくだけの意味の「控える」（`STOP.hold` のコメントなど）は触らない。
 11. **鳴っている曲の鳴り直し（B-10 の 2）**。SSP の実機で、1 本目が同じ曲の `\![sound,loop,…]` を打った時に頭から鳴り直すかは確かめていない。仮定: `PILLAR.apply` の今の打ち方のままにし、鳴り直すなら `scene-stage-attributes` の持ち場で直す。
