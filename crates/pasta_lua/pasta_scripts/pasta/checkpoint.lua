@@ -110,6 +110,66 @@ function CHECKPOINT.latest(act)
     return nil
 end
 
+-- スポットの順、同じスポットは名前の順
+local function by_spot(spots)
+    local list = {}
+    for name in pairs(spots) do list[#list + 1] = name end
+    table.sort(list, function(a, b)
+        if spots[a] ~= spots[b] then return spots[a] < spots[b] end
+        return a < b
+    end)
+    return list
+end
+
+-- 控えの並びのアクター、続けて今と控えの値だけのアクター（名前の順）
+local function actors_of(spots, now, kept)
+    local list, seen, rest = by_spot(spots), {}, {}
+    for _, name in ipairs(list) do seen[name] = true end
+    for _, cues in ipairs({ now, kept }) do
+        for _, v in pairs(cues) do
+            if v.target ~= nil and not seen[v.target] then
+                seen[v.target] = true
+                rest[#rest + 1] = v.target
+            end
+        end
+    end
+    for name in pairs(store().actor_spots) do
+        if not seen[name] then
+            seen[name] = true
+            rest[#rest + 1] = name
+        end
+    end
+    table.sort(rest)
+    for _, name in ipairs(rest) do list[#list + 1] = name end
+    return list
+end
+
+--- 戻る時の画面（並び・表情・着せ替え・位置ほか）のトークンを act に積む。柱は積まない
+---@param act table
+---@param cp Checkpoint
+function CHECKPOINT.push_screen(act, cp)
+    local APPEARANCE = require("pasta.shiori.appearance")
+    local CUE = require("pasta.cue")
+    local spots = cp.actors.spots or {}
+    local looks = cp.actors.looks or {}
+    local state = store().appearance or APPEARANCE.new()
+    act:clear_spot()
+    local order = by_spot(spots)
+    for _, name in ipairs(order) do act:set_spot(name, spots[name]) end
+    for _, name in ipairs(order) do
+        local actor = act.actors[name]
+        local tags = actor and APPEARANCE.write_all(state, actor, spots[name], looks[name]) or ""
+        if tags ~= "" then act:sakura_script(actor, tags) end
+    end
+    local now = CUE.snapshot_actor()
+    local kept = cp.actors.cues or {}
+    local all = actors_of(spots, now, kept)
+    CUE.restore_actor(kept)
+    local ok, err = pcall(CUE.push_actor_state, act, all, spots)
+    CUE.restore_actor(now)
+    if not ok then error(err, 0) end
+end
+
 --- 控えを全部捨て、受け手へ知らせる
 ---@param act table|nil
 ---@param reason "clear"|"restore"

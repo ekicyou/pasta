@@ -107,7 +107,7 @@
   - _Dispatch: standard, effort high — 着いた知らせと行の始まりの順を扱う_
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 2.1, 2.2, 2.3, 2.4, 3.1, 3.5, 4.1, 4.2, 4.3, 4.4, 4.5, 8.4, 15.2_
 
-- [ ] 4.2 戻る時の画面のトークンを積む
+- [x] 4.2 戻る時の画面のトークンを積む
   - 並びを控えの並びに置き換え、並びのアクターごとに 3.3 のタグ列を話者のトークンとして積む
   - 位置・重ね順・大きさ・透明度を、今と控えのアクターの和で同じ値でも書く。控えに無い大きさ・透明度は 100、重ね順は既定。位置は書かない
   - 記録を直に書き換えず、組み立ての観測と出口の確定に任せる
@@ -246,3 +246,4 @@
 - 3.2: 頭出しの印の欄は act の `_play_seek`。`SHIORI_ACT_IMPL.build` は luacheck の複雑度の上限（15）ぎりぎりなので、分岐を足す時は出口の仮置き `stage_exits` のようにローカル関数へ切り出す。luacheck は crates/pasta_lua で `pasta_scripts tests`（129 ファイル）にかける
 - 3.3: `APPEARANCE.write_all(state, actor, spot, look)` は文字列を返す。戻り先のカテゴリが全脱衣か不明なら、今だけ付いている部品の 0 を書かない
 - 4.1: `pasta/checkpoint.lua` の控えは here・line・arrived・slot・var・args・actors（spots・looks・cues）。下書きは `act._checkpoint`、着いた時の覚えは `act._checkpoint_arrival`。PLAY の `on_line_start` の受け手は外せないので、checkpoint を読んだ後のスイートは受け手が残ったまま走る（演劇の区切る act でだけ動く）。Lua のテストは前からスイートの順に頼る所がある
+- 4.2: 設計の「restore → push_actor_state → restore」だけでは重ね順を控えの値で書けなかった。`CUE.push_actor_state(act, actors, spots)` に省ける第 3 引数を足し、渡すと和の各アクターの重ね順を `quiet` のトークン（`cue_render` が `ctx.pending` に値を置くだけで字を出さない）で積み、重ね順を出す 1 人も `spots` から選ぶ。spots を渡さない `stage_resume`・`FRAME.reshow` は今のまま。kiro-complete で design.md の「戻る時の画面」に反映する

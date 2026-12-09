@@ -20,6 +20,7 @@ local CUE_STATE = require("pasta.cue_state")
 --- @field target string|nil
 --- @field args string[]
 --- @field force boolean|nil
+--- @field quiet boolean|nil 出さずに値だけ置く
 
 local CUE = {}
 
@@ -382,8 +383,9 @@ end
 --- 覚えた値から、アクターに付く値をすべて書くトークンを同じ値でも出す印付きで積む
 --- @param act table
 --- @param actors string[]|nil 省けば割り当てのアクターと覚えた値のアクター
+--- @param spots table<string, integer>|nil 組み立ての時の割り当て。渡すと全員の重ね順を覚えた値で置き直し、この割り当てで並べる
 --- @return table act
-function CUE.push_actor_state(act, actors)
+function CUE.push_actor_state(act, actors, spots)
     actors = actors or default_actors()
     local zorder_target
     for _, actor in ipairs(actors) do
@@ -391,7 +393,11 @@ function CUE.push_actor_state(act, actors)
         if #pos > 0 then push_forced(act, "位置", actor, pos) end
         push_forced(act, "大きさ", actor, remembered_args("大きさ", actor))
         push_forced(act, "透明度", actor, remembered_args("透明度", actor))
-        if zorder_target == nil and store().actor_spots[actor] ~= nil then zorder_target = actor end
+        if spots then
+            table.insert(act.token, { type = "cue", def = CUE.def("重ね順"), target = actor,
+                args = remembered_args("重ね順", actor), force = true, quiet = true })
+        end
+        if zorder_target == nil and (spots or store().actor_spots)[actor] ~= nil then zorder_target = actor end
     end
     -- 重ね順の形は割り当ての全員を並べるので、割り当てに在る 1 人へ 1 度だけ積めば足りる
     zorder_target = zorder_target or actors[1]

@@ -366,3 +366,116 @@ describe("pasta.checkpoint - 捨てる口", function()
         expect(STORE.play.checkpoint):toBeNil()
     end)
 end)
+
+describe("pasta.checkpoint - 戻る時の画面", function()
+    local A = { name = "さくら", spot = 0, surface = 0, script_wait_period = 50 }
+    local B = { name = "うにゅう", spot = 1, surface = 10, script_wait_period = 50 }
+    local ACTORS = { ["さくら"] = A, ["うにゅう"] = B }
+
+    local function copy(t)
+        if type(t) ~= "table" then return t end
+        local out = {}
+        for k, v in pairs(t) do out[k] = copy(v) end
+        return out
+    end
+
+    -- act を組んで応答として返したことにする
+    local function speak(fn)
+        local act = SHIORI_ACT.new(ACTORS, REQ)
+        fn(act)
+        local script = act:build()
+        exit(res(script))
+        return script
+    end
+
+    local function has(script, s)
+        return script:find(s, 1, true) ~= nil
+    end
+
+    local function cp_of(spots, looks, cues)
+        return { actors = { spots = spots, looks = looks or {}, cues = cues or {} } }
+    end
+
+    case("変わっていない表情も出し、今だけ付いている部品を 0 で書く", function()
+        speak(function(act) act:sakura_script(A, "\\s[5]") end)
+        local looks = copy(STORE.appearance.actors)
+        speak(function(act) act:sakura_script(A, "\\![bind,帽子,麦わら,1]") end)
+        local script = speak(function(act)
+            CHECKPOINT.push_screen(act, cp_of({ ["さくら"] = 0, ["うにゅう"] = 1 }, looks))
+        end)
+        expect(has(script, "\\s[5]")):toBe(true)
+        expect(has(script, "\\![bind-noevent,帽子,麦わら,0]")):toBe(true)
+        -- 控えに記録の無いアクターは既定の表情
+        expect(has(script, "\\s[10]")):toBe(true)
+    end)
+
+    case("並びを控えの並びに置き換える", function()
+        local script = speak(function(act)
+            CHECKPOINT.push_screen(act, cp_of({ ["さくら"] = 1, ["うにゅう"] = 0 }))
+        end)
+        expect(STORE.actor_spots):toEqual({ ["さくら"] = 1, ["うにゅう"] = 0 })
+        expect(has(script, "\\s[10]")):toBe(true)
+    end)
+
+    case("控えに無い大きさ・透明度は 100 で書き、控えの値は同じでも書く", function()
+        CUE_STATE.restore_actor({
+            ["大きさ@さくら"] = { head = { "大きさ" }, target = "さくら", args = { "50" }, actor = true },
+            ["透明度@さくら"] = { head = { "透明度" }, target = "さくら", args = { "60" }, actor = true },
+        })
+        local cues = {
+            ["大きさ@うにゅう"] = { head = { "大きさ" }, target = "うにゅう", args = { "80" }, actor = true },
+        }
+        local script = speak(function(act)
+            CHECKPOINT.push_screen(act, cp_of({ ["さくら"] = 0, ["うにゅう"] = 1 }, nil, cues))
+        end)
+        expect(has(script, "\\![set,scaling,100]")):toBe(true)
+        expect(has(script, "\\![set,alpha,100]")):toBe(true)
+        expect(has(script, "\\![set,scaling,80]")):toBe(true)
+        expect(has(script, "zorder")):toBe(true)
+        expect(has(script, "50")):toBe(false)
+
+        -- 次の 1 本で前の値をもう一度書くと出る
+        local next_script = speak(function(act)
+            act:cue("大きさ", "さくら", { n = 1, "50" })
+            act:sakura_script(A, "あ")
+        end)
+        expect(has(next_script, "\\![set,scaling,50]")):toBe(true)
+        -- 控えの値と同じ値は出さない
+        local again = speak(function(act)
+            act:cue("大きさ", "うにゅう", { n = 1, "80" })
+            act:sakura_script(B, "う")
+        end)
+        expect(has(again, "scaling")):toBe(false)
+    end)
+
+    case("重ね順は控えの値で並べ、今だけの値は記録に残さない", function()
+        CUE_STATE.restore_actor({
+            ["重ね順@うにゅう"] = { head = { "重ね順" }, target = "うにゅう", args = { "5" }, actor = true },
+        })
+        local script = speak(function(act)
+            CHECKPOINT.push_screen(act, cp_of({ ["さくら"] = 0, ["うにゅう"] = 1 }))
+        end)
+        expect(has(script, "\\![reset,zorder]\\![set,zorder,0,1]")):toBe(true)
+
+        local next_script = speak(function(act)
+            act:cue("重ね順", "うにゅう", { n = 1, "5" })
+            act:sakura_script(B, "う")
+        end)
+        expect(has(next_script, "\\![set,zorder,1,0]")):toBe(true)
+    end)
+
+    case("顔ぶれが替わっても控えの並びで重ね順を書く", function()
+        local cues = {
+            ["重ね順@ちび"] = { head = { "重ね順" }, target = "ちび", args = { "3" }, actor = true },
+        }
+        local actors = { ["さくら"] = A, ["うにゅう"] = B, ["ちび"] = { name = "ちび", spot = 2, surface = 20 } }
+        STORE.actor_spots = { ["さくら"] = 0 }
+        CUE_STATE.restore_actor({})
+        local act = SHIORI_ACT.new(actors, REQ)
+        CHECKPOINT.push_screen(act, cp_of({ ["うにゅう"] = 0, ["ちび"] = 1 }, nil, cues))
+        local script = act:build()
+        exit(res(script))
+        expect(has(script, "\\![reset,zorder]\\![set,zorder,1,0]")):toBe(true)
+        expect(CUE_STATE.get("重ね順@ちび").args):toEqual({ "3" })
+    end)
+end)

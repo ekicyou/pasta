@@ -238,6 +238,10 @@ function CUE_RENDER.render(ctx, token, spots, cur_spot)
     local key, prev
     if def.remain then
         key = CUE_STATE.key_of(def, token.target, token.args)
+        if token.quiet then
+            ctx.pending[key] = value_of(token)
+            return ""
+        end
         prev = ctx.pending[key] or CUE_STATE.get(key)
         if prev and not token.force and same_value(def.known, prev.args, token.args) then return "" end
     end
