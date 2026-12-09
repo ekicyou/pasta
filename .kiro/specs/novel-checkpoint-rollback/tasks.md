@@ -220,7 +220,7 @@
   - _Dispatch: standard — 設計の決まりを作者向けの文に書く_
   - _Requirements: 13.8, 16.2, 16.3, 17.12_
 
-- [ ] 7.3 (P) マニュアルの内部の章に控えと戻り方を書き、言い換える
+- [x] 7.3 (P) マニュアルの内部の章に控えと戻り方を書き、言い換える
   - `talk-output.md`・`execution-model.md`・`internal-modules.md`・`shiori.md` に、控えの取り方と確定・戻り方・頭出しの印を書き、仮置きの意味の「控える」を「仮置き」に直す
   - マニュアルの検査が通る
   - _Boundary: book/src/internals_
@@ -254,3 +254,4 @@
 - 6.1: 戻る時の 1 本目に字の無い `\p` の行き来（`\p[1]\![set,scaling,100]\p[0]\p[1]\![set,alpha,100]\p[0]`）が出る。quiet のトークンのせいではなく、前からの `CUE.push_actor_state` の並びと `sakura_builder` のグループの組み方による（novel-talk-flow の演劇再開でも同じ形）。出力は正しい。`novel_checkpoint_e2e_test` の期待値はこの形に頼るので、builder で `\p` の連続をまとめる時は一緒に直す（この spec の外。kiro-complete の棚卸で扱う）
 - 6.2: `SLOT_VARS.writable(value, where, depth)` の depth は保存ファイルの入れ子に合わせて数え始めを決める（省けば 1＝変数そのもの）。スロットの entry 全体は -1、控えの here・var・args の表は 0。前は entry から数えていたので、深さ 27〜28 の値がスロット保存の時だけ外れていた。読み込んだ空の配列（`[]`）は writable を通ると `{}` で書かれる（mlua の配列の印が Lua から見えず、直すには Rust 側の口が要る。`restore_shared` を通るので巻き戻しの後の普通のグローバル変数にも及ぶ）。kiro-complete の棚卸で扱う
 - 7.2: マニュアルでスロットを戻すことは「読込」（名詞の形で「読込では」「読込の前」）と書き、「読み込み」は DLL・辞書・モジュールだけに使う。`gen-skill-refs --check` は 7.4 の再生成まで STALE
+- 7.3: 覚えておくだけの意味の「控え」（STOP の控え、見出し「止まるエラーの控えと応答」とそのアンカー）は設計（「ほかの意味は触らない」）に従って残した。要件 16.8 の「控えは戻るための写しだけ」を文字どおり当てるなら、アンカーの付け替え（shiori.md の自己リンク・execution-model.md の言及・skill references の再生成）が要る。kiro-complete の棚卸で開発者に確かめる

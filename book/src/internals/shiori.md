@@ -119,6 +119,7 @@ VM（`PastaLuaRuntime` を内包する `PastaShiori`）は `!Send` であり、�
 | `pasta.shiori.event.callback` | 非同期トークのコールバック待ちの登録・ルーティング・タイムアウトの掃引 |
 | `pasta.shiori.event.scene_play` | 既定ハンドラ（OnPastaScene・OnPastaSceneAt・OnPastaDumpVariables）を `REG` に登録する。デバッグが有効なときだけ、名前か位置で指名したシーンを再生するか、グローバル変数を書き出す（[開発用のイベントの門](debug.md#開発用のイベントの門)） |
 | `pasta.shiori.event.recommend` | 既定ハンドラ（メニューのリソース `sakura.recommendsites` など・ボタンの名前のリソース・OnRecommendsiteChoice）を `REG` に登録し、`＞おすすめ項目`・`＞おすすめ区切り` を `GLOBAL` に置く。メニューのシーンは `EVENT.drive` を通さず、自前のコルーチンで 1 回だけ動かして、続き・持ち越し・ほかの予約に触れない（[おすすめメニュー](../grammar/call-jump.md#おすすめメニュー)） |
+| `pasta.shiori.event.slot` | `＞スロット保存`・`＞スロット読込`・`＞スロット消去`・`＠スロット情報` を `GLOBAL` に置く。スロットは `pasta.save` の `pasta_slots` に持つ（[スロットの保存と読込](#スロットの保存と読込)） |
 | `pasta.shiori.event.sys_resume` | 既定ハンドラ（OnSysResume）を `REG` に登録する。`SCENE.co_exec` でイベント名のシーンを探し、あればそのコルーチンを返す。無く、Reference0 が `auto` でなければ、`virtual_dispatcher.wake_talk(act)` を呼んで 204 を返す（スリープ明けのおしゃべりの予約。[OnSysResume](../lua/shiori-events.md#onsysresumeスリープ明けのおしゃべり)） |
 | `pasta.shiori.event.external_control` | 既定ハンドラ（OnPastaCallFunction・OnPastaSetSaveVariable）を `REG` に登録する。デバッグの有無によらず、名前で指名したものを `＞名前` と同じ探し方で呼ぶか、グローバル変数に代入する（[OnPastaCallFunction](../lua/shiori-events.md#onpastacallfunction名前を外から呼ぶ)・[OnPastaSetSaveVariable](../lua/shiori-events.md#onpastasetsavevariableグローバル変数に代入)） |
 | `pasta.shiori.res` | SHIORI/3.0 の応答文字列を作る `RES` |
@@ -379,7 +380,7 @@ SHIORI の各入口と終了処理のログがどのロガーへ届くかは、[
 
 ### ディレクトリの占有
 
-同じゴーストのディレクトリを 2 つのインスタンスが読むと、セーブとログのファイルを取り合う。そのため、生きているインスタンスどうしは同じディレクトリを読まない。占有は、ロガーの登録簿 `GlobalLoggerRegistry`（`REGISTRY`）の項目で表す。項目が在ること＝そのディレクトリが占有されていることで、占有のためにプロセスに 1 つの状態を新しく足さない。
+同じゴーストのディレクトリを 2 つのインスタンスが読むと、保存ファイルとログのファイルを取り合う。そのため、生きているインスタンスどうしは同じディレクトリを読まない。占有は、ロガーの登録簿 `GlobalLoggerRegistry`（`REGISTRY`）の項目で表す。項目が在ること＝そのディレクトリが占有されていることで、占有のためにプロセスに 1 つの状態を新しく足さない。
 
 - 1 項目は、ロガー（まだ無いこともある）・量の設定・世代の数を持つ。鍵は設置パスの `PathBuf` で、正規化せずに比べる。
 - `try_claim` は項目が無いときだけ「ロガー無し・既定の量」の項目を新しい世代で足し、札（`ClaimToken`。鍵と世代）を返す。項目があれば `None` で、起動は `DirInUse` で断る。
@@ -391,7 +392,7 @@ SHIORI の各入口と終了処理のログがどのロガーへ届くかは、[
 
 ### プロセスに 1 つ残す状態
 
-インスタンスの状態（VM・アクタースレッド・mailbox・辞書・変数・セーブ・ログの出し先・要求の連番）は、どれもインスタンスごとに持つ。プロセスに 1 つ残すのは次のものだけである。
+インスタンスの状態（VM・アクタースレッド・mailbox・辞書・変数・保存ファイル・ログの出し先・要求の連番）は、どれもインスタンスごとに持つ。プロセスに 1 つ残すのは次のものだけである。
 
 | 状態 | 場所 | 残す理由 |
 | ---- | ---- | -------- |
@@ -428,8 +429,10 @@ pasta.shiori.entry
   │     ├→ pasta.shiori.event.scene_play     REG.OnPastaScene・REG.OnPastaSceneAt・REG.OnPastaDumpVariables を登録
   │     ├→ pasta.shiori.event.external_control  REG.OnPastaCallFunction・REG.OnPastaSetSaveVariable を登録
   │     ├→ pasta.shiori.event.recommend      メニューとボタンの名前のリソース・REG.OnRecommendsiteChoice を登録
-  │     └→ pasta.shiori.event.sys_resume     REG.OnSysResume を登録
-  │           └→ pasta.scene・pasta.shiori.event.virtual_dispatcher
+  │     ├→ pasta.shiori.event.sys_resume     REG.OnSysResume を登録
+  │     │     └→ pasta.scene・pasta.shiori.event.virtual_dispatcher
+  │     └→ pasta.shiori.event.slot           スロット保存・スロット読込・スロット消去・スロット情報 を pasta.global に追加
+  │           └→ pasta.slot_vars・pasta.checkpoint
   ├→ pasta.shiori.res
   ├→ pasta.cue_state                       出口の CUE_STATE.commit_returned
   ├→ pasta.pillar                          出口の PILLAR.commit_returned
@@ -445,7 +448,7 @@ pasta.shiori.entry
 | 関数 | 動作 |
 | ---- | ---- |
 | `SHIORI.load(hinst, load_dir)` | 何もせず `true` を返す |
-| `SHIORI.request(req)` | `STOP.clear()` で前の要求の控えを空にしてから、`xpcall` の中で `EVENT.fire(req)` を呼ぶ。エラーは、文字列なら最初の 1 行を、そうでなければ `nil` を理由にし、控え（`STOP.take()`・`STOP.take_handler()`）と一緒に `STOP.response` に渡す。表記の応答が返ればそれを、`nil` なら `RES.err` で 500 応答を返す（`nil` の理由は `"Unknown error"` になる。[止まるエラーの控えと応答](#止まるエラーの控えと応答)）。どの応答も 1 つの出口を通り、返す前に `CUE_STATE.commit_returned(req, 応答)` が、その要求で控えた残る命令の値のうち、NOTIFY でない要求の 200 の本文に入ったもの（タグを出さない値だけの控えは 200・204）だけを確定し、控えを空にする（[ト書きの出力](talk-output.md#ト書きの出力)）。続けて `PILLAR.commit_returned(req, 応答)` が、着いたシーンの柱を確定か取り消しにする（[柱](talk-output.md#柱)）。その次に `PLAY.commit_returned(req, 応答)` が、控えた 1 本のうち応答に入った物で再生の状態を確定する（[区切りと枠](talk-output.md#区切りと枠)）。最後に `CHOICE_TIMEOUT.commit_returned(req, 応答)` が、時間切れの飛び先を確定か消去にする（[時間切れの飛び先の記憶](internal-modules.md#時間切れの飛び先の記憶pastachoice_timeout)） |
+| `SHIORI.request(req)` | `STOP.clear()` で前の要求の控えを空にしてから、`xpcall` の中で `EVENT.fire(req)` を呼ぶ。エラーは、文字列なら最初の 1 行を、そうでなければ `nil` を理由にし、控え（`STOP.take()`・`STOP.take_handler()`）と一緒に `STOP.response` に渡す。表記の応答が返ればそれを、`nil` なら `RES.err` で 500 応答を返す（`nil` の理由は `"Unknown error"` になる。[止まるエラーの控えと応答](#止まるエラーの控えと応答)）。どの応答も 1 つの出口を通り、返す前に `CUE_STATE.commit_returned(req, 応答)` が、その要求で仮置きした残る命令の値のうち、NOTIFY でない要求の 200 の本文に入ったもの（タグを出さない値だけの仮置きは 200・204）だけを確定し、仮置きを空にする（[ト書きの出力](talk-output.md#ト書きの出力)）。続けて `PILLAR.commit_returned(req, 応答)` が、着いたシーンの柱を確定か取り消しにする（[柱](talk-output.md#柱)）。その次に `PLAY.commit_returned(req, 応答)` が、仮置きした 1 本のうち応答に入った物で再生の状態を確定する（[区切りと枠](talk-output.md#区切りと枠)）。最後に `CHOICE_TIMEOUT.commit_returned(req, 応答)` が、時間切れの飛び先を確定か消去にする（[時間切れの飛び先の記憶](internal-modules.md#時間切れの飛び先の記憶pastachoice_timeout)） |
 | `SHIORI.unload()` | 何もしない |
 
 `EVENT.fire(req)` は、振り分けの前に `BASEWARE.observe(req)` を呼ぶ。これは `basewareversion` のときだけ、その Reference0（版）・Reference1（名前）を `pasta.save` の `pasta_baseware_version`・`pasta_baseware_name` に書く。振り分けは変えない（判定の関数は [pasta.baseware](../lua/modules/pasta-baseware.md)）。続けて `PLAY_EVENT.observe(req)` を呼ぶ。これも振り分けは変えない（[1 行ずつの走り方のイベント](#1-行ずつの走り方のイベント)）。振り分けは次の順である。
@@ -528,8 +531,35 @@ SHIORI はベースウェアが問い合わせるだけの通信であり、シ�
 
 - `REG.OnPlayNext` と `PLAY_EVENT.advance` が返すコルーチンは `STORE.co_scene` そのものなので、`EVENT.drive` は続きの再開として扱う（[継続トークと co_scene の更新](execution-model.md#継続トークチェイントークと-co_scene-の更新)）。
 - 出し直しの 1 本は文字列なので `EVENT.drive` を通らない。新しい ID の待ちは、出口の `PLAY.commit_returned` が置く。
-- `GLOBAL.stage_resume`（`＞演劇再開`）は、設定の待っていた 1 本を先に返し、取っておいた演劇の待っていた 1 本を出し直しの形で組んで `coroutine.yield` する。設定の間でなければ、使い方の誤りを報告する。
+- `GLOBAL.stage_resume`（`＞演劇再開`）は、設定の待っていた 1 本を先に返し、取っておいた演劇の待っていた 1 本を出し直しの形で組んで `coroutine.yield` する。確定した控えが在れば、待っていた 1 本の始まりの画面を `CHECKPOINT.push_screen` で書く（[戻る時の画面](talk-output.md#戻る時の画面)）。無ければ、待ちの写しの位置・大きさ・透明度・重ね順だけを書く。頭出しの間は何もせずに戻る。設定の間でなければ、使い方の誤りを報告する。
 - `GLOBAL.click_wait_mode`（`＞クリック待ちモード`）と `GLOBAL.read_skip_mode`（`＞既読スキップモード`）は、`pasta.save` の `クリック待ちモード`・`クリック待ち時間`・`既読スキップモード` を書く。値が誤りなら、使い方の誤りを報告してモードを変えない（[失敗の報告（pasta.failure）](internal-modules.md#失敗の報告pastafailure)）。
+
+### スロットの保存と読込
+
+`pasta.shiori.event.slot` は、`GLOBAL` に `スロット保存`・`スロット読込`・`スロット消去`・`スロット情報` と英字の名前（`slot_save`・`slot_load`・`slot_clear`・`slot_info`）を置く。作者から見た規則は [スロットの保存と読込](../grammar/call-jump.md#スロットの保存と読込) が正である。控えそのものは [控えと戻り方](talk-output.md#控えと戻り方) で扱う。
+
+| 関数 | 動作 |
+| ---- | ---- |
+| `GLOBAL.slot_save(act, slot)` | `PLAY.flush(act)` で前の 1 本を先に返してから、`CHECKPOINT.latest(act)` の写し（無ければ `{ slot = スロット変数の写し }`）に日時 `saved` を足してスロットに置き、`@pasta_persistence.save` を 1 回呼ぶ。書けなければ `SLOT`（保存ファイルを書けない）を報告し、スロットは残す |
+| `GLOBAL.slot_load(act, slot)` | スロットが無いか形が崩れていれば `SLOT` を報告する。`here` が無ければ、スロット変数を戻して `CHECKPOINT.discard(act, "clear")` を呼ぶ。在れば、スロットの写しを控えにして `CHECKPOINT.restore` を呼ぶ。戻ってきたら失敗で、理由を報告する |
+| `GLOBAL.slot_clear(act)` | スロット変数を全部消し、`CHECKPOINT.discard(act, "clear")` を呼ぶ |
+| `GLOBAL.slot_info(act, slot)` | 表題と日時の新しい表を返す。スロットが無いか形が崩れていれば `nil` |
+
+- スロットは `pasta.save` の `pasta_slots[名前]` に置く。名前は、数なら `tostring` した文字列、空でない文字列ならそのままである。ほかの値は名前にならない値を報告して何もしない。
+- `pasta_slots` が表でなければ、読む時は空と見て、書く時は作り直す。どちらも警告を出す。
+- 2 つ目より後の引数は読まない（呼んだシーンの引数が後ろに足されるため）。
+- `slot_save`・`slot_load`・`slot_clear` は、頭出しの間は何もせずに戻る。`slot_info` は頭出しの間も答える。
+- スロットの写しと控えは `SLOT_VARS.writable` で取る。`slot_load` が写しを渡すのは、着いた時の控えへ戻ると、1 行目で控えの `actors` を取り直して書き換えるためである。
+- `saved` は、`act._resume_req`（無ければ `act.req`）の日付（`CLOCK.date`）を `年/月/日 時:分` の形にする。日付が取れなければ OS の時計を使う。
+- 形の確かめは欄の型で見る。`slot` が表で `saved` が文字列であること、`here` が在れば、`here` の `global`・`local_key`・`scene_name` が文字列で、`line` が 1 以上の整数で、`var`・`args`・`actors` とその `spots`・`looks`・`cues` が表であることである。
+- 表題は、`here` のシーンが登録に在る時だけ導く。`STORE.scene_attrs[global]` の `__start__`、続けてローカルの並びで、宣言の `表題`・`title` の最後の値である。書いていなければ `here.scene_name` である。
+
+| `CHECKPOINT.restore` の理由 | 報告する札（詳細） |
+| --------------------------- | ------------------ |
+| `"scene"` | `SCENE_NOT_FOUND` |
+| `"line"`・`"mode"` | `SLOT`（その行に着かない） |
+| `"error"` | `SLOT`（途中でエラー）。警告にエラーの文言を足す |
+| `"notify"` | `MISUSE`（シーンの中から呼ぶ） |
 
 ### 止まるエラーの控えと応答
 
@@ -765,7 +795,7 @@ VM の構築の途中で、`register_sakura_script_module`（`crates/pasta_lua/s
 
 リリースプロファイルはルートの [Cargo.toml](https://github.com/ekicyou/pasta/blob/main/Cargo.toml) にある。テストは `crates/pasta_shiori/tests/`・`crates/pasta_shiori/src/windows_tests.rs`・`crates/pasta_shiori/src/shiori_lifecycle_tests.rs`・`crates/pasta_shiori/src/shiori_request_tests.rs` にある。FFI 入口の応答のバイト列は `crates/pasta_shiori/tests/byte_invariant_test.rs` が固定する。版 3 の GET が旧来の入口と同じバイト列を返すことは `crates/pasta_shiori/tests/shiori4_v3_entry_test.rs` が、2 つのインスタンスが混ざらないことは `crates/pasta_shiori/tests/multi_instance_test.rs` が、後始末の決まり（join・手放し）は `crates/pasta_shiori/tests/actor_instance_test.rs` が、`unload` を呼ばずに `FreeLibrary` で外してもホストが落ちず止まらないことは `crates/pasta_shiori/tests/free_library_test.rs` が、再読み込みを繰り返しても OS のハンドルが増えないことは `crates/pasta_shiori/tests/actor_reload_leak_test.rs` が確かめる。
 
-本文で参照した主なファイルは次のとおりである。旧来の入口は `crates/pasta_shiori/src/windows.rs`、版 3 の入口は `crates/pasta_shiori/src/v3.rs`、芯の型は `crates/pasta_shiori/src/actor/instance.rs`、アクターランタイムは `crates/pasta_shiori/src/actor/`、ディレクトリの占有とログの量の判定は `crates/pasta_lua/src/logging/registry.rs`・`crates/pasta_lua/src/logging/tracing_init.rs`、リクエストの解析は `crates/pasta_shiori/src/lua_request.rs` と `crates/pasta_shiori/src/util/parsers/req_parser.pest`、Lua 側の振り分けは `crates/pasta_lua/pasta_scripts/pasta/shiori/entry.lua`・`crates/pasta_lua/pasta_scripts/pasta/shiori/event/init.lua`、仮想イベントは `crates/pasta_lua/pasta_scripts/pasta/shiori/event/virtual_dispatcher.lua`、1 行ずつの走り方のイベントは `crates/pasta_lua/pasta_scripts/pasta/shiori/event/play.lua` にある。`@pasta_sakura_script` の登録を呼ぶ側は `crates/pasta_lua/src/runtime/module_registry.rs`・`crates/pasta_lua/src/runtime/factory.rs` である。
+本文で参照した主なファイルは次のとおりである。旧来の入口は `crates/pasta_shiori/src/windows.rs`、版 3 の入口は `crates/pasta_shiori/src/v3.rs`、芯の型は `crates/pasta_shiori/src/actor/instance.rs`、アクターランタイムは `crates/pasta_shiori/src/actor/`、ディレクトリの占有とログの量の判定は `crates/pasta_lua/src/logging/registry.rs`・`crates/pasta_lua/src/logging/tracing_init.rs`、リクエストの解析は `crates/pasta_shiori/src/lua_request.rs` と `crates/pasta_shiori/src/util/parsers/req_parser.pest`、Lua 側の振り分けは `crates/pasta_lua/pasta_scripts/pasta/shiori/entry.lua`・`crates/pasta_lua/pasta_scripts/pasta/shiori/event/init.lua`、仮想イベントは `crates/pasta_lua/pasta_scripts/pasta/shiori/event/virtual_dispatcher.lua`、1 行ずつの走り方のイベントは `crates/pasta_lua/pasta_scripts/pasta/shiori/event/play.lua`、スロットは `crates/pasta_lua/pasta_scripts/pasta/shiori/event/slot.lua`・`crates/pasta_lua/pasta_scripts/pasta/slot_vars.lua` にある。`@pasta_sakura_script` の登録を呼ぶ側は `crates/pasta_lua/src/runtime/module_registry.rs`・`crates/pasta_lua/src/runtime/factory.rs` である。
 
 ## 経緯
 
