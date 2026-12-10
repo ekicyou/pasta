@@ -56,6 +56,7 @@ local function valid(entry)
     if entry.here == nil then return true end
     local actors = entry.actors
     return valid_here(entry.here, entry.line) and is_table(entry.var) and is_table(entry.args)
+        and (entry.arrived == nil or type(entry.arrived) == "boolean")
         and is_table(actors) and is_table(actors.spots) and is_table(actors.looks) and is_table(actors.cues)
 end
 

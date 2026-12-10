@@ -458,6 +458,18 @@ describe("pasta.shiori.event.slot - 読込", function()
         unchanged(ctx, act, "【スロットを使えない：＞スロット読込（形が崩れている）】")
     end)
 
+    case("着いた印が真偽値でないスロットも形の崩れとして扱う", function(ctx)
+        three("slt52_印_1")
+        local broken = entry_of("slt52_印_1", 2, { [LIKE] = 7 })
+        broken.arrived = "yes"
+        SAVE[LIKE] = 3
+        SAVE.pasta_slots = { ["1"] = broken }
+        STORE.play.checkpoint = { line = 9 }
+        local v, act = load_in(1)
+        expect(v):toBe("終わり")
+        unchanged(ctx, act, "【スロットを使えない：＞スロット読込（形が崩れている）】")
+    end)
+
     case("名前にならない値は札を出して何もしない", function(ctx)
         local _, act = load_in(true)
         expect(notations(act)):toEqual({ "【名前にならない値：＞スロット読込（真偽値）】" })
