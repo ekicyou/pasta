@@ -39,13 +39,23 @@ local function actors()
     }
 end
 
+-- 穴のある配列は書けないので、最初の値なしの手前まで
+local function leading(args)
+    local out = {}
+    for i = 1, #args do
+        if args[i] == nil then break end
+        out[i] = args[i]
+    end
+    return out
+end
+
 local function take(act, here, line)
     return {
         here = here and SLOT_VARS.writable(here, "here", 0),
         line = line,
         slot = SLOT_VARS.copy(),
         var = SLOT_VARS.writable(act.var or {}, "var", 0) or {},
-        args = SLOT_VARS.writable(act._checkpoint_args or {}, "args", 0) or {},
+        args = SLOT_VARS.writable(leading(act._checkpoint_args or {}), "args", 0) or {},
         actors = actors(),
     }
 end
