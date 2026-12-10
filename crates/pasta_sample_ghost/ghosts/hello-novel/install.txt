@@ -1,0 +1,5 @@
+charset,UTF-8
+type,ghost
+name,hello-novel
+directory,hello-novel
+accept,

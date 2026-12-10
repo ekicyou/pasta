@@ -1,0 +1,9 @@
+charset,UTF-8
+type,ghost
+name,hello-novel
+sakura.name,女の子
+kero.name,男の子
+char2.name,メニュー
+craftman,ekicyou
+craftmanw,えちょ
+shiori,pasta.dll

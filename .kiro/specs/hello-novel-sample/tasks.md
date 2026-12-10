@@ -9,7 +9,7 @@
 - steering の `roadmap.md`・`structure.md` の直しは、完了の時（`kiro-complete`）に行う。この計画に入れない。
 
 - [ ] 1. 土台: 見本のゴーストの骨組みと素材
-- [ ] 1.1 hello-novel のゴーストの定義と設定を置き、クレートの説明に 2 つ目の見本を足す
+- [x] 1.1 hello-novel のゴーストの定義と設定を置き、クレートの説明に 2 つ目の見本を足す
   - `ghosts/hello-novel/` に `install.txt`（hello-pasta と同じ形の 5 行: `charset,UTF-8`・`type,ghost`・`name,hello-novel`・`directory,hello-novel`・`accept,`。1 行目の `charset,UTF-8` は `pasta_check release` の段 5 が求める）と `ghost/master/descript.txt`（`charset,UTF-8`・`type,ghost`・`name,hello-novel`・`sakura.name,女の子`・`kero.name,男の子`・`char2.name,メニュー`・`craftman` の 3 行・`shiori,pasta.dll`）を置く。`homeurl`・`craftmanurl` は書かない
   - `pasta.toml` は hello-pasta の `[loader]`・`[logging]`・`[talk]`・`[persistence]`・`[debug]` を写し、`[scene] match = "exact"` とアクター 3 人のスポット（女の子 0・男の子 1・メニュー 2）を書く。`[ghost]` と `scripts/` は作らない
   - `.gitignore` に hello-novel の `ghost/master/pasta.dll`・`THIRD_PARTY_LICENSES.txt` の 2 行を足す
