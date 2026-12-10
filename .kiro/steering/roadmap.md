@@ -150,7 +150,7 @@ Phase 12（初心者向けの入門ガイド）は、2026-10-17 の入門ガイ�
 | 5 | scene-exact-match | Opus | 9〜11 | **完了（2026-12-07）**。ウェーブ 3（`act.lua`・文法を共有する。`scene-stage-attributes` とは `act.lua` の別の関数だけを共有する） |
 | 6 | choice-condition-timeout | Opus | 6〜8 | **完了（2026-12-08）**。ウェーブ 4（`act.lua`・文法・`scope_gen.rs` を共有する）。2026-11-20 に `novel-talk-flow` から分けた |
 | 7 | novel-talk-flow | Opus | 15〜18 | **完了（2026-12-09）**。先の 4 本は全部入った。話者の名前を `novel-areka-output` へ移せば 14〜17 |
-| 8 | novel-checkpoint-rollback | Opus | 16〜20（控えと再開・スロット） | ウェーブ 2 の見込み。`novel-talk-flow` の後。2026-11-20 に巻き戻しの行の分を `novel-backlog-rollback` へ分けた。2026-12-08 に `novel-save-slots` を件 2 としてまとめた |
+| 8 | novel-checkpoint-rollback | Opus | 16〜20（控えと再開・スロット） | **完了（2026-12-10）**。`novel-talk-flow` の後。2026-11-20 に巻き戻しの行の分を `novel-backlog-rollback` へ分けた。2026-12-08 に `novel-save-slots` を件 2 としてまとめた |
 | 9 | hello-novel-sample | Opus | 23〜29（見本とノベルの章） | ウェーブ 3 の見込み。`novel-checkpoint-rollback` の後（SSP の物語。areka は要らない）。2026-12-08 に `manual-novel-guide` を件 2 としてまとめた |
 | 10 | 0.7.0 のリリース（`release` スキル） | Opus | — | ウェーブ 4 の見込み。上の全部の後 |
 

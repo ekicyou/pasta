@@ -117,5 +117,8 @@ fn slot_vars_writable_keeps_loaded_empty_array() {
     .exec()
     .unwrap();
     let text = std::fs::read_to_string(dir.path().join("save.toml")).unwrap();
-    assert!(text.contains("e = []"), "空の配列が配列のまま残らない: {text}");
+    assert!(
+        text.contains("e = []"),
+        "空の配列が配列のまま残らない: {text}"
+    );
 }
