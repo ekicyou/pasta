@@ -147,5 +147,5 @@ collisionex2,Body,rect,124,233,207,394
 surface20
 {
 element0,overlay,surface20.png,0,0
-collisionex0,Menu,rect,0,0,160,64
+collisionex0,Menu,rect,0,0,159,44
 }

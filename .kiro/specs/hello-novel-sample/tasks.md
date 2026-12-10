@@ -28,7 +28,7 @@
   - _Dispatch: mechanical — 写しと、今の surfaces.txt の形に 1 定義を足す_
   - _Requirements: 1.4, 11.4, 15.1, 15.3, 15.4_
 
-- [ ] 1.3 メニューのボタンの絵を作って置く
+- [x] 1.3 メニューのボタンの絵を作って置く
   - fal.ai で、`hello-pasta-shell-art` の前例の手順（モデルの選び方・指示文・request_id・費用の控え）でボタンの絵を作る
   - 透過 PNG の `surface20.png` として置き、`surfaces.txt` の `Menu` の矩形を絵の大きさに合わせる
   - 記録に、サービスとモデル・指示文・request_id・費用・利用条件の行を足す。利用条件が再配布か、作者が写して使うことを許さなければ、使わずに作り直す

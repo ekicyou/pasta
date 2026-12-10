@@ -22,11 +22,42 @@
 | `shell/master/surface16.png` | hello-pasta の `shell/master/surface16.png` をバイトごと写した（生成の手順と費用は元の記録に従う） | Unlicense | `art/README.md`（hello-pasta の立ち絵の記録） |
 | `shell/master/surface17.png` | hello-pasta の `shell/master/surface17.png` をバイトごと写した（生成の手順と費用は元の記録に従う） | Unlicense | `art/README.md`（hello-pasta の立ち絵の記録） |
 | `shell/master/surface18.png` | hello-pasta の `shell/master/surface18.png` をバイトごと写した（生成の手順と費用は元の記録に従う） | Unlicense | `art/README.md`（hello-pasta の立ち絵の記録） |
+| `shell/master/surface20.png` | fal.ai（MCP 経由）の `openai/gpt-image-2.5/flare/text-to-image`・2026-12-10・request_id `01a2601d-2f36-7ed3-8434-c8219f648775`・指示文は、クリーム色に淡い桃色のグラデーションの横長の丸いボタンに、こげ茶の丸い太字で「メニュー」と三本線のアイコン、透過の背景（全文は下の「ボタンの生成の記録」）・image_size 1536×1024・background transparent・quality high・output_format png・num_images 2（2 枚目を採用）・費用は見積もりで $0.0838（`estimate_cost` の値。実際の請求額は未確認）。加工: ffmpeg でアルファ 8 以上の範囲に 4 px の余白を付けて切り抜き（1360×383）、アルファを掛けてから lanczos で 160×45 に縮小し、PNG にし直した（11,918 バイト） | Unlicense | — （AI 生成。下の「ボタンの生成の記録」） |
 | `ghost/master/sound/day.ogg` | OpenGameArt.org の「School day / Rain / Sun / Loop」（作者 Kilua Boy）の `SchoolDay.ogg`（天気の効果音の入っていない版）。ページ <https://opengameart.org/content/school-day-rain-sun-loop>・ファイル <https://opengameart.org/sites/default/files/SchoolDay_0.ogg>（2,069,323 バイト・85.33 秒・Vorbis 192 kb/s）・確かめた日 2026-12-10。加工: 作者の作った繰り返しをそのまま使い、長さは変えず（サンプル数 3,763,200 は元と同じ）、ffmpeg でメタデータを外して libvorbis -q:a 4 で ogg にし直した（973,500 バイト） | CC0 1.0（ページの License(s) が CC0。帰属の表示は「Not required」とある） | — |
 | `ghost/master/sound/dusk.ogg` | OpenGameArt.org の「Sunset Walk / Ambient / Quiet / Sweet / Loop」（作者 Kilua Boy）の `SunsetWalk.ogg`。ページ <https://opengameart.org/content/sunset-walk-ambient-quiet-sweet-loop>・ファイル <https://opengameart.org/sites/default/files/SunsetWalk.ogg>（1,828,550 バイト・76.80 秒・Vorbis 192 kb/s）・確かめた日 2026-12-10。加工: 作者の作った繰り返しをそのまま使い、長さは変えず（サンプル数 3,386,880 は元と同じ）、ffmpeg でメタデータを外して libvorbis -q:a 4 で ogg にし直した（830,305 バイト） | CC0 1.0（ページの License(s) が CC0。帰属の表示は「To Kilua Boy if you want.」とある） | — |
 | `ghost/master/sound/key.ogg` | fal.ai（MCP 経由）の `fal-ai/elevenlabs/sound-effects/v2`・2026-12-10・request_id `01a25ff5-967f-7d11-93b9-7e3e6a4a4bb1`・text "A small bunch of metal keys jingling briefly as they are picked up from a wooden desk, close and clean, no music, no voices"・duration_seconds 1.5・prompt_influence 0.6・output_format mp3_44100_192・費用 $0.003（$0.002/秒 × 1.5 秒）。加工: ffmpeg で libvorbis -q:a 5 の ogg にしただけ（28,056 バイト、1.48 秒） | Unlicense | — （AI 生成。下の「効果音の生成の記録」） |
 
 曲 2 つは作者 Kilua Boy の CC0 の曲で、帰属の表示は求められていないが、この記録に作者名を残す。3 つの合計は 1,831,861 バイト（上限 3,145,728）。
+
+## ボタンの生成の記録
+
+- メニューのボタン `surface20.png` は AI 生成物で、人が描いた絵ではない。開発者（ekicyou）が fal.ai で生成し（2026-12-10）、hello-pasta の立ち絵と同じく Unlicense で公開する。著作権の扱いは hello-pasta の `art/README.md` の 2 節と同じ。
+- fal の履歴では、このエンドポイントの呼び出しはこの 1 回で、HTTP 200 で終わっている（UTC の 13:20:55〜13:21:12）。2 枚のうち 1 枚目（<https://v3b.fal.media/files/b/0ab5dd85/b_4OKNABoEtASwWJVjnd1_BD6JPazw.png>）は使わず、2 枚目（<https://v3b.fal.media/files/b/0ab5dd85/5UaPhn325K63nVhRLFrp-_kQiSgq5n.png>）を採った。seed は無く、同じ指示文でも同じ絵は返らない。原本は置いていない。
+- 原本の背景はアルファ 0 で、ボタンの周りにだけ淡いぼかしがある。切り抜きの範囲（原本の座標）は x 88〜1447・y 315〜697。縮小した絵は、周りのぼかしの 2〜3 px を含めて全体がボタンなので、当たり判定 `Menu` は絵の全体（`0,0,159,44`）にした。
+- 費用: fal のモデルページの料金は、出力の画像のトークン 100 万あたり $30.00 などのトークン単位。`estimate_cost` に同じ入力を渡した見積もりは $0.0838（出力の画像のトークン 2,744 で $0.08232、指示文のトークン 296 で $0.00148。値引き前の定価）。2 枚目の画像が見積もりに含まれているかと、実際の請求額は確かめていない。
+
+指示文の全文:
+
+```text
+A single small UI button for a cute anime-style Japanese visual novel, shown flat and front-facing, centered, filling most of the canvas width. A horizontally long rounded-rectangle (pill) button in soft warm cream with a gentle pastel pink-to-peach gradient, a thin warm brown outline, a subtle inner highlight along the top edge and a faint soft drop shadow beneath. The Japanese katakana label "メニュー" written clearly in the center in a rounded, bold, dark brown font. A tiny three-line menu icon to the left of the label. Clean vector-like game UI art, no other objects, no extra text, no scene, transparent background.
+```
+
+### 出力の利用条件（2026-12-10 に確認）
+
+hello-pasta の立ち絵と同じ OpenAI の GPT Image 2.5 Flare を、同じ fal 経由で使った（立ち絵は画像編集の `edit`、ボタンは文章からの生成の `text-to-image`）。fal と OpenAI の条件の詳しい表は、hello-pasta の `art/README.md` の 3 節「出力の利用条件」にある。この日に確かめ直したのは次の 2 つ。
+
+| 確かめた資料 | URL | 分かったこと |
+| --- | --- | --- |
+| fal のモデルページ（文章からの生成） | <https://fal.ai/models/openai/gpt-image-2.5/flare/text-to-image> | 「Inference」「Commercial use」「Partner」の表示がある。ライセンスの条文も、出力の使い道の制限も載っていない |
+| fal の利用規約（Last Updated: September 8, 2026） | <https://fal.ai/legal/terms-of-service> | 前例の確認（2026-10-10・2026-10-11）と同じ版。出力の再配布を禁じる記述は見当たらない。出力の帰属を定める条文も見当たらない |
+
+- 確かめた範囲では、出力の再配布も、作者が写して使うことも禁じられていない。OpenAI の条件が fal 経由の利用者に及ぶかは、前例と同じく未確認。日本法での扱いは確かめていない。
+
+### 透かしと来歴の情報
+
+- 目に見える透かし・ロゴ・署名は、絵に入っていない（縮小前と縮小後を目で見た）。
+- 原本の PNG のチャンクは `IHDR`・`caBX`（23,650 バイト。C2PA のマニフェスト）・`IDAT`・`IEND`。コミットした `surface20.png` は `IHDR`・`pHYs`・`IDAT`・`IEND` だけで、C2PA のメタデータは ffmpeg の再エンコードで落ちた。
+- 不可視の透かしが残っているかは未確認（原本から切り抜いて 0.1176 倍に縮小している）。
 
 ## 効果音の生成の記録
 
