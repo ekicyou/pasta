@@ -37,8 +37,8 @@ end
 
 local convert
 
---- @return table|nil, string|nil
-local function convert_table(t, depth, ancestors, path, dropped)
+--- @return integer|nil, integer, integer, string|nil
+local function count_keys(t)
     local strings, ints, max_int = 0, 0, 0
     for k in next, t do
         if type(k) == "string" then
@@ -47,38 +47,54 @@ local function convert_table(t, depth, ancestors, path, dropped)
             ints = ints + 1
             if k > max_int then max_int = k end
         else
-            return nil, "non-string key (" .. type(k) .. ")"
+            return nil, 0, 0, "non-string key (" .. type(k) .. ")"
         end
     end
-    if strings > 0 and ints > 0 then return nil, "table mixes array items and named keys" end
+    return strings, ints, max_int
+end
+
+local function convert_empty(t)
+    -- 空の表の [] と {} は、Lua から見えない配列の印だけが分ける
+    local ok, persistence = pcall(require, "@pasta_persistence")
+    if ok and type(persistence) == "table" and persistence.empty_like then return persistence.empty_like(t) end
+    return {}
+end
+
+local function convert_named(t, depth, ancestors, path, dropped)
     local out = {}
-    if strings == 0 and ints == 0 then
-        -- 空の表の [] と {} は、Lua から見えない配列の印だけが分ける
-        local ok, persistence = pcall(require, "@pasta_persistence")
-        if ok and type(persistence) == "table" and persistence.empty_like then return persistence.empty_like(t) end
-        return out
-    end
-    if strings > 0 then
-        for k, v in next, t do
-            local key_path = path .. "." .. k
-            local mark = #dropped
-            local c, reason = convert(v, depth + 1, ancestors, key_path, dropped)
-            if c ~= nil then
-                out[k] = c
-            else
-                for i = #dropped, mark + 1, -1 do dropped[i] = nil end
-                dropped[#dropped + 1] = { path = key_path, reason = reason }
-            end
+    for k, v in next, t do
+        local key_path = path .. "." .. k
+        local mark = #dropped
+        local c, reason = convert(v, depth + 1, ancestors, key_path, dropped)
+        if c ~= nil then
+            out[k] = c
+        else
+            for i = #dropped, mark + 1, -1 do dropped[i] = nil end
+            dropped[#dropped + 1] = { path = key_path, reason = reason }
         end
-        return out
     end
-    if max_int ~= ints then return nil, "hole in array" end
-    for i = 1, ints do
+    return out
+end
+
+local function convert_array(t, n, depth, ancestors, path, dropped)
+    local out = {}
+    for i = 1, n do
         local c, reason = convert(rawget(t, i), depth + 1, ancestors, path .. "[" .. i .. "]", dropped)
         if c == nil then return nil, reason end
         out[i] = c
     end
     return out
+end
+
+--- @return table|nil, string|nil
+local function convert_table(t, depth, ancestors, path, dropped)
+    local strings, ints, max_int, bad_key = count_keys(t)
+    if strings == nil then return nil, bad_key end
+    if strings > 0 and ints > 0 then return nil, "table mixes array items and named keys" end
+    if strings == 0 and ints == 0 then return convert_empty(t) end
+    if strings > 0 then return convert_named(t, depth, ancestors, path, dropped) end
+    if max_int ~= ints then return nil, "hole in array" end
+    return convert_array(t, ints, depth, ancestors, path, dropped)
 end
 
 --- @return any, string|nil
