@@ -18,7 +18,7 @@
   - _Dispatch: mechanical — 設計が定義の行と toml の形を与える_
   - _Requirements: 1.1, 1.2, 1.3, 1.5, 13.1_
 
-- [ ] 1.2 (P) 立ち絵を写してシェルを組み、素材の記録を新設する
+- [x] 1.2 (P) 立ち絵を写してシェルを組み、素材の記録を新設する
   - hello-pasta の `surface0〜8.png`・`surface10〜18.png` を、別のファイルとしてバイトごと写す（共有もリンクもしない）
   - シェルの `descript.txt` は hello-pasta の写しに `char2.seriko.defaultsurface,20` を足す。右クリックのメニューの設定（`sakura.popupmenu.*` など）は書かない
   - `surfaces.txt` は 0〜8・10〜18 の写し（`Face`・`Head`・`Body` の当たり判定）と、サーフェス 20（`surface20.png` 1 枚・ボタンの全体に当たり判定 `Menu`）を書く。絵は 1.3 で置く
