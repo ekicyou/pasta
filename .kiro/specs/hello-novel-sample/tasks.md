@@ -3,7 +3,7 @@
 - 実装は、すべて開発者の Windows の機械で行う（SSP 2.9.34 以降・fal.ai・音の素材・`pasta_check release` が手元にある）。SSP を起動して確かめる所は、早い段の確かめ（2.4）と最後の通し（5.1）と配布の確かめ（5.2）をタスクにした。ほかのタスクの中でも、役に立つ時は SSP で軽く確かめてよい（結果は `manual-verification.md` に 1 行足す）。
 - 素材（1.3・1.4）は早い順に置いた。音のファイルと、物語の表情と掛け合いのコツは、そのタスクで開発者に選んでもらうか確かめてもらう。
 - `.claude/skills/pasta-ghost-authoring/` の書き換え（4.8）は、その段で開発者の許可を取る。
-- 触らない物: ルートの `Cargo.toml`・`Cargo.lock`、`release.ps1`・`release.yml`、`crates/pasta_sample_ghost/tests/common/mod.rs`、hello-pasta の辞書・シェル・テスト・入門の章、`book/src/grammar/call-jump.md`、エンジン（Rust と Lua の源）。
+- 触らない物: ルートの `Cargo.toml`・`Cargo.lock`、`release.ps1`・`release.yml`、`crates/pasta_sample_ghost/tests/common/mod.rs`、hello-pasta の辞書・シェル・テスト・入門の章、`book/src/grammar/call-jump.md`、エンジン（Rust と Lua の源）。ただし 2.7 の 2 件は、開発者の決定（2026-12-11）でこの spec のエンジンの直しとする。見本の実機で見つけたエンジンの不具合は、ゴーストの側の Lua でよけず、pasta の側で吸収する。
 - 関門: 辞書を変えたタスクは、同じ変更で `pasta_check validate` を見本に当て、誤りを出さない（誤り 0・注意 0 は 3.6 のテストで固める）。4 以降に辞書を変えたら、同じ変更で部の作例を直し `node book/tools/novel-check.mjs` を通す。テストの後に辞書を変えたら、同じ変更でテストの期待を直す。
 - 4.8 で references を生成した後は、部の章を変える変更はどれも、同じ変更で `node book/tools/gen-skill-refs.mjs` を走らせて references を作り直す（`.claude/skills/pasta-ghost-authoring/` を書き換えるので、4.8 と同じく開発者の許可を取る）。辞書を直して作例を直した時も同じ。
 - steering の `roadmap.md`・`structure.md` の直しは、完了の時（`kiro-complete`）に行う。この計画に入れない。
@@ -78,7 +78,7 @@
   - _Dispatch: standard — 画面の契約と回りくどい 1・3・4 を書き起こす_
   - _Requirements: 8.1, 8.2, 8.3, 8.10, 8.11, 9.1, 9.2, 9.3, 9.4, 9.5, 9.6, 11.2, 11.3, 12.5, 12.6, 13.2, 14.1, 14.4_
 
-- [ ] 2.4 辞書の骨組みとシェルと音で、SSP の早い段の確かめを行う
+- [x] 2.4 辞書の骨組みとシェルと音で、SSP の早い段の確かめを行う
   - `pasta.dll` は、`rustup target add i686-pc-windows-msvc` の後に `cargo build --release --target i686-pc-windows-msvc -p pasta_shiori` で作った 32 ビットの `target/i686-pc-windows-msvc/release/pasta.dll` を使う（`release.ps1` が hello-pasta の `ghost/master/` に置いた物を写してもよい）。`THIRD_PARTY_LICENSES.txt` は、リポジトリのルートで `cargo about generate --output-file <出力先> about.hbs`（`release.ps1` と同じ）で作るか、hello-pasta の `ghost/master/` に置かれた物を写す。どちらも hello-novel の `ghost/master/` に置く（`.gitignore` 済み。コミットしない）。5.2 も同じ物を使う
   - SSP 2.9.34 以降で見本を起動する
   - 確かめる 5 つ: 3 つ目の窓のボタンが起動から出るか・ボタンの押下が `OnMouseClick` の Reference3 `2`・Reference4 `Menu` で届くか・Escape の Reference0 の値（記録だけ。条件は Reference1 の `27`）・`＆曲：sound/day.ogg` が鳴るか・閉じる時に挨拶の後に `\_w[1500]\-` で閉じるか、ゴーストの切り替えで挨拶の後に切り替わるか
@@ -102,14 +102,24 @@
 
 - [ ] 2.6 (P) いつもの反応を書く
   - ファイル属性の行を書かず、どのシーンにも `＆再生モード` を書かない
-  - トークの走り方の間の入口 `＊OnMouseClick　＆優先：１　＆＄ｒ４＝Menu`・`＊OnKeyPress　＆優先：１　＆＄ｒ１＝２７` を `＞タイトル` へ送る（回りくどい 3。2.4 で確かめたキーの値に合わせる）
-  - 条件の無い `＊OnMouseClick`（左クリックの一言）・`＊OnMouseDoubleClick`・近道 `＊つっつき反応その他` を 1 つずつ置く。ランダムトーク `＊会話` は、条件の無い物（「また読む？」の選択肢 `・読む` → `＞タイトル`）と、`＆優先：１　＆＄＊見た結末Ａ＝１` の物（見た結末を話す）。時報は置かない
+  - トークの走り方の間の入口 `＊OnMouseClick　＆優先：１　＆＄ｒ４＝Menu　＆＄ｒ５＝０`・`＊OnKeyPress　＆優先：１　＆＄ｒ１＝２７` を `＞タイトル` へ送る（回りくどい 3。2.4 で確かめたキーの値に合わせる）
+  - `＊OnMouseClick　＆＄ｒ５＝０`（左クリックの一言）・`＊OnMouseDoubleClick`・近道 `＊つっつき反応その他` を 1 つずつ置く。ランダムトーク `＊会話` は、条件の無い物（「また読む？」の選択肢 `・読む` → `＞タイトル`）と、`＆優先：１　＆＄＊見た結末Ａ＝１` の物（見た結末を話す）。時報は置かない
   - SSP で、トークの走り方の間のボタンと Escape がタイトルを開くかを軽く見てよい
   - 完了の状態: `dic/30-desktop.pasta` に `＆再生モード` の字が無く、`pasta_check validate` がこのファイルに誤りを出さない
   - _Boundary: DesktopDic_
   - _Depends: 2.4_
   - _Dispatch: mechanical — 設計がシーンと条件を与える_
   - _Requirements: 5.6, 11.5, 12.1, 12.2, 12.3, 12.4, 14.1, 14.4_
+
+- [ ] 2.7 見本の実機で見つかったエンジンの 2 件を pasta の側で直す
+  - 持ち主は完了済みの `novel-talk-flow`。開発者の決定で、この spec で直す。見本の辞書は約束どおりのまま変えず、ゴーストの側の Lua でもよけない
+  - 1 件目（出し直しで台詞が消える）: 同じアクターの続く行を 1 本に合わせた後（`pasta/act.lua` の `merge_consecutive_talks`）に `FRAME.strip_parallel(tokens, true)`（`pasta/play_frame.lua`・`pasta/shiori/act.lua`）がパラレルの区間を縮めるので、パラレルの印の単語の行と次の行がまとまった 1 本を、演劇再開と既読スキップで出し直すと台詞が消える。単語の終わりの境目を保って、印の区間だけを縮める
+  - 2 件目（最後の行の時間つきのクリック待ちが解けない）: 最後のアクション行の `！クリック待ち（ミリ秒）` は `\![timerraise,…,OnPlayNext,N]\x` を出すが、時間が来た `OnPlayNext N` に返す物が無く 204 になり、`\x` が残る。`＊切り替えの挨拶` で、SSP がクリックするまで切り替えない（開発者の実機）。返す行が無い時の時間の `OnPlayNext` は、待ちを解く 1 本を返す
+  - どちらも、直す前に落ちるテストを pasta_lua に足す（演劇再開・既読スキップの出し直しで台詞が残る・最後の行の時間の `OnPlayNext` が待ちを解く）。マニュアルの文法・走り方の章に、直した振る舞いと食い違う記述があれば同じ変更で直す
+  - 完了の状態: 足したテストと `cargo test -p pasta_lua` が通り、`cargo clippy -p pasta_lua --all-targets -- -D warnings` が警告 0。SSP で、`＊放課後` の `＠びくっ` の行で演劇再開しても台詞が出て、ゴーストの切り替えがクリックせずに進む（`manual-verification.md` に 1 行）
+  - _Depends: 2.4_
+  - _Dispatch: judgment — 完了済みの走り方のエンジンを、取り決めを崩さずに直す_
+  - _Requirements: 12.6, 17.3_
 
 - [ ] 3. 見本のテスト
 - [ ] 3.1 見本のテストの手助けを作る
@@ -307,5 +317,8 @@
 ## Implementation Notes
 
 - さくらスクリプトのコマンドが 2 つ以上続く単語の値や、カンマを含む単語の値は「」で囲む（例 `＠びくっ：「\![parallel,1]\s[3]\_w[300]」`）。設計と 2.1 の例は囲みが無く、そのままでは読み込みエラーになる。
-- エンジンの不具合（持ち主は完了済みの novel-talk-flow）: 同じアクターの続く行を 1 本に合わせた後（`pasta/act.lua` の `merge_consecutive_talks`）に `FRAME.strip_parallel(tokens, true)` がパラレルの区間を縮めるので、`＠びくっ` の行と次の行がまとまった 1 本を演劇再開（と、コードを読む限り既読スキップ）で出し直すと台詞が消え `\s[3]` だけになる。辞書は約束どおり。送り先は開発者の判断待ち（3.3・3.4 の出し直しと既読スキップの道に効きうる）。
+- エンジンの不具合（持ち主は完了済みの novel-talk-flow）: 同じアクターの続く行を 1 本に合わせた後（`pasta/act.lua` の `merge_consecutive_talks`）に `FRAME.strip_parallel(tokens, true)` がパラレルの区間を縮めるので、`＠びくっ` の行と次の行がまとまった 1 本を演劇再開（と、コードを読む限り既読スキップ）で出し直すと台詞が消え `\s[3]` だけになる。辞書は約束どおり。開発者の決定で、この spec の 2.7 で pasta の側で直す。
+- 3 つ目の窓（メニューのボタン）は、台本で `\p[2]` を出すまで SSP が作らない（2.4 の実機）。`％メニュー` に `＠ボタン：「\![parallel,1]\s[20]」` を足し、`＊タイトル` と `＊放課後` の頭で出す。design.md の ActorDic の「メニューのアクターの単語は置かない」は、完了までに実態に合わせる。
+- 時間切れの飛び先の無い選択肢には、引数なしの `！select`（時間切れにしない）を置く。SSP の既定の時間で吹き出しが消え、戻す手が無くなる（2.4 の実機）。2.5 の 3 つの画面と 2.6 の `＊会話` も同じ。
 - 音は 3 つとも fal で生成した（曲 2 つは Stable Audio 3、効果音は ElevenLabs の効果音）。開発者が聞いて選んだ。R15.2・tasks 1.4 の「CC0 か自作」は、AI で生成し Unlicense で公開する物を「自作」と読む（ボタンの絵と同じ前例）。ElevenLabs の曲は Eleven Music の規約が Music Library を禁じるので使わない。完了までに spec の文言を実態に合わせる。
+- メニューのボタンの入口は左クリックだけにする（`＆＄ｒ５＝０`）。右クリック（Reference5 `1`）は SSP のいつものメニューの役で、条件が無いと二重に出る（2.4 の実機）。2.6 の入口と左クリックの一言も同じ。design.md の入口の表は、完了までに実態に合わせる。
