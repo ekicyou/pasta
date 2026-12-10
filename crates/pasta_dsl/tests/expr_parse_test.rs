@@ -207,6 +207,7 @@ fn test_binary_with_local_var_ref_lhs() {
                 Expr::VarRef {
                     ref name,
                     ref scope,
+                    ..
                 } => {
                     assert_eq!(name, "y");
                     assert_eq!(*scope, VarScope::Local);

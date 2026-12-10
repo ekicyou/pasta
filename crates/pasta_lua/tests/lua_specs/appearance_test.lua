@@ -930,3 +930,52 @@ describe("APPEARANCE.restore - 着せ替えの先頭タグ列", function()
         end)
     end
 end)
+
+describe("APPEARANCE.write_all - 表情と着せ替えを全部書く", function()
+    local function copy(t)
+        if type(t) ~= "table" then
+            return t
+        end
+        local out = {}
+        for k, v in pairs(t) do
+            out[k] = copy(v)
+        end
+        return out
+    end
+
+    -- スポット 0: 表情 5、帽子に麦わら、服はシャツが不明で上着を着ている
+    local function worn_state()
+        local state = APPEARANCE.new()
+        APPEARANCE.observe(state, A, 0, "\\s[5]\\![bind,帽子,麦わら,1]")
+        APPEARANCE.observe(state, A, 0, "\\![bind,服,,0]\\![bind,服,シャツ,1]\\![bind,服,上着,1]")
+        return state
+    end
+
+    local actor = { name = "A", surface = 0, dressup = { ["帽子"] = { ["リボン"] = 1 } } }
+    local look = { surface = "5", binds = { ["帽子"] = { ["リボン"] = 1 } }, order = { ["帽子"] = { "リボン" } } }
+
+    test("変わっていない表情も出し、今だけ付いている部品を 0 で書き、不明の部品は書かない", function()
+        expect(APPEARANCE.write_all(worn_state(), actor, 0, look)):toBe(
+            "\\s[5]" .. binds({ { "帽子", "リボン", 1 }, { "帽子", "麦わら", 0 }, { "服", "上着", 0 } })
+        )
+    end)
+
+    test("戻り先の記録が無ければ既定の表情と既定の着せ替えを書く", function()
+        expect(APPEARANCE.write_all(APPEARANCE.new(), actor, 0, nil)):toBe("\\s[0]" .. binds({ { "帽子", "リボン", 1 } }))
+    end)
+
+    test("戻り先が全脱衣のカテゴリは全脱衣だけを書く", function()
+        local stripped = { binds = { ["帽子"] = { [""] = 0 } }, order = { ["帽子"] = {} } }
+        expect(APPEARANCE.write_all(worn_state(), actor, 0, stripped)):toBe(
+            "\\s[0]" .. binds({ { "帽子", "", 0 }, { "服", "上着", 0 } })
+        )
+    end)
+
+    test("呼んだ後も記録が変わらない", function()
+        local state = worn_state()
+        local before = copy(state)
+        APPEARANCE.write_all(state, actor, 0, look)
+        APPEARANCE.write_all(state, actor, 1, nil)
+        expect(state):toEqual(before)
+    end)
+end)

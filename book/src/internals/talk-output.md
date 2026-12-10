@@ -77,9 +77,10 @@ pasta.shiori.sakura_builder  BUILDER.build(グループ化トークン, { spot_n
 | `pasta.shiori.appearance`（`crates/pasta_lua/pasta_scripts/pasta/shiori/appearance.lua`） | 外見状態の生成（`APPEARANCE.new`）・観測（`APPEARANCE.observe`）・復旧（`APPEARANCE.restore`）と、さくらスクリプトの単位の読み取り（`APPEARANCE.tag_at`。ビルダーが字の判定と `\c` の読み取りに使う）。状態を持たず、渡された状態の表をその場で更新する。`STORE` や `@pasta_*` を `require` しない |
 | `pasta.shiori.actor_style`（`crates/pasta_lua/pasta_scripts/pasta/shiori/actor_style.lua`） | 装いの状態の生成（`STYLE.new`）、話者の切り替えで出す戻すタグと装いのタグ（`STYLE.switch`）、内側のトークンの `\c`・`\x` の後の出し直し（`STYLE.through`）。状態を持たず、渡された状態の表をその場で更新する。タグの読み取りは `APPEARANCE.tag_at` だけを使い、`STORE` や `@pasta_*` を `require` しない |
 | `string.buffer` | 組立に使う文字列バッファ。LuaJIT の String Buffer Library を代わりの実装なしで直接使う（`crates/pasta_lua/tests/string_buffer_availability_test.rs` が在ることを確かめる） |
-| `pasta.pillar`（`crates/pasta_lua/pasta_scripts/pasta/pillar.lua`） | 着いたシーンの柱を控え、アクション行の在る 1 本へ差し込み、要求の出口で確定か取り消しにする。柱の登録・着いた時の知らせ・ロードの 3 つの口を持つ（[柱](#柱)） |
-| `pasta.play`（`crates/pasta_lua/pasta_scripts/pasta/play.lua`） | 走り方を柱から受け取り、演劇と設定の act をアクション行ごとに区切る。控えた 1 本を要求の出口で確定し、再生の状態（`STORE.play`）と既読を書く（[区切りと枠](#区切りと枠)） |
+| `pasta.pillar`（`crates/pasta_lua/pasta_scripts/pasta/pillar.lua`） | 着いたシーンの柱を仮置きし、アクション行の在る 1 本へ差し込み、要求の出口で確定か取り消しにする。柱の登録・着いた時の知らせ・読込の 3 つの口を持つ（[柱](#柱)） |
+| `pasta.play`（`crates/pasta_lua/pasta_scripts/pasta/play.lua`） | 走り方を柱から受け取り、演劇と設定の act をアクション行ごとに区切る。仮置きした 1 本を要求の出口で確定し、再生の状態（`STORE.play`）と既読を書く（[区切りと枠](#区切りと枠)） |
 | `pasta.play_frame`（`crates/pasta_lua/pasta_scripts/pasta/play_frame.lua`） | 1 本の枠（頭と末尾の字・形の差し替えの口・パラレルの印）を組む。出し直しと戻る時の 1 本も組む |
+| `pasta.checkpoint`（`crates/pasta_lua/pasta_scripts/pasta/checkpoint.lua`） | 演劇の 1 本ごとの控えを取り、いちばん新しい控えを答え、控えへ戻る（[控えと戻り方](#控えと戻り方)） |
 | `pasta.failure`（`crates/pasta_lua/pasta_scripts/pasta/failure.lua`） | 失敗表記の `raw_script` トークンを積む報告の出口。`sakura_builder` は未登録の印を読む（[失敗の報告（pasta.failure）](internal-modules.md#失敗の報告pastafailure)） |
 | `pasta.store`（`crates/pasta_lua/pasta_scripts/pasta/store.lua`） | ビルドをまたいで保持する `STORE.actor_spots`（アクター名 → スポット）と `STORE.appearance`（外見状態）を持つ |
 
@@ -114,7 +115,7 @@ ACT のメソッドは、さくらスクリプトに依存しない表を `act.t
 | `choice_timeout` | `ms`・`target`・`scope` | `act:choice_timeout(ミリ秒, 飛び先)`。`target` は時間切れの飛び先（無ければ `nil`）、`scope` は積んだ時点の `current_scene.__global_name__` |
 | `spot` | `actor`・`spot` | `act:set_spot(名前, 番号)`。`act.actors` に無い名前なら積まない |
 | `clear_spot` | — | `act:clear_spot()` |
-| `cue` | `def`・`target`・`args`・`force` | `act:cue(名前, 対象, 引数, refs)`（`pasta.cue` の `CUE.push`）。`def` は名前から引いた定義（タグの頭の並び・残る命令か）、`args` は文字列にした引数。値が引けない・決まりに合わないなら積まない。`！クリック待ち` は積まず、`act.cue_marks` に印を残す。`force` は `CUE.push_actor_state` が積む、同じ値でも出す印 |
+| `cue` | `def`・`target`・`args`・`force`・`quiet` | `act:cue(名前, 対象, 引数, refs)`（`pasta.cue` の `CUE.push`）。`def` は名前から引いた定義（タグの頭の並び・残る命令か）、`args` は文字列にした引数。値が引けない・決まりに合わないなら積まない。`！クリック待ち` は積まず、`act.cue_marks` に印を残す。`force` は `CUE.push_actor_state` が積む、同じ値でも出す印。`quiet` は戻る時の画面で `CUE.push_actor_state` が積む、値を `pending` に置くだけで字を出さない印（[戻る時の画面](#戻る時の画面)） |
 
 `seams` は行の頭の継ぎ目の位置（テキストのバイト位置の配列。無ければ `nil`）で、[同じ話し手の行の改行](#同じ話し手の行の改行) と [行末の待ち](#行末の待ち) に使う。`act:line()` はトークンを積まない。
 
@@ -370,14 +371,14 @@ actor_spots   さくら = 0、うにゅう = 1        config.spot_newlines = 1.5
 
 1. `cue_only` と `cue_seen` が真で `emitted` が偽なら、戻り値を `nil` にする（何も返さない 204 の応答になる）。
 2. 文字列を `CUE.on_built` の受け手へ順に通す（`CUE.finish_built`）。
-3. 返す文字列と `pending` を `CUE_STATE.stage` で控える。1 で `nil` にした 1 本も、`pending` があれば空の文字列で控える。
+3. 返す文字列と `pending` を `CUE_STATE.stage` で仮置きする。1 で `nil` にした 1 本も、`pending` があれば空の文字列で仮置きする。
 
-控えを確定するのは、`SHIORI.request`（`pasta.shiori.entry`）の出口の `CUE_STATE.commit_returned(req, response)` の 1 か所である。
+仮置きした値を確定するのは、`SHIORI.request`（`pasta.shiori.entry`）の出口の `CUE_STATE.commit_returned(req, response)` の 1 か所である。
 
 - NOTIFY の要求では確定しない。
-- 控えた文字列が応答の本文に入っていれば確定する。応答が 200 のときだけで、CR・LF を空白にしてから探す（`RES.build` が Value の CR・LF を空白にするため）。
-- 空の文字列の控えは、応答が 200 か 204 のとき確定する。
-- 控えは確定しなくても捨てる。`CALLBACK.sweep` が捨てた候補の値は、本文に入らないので確定しない。
+- 仮置きした文字列が応答の本文に入っていれば確定する。応答が 200 のときだけで、CR・LF を空白にしてから探す（`RES.build` が Value の CR・LF を空白にするため）。
+- 空の文字列の仮置きは、応答が 200 か 204 のとき確定する。
+- 仮置きは確定しなくても捨てる。`CALLBACK.sweep` が捨てた候補の値は、本文に入らないので確定しない。
 - チェイントークの割り込みで差し替えた側の列は組み立てないので、そのト書きは比べも確定もされない。
 - 確定した値は `STORE.cue_state` に入り、ゴーストを読み込み直すと空になる。音量は `pasta.save` の `pasta_volume_*` にも書く。
 
@@ -389,10 +390,10 @@ actor_spots   さくら = 0、うにゅう = 1        config.spot_newlines = 1.5
 
 - `_call_depth` は、`restore_scene` が `fn` を呼ぶ間だけ 1 増える。途中の行の `＞`・`＠単語`・`＠関数`・`＠＊関数` はどれも `restore_scene` を通るので、その先と、その先の最後の行の `＞` では着かない。最後の行の `＞`（`act:call`）は深さを変えないので着く。
 - 再開は `init_scene` を呼ばないので着かない。手書きの `act:init_scene(SCENE)` は登録名を渡さないので着かない。
-- `arrive` は、NOTIFY の要求では何もしない。`PILLAR.collect` で、倉（`STORE.scene_attrs`）からグローバルシーン自身の並びにローカルシーンの並びを重ね、打つ名前（意味を知るト書き・別名表・登録された柱）の宣言だけに絞る。値は `quoted` を見て読む。柱が 0 個で知らせの受け手も 0 なら控えない。
-- 控えた着地は `act._pillar` に着いた順に並び、着いた時の `act.token` とその末尾の位置を持つ。
+- `arrive` は、NOTIFY の要求では何もしない。`PILLAR.collect` で、倉（`STORE.scene_attrs`）からグローバルシーン自身の並びにローカルシーンの並びを重ね、打つ名前（意味を知るト書き・別名表・登録された柱）の宣言だけに絞る。値は `quoted` を見て読む。柱が 0 個で知らせの受け手も 0 なら仮置きしない。
+- 仮置きした着地は `act._pillar` に着いた順に並び、着いた時の `act.token` とその末尾の位置を持つ。
 
-**最初の 1 本まで待つ**: `ACT_IMPL.build` の頭の `PILLAR.settle` が、控えた着地をアクション行の在る 1 本へ差し込む。
+**最初の 1 本まで待つ**: `ACT_IMPL.build` の頭の `PILLAR.settle` が、仮置きした着地をアクション行の在る 1 本へ差し込む。
 
 - 1 本の最後のアクション行の位置は、`act:line()` が控えた行の頭と、`talk`・`sakura_script`・`choice`・`actor` 付きの `raw_script` のトークンの位置の大きい方である。字の有無は見ない。
 - その位置より前に着いた着地と、前の 1 本から持ち越した着地（位置は先頭）を差し込む。アクション行が無い 1 本では差し込まず、着地を持ち越す。
@@ -414,7 +415,7 @@ actor_spots   さくら = 0、うにゅう = 1        config.spot_newlines = 1.5
 | -- | ---- |
 | `PILLAR.register(name, fn)` | 柱を名前で登録する。`＄` で始まる名前・選び方の予約の 6 つ（`PILLAR.SELECT_KEYS`）・意味を知るト書きの名前・別名表の名前は拒み、誤りをログに出して偽を返す。同じ名前の 2 度目は置き換え、警告を出す。`fn(act, args, ctx)` は柱の位置で呼ばれ、積んだ物が柱の位置に入る。`args` は読んだ引数の並び、`ctx` は `load`・`global`・`local_key`・`scene_name`・`local_scene_name` |
 | `PILLAR.on_arrive(fn)` | 着いた時の知らせの受け手を足す。`fn(notice)` は登録した順に呼ばれる。`notice` の欄は `phase`（`"仮"`・`"確定"`・`"取り消し"`）・`id`・`global`・`local_key`・`scene_name`・`local_scene_name`・`args`・`act`。仮は `init_scene` の中で出し、確定と取り消しは要求の出口で着いた順に、仮と同じ `id` で出す。確定と取り消しの受け手の誤りはログに出し、応答を変えない |
-| `PILLAR.apply(act, global, local_key)` | ロードと巻き戻しで、シーンの階層の柱を今の 1 本の末尾へ打つ。待たず、知らせない。打つのは残る命令と登録された柱だけで、受け手の `ctx` は `load`（真）・`global`・`local_key` だけを持つ。階層に無い残る命令のうち、覚えた値の在る物（対象を持つ物と `音量` を除く）を引数なしで打って止め、階層に無い登録された柱は `args` を `nil` で呼ぶ。シーンが登録に無ければ何も打たずに偽を返す |
+| `PILLAR.apply(act, global, local_key)` | 読込と巻き戻しで、シーンの階層の柱を今の 1 本の末尾へ打つ。待たず、知らせない。打つのは残る命令と登録された柱だけで、受け手の `ctx` は `load`（真）・`global`・`local_key` だけを持つ。階層に無い残る命令のうち、覚えた値の在る物（対象を持つ物と `音量` を除く）を引数なしで打って止め、階層に無い登録された柱は `args` を `nil` で呼ぶ。シーンが登録に無ければ何も打たずに偽を返す |
 
 - 知らせの受け手が 0 でも、柱と出力は変わらない。
 - 受け手は複数の流れの知らせを混ぜて受けるので、`id` で仮と確定・取り消しを対にする。
@@ -432,6 +433,7 @@ actor_spots   さくら = 0、うにゅう = 1        config.spot_newlines = 1.5
 | `line` | N 行目 |
 | `wait` | 待っている 1 本（`id`・`kind`・素のトークン `raw`・`next_ms`・その時点の外見と残る命令の写し・`here`・`line`・`mode`）。無ければ `nil` |
 | `held` | 演劇中断で取っておいた演劇（前の走り方・続き・待っていた 1 本・今のシーン） |
+| `checkpoint` | 確定した控え（[控えと戻り方](#控えと戻り方)）。無ければ `nil` |
 | `seq` | ID の通し番号。1 本ごとに 1 増える |
 
 どれもメモリの中だけに持ち、保存しない。
@@ -469,18 +471,105 @@ actor_spots   さくら = 0、うにゅう = 1        config.spot_newlines = 1.5
 | `FRAME.define_form(name, fn)` | 形 `tail`（1 本の末尾）・`read_skip`・`advance` を差し替える。`fn(frame)` は `(末尾, 頭)` を返す。受け手が失敗したら警告を出して SSP の形にする |
 | `FRAME.on_head(fn)` | 枠の頭に字を足す（`fn(act, frame)` が `frame.head` に足す）。設定の 1 本を除くすべての 1 本に渡る |
 | `PLAY.on_seek(fn)` | 区切りの所で頭出しの間かを聞く。真なら 1 本を捨てて先へ走る。設定の 1 本では聞かない |
+| `PLAY.on_line_start(fn)` | 新しい 1 本の持ち物（`act._play_pending`）を作った直後の知らせ。`fn(act, pending)` は `pending.checkpoint` に控えを置ける。受け手の中の `yield` は、行の頭で止まる。パラレルの印で前の 1 本に続く行では呼ばない |
 | `PLAY.on_stage_start(fn)` | 走り方がトークから演劇へ確定した知らせ |
 
-**確定**: `FRAME.close` の後の `PLAY.stage` が 1 本を控え、要求の出口の `PLAY.commit_returned(req, response)`（`PILLAR.commit_returned` の次）が、`CUE_STATE.returned` で応答に入った 1 本だけを確定する。入らなかった控えは捨てる。
+`PLAY.on_seek`・`PLAY.on_line_start` の受け手は `pcall` で包み、誤りは警告にする。
+
+**確定**: `FRAME.close` の後の `PLAY.stage` が 1 本を仮置きし、要求の出口の `PLAY.commit_returned(req, response)`（`PILLAR.commit_returned` の次）が、`CUE_STATE.returned` で応答に入った 1 本だけを確定する。入らなかった仮置きは捨てる。
 
 - 確定で `STORE.play` の走り方・今のシーン・N 行目を変え、待たない 1 本でなければ待ちを置く。外見と残る命令の写しは、その 1 本を確定した時点の値である。
-- 演劇の `click` の 1 本は既読にする。`choice` の 1 本と、演劇の未読の `click` の 1 本は、既読スキップモードを切にする。
-- 走り方がトークに戻ると、演劇中断の控えを捨て、仮想ディスパッチャの時計を決め直す（`restart_timers`）。設定から演劇へ移った時も、控えを捨てる。
+- 演劇の 1 本が控えを持っていれば、`STORE.play.checkpoint` に置く。
+- 演劇の `click` の 1 本は既読にする。`choice` の 1 本と、演劇の未読の `click` の 1 本は、既読スキップモードを切にする。形 `return` の 1 本は、既読にも未読にも数えない。
+- 走り方がトークに戻ると、演劇中断で取っておいた演劇を捨て、仮想ディスパッチャの時計を決め直す（`restart_timers`）。設定から演劇へ移った時も、取っておいた演劇を捨てる。
 - トークから演劇へ確定すると、`PLAY.on_stage_start` の受け手へ知らせる。
 - 演劇再開の 1 本を確定すると、外見と残る命令を待ちの写しへ戻す（`CUE_STATE.restore_actor`・`CUE_STATE.restore_cues`）。
-- 続きがエラーで止まると、`PLAY.abort` が控えと待ちを捨てる。
+- 続きがエラーで止まると、`PLAY.abort` が仮置きと待ちを捨てる。`STORE.play.checkpoint` には触れない。
 
 **既読**: 既読は `save.pasta_read[書いた名前][N 行目の文字列] = true` で覚える。ローカルシーンの書いた名前は `グローバル・ローカル` である。既読かどうかは、組み立ての前に見る。設定の 1 本は見ない。
+
+### 控えと戻り方
+
+演劇の 1 本ごとの控えは `pasta.checkpoint`（`CHECKPOINT`）が取り、スロットの読込はその控えへ戻る。作者から見た規則は [スロットの保存と読込](../grammar/call-jump.md#スロットの保存と読込) が正である。スロットの関数は [スロットの保存と読込](shiori.md#スロットの保存と読込) で扱う。
+
+| 欄 | 意味 |
+| -- | ---- |
+| `here` | 再生位置のシーン（`global`・`local_key`・`scene_name`・`local_scene_name`） |
+| `line` | N 行目 |
+| `arrived` | 着いた時に取った控えなら真。戻る所が N 行目の頭でなく、着いた時になる |
+| `slot` | スロット変数の写し（`SLOT_VARS.copy`） |
+| `var` | ローカル変数の写し |
+| `args` | シーンの引数の写し |
+| `actors` | `spots`（`STORE.actor_spots` の写し）・`looks`（`STORE.appearance.actors` の写し）・`cues`（`CUE.snapshot_actor` の写し。位置・重ね順・大きさ・透明度） |
+
+写しは `SLOT_VARS.writable` で取り、保存ファイルに書けない値を外す。
+
+**取る**: 控えを取るのは、区切る act で、走り方が演劇の時だけである。頭出しの印の付いた act では取らない。下書きは act の `_checkpoint` に置く。
+
+- 着いた時の知らせ（仮）の受け手が、`line = 1`・`arrived = true` の下書きを取る。シーンの引数は知らせの `args` を `act._checkpoint_args` に覚えて写す。前の下書きと知らせの `id` を `act._checkpoint_arrival` に覚え、同じ `id` の取り消しで前の下書きへ戻す。
+- `PLAY.on_line_start` の受け手が、新しい 1 本ごとに取る。1 行目で、着いた時の下書きがまだ使われていなければ、その下書きの `actors` だけを取り直して使う。ほかは新しく取る。どちらも `pending.checkpoint` と `act._checkpoint` に置く。
+- 1 本の持ち物の `checkpoint` は、`unit_of` が 1 本の持ち物から unit へ、`FRAME.open` が枠へ写し、確定で `STORE.play.checkpoint` に入る（[区切りと枠](#区切りと枠)）。出し直しの 1 本は控えを持たないので、確定した控えを書き換えない。
+
+**いちばん新しい控え**: `CHECKPOINT.latest(act)` は、着いた時の下書きがまだ 1 行目に使われていなければ、その `actors` を今の値で取り直してから、走り方（`act._play_mode`、無ければ `STORE.play.mode`）で答える。
+
+| 走り方 | 答え |
+| ------ | ---- |
+| 演劇 | `act._checkpoint`、無ければ `STORE.play.checkpoint` |
+| 設定 | 演劇中断で取っておいた演劇（`act._play_held_op`、無ければ `STORE.play.held`）の走り方が演劇なら `STORE.play.checkpoint` |
+| トーク | `nil` |
+
+**捨てる**: `CHECKPOINT.discard(act, reason)` は、`STORE.play.checkpoint`・act の下書き・`act._play_pending.checkpoint` を消し、`CHECKPOINT.on_discard(fn)` の受け手へ `reason`（`"clear"`・`"restore"`）を知らせる。受け手の誤りは警告にする。
+
+**頭出しの印**: 頭出しの間は、目当てのシーンの act に `_play_seek`（`{ cp = 控え }`）が付く。`CHECKPOINT.seeking(act)` はこの印だけを見る。
+
+- `PLAY.on_seek` の受け手が真を返すので、区切りの 1 本は `yield` せずに捨てる。
+- `SHIORI_ACT_IMPL.build` は、トークンを捨てて `nil` を返す。`FRAME`・`BUILDER.build`・4 つの仮置きを通らないので、外見の記録・割り当て・残る命令・時間切れの飛び先は動かない。
+- `＞スロット保存`・`＞スロット読込`・`＞スロット消去`・`＞演劇再開` は、何もせずに戻る。
+- 最初の着いた時の知らせ（仮）で、書いた名前が控えと違えば `"scene"`、着いた後の走り方が演劇でなければ `"mode"` を添えて止まる。2 度目の着いた時の知らせでは `"line"` を添えて止まる。
+- 控えが `arrived` なら、最初の着いた時の知らせの受け手の中で止まる。そうでなければ、`on_line_start` で `pending.line` が控えの N 行目になった受け手の中で止まり、`pending.checkpoint` と `act._checkpoint` に控えをそのまま置く。
+- 止まる所では、局所の印 `SEEK_STOP` を `yield` する。続きのイベントで再開されたら、再開した要求を `act._resume_req` に置いて先へ進む。
+
+**戻り方**: `CHECKPOINT.restore(act, cp)` は、呼んだシーンのコルーチン（A）の中で、目当てのシーンの新しいコルーチン（B）を頭出しで N 行目まで走らせる。
+
+```text
+CHECKPOINT.restore(act, cp)
+ 1. シーンのコルーチンの外・区切らない act・組み立てを差し替えた act・NOTIFY の要求 → return nil, "notify"
+ 2. co = SCENE.co_exec_registered(cp.here.global, cp.here.local_key)、無ければ return nil, "scene"
+ 3. 1 行ずつの走り方なら PLAY.flush(act)               前の 1 本を先に返して止まる
+ 4. before = スロット変数・スロット変数でないグローバル変数・STORE.last_global_scene の写し
+    SLOT_VARS.restore(cp.slot)
+ 5. B の act を作る                                    var は控えのローカル変数、走り方は PLAY.mode_for_restore(nil)、
+                                                       PLAY.drive、_play_seek = { cp = cp }
+    co を B の act と控えの引数で再開し、SEEK_STOP が来るまで引数なしで再開し直す
+                                                       再開のたびに CALLBACK.discard_staged()
+ 6. 失敗 → before を戻し、return nil, 理由, 文言       エラーか 10000 回を超えた → "error"
+                                                       SEEK_STOP の前に終わった → "line"
+ 7. 成功 → スロット変数と B.var を控えの値へ置き直し、スロット変数でないグローバル変数を before へ戻す
+           B の印と着地を消す・CHECKPOINT.discard(act, "restore")・CALLBACK.pending を空にする・
+           CHOICE_TIMEOUT.take()・act._play_held_op と act._on_speech を消す
+ 8. トークの走り方で、前の字があれば \x を積む
+ 9. CHECKPOINT.push_screen(act, cp)・PILLAR.apply(act, cp.here.global, cp.here.local_key)
+10. first = FRAME.return_script(act, {}, cp.here, cp.line, cp)
+11. act._stage_resume = { co = co }・coroutine.yield(first)   A には戻らない
+```
+
+- 7 で `B.var` の表を取り替えないのは、生成コードがローカル変数の表を手元に持つためである。頭出しの着地（`_pillar`）は捨て、柱は 9 で打ち直す。
+- 8 の `\x` を成功の後に積むのは、失敗した時に残さないためである。
+- 10 の 1 本目は形 `return` の枠で、字も `\x` も無く、末尾で `OnPlayNext` を起こす。書く物が無くても、続きのイベントを付けた文字列を返す。値なしを返すと、出口が A を再開してしまうためである。確定で `STORE.play.checkpoint` が `cp` になる。
+- 出口の後、`PLAY.after_drive` が `_stage_resume` の B を `STORE.co_scene` に置く。続きのイベントで B は止まった受け手から先へ進み、N 行目の 1 本は `cp` を控えに持つ。
+- 失敗しても、頭出しで走った作者の Lua の外への働きと、抽選の位置は戻らない。
+
+#### 戻る時の画面
+
+`CHECKPOINT.push_screen(act, cp)` は、柱のほかの画面のトークンを積む。読込の 1 本目と、控えのある時の `＞演劇再開` が使う。
+
+- `clear_spot` と、控えの並びの `spot`（スポットの順、同じスポットは名前の順）。
+- 並びのアクターごとに、`APPEARANCE.write_all(STORE.appearance, アクター, スポット, 控えの looks)` のタグ列を、そのアクターの `sakura_script` として積む。外見の記録は、組み立ての観測で進む。
+- 位置・大きさ・透明度・重ね順は、アクターの残る命令の確定した値を控えの `cues` に一時差し替えて（`CUE.restore_actor`） `CUE.push_actor_state(act, アクター, spots)` で積み、今の値へ戻す。アクターは控えの並び、続けて今と控えの値だけに在るアクターと割り当てに在るアクター（名前の順）である。
+- `spots` を渡すと、`CUE.push_actor_state` はアクターごとに重ね順の `quiet` のトークンを積み、重ね順を出す 1 人を控えの並びから選ぶ。
+- 控えに値の無い大きさ・透明度は 100、重ね順は既定で書く。位置は SSP の正典に既定へ戻すタグが無いので、控えに値が無ければ書かない。
+
+`APPEARANCE.write_all(state, actor, spot, look)` は、表情（`look.surface`、無ければ既定）と、カテゴリごとの着せ替えの並びを全部書く。今のスポットで付いていて戻り先で付いていない部品は値 0 で書く。戻り先のカテゴリが全脱衣か不明なら、今だけ付いている部品の 0 を書かない。状態は変えない。
 
 ### さくらスクリプトの後処理
 
@@ -724,7 +813,7 @@ SSP 2.9.18 は、引数の無い `\c` の後の字を既定の表示で出す（
 - `crates/pasta_lua/pasta_scripts/pasta/shiori/actor_style.lua`
 - `crates/pasta_lua/pasta_scripts/pasta/shiori/act.lua`
 
-本文で参照したその他のファイルは次のとおりである。トークンの蓄積とグループ化は `crates/pasta_lua/pasta_scripts/pasta/act.lua`、アクタープロキシは `crates/pasta_lua/pasta_scripts/pasta/actor.lua`、`STORE.actor_spots`・`STORE.appearance` は `crates/pasta_lua/pasta_scripts/pasta/store.lua`、`TalkConfig` は `crates/pasta_lua/src/loader/config/sections.rs` にある。振る舞いのテストは `crates/pasta_lua/tests/lua_specs/sakura_builder_test.lua`（組立と字の判定）と `crates/pasta_lua/tests/lua_specs/appearance_test.lua`（外見の観測と復旧）、`crates/pasta_lua/tests/lua_specs/actor_style_test.lua`（装いの状態表と `\c`・`\x` の後の出し直し）にある。単位の読み方の写しは `crates/pasta_dsl/src/parser/grammar.pest` と `editors/vscode/syntaxes/pasta.tmLanguage.json` にあり、3 つの読み取りの適合テストは `crates/pasta_lua/tests/sakura_script/conformance_test.rs` にある。
+本文で参照したその他のファイルは次のとおりである。トークンの蓄積とグループ化は `crates/pasta_lua/pasta_scripts/pasta/act.lua`、アクタープロキシは `crates/pasta_lua/pasta_scripts/pasta/actor.lua`、`STORE.actor_spots`・`STORE.appearance` は `crates/pasta_lua/pasta_scripts/pasta/store.lua`、`TalkConfig` は `crates/pasta_lua/src/loader/config/sections.rs` にある。振る舞いのテストは `crates/pasta_lua/tests/lua_specs/sakura_builder_test.lua`（組立と字の判定）と `crates/pasta_lua/tests/lua_specs/appearance_test.lua`（外見の観測と復旧）、`crates/pasta_lua/tests/lua_specs/actor_style_test.lua`（装いの状態表と `\c`・`\x` の後の出し直し）にある。単位の読み方の写しは `crates/pasta_dsl/src/parser/grammar.pest` と `editors/vscode/syntaxes/pasta.tmLanguage.json` にあり、3 つの読み取りの適合テストは `crates/pasta_lua/tests/sakura_script/conformance_test.rs` にある。控えと戻り方は `crates/pasta_lua/pasta_scripts/pasta/checkpoint.lua` にあり、テストは `crates/pasta_lua/tests/lua_specs/checkpoint_test.lua` と `crates/pasta_lua/tests/novel_checkpoint_e2e_test.rs` にある。
 
 ## 経緯
 

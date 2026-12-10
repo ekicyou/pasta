@@ -24,5 +24,6 @@ mod scene_alias_declared_name_test;
 mod scene_test;
 mod snapshot_test;
 mod source_map_seam_test;
+mod table_field_test;
 mod transpile_sink_port_test;
 mod zero_cost_regression_test;

@@ -76,6 +76,7 @@ fn call_args_mix_with_existing_terms() {
             Arg::Positional(Expr::VarRef {
                 name: "v".to_string(),
                 scope: VarScope::Local,
+                fields: vec![]
             }),
             Arg::Keyword {
                 key: "k".to_string(),

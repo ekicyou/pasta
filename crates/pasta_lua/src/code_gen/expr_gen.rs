@@ -1,9 +1,10 @@
 //! Expression code generation: values, function calls, arguments, and binary chains.
 
 use super::LuaCodeGenerator;
+use super::element_gen::{dsl_var, field_suffix, fn_field_desc};
 use crate::error::TranspileError;
 use crate::string_literalizer::StringLiteralizer;
-use pasta_dsl::parser::{Args, BinOp, Expr};
+use pasta_dsl::parser::{Args, BinOp, Expr, VarScope};
 use std::io::Write;
 
 /// Format optional arguments suffix: empty when no args, otherwise ", arg1, arg2, ..."
@@ -154,27 +155,30 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
             Expr::BlankString => {
                 write!(buf, "\"\"")?;
             }
-            Expr::VarRef { name, scope } => {
-                write!(buf, "{}", Self::resolve_var_path(name, scope)?)?;
+            Expr::VarRef {
+                name,
+                scope,
+                fields,
+            } => {
+                let path = Self::resolve_var_path(name, scope)?;
+                write!(buf, "{}", Self::field_expr(path, fields)?)?;
             }
-            Expr::FnCall { name, args, scope } => {
+            Expr::FnCall {
+                name,
+                args,
+                scope,
+                fields,
+            } => {
                 let args_str = self.generate_args_string(args)?;
-                match scope {
-                    pasta_dsl::parser::FnScope::Local => {
-                        // act:expr_fn("関数名", 引数...)
-                        let name_literal = StringLiteralizer::literalize(name)?;
-                        write!(
-                            buf,
-                            "act:expr_fn({}{})",
-                            name_literal,
-                            format_args_suffix(&args_str)
-                        )?;
-                    }
-                    pasta_dsl::parser::FnScope::Global => {
-                        // act:global_fn("関数名", 引数...)
-                        write!(buf, "{}", global_fn_call(name, &args_str)?)?;
-                    }
-                }
+                let call = match scope {
+                    pasta_dsl::parser::FnScope::Local => format!(
+                        "act:expr_fn({}{})",
+                        StringLiteralizer::literalize(name)?,
+                        format_args_suffix(&args_str)
+                    ),
+                    pasta_dsl::parser::FnScope::Global => global_fn_call(name, &args_str)?,
+                };
+                write!(buf, "{}", Self::field_expr(call, fields)?)?;
             }
             Expr::Paren(inner) => {
                 write!(buf, "(")?;
@@ -184,17 +188,18 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
             Expr::DynamicFnCall {
                 var_name,
                 var_scope,
+                var_fields,
                 args,
+                fields,
             } => {
-                // act:expr_fn_var(var.f, "var.f", 引数...)
-                let ref_args = Self::dynamic_ref_args(var_name, var_scope)?;
+                let ref_args = Self::dynamic_ref_args(var_name, var_scope, var_fields)?;
                 let args_str = self.generate_args_string(args)?;
-                write!(
-                    buf,
+                let call = format!(
                     "act:expr_fn_var({}{})",
                     ref_args,
                     format_args_suffix(&args_str)
-                )?;
+                );
+                write!(buf, "{}", Self::field_expr(call, fields)?)?;
             }
             Expr::Binary { .. } => {
                 write!(buf, "{}", self.binary_to_string(expr)?)?;
@@ -254,25 +259,50 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
 
     pub(super) fn operand_desc(expr: &Expr) -> Result<Option<String>, TranspileError> {
         Ok(match expr {
-            Expr::VarRef { name, scope } => Some(Self::resolve_var_path(name, scope)?),
+            Expr::VarRef {
+                name,
+                scope,
+                fields,
+            } => Some(Self::var_value_and_path(name, scope, fields)?.1),
             Expr::FnCall {
                 name,
-                scope: pasta_dsl::parser::FnScope::Local,
+                scope,
+                fields,
                 ..
-            } => Some(format!("@{}()", name)),
-            Expr::FnCall {
-                name,
-                scope: pasta_dsl::parser::FnScope::Global,
-                ..
-            } => Some(format!("@*{}()", name)),
+            } => {
+                let (mark, dsl_mark) = match scope {
+                    pasta_dsl::parser::FnScope::Local => ("", ""),
+                    pasta_dsl::parser::FnScope::Global => ("*", "＊"),
+                };
+                Some(if fields.is_empty() {
+                    format!("@{}{}()", mark, name)
+                } else {
+                    fn_field_desc(&format!("{}{}", dsl_mark, name), fields)
+                })
+            }
             Expr::DynamicFnCall {
                 var_name,
                 var_scope,
+                var_fields,
+                fields,
                 ..
-            } => Some(format!(
-                "@${}()",
-                Self::resolve_var_path(var_name, var_scope)?
-            )),
+            } => Some(
+                if fields.is_empty()
+                    && !(matches!(var_scope, VarScope::Args(_)) && !var_fields.is_empty())
+                {
+                    format!(
+                        "@${}()",
+                        Self::var_value_and_path(var_name, var_scope, var_fields)?.1
+                    )
+                } else {
+                    let callee = format!(
+                        "{}{}",
+                        dsl_var(var_name, var_scope),
+                        field_suffix(var_fields)
+                    );
+                    fn_field_desc(&callee, fields)
+                },
+            ),
             Expr::Paren(inner) => Self::operand_desc(inner)?,
             _ => None,
         })

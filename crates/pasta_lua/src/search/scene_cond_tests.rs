@@ -484,3 +484,135 @@ fn choice_conds_met_warns_on_non_number_ordering() {
     assert!(logs_contain("value=春"));
     assert!(!logs_contain("scene="));
 }
+
+// --- 欄の道筋 ---
+
+#[test]
+fn split_cond_key_separates_head_and_steps() {
+    assert_eq!(split_cond_key("＄＊経験値"), ("＄＊経験値", vec![]));
+    assert_eq!(
+        split_cond_key("＄＊一覧＾1＾表題"),
+        ("＄＊一覧", vec!["1", "表題"])
+    );
+    assert_eq!(
+        split_cond_key("＄一覧＾＄番号＾＄＊n"),
+        ("＄一覧", vec!["＄番号", "＄＊n"])
+    );
+}
+
+#[test]
+fn predicate_follows_field_path_for_flag_and_compare() {
+    let lua = Lua::new();
+    let var: mlua::Table = lua
+        .load(r#"return { 一覧 = { 自動保存 = { 表題 = "第二章" } } }"#)
+        .eval()
+        .unwrap();
+    let mut pred = cond_predicate("告白", Some(var.clone()), None);
+    assert!(pred(&scene(vec![flag("＄一覧＾自動保存")])));
+    assert!(pred(&scene(vec![cond(
+        "＄一覧＾自動保存＾表題",
+        CmpOp::Eq,
+        text("第二章")
+    )])));
+    assert!(!pred(&scene(vec![cond(
+        "＄一覧＾自動保存＾表題",
+        CmpOp::Eq,
+        text("第一章")
+    )])));
+    assert!(!pred(&scene(vec![flag("＄一覧＾手動")])));
+    assert!(!pred(&scene(vec![flag("＄一覧＾自動保存＾表題＾x")])));
+}
+
+/// init.lua の `PASTA.field` だけを読み込む（ほかの require を避ける）
+fn pasta_field(lua: &Lua) -> mlua::Function {
+    let src = include_str!("../../pasta_scripts/pasta/init.lua");
+    let start = src.find("function PASTA.field").unwrap();
+    let end = start + src[start..].find("\nend\n").unwrap() + 4;
+    lua.load(format!(
+        "local PASTA = {{}}\n{}\nreturn PASTA.field",
+        &src[start..end]
+    ))
+    .eval()
+    .unwrap()
+}
+
+#[test]
+fn lookup_matches_pasta_field() {
+    let lua = Lua::new();
+    let field = pasta_field(&lua);
+    let (var, save): (mlua::Table, mlua::Table) = lua
+        .load(
+            r#"
+            local hidden = setmetatable({}, { __index = function() return "meta" end })
+            local list = {
+                [1] = { 表題 = "数の一" },
+                ["1"] = { 表題 = "文字の一" },
+                ["01"] = { 表題 = "零一" },
+                ["7"] = { 表題 = "文字の七" },
+                ["0.3"] = { 表題 = "小数" },
+                ["1e+20"] = { 表題 = "大きい数" },
+                ["1.5"] = { 表題 = "一・五" },
+                [true] = "真",
+                自動保存 = { 表題 = "第二章" },
+                隠し = hidden,
+                名 = "文字列",
+            }
+            local var = { 一覧 = list, 番号 = 1, 零 = "01", 七 = 7, 小数 = 0.1 + 0.2, 大 = 1e20, 半 = 1.5, 真 = true, 名キー = "自動保存", 表 = {} }
+            local save = { 一覧 = list, n = "1" }
+            return var, save
+            "#,
+        )
+        .eval()
+        .unwrap();
+    let paths: &[&[&str]] = &[
+        &[],
+        &["1"],
+        &["01"],
+        &["7"],
+        &["2"],
+        &["自動保存", "表題"],
+        &["隠し", "x"],
+        &["名", "x"],
+        &["＄番号", "表題"],
+        &["＄零", "表題"],
+        &["＄七", "表題"],
+        &["＄小数", "表題"],
+        &["＄大", "表題"],
+        &["＄半", "表題"],
+        &["＄真"],
+        &["＄表"],
+        &["＄無し"],
+        &["＄名キー", "表題"],
+        &["＄＊n", "表題"],
+    ];
+    for head in ["＄一覧", "＄＊一覧"] {
+        for steps in paths {
+            let key = std::iter::once(head)
+                .chain(steps.iter().copied())
+                .collect::<Vec<_>>()
+                .join("＾");
+            let base = if head == "＄一覧" { &var } else { &save };
+            let args = steps
+                .iter()
+                .map(|s| match s.strip_prefix("＄＊") {
+                    Some(n) => save.raw_get::<Value>(n).unwrap(),
+                    None => match s.strip_prefix('＄') {
+                        Some(n) => var.raw_get::<Value>(n).unwrap(),
+                        None => Value::String(lua.create_string(s).unwrap()),
+                    },
+                })
+                .collect::<Vec<_>>();
+            let expected: Value = field
+                .call((
+                    base.raw_get::<Value>("一覧").unwrap(),
+                    mlua::Variadic::from_iter(args),
+                ))
+                .unwrap();
+            assert_eq!(
+                lookup_value(&key, Some(&var), Some(&save)),
+                expected,
+                "{key}"
+            );
+        }
+    }
+}

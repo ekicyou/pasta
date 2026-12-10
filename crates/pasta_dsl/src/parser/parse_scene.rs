@@ -414,12 +414,13 @@ fn parse_cue_cmd_scope(pair: Pair<Rule>, filename: &str) -> Result<ScopedName, P
     // `at` は黙る規則なので、子は `cue_scope_var` か `cue_scoped_ident` の 1 つだけになる
     let inner = pair.into_inner().next();
     if let Some(var) = inner.clone().filter(|p| p.as_rule() == Rule::cue_scope_var)
-        && let Some((name, scope)) = parse_dyn_name(var, filename)?
+        && let Some((name, scope, fields)) = parse_dyn_name(var, filename)?
     {
         return Ok(ScopedName {
             actor: None,
             name,
             var: Some(scope),
+            fields,
             span,
         });
     }
@@ -432,6 +433,7 @@ fn parse_cue_cmd_scope(pair: Pair<Rule>, filename: &str) -> Result<ScopedName, P
         actor,
         name: name.to_string(),
         var: None,
+        fields: Vec::new(),
         span,
     })
 }
@@ -465,8 +467,15 @@ fn parse_cue_cmd_args(
                 }
             }
             Rule::cue_arg_var => {
-                if let Some((name, scope)) = parse_dyn_name(inner, filename)? {
-                    tokens.push((CueArgToken::Var { name, scope }, start));
+                if let Some((name, scope, fields)) = parse_dyn_name(inner, filename)? {
+                    tokens.push((
+                        CueArgToken::Var {
+                            name,
+                            scope,
+                            fields,
+                        },
+                        start,
+                    ));
                 }
             }
             Rule::number_literal => {

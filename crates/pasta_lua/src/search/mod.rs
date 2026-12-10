@@ -24,6 +24,7 @@ pub(crate) mod scene_cond;
 
 pub use context::{LocalSceneMatch, SceneLookup, SearchContext};
 pub use error::SearchError;
+pub use scene_cond::split_cond_key;
 
 use mlua::{Lua, Result as LuaResult, Table};
 use pasta_core::registry::{SceneAliasTable, SceneMatchMode, SceneRegistry, WordDefRegistry};

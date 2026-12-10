@@ -67,21 +67,44 @@ AST ノードは `Span`（開始・終了の行と桁、バイトオフセット
 
 | 規則 | 形 | 使われる位置 |
 | ---- | -- | ------------ |
-| `dyn_name_local` | `var_marker ~ var_id`（`＄名前`・`＄０`） | `dyn_name` の選択肢 |
-| `dyn_name_global` | `var_marker ~ global_marker ~ id`（`＄＊名前`） | `dyn_name` の選択肢（`dyn_name_local` より先に試す） |
+| `dyn_name_local` | `var_marker ~ var_id ~ fields?`（`＄名前`・`＄０`） | `dyn_name` の選択肢 |
+| `dyn_name_global` | `var_marker ~ global_marker ~ id ~ fields?`（`＄＊名前`） | `dyn_name` の選択肢（`dyn_name_local` より先に試す） |
 | `word_ref_dynamic` | `word_marker ~ dyn_name ~ s` | `action` の選択肢（`word_ref` の後）と、変数代入の右辺（`set`） |
-| `fn_call_dynamic` | `fn_marker ~ dyn_name ~ args` | `fn_call` の選択肢。`fn_call` はアクションと式の項の両方に現れる |
+| `fn_call_dynamic` | `fn_marker ~ dyn_name ~ args ~ fields?` | `fn_call` の選択肢。`fn_call` はアクションと式の項の両方に現れる |
 
 `dyn_name` はプロパティ変数（`＄％`）を含まない。`action` では `fn_call` が `word_ref_dynamic` より先に試されるため、引数が正しく解析できる `＠＄変数名（…）` は関数呼び出しになる。AST では次の変種になる。
 
 | 構文の位置 | AST |
 | ---------- | --- |
-| アクションの `＠＄変数名` | `Action::DynamicWordRef { var_name, var_scope, span }` |
-| アクションの `＠＄変数名（…）` | `Action::DynamicFnCall { var_name, var_scope, args, span }` |
-| 式の中の `＠＄変数名（…）` | `Expr::DynamicFnCall { var_name, var_scope, args }` |
-| 変数代入の右辺の `＠＄変数名` | `SetValue::DynamicWordRef { var_name, var_scope }` |
+| アクションの `＠＄変数名` | `Action::DynamicWordRef { var_name, var_scope, fields, span }` |
+| アクションの `＠＄変数名（…）` | `Action::DynamicFnCall { var_name, var_scope, var_fields, args, fields, span }` |
+| 式の中の `＠＄変数名（…）` | `Expr::DynamicFnCall { var_name, var_scope, var_fields, args, fields }` |
+| 変数代入の右辺の `＠＄変数名` | `SetValue::DynamicWordRef { var_name, var_scope, fields }` |
 
 `var_scope` は `VarScope` であり、`dyn_name_global` は `VarScope::Global`、`dyn_name_local` は `var_ref_local` と同じ規則で、数字の名前なら `VarScope::Args(番号)`、それ以外なら `VarScope::Local` になる（`parse_action.rs` の `parse_dyn_name`）。部分パースの `shift_action` は、2 つの `Action` の変種の `Span`（`DynamicFnCall` は引数の `Span` も）を、静的な単語参照・関数呼び出しと同じくずらす。
+
+#### 表の欄の道筋と AST
+
+`＾` とキーで表の欄を読む道筋（利用者向けは [表の記法](../grammar/variables.md#表の記法) が正）は、`fields` 規則で解析する。
+
+| 規則 | 形 |
+| ---- | -- |
+| `fields` | `( caret ~ field_key )+` |
+| `field_key` | `field_var \| id \| field_num` |
+| `field_var` | `var_marker ~ global_marker? ~ var_id`（`＄番号`・`＄＊番号`・`＄０`） |
+| `field_num` | `digit+` |
+
+`fields?` は、変数参照（`var_ref_local`・`var_ref_global`）、関数呼び出し（`fn_call_local`・`fn_call_global`・`fn_call_dynamic`）、`dyn_name`、条件の変数（`attr_var_local`・`attr_var_global`）の後ろに付く。`parse_action.rs` の `parse_fields` が、キーを `FieldKey` の並びにする。
+
+| キー | `FieldKey` |
+| ---- | ---------- |
+| `＾表題` | `FieldKey::Name("表題")` |
+| `＾１`・`＾０１` | `FieldKey::Number`。数字は半角へそろえた字のまま持つ（`"1"`・`"01"`） |
+| `＾＄番号`・`＾＄＊番号`・`＾＄０` | `FieldKey::Var { name, scope }`。`scope` は変数参照と同じ規則で決まる |
+
+`fields` を持つのは、`Action::VarRef`・`Action::FnCall`・`Action::DynamicWordRef`・`Action::DynamicFnCall`、`Expr::VarRef`・`Expr::FnCall`・`Expr::DynamicFnCall`、`SetValue::DynamicWordRef`、キューコマンドの対象の `ScopedName` と引数の `CueArgToken::Var` である。空なら欄を読まない。`DynamicFnCall` は 2 つの道筋を持つ。`var_fields` は呼ぶ名前を持つ変数の欄（`＠＄表＾関数（）`）、`fields` は呼び出しの結果の欄（`＠＄表（）＾表題`）である。
+
+条件のキーは文字列のままである。`parse_elements.rs` の `attr_var_key` が、変数と道筋を辞書の書き方でつなぐ（`＆＄一覧＾１＾表題` は `"＄一覧＾1＾表題"`。数字は半角）。
 
 ### トランスパイラとコード生成
 
@@ -260,6 +283,22 @@ end
 | 動的関数呼び出し | `P:talk((P:expr_fn_var(var.変数名, "var.変数名", 引数…)))` |
 
 式の中の関数呼び出しはアクターを付けず、`act:expr_fn(名前, 引数…)`・`act:global_fn("名前", 引数…)`・`act:expr_fn_var(var.変数名, "var.変数名", 引数…)` になる。キーワード引数は値だけを位置で渡す。
+
+表の欄の道筋は、`element_gen.rs` の `field_expr` が `PASTA.field(元, キー…)` で包む。道筋が無ければ元の式のままである。キーは、名前なら文字列、数なら数値、変数なら変数の経路になる。頭に 0 の付く数（`＾０１`）は、Lua の数にすると 0 が消えるため、書いた数字の文字列（`"01"`）にする。失敗表記に使う説明の文字列には、`field_suffix` が道筋を辞書の書き方（全角の数字）で足す。
+
+| DSL | 生成 |
+| --- | ---- |
+| `さくら：＄一覧＾１＾表題` | `act:actor_proxy("さくら"):talk(PASTA.field(var.一覧, 1, "表題"), "var.一覧＾１＾表題")` |
+| `さくら：＄＊一覧＾＄番号＾＄＊n＾＄０` | `act:actor_proxy("さくら"):talk(PASTA.field(save.一覧, var.番号, save.n, args[1]), "save.一覧＾＄番号＾＄＊n＾＄０")` |
+| `さくら：＄０＾１` | `act:actor_proxy("さくら"):talk(PASTA.field(args[1], 1), "＄０＾１")` |
+| `さくら：＄一覧＾０１` | `act:actor_proxy("さくら"):talk(PASTA.field(var.一覧, "01"), "var.一覧＾０１")` |
+| `＄x＝＠スロット情報（１）＾表題` | `var.x = PASTA.field(act:expr_fn("スロット情報", 1), "表題")` |
+| `＄x＝＠f（）＾値＋１` | `var.x = (PASTA.num("+", PASTA.field(act:expr_fn("f"), "値"), "＠f（）＾値") + 1)` |
+| `＄x＝＠＄一覧＾１` | `var.x = act:word(PASTA.field(var.一覧, 1), "var.一覧＾１")` |
+| `＄x＝＠＄表＾関数（）＾表題` | `var.x = PASTA.field(act:expr_fn_var(PASTA.field(var.表, "関数"), "var.表＾関数"), "表題")` |
+| `＞＄一覧＾１` | `return act:call(SCENE.__global_name__, act:call_key(PASTA.field(var.一覧, 1), "var.一覧＾１"), {}, table.unpack(args))` |
+
+関数の結果の欄の説明は、引数を省いた `＠名前（）＾キー` の形になる（`fn_field_desc`）。`PASTA.field` は `crates/pasta_lua/pasta_scripts/pasta/init.lua` にある。欄の引き方は [表の記法](../grammar/variables.md#表の記法) が正である。
 
 アクター名と `＠＊` の関数名は、`StringLiteralizer::literalize` で文字列リテラルにして渡す（`act:actor_proxy("ぱすた")`・`act:global_fn("関数名", 引数…)`）。名前を Lua の添字（`act.名前`・`GLOBAL.名前`）にしないため、act のメソッド名・フィールド名や Lua の予約語と同じ名前でも、別のものに解決されず、構文エラーにもならない。
 

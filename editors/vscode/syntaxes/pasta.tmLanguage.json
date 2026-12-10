@@ -65,7 +65,7 @@
             "name": "meta.attribute.pasta"
         },
         "cond-attr": {
-            "match": "([＆&])([＄$][＊*]?[\\p{XID_Start}_][\\p{XID_Continue}・･‌‍]*(?:[\\s　]*(?:≧|≦|≠|>=|<=|!=|＞|＜|＝|>|<|=)[\\s　]*(?:「{4}(?:(?!」{4}).)+」{4}|「{3}(?:(?!」{3}).)+」{3}|「{2}(?:(?!」{2}).)+」{2}|「[^」]*」|(\"++)(?:(?!\\3).)+\\3|\"\"|[^\\s　：:＆&＃#]+))?)",
+            "match": "([＆&])([＄$][＊*]?[\\p{XID_Start}_][\\p{XID_Continue}・･‌‍]*(?:[＾^](?:[\\p{XID_Start}_][\\p{XID_Continue}・･‌‍]*|[0-9０-９]+|[＄$][＊*]?[\\p{XID_Start}_][\\p{XID_Continue}・･‌‍]*))*(?:[\\s　]*(?:≧|≦|≠|>=|<=|!=|＞|＜|＝|>|<|=)[\\s　]*(?:「{4}(?:(?!」{4}).)+」{4}|「{3}(?:(?!」{3}).)+」{3}|「{2}(?:(?!」{2}).)+」{2}|「[^」]*」|(\"++)(?:(?!\\3).)+\\3|\"\"|[^\\s　：:＆&＃#]+))?)",
             "captures": {
                 "1": {
                     "name": "keyword.other.marker.pasta"
@@ -346,7 +346,7 @@
             ]
         },
         "inline-dynamic-ref": {
-            "match": "[＠@][＄$](?:[＊*][\\p{XID_Start}_][\\p{XID_Continue}・･\u200c\u200d]*|[\\p{XID_Start}_][\\p{XID_Continue}・･\u200c\u200d]*|[0-9０-９]+)",
+            "match": "[＠@][＄$](?:[＊*][\\p{XID_Start}_][\\p{XID_Continue}・･\u200c\u200d]*|[\\p{XID_Start}_][\\p{XID_Continue}・･\u200c\u200d]*|[0-9０-９]+)(?:[＾^](?:[\\p{XID_Start}_][\\p{XID_Continue}・･\u200c\u200d]*|[0-9０-９]+|[＄$][＊*]?[\\p{XID_Start}_][\\p{XID_Continue}・･\u200c\u200d]*))*",
             "name": "markup.inline.raw.string.pasta"
         },
         "inline-word-ref": {
@@ -354,7 +354,7 @@
             "name": "markup.inline.raw.string.pasta"
         },
         "inline-var-ref": {
-            "match": "[＄$](?:[％%][A-Za-z][_.()0-9A-Za-z]*|[＊*][\\p{XID_Start}_][\\p{XID_Continue}・･\u200c\u200d]*|[\\p{XID_Start}_][\\p{XID_Continue}・･\u200c\u200d]*|[0-9０-９]+)",
+            "match": "[＄$](?:[％%][A-Za-z][_.()0-9A-Za-z]*|(?:[＊*][\\p{XID_Start}_][\\p{XID_Continue}・･\u200c\u200d]*|[\\p{XID_Start}_][\\p{XID_Continue}・･\u200c\u200d]*|[0-9０-９]+)(?:[＾^](?:[\\p{XID_Start}_][\\p{XID_Continue}・･\u200c\u200d]*|[0-9０-９]+|[＄$][＊*]?[\\p{XID_Start}_][\\p{XID_Continue}・･\u200c\u200d]*))*)",
             "name": "variable.other.reference.pasta"
         },
         "inline-sakura-script": {
@@ -444,6 +444,9 @@
                 },
                 {
                     "match": "[^\\s　、，,（）()「」\"＋+－\\-＊*×／/÷％%＆&：:＝=＞>＜<＃#]+(?=[\\s　]*[：:])"
+                },
+                {
+                    "match": "(?<=[）)])(?:[＾^](?:[\\p{XID_Start}_][\\p{XID_Continue}・･‌‍]*|[0-9０-９]+|[＄$][＊*]?[\\p{XID_Start}_][\\p{XID_Continue}・･‌‍]*))+"
                 },
                 {
                     "match": "[^\\s　、，,（）()「」\"＋+－\\-＊*×／/÷％%＆&：:＝=＞>＜<＃#]+",

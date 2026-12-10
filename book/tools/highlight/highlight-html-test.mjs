@@ -211,6 +211,19 @@ async function run() {
   }
   log('');
 
+  // 表の記法: ＾ の続きまでが変数 1 つの span になる。＾＾ は変数の後ろの字のまま。
+  {
+    const hlOf = (src) => hl.highlightHtmlString(`<pre><code class="language-pasta">${src}
+</code></pre>`);
+    const path = hlOf('　さくら：＄一覧＾１＾表題　です');
+    check('表の記法: ＄一覧＾１＾表題 が 1 つの span になる',
+      /<span class="hljs-[a-z_]+">＄一覧＾１＾表題<\/span>/.test(path), path);
+    const dbl = hlOf('　さくら：＄ユーザー＾＾');
+    check('表の記法: ＄ユーザー＾＾ は ＄ユーザー だけが span になる',
+      /<span class="hljs-[a-z_]+">＄ユーザー<\/span>＾＾/.test(dbl), dbl);
+  }
+  log('');
+
   // -----------------------------------------------------------------------
   // エンティティ往復（lua ブロックの `<` `>` `&`）: span 除去＋デコードで元へ戻る。
   // -----------------------------------------------------------------------

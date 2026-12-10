@@ -43,6 +43,7 @@ fn test_generate_var_ref_local() {
         name: "カウンタ".to_string(),
         scope: VarScope::Local,
         span: Span::default(),
+        fields: vec![],
     };
     codegen.generate_action(&action, "さくら").unwrap();
 
@@ -59,6 +60,7 @@ fn test_generate_var_ref_global() {
         name: "グローバル".to_string(),
         scope: VarScope::Global,
         span: Span::default(),
+        fields: vec![],
     };
     codegen.generate_action(&action, "さくら").unwrap();
 
@@ -78,6 +80,7 @@ fn test_generate_var_ref_args() {
         name: "0".to_string(),
         scope: VarScope::Args(0),
         span: Span::default(),
+        fields: vec![],
     };
     codegen.generate_action(&action, "さくら").unwrap();
 
@@ -229,6 +232,7 @@ fn test_generate_global_fn_call_action() {
         args: Args::empty(),
         scope: FnScope::Global,
         span: Span::default(),
+        fields: vec![],
     };
     codegen.generate_action(&action, "さくら").unwrap();
 
@@ -250,6 +254,7 @@ fn test_generate_local_fn_call_action_still_scene() {
         args: Args::empty(),
         scope: FnScope::Local,
         span: Span::default(),
+        fields: vec![],
     };
     codegen.generate_action(&action, "さくら").unwrap();
 
@@ -273,6 +278,7 @@ fn test_generate_global_fn_call_in_var_set_rhs() {
             name: "func".to_string(),
             args: Args::empty(),
             scope: FnScope::Global,
+            fields: vec![],
         }),
         span: Span::default(),
     };
@@ -302,6 +308,7 @@ fn test_generate_var_set_none_expr_stmt() {
             name: "fn".to_string(),
             args: Args::empty(),
             scope: FnScope::Local,
+            fields: vec![],
         }),
         span: Span::default(),
     };
@@ -332,6 +339,7 @@ fn test_generate_var_set_none_global_expr_stmt() {
             name: "gfunc".to_string(),
             args: Args::empty(),
             scope: FnScope::Global,
+            fields: vec![],
         }),
         span: Span::default(),
     };

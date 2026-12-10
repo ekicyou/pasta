@@ -22,7 +22,7 @@ local staged = {}
 
 local CHOICE_SELECT = { OnChoiceSelect = true, OnChoiceSelectEx = true }
 
---- 組み立てた 1 本と、その最後の choice_timeout トークンを控える（トークンが無ければ控えない）
+--- 組み立てた 1 本と、その最後の choice_timeout トークンを仮置きする（トークンが無ければ仮置きしない）
 --- @param script string
 --- @param tok table|nil
 function CHOICE_TIMEOUT.stage(script, tok)
@@ -30,7 +30,7 @@ function CHOICE_TIMEOUT.stage(script, tok)
     staged[#staged + 1] = { script = script, tok = tok }
 end
 
---- 要求の出口で記憶を確定する。控えはいつも空にする
+--- 要求の出口で記憶を確定する。仮置きはいつも空にする
 --- @param req table
 --- @param response string|nil
 function CHOICE_TIMEOUT.commit_returned(req, response)

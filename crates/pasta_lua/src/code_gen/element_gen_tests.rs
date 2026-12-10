@@ -315,6 +315,7 @@ fn var_ref(name: &str, scope: VarScope) -> Expr {
     Expr::VarRef {
         name: name.to_string(),
         scope,
+        fields: vec![],
     }
 }
 
@@ -387,6 +388,7 @@ fn call_scene_dynamic_key_single_fn_call_passes_value_and_desc() {
         name: "f".to_string(),
         args: Args::empty(),
         scope: FnScope::Local,
+        fields: vec![],
     };
     let cases = [
         (
@@ -398,6 +400,7 @@ fn call_scene_dynamic_key_single_fn_call_passes_value_and_desc() {
                 name: "g".to_string(),
                 args: Args::empty(),
                 scope: FnScope::Global,
+                fields: vec![],
             },
             "act:call_key(act:global_fn(\"g\"), nil, \"@*g()\")",
         ),
@@ -406,6 +409,8 @@ fn call_scene_dynamic_key_single_fn_call_passes_value_and_desc() {
                 var_name: "v".to_string(),
                 var_scope: VarScope::Local,
                 args: Args::empty(),
+                fields: vec![],
+                var_fields: vec![],
             },
             "act:call_key(act:expr_fn_var(var.v, \"var.v\"), nil, \"@$var.v()\")",
         ),
@@ -640,29 +645,34 @@ fn action_arms_use_actor_proxy_with_string_name_for_any_actor() {
                 name: "x".to_string(),
                 scope: VarScope::Local,
                 span: Span::default(),
+                fields: vec![],
             },
             Action::VarRef {
                 name: "p".to_string(),
                 scope: VarScope::Property,
                 span: Span::default(),
+                fields: vec![],
             },
             Action::FnCall {
                 name: "f".to_string(),
                 args: Args::empty(),
                 scope: FnScope::Local,
                 span: Span::default(),
+                fields: vec![],
             },
             Action::FnCall {
                 name: "g".to_string(),
                 args: one(),
                 scope: FnScope::Global,
                 span: Span::default(),
+                fields: vec![],
             },
             Action::FnCall {
                 name: "end".to_string(),
                 args: Args::empty(),
                 scope: FnScope::Global,
                 span: Span::default(),
+                fields: vec![],
             },
             Action::SakuraScript {
                 script: "\\n".to_string(),
@@ -676,12 +686,15 @@ fn action_arms_use_actor_proxy_with_string_name_for_any_actor() {
                 var_name: "w".to_string(),
                 var_scope: VarScope::Local,
                 span: Span::default(),
+                fields: vec![],
             },
             Action::DynamicFnCall {
                 var_name: "f".to_string(),
                 var_scope: VarScope::Local,
                 args: one(),
                 span: Span::default(),
+                fields: vec![],
+                var_fields: vec![],
             },
         ];
         let text = gen_to_string(|cg| {
@@ -733,6 +746,7 @@ fn expr_statement_wraps_non_call_expressions_in_discard_block() {
         name: "f".to_string(),
         args: Args::empty(),
         scope: FnScope::Local,
+        fields: vec![],
     };
     let cases: Vec<(Expr, &str)> = vec![
         (f_call(), "act:expr_fn(\"f\")"),
@@ -741,6 +755,7 @@ fn expr_statement_wraps_non_call_expressions_in_discard_block() {
                 name: "g".to_string(),
                 args: Args::empty(),
                 scope: FnScope::Global,
+                fields: vec![],
             },
             "act:global_fn(\"g\")",
         ),
@@ -749,6 +764,8 @@ fn expr_statement_wraps_non_call_expressions_in_discard_block() {
                 var_name: "h".to_string(),
                 var_scope: VarScope::Local,
                 args: Args::empty(),
+                fields: vec![],
+                var_fields: vec![],
             },
             "act:expr_fn_var(var.h, \"var.h\")",
         ),

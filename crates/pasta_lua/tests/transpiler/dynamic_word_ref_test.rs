@@ -157,6 +157,7 @@ fn test_dynamic_actions_record_source_map() {
             var_name: "x".to_string(),
             var_scope: VarScope::Local,
             span: span_at(5),
+            fields: vec![],
         },
         Action::DynamicFnCall {
             var_name: "f".to_string(),
@@ -166,6 +167,8 @@ fn test_dynamic_actions_record_source_map() {
                 span: span_at(9),
             },
             span: span_at(9),
+            fields: vec![],
+            var_fields: vec![],
         },
     ];
 

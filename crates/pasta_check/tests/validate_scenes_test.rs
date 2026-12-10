@@ -450,7 +450,15 @@ fn builtin_names_are_listed() {
             "クリック待ちモード",
             "click_wait_mode",
             "既読スキップモード",
-            "read_skip_mode"
+            "read_skip_mode",
+            "スロット保存",
+            "slot_save",
+            "スロット読込",
+            "slot_load",
+            "スロット消去",
+            "slot_clear",
+            "スロット情報",
+            "slot_info"
         ]
     );
     assert_eq!(ACT_METHODS.len(), 29);
@@ -554,6 +562,13 @@ fn call_to_recommend_builtin_is_found() {
 #[test]
 fn call_to_scene_count_builtin_is_found() {
     let text = "＊会話\n  ＞シーン数（「a」）\n  ＞scene_count（「a」）\n  ＞シーン数完全一致（「a」）\n  ＞scene_count_exact（「a」）\n";
+    assert_eq!(reference_findings(TOML, text), vec![]);
+}
+
+/// スロットの 4 つの関数は日本語名も英字名も組み込みの飛び先として見つかる
+#[test]
+fn call_to_slot_builtin_is_found() {
+    let text = "＊会話\n  ＞スロット保存（１）\n  ＞slot_save（１）\n  ＞スロット読込（１）\n  ＞slot_load（１）\n  ＞スロット消去\n  ＞slot_clear\n  ＞スロット情報（１）\n  ＞slot_info（１）\n";
     assert_eq!(reference_findings(TOML, text), vec![]);
 }
 

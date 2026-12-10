@@ -736,3 +736,161 @@ describe("pasta.play - 既読と既読スキップ", function()
         expect(SAVE.pasta_read["ply25_局・ロ"]):toEqual({ ["1"] = true, ["2"] = true })
     end)
 end)
+
+describe("pasta.play - 1 本の始まりの知らせと控えの運び", function()
+    local CUE_STATE = require("pasta.cue_state")
+    local SAVE = require("pasta.save")
+    local REQ = { method = "get", id = "OnTest" }
+    local OPEN = "\\![parallel,1]"
+
+    local function res(script)
+        return "SHIORI/3.0 200 OK\r\nCharset: UTF-8\r\nValue: " .. script .. "\r\n\r\n"
+    end
+
+    local function exit(response)
+        CUE_STATE.commit_returned(REQ, response)
+        PILLAR.commit_returned(REQ, response)
+        PLAY.commit_returned(REQ, response)
+    end
+
+    -- 受け手は 1 回だけ登録し、ケースごとに中身を差し替える
+    local receiver
+    local registered = false
+    local function on_line_start(fn)
+        if not registered then
+            PLAY.on_line_start(function(act, p) if receiver then receiver(act, p) end end)
+            registered = true
+        end
+        receiver = fn
+    end
+
+    -- 受け手が、その 1 本の N 行目を控えとして置く
+    local function place_line()
+        on_line_start(function(_, p) p.checkpoint = { line = p.line } end)
+    end
+
+    local function cp_case(name, fn)
+        case(name, function()
+            local ok, err = pcall(fn)
+            receiver = nil
+            if not ok then error(err, 0) end
+        end)
+    end
+
+    local function start(fn)
+        local act = SHIORI_ACT.new({})
+        PLAY.drive(act)
+        local co = SCENE.wrap(fn)
+        local ok, v = coroutine.resume(co, act)
+        if not ok then error(v, 0) end
+        return v, act, co
+    end
+
+    local function two_lines(act)
+        say(act, SAKURA, "あ。")
+        say(act, UNYU, "う。")
+    end
+
+    cp_case("知らせは新しい 1 本ごとに 1 回来て、パラレルで前の 1 本に続く行では来ない", function()
+        local lines = {}
+        on_line_start(function(act, p)
+            expect(act._play_pending):toBe(p)
+            lines[#lines + 1] = p.line
+        end)
+        run(gen("ply26_知_1", "演劇", function(act)
+            act:line()
+            act:talk(SAKURA, OPEN .. "\\s[5]ピカ")
+            say(act, UNYU, "う。")
+            say(act, SAKURA, "え。")
+        end))
+        expect(lines):toEqual({ 1, 3 })
+    end)
+
+    cp_case("受け手の失敗は警告にして、1 本は今のまま組む", function()
+        on_line_start(function() error("boom") end)
+        local outs = run(gen("ply26_失_1", "演劇", two_lines))
+        expect(outs):toEqual({ "\\p[0]あ。" .. tail(1), "\\p[1]う。" .. tail(2) })
+    end)
+
+    cp_case("置いた控えは、返した 1 本の確定でだけ STORE.play.checkpoint に入る", function()
+        place_line()
+        local script, _, co = start(gen("ply26_確_1", "演劇", two_lines))
+        expect(STORE.play.checkpoint):toBeNil()
+        exit(res(script))
+        expect(STORE.play.checkpoint):toEqual({ line = 1 })
+        local ok, second = coroutine.resume(co)
+        expect(ok):toBe(true)
+        -- 次の 1 本の控えは、その 1 本を返すまで入らない
+        expect(STORE.play.checkpoint):toEqual({ line = 1 })
+        exit(res(second))
+        expect(STORE.play.checkpoint):toEqual({ line = 2 })
+    end)
+
+    cp_case("トークから演劇へ入った 1 本が控えを持たなければ、前の演劇の控えは消える", function()
+        STORE.play.mode = PLAY.MODE.TALK
+        STORE.play.checkpoint = { line = 9 }
+        on_line_start(function(_, p) p.checkpoint = nil end)
+        local script = start(gen("ply26_始_1", "演劇", two_lines))
+        exit(res(script))
+        expect(STORE.play.checkpoint):toBeNil()
+    end)
+
+    cp_case("返さなかった 1 本の控えは確定しない", function()
+        place_line()
+        start(gen("ply26_捨_1", "演劇", two_lines))
+        exit(res("\\0別の字\\e"))
+        expect(STORE.play.checkpoint):toBeNil()
+    end)
+
+    cp_case("エラーで止まった続きの 1 本は確定せず、確定した控えは残る", function()
+        place_line()
+        local kept = { line = 9 }
+        STORE.play.checkpoint = kept
+        local script, act = start(gen("ply26_誤_1", "演劇", two_lines))
+        PLAY.abort(act)
+        exit(res(script))
+        expect(STORE.play.checkpoint):toBe(kept)
+    end)
+
+    for _, mode in ipairs({ "設定", "トーク" }) do
+        cp_case(mode .. "の 1 本は、控えを持っていても書かない", function()
+            place_line()
+            local outs = run(gen("ply26_走_" .. mode, mode, two_lines))
+            for _, script in ipairs(outs) do exit(res(script)) end
+            expect(STORE.play.checkpoint):toBeNil()
+        end)
+    end
+
+    cp_case("出し直しの 1 本は確定した控えを書き換えない", function()
+        place_line()
+        local script = start(gen("ply26_出_1", "演劇", two_lines))
+        exit(res(script))
+        local kept = { line = 9 }
+        STORE.play.checkpoint = kept
+        local again = FRAME.reshow(STORE.play.wait, REQ)
+        exit(res(again))
+        expect(STORE.play.wait.id):toBe("2")
+        expect(STORE.play.checkpoint):toBe(kept)
+    end)
+
+    cp_case("戻る時の 1 本目は中身が空でも続きのイベントを付けて返し、確定で控えを置き、既読にしない", function()
+        local saved_read, saved_mode = SAVE.pasta_read, SAVE["既読スキップモード"]
+        local ok, err = pcall(function()
+            SAVE.pasta_read = nil
+            SAVE["既読スキップモード"] = "入"
+            local cp = { line = 3 }
+            local here = { global = "ply26_戻_1", local_key = "__start__", scene_name = "ply26_戻" }
+            local script = FRAME.return_script(SHIORI_ACT.new({}), {}, here, 3, cp)
+            expect(script):toBe("\\![raise,OnPlayNext,1]\\e")
+            exit(res(script))
+            expect(STORE.play.checkpoint):toBe(cp)
+            expect(STORE.play.mode):toBe("演劇")
+            expect(STORE.play.line):toBe(3)
+            expect(STORE.play.wait.id):toBe("1")
+            expect(SAVE.pasta_read):toBeNil()
+            expect(SAVE["既読スキップモード"]):toBe("入")
+        end)
+        SAVE.pasta_read, SAVE["既読スキップモード"] = saved_read, saved_mode
+        if not ok then error(err, 0) end
+    end)
+end)

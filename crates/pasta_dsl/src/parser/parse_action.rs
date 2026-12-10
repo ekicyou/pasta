@@ -103,24 +103,14 @@ pub(crate) fn parse_actions(pair: Pair<Rule>, filename: &str) -> Result<Vec<Acti
                     }
                 }
             }
-            Rule::var_ref_local => {
-                if let Some((name, scope)) = parse_var_ref_local_inner(inner, filename)? {
+            Rule::var_ref_local | Rule::var_ref_global => {
+                if let Some((name, scope, fields)) = parse_var_ref(inner, filename)? {
                     actions.push(Action::VarRef {
                         name,
                         scope,
+                        fields,
                         span: action_span,
                     });
-                }
-            }
-            Rule::var_ref_global => {
-                for id_inner in inner.into_inner() {
-                    if id_inner.as_rule() == Rule::id {
-                        actions.push(Action::VarRef {
-                            name: id_inner.as_str().to_string(),
-                            scope: VarScope::Global,
-                            span: action_span,
-                        });
-                    }
                 }
             }
             Rule::var_ref_property => {
@@ -129,44 +119,45 @@ pub(crate) fn parse_actions(pair: Pair<Rule>, filename: &str) -> Result<Vec<Acti
                         actions.push(Action::VarRef {
                             name: id_inner.as_str().to_string(),
                             scope: VarScope::Property,
+                            fields: Vec::new(),
                             span: action_span,
                         });
                     }
                 }
             }
-            Rule::fn_call_local => {
-                let (name, args) = parse_fn_call_inner(inner, filename)?;
+            Rule::fn_call_local | Rule::fn_call_global => {
+                let scope = if inner.as_rule() == Rule::fn_call_global {
+                    FnScope::Global
+                } else {
+                    FnScope::Local
+                };
+                let (name, args, fields) = parse_fn_call_inner(inner, filename)?;
                 actions.push(Action::FnCall {
                     name,
                     args,
-                    scope: FnScope::Local,
-                    span: action_span,
-                });
-            }
-            Rule::fn_call_global => {
-                let (name, args) = parse_fn_call_inner(inner, filename)?;
-                actions.push(Action::FnCall {
-                    name,
-                    args,
-                    scope: FnScope::Global,
+                    scope,
+                    fields,
                     span: action_span,
                 });
             }
             Rule::word_ref_dynamic => {
-                if let Some((var_name, var_scope)) = parse_dyn_name(inner, filename)? {
+                if let Some((var_name, var_scope, fields)) = parse_dyn_name(inner, filename)? {
                     actions.push(Action::DynamicWordRef {
                         var_name,
                         var_scope,
+                        fields,
                         span: action_span,
                     });
                 }
             }
             Rule::fn_call_dynamic => {
-                let (var_name, var_scope, args) = parse_dyn_fn_call_inner(inner, filename)?;
+                let call = parse_dyn_fn_call_inner(inner, filename)?;
                 actions.push(Action::DynamicFnCall {
-                    var_name,
-                    var_scope,
-                    args,
+                    var_name: call.var_name,
+                    var_scope: call.var_scope,
+                    var_fields: call.var_fields,
+                    args: call.args,
+                    fields: call.fields,
                     span: action_span,
                 });
             }
@@ -193,9 +184,10 @@ pub(crate) fn parse_actions(pair: Pair<Rule>, filename: &str) -> Result<Vec<Acti
 pub(crate) fn parse_fn_call_inner(
     pair: Pair<Rule>,
     filename: &str,
-) -> Result<(String, Args), ParseError> {
+) -> Result<(String, Args, Vec<FieldKey>), ParseError> {
     let mut name = String::new();
     let mut args = Args::empty();
+    let mut fields = Vec::new();
 
     for inner in pair.into_inner() {
         match inner.as_rule() {
@@ -205,49 +197,123 @@ pub(crate) fn parse_fn_call_inner(
             Rule::args => {
                 args = parse_args(inner, filename)?;
             }
+            Rule::fields => {
+                fields = parse_fields(inner, filename)?;
+            }
             _ => {}
         }
     }
 
-    Ok((name, args))
+    Ok((name, args, fields))
 }
 
-/// Extract `(var_name, var_scope)` from a pair containing `dyn_name_local` / `dyn_name_global`.
+/// 変数の名前・スコープ・欄の道筋。
+pub(crate) type VarPath = (String, VarScope, Vec<FieldKey>);
+
+/// `var_ref_local`・`var_ref_global`・`dyn_name_local`・`dyn_name_global` を読む。
 ///
-/// `dyn_name_local` splits into Local / Args(n) by the same rule as `var_ref_local`.
+/// 局所の名前は `var_ref_local` と同じ決まりで Local / Args(n) に分ける。
+pub(crate) fn parse_var_ref(
+    pair: Pair<Rule>,
+    filename: &str,
+) -> Result<Option<VarPath>, ParseError> {
+    let fields = direct_fields(&pair, filename)?;
+    let found = match pair.as_rule() {
+        Rule::var_ref_global | Rule::dyn_name_global => pair
+            .into_inner()
+            .find(|id| id.as_rule() == Rule::id)
+            .map(|id| (id.as_str().to_string(), VarScope::Global)),
+        _ => parse_var_ref_local_inner(pair, filename)?,
+    };
+    Ok(found.map(|(name, scope)| (name, scope, fields)))
+}
+
+/// Extract the variable path from a pair containing `dyn_name_local` / `dyn_name_global`.
 pub(crate) fn parse_dyn_name(
     pair: Pair<Rule>,
     filename: &str,
-) -> Result<Option<(String, VarScope)>, ParseError> {
-    for inner in pair.into_inner() {
-        let found = match inner.as_rule() {
-            Rule::dyn_name_local => parse_var_ref_local_inner(inner, filename)?,
-            Rule::dyn_name_global => inner
-                .into_inner()
-                .find(|id| id.as_rule() == Rule::id)
-                .map(|id| (id.as_str().to_string(), VarScope::Global)),
-            _ => None,
-        };
-        if found.is_some() {
-            return Ok(found);
-        }
+) -> Result<Option<VarPath>, ParseError> {
+    match pair
+        .into_inner()
+        .find(|p| matches!(p.as_rule(), Rule::dyn_name_local | Rule::dyn_name_global))
+    {
+        Some(dyn_name) => parse_var_ref(dyn_name, filename),
+        None => Ok(None),
     }
-    Ok(None)
 }
 
-/// Parse `fn_call_dynamic` into `(var_name, var_scope, args)`.
+/// `pair` の直の子の `fields` を読む。無ければ空。
+fn direct_fields(pair: &Pair<Rule>, filename: &str) -> Result<Vec<FieldKey>, ParseError> {
+    match pair
+        .clone()
+        .into_inner()
+        .find(|p| p.as_rule() == Rule::fields)
+    {
+        Some(fields) => parse_fields(fields, filename),
+        None => Ok(Vec::new()),
+    }
+}
+
+/// `fields` の欄の道筋。
+pub(crate) fn parse_fields(pair: Pair<Rule>, filename: &str) -> Result<Vec<FieldKey>, ParseError> {
+    pair.into_inner()
+        .map(|key| {
+            Ok(match key.as_rule() {
+                Rule::field_num => FieldKey::Number(normalize_number_str(key.as_str())),
+                Rule::field_var => {
+                    // `global_marker` は黙る規則なので、`＄` の直後の字で見分ける
+                    let global = key
+                        .as_str()
+                        .chars()
+                        .nth(1)
+                        .is_some_and(|c| c == '＊' || c == '*');
+                    let (name, scope) = if global {
+                        let name = key.into_inner().next().map_or("", |id| id.as_str());
+                        (name.to_string(), VarScope::Global)
+                    } else {
+                        parse_var_ref_local_inner(key, filename)?
+                            .unwrap_or((String::new(), VarScope::Local))
+                    };
+                    FieldKey::Var { name, scope }
+                }
+                _ => FieldKey::Name(key.as_str().to_string()),
+            })
+        })
+        .collect()
+}
+
+/// `fn_call_dynamic` の中身。
+pub(crate) struct DynFnCall {
+    pub var_name: String,
+    pub var_scope: VarScope,
+    pub var_fields: Vec<FieldKey>,
+    pub args: Args,
+    pub fields: Vec<FieldKey>,
+}
+
+/// Parse `fn_call_dynamic`.
 pub(crate) fn parse_dyn_fn_call_inner(
     pair: Pair<Rule>,
     filename: &str,
-) -> Result<(String, VarScope, Args), ParseError> {
+) -> Result<DynFnCall, ParseError> {
     // The grammar requires a dyn_name; the fallback mirrors parse_fn_call_inner's empty name.
-    let (var_name, var_scope) =
-        parse_dyn_name(pair.clone(), filename)?.unwrap_or((String::new(), VarScope::Local));
+    let (var_name, var_scope, var_fields) = parse_dyn_name(pair.clone(), filename)?.unwrap_or((
+        String::new(),
+        VarScope::Local,
+        Vec::new(),
+    ));
+    let fields = direct_fields(&pair, filename)?;
     let args = match pair.into_inner().find(|p| p.as_rule() == Rule::args) {
         Some(args) => parse_args(args, filename)?,
         None => Args::empty(),
     };
-    Ok((var_name, var_scope, args))
+    Ok(DynFnCall {
+        var_name,
+        var_scope,
+        var_fields,
+        args,
+        fields,
+    })
 }
 
 /// Parse args.
@@ -410,45 +476,44 @@ pub(crate) fn try_parse_expr(pair: Pair<Rule>, filename: &str) -> Result<Option<
         Rule::string_contents => Some(Expr::String(pair.as_str().to_string())),
         Rule::string_blank => Some(Expr::BlankString),
         Rule::string_bare => Some(Expr::String(pair.as_str().to_string())),
-        Rule::var_ref_local => parse_var_ref_local_inner(pair, filename)?
-            .map(|(name, scope)| Expr::VarRef { name, scope }),
-        Rule::var_ref_global => pair
-            .into_inner()
-            .find(|inner| inner.as_rule() == Rule::id)
-            .map(|inner| Expr::VarRef {
-                name: inner.as_str().to_string(),
-                scope: VarScope::Global,
-            }),
+        Rule::var_ref_local | Rule::var_ref_global => {
+            parse_var_ref(pair, filename)?.map(|(name, scope, fields)| Expr::VarRef {
+                name,
+                scope,
+                fields,
+            })
+        }
         Rule::var_ref_property => pair
             .into_inner()
             .find(|inner| inner.as_rule() == Rule::property_id)
             .map(|inner| Expr::VarRef {
                 name: inner.as_str().to_string(),
                 scope: VarScope::Property,
+                fields: Vec::new(),
             }),
-        Rule::fn_call_local => {
-            let (name, args) = parse_fn_call_inner(pair, filename)?;
+        Rule::fn_call_local | Rule::fn_call_global => {
+            let scope = if pair.as_rule() == Rule::fn_call_global {
+                FnScope::Global
+            } else {
+                FnScope::Local
+            };
+            let (name, args, fields) = parse_fn_call_inner(pair, filename)?;
             Some(Expr::FnCall {
                 name,
                 args,
-                scope: FnScope::Local,
-            })
-        }
-        Rule::fn_call_global => {
-            let (name, args) = parse_fn_call_inner(pair, filename)?;
-            Some(Expr::FnCall {
-                name,
-                args,
-                scope: FnScope::Global,
+                scope,
+                fields,
             })
         }
         Rule::fn_call_dynamic => {
             // Explicit arm: the default arm would recurse into args and return the first argument
-            let (var_name, var_scope, args) = parse_dyn_fn_call_inner(pair, filename)?;
+            let call = parse_dyn_fn_call_inner(pair, filename)?;
             Some(Expr::DynamicFnCall {
-                var_name,
-                var_scope,
-                args,
+                var_name: call.var_name,
+                var_scope: call.var_scope,
+                var_fields: call.var_fields,
+                args: call.args,
+                fields: call.fields,
             })
         }
         Rule::paren_expr | Rule::paren_expr_bare => {

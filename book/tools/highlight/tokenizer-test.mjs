@@ -210,6 +210,54 @@ async function run() {
   }
   log('');
 
+  // 表の記法: 変数・動的参照の直後の ＾名前・＾数字・＾＄変数 が 1 つの参照スコープに入る。
+  {
+    const cases = [
+      ['　さくら：＄一覧＾１＾表題　です', '＄一覧＾１＾表題', 'variable.other.reference.pasta'],
+      ['　さくら：＄一覧＾＄番号＾表題　です', '＄一覧＾＄番号＾表題', 'variable.other.reference.pasta'],
+      ['　さくら：＄ユーザー＾＾', '＄ユーザー', 'variable.other.reference.pasta'],
+      ['　さくら：＠＄一覧＾１　です', '＠＄一覧＾１', 'markup.inline.raw.string.pasta'],
+      ['＊つづき　＆＄一覧＾自動保存＾表題＝第二章', '＄一覧＾自動保存＾表題＝第二章', 'entity.other.attribute-name.pasta'],
+      ['・選ぶ　＆＄一覧＾自動保存', '＄一覧＾自動保存', 'entity.other.attribute-name.pasta'],
+    ];
+    for (const [line, ref, scope] of cases) {
+      const [spans] = tok.tokenizeText(line);
+      const start = line.indexOf(ref);
+      check(`表の記法: ${ref} が ${scope}`,
+        spans.some((s) => s.startIndex === start && s.endIndex === start + ref.length &&
+          s.scopes[s.scopes.length - 1] === scope),
+        JSON.stringify(spans));
+    }
+    const call = '　＄s1＝＠スロット情報（１）＾表題';
+    const [callSpans] = tok.tokenizeText(call);
+    const keyStart = call.indexOf('＾表題');
+    check('表の記法: 関数呼び出しの後の ＾表題 は文字列にならない',
+      callSpans.some((s) => s.startIndex <= keyStart && s.endIndex > keyStart) &&
+        callSpans.every((s) => s.endIndex <= keyStart || s.startIndex >= call.length ||
+          s.scopes[s.scopes.length - 1] !== 'string.quoted.other.pasta'),
+      JSON.stringify(callSpans));
+    const chain = '　＄s1＝＠f（）＾a＾b';
+    const [chainSpans] = tok.tokenizeText(chain);
+    const chainStart = chain.indexOf('＾a');
+    check('表の記法: 関数呼び出しの後の ＾a＾b は全体が文字列にならない',
+      chainSpans.every((s) => s.endIndex <= chainStart ||
+        s.scopes[s.scopes.length - 1] !== 'string.quoted.other.pasta'),
+      JSON.stringify(chainSpans));
+    for (const [line, bare] of [
+      ['　＄顔＝＾ｖ＾', '＾ｖ＾'],
+      ['　＄顔＝^_^', '^_^'],
+      ['　＄顔＝１＋　＾あ', '＾あ'],
+    ]) {
+      const [spans] = tok.tokenizeText(line);
+      const start = line.indexOf(bare);
+      check(`表の記法: 呼び出しの後でない ${bare} は 1 つの文字列`,
+        spans.some((s) => s.startIndex === start && s.endIndex === start + bare.length &&
+          s.scopes[s.scopes.length - 1] === 'string.quoted.other.pasta'),
+        JSON.stringify(spans));
+    }
+  }
+  log('');
+
   // -----------------------------------------------------------------------
   // 入れ子 lua の二段化（核心・1.3）。
   // 単一パス（pasta のみ）では lua 本体は meta.embedded.block.lua.content 止まり。

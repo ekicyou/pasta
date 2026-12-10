@@ -35,7 +35,7 @@ fn test_dynamic_call_local_var_fullwidth() {
     let calls = get_call_scenes(source);
     assert_eq!(calls.len(), 1);
     assert!(
-        matches!(&calls[0].target, CallTarget::Dynamic(Expr::VarRef { name, scope: VarScope::Local }) if name == "target")
+        matches!(&calls[0].target, CallTarget::Dynamic(Expr::VarRef { name, scope: VarScope::Local, ..  }) if name == "target")
     );
 }
 
@@ -45,7 +45,7 @@ fn test_dynamic_call_local_var_halfwidth() {
     let calls = get_call_scenes(source);
     assert_eq!(calls.len(), 1);
     assert!(
-        matches!(&calls[0].target, CallTarget::Dynamic(Expr::VarRef { name, scope: VarScope::Local }) if name == "target")
+        matches!(&calls[0].target, CallTarget::Dynamic(Expr::VarRef { name, scope: VarScope::Local, ..  }) if name == "target")
     );
 }
 
@@ -59,7 +59,7 @@ fn test_dynamic_call_global_var_fullwidth() {
     let calls = get_call_scenes(source);
     assert_eq!(calls.len(), 1);
     assert!(
-        matches!(&calls[0].target, CallTarget::Dynamic(Expr::VarRef { name, scope: VarScope::Global }) if name == "global")
+        matches!(&calls[0].target, CallTarget::Dynamic(Expr::VarRef { name, scope: VarScope::Global, ..  }) if name == "global")
     );
 }
 
@@ -69,7 +69,7 @@ fn test_dynamic_call_global_var_halfwidth() {
     let calls = get_call_scenes(source);
     assert_eq!(calls.len(), 1);
     assert!(
-        matches!(&calls[0].target, CallTarget::Dynamic(Expr::VarRef { name, scope: VarScope::Global }) if name == "global")
+        matches!(&calls[0].target, CallTarget::Dynamic(Expr::VarRef { name, scope: VarScope::Global, ..  }) if name == "global")
     );
 }
 

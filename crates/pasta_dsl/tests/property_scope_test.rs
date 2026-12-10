@@ -167,7 +167,7 @@ fn test_property_scope_get_assignment_local() {
     assert_eq!(vs.scope, VarScope::Local);
     assert_eq!(vs.name.as_deref(), Some("var"));
     match &vs.value {
-        SetValue::Expr(Expr::VarRef { name, scope }) => {
+        SetValue::Expr(Expr::VarRef { name, scope, .. }) => {
             assert_eq!(name, "currentghost.name");
             assert_eq!(*scope, VarScope::Property);
         }

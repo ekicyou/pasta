@@ -48,6 +48,34 @@ setmetatable(PASTA, {
     end,
 })
 
+--- 欄を辿る（表の記法の生成コードが呼ぶ）。途中が表でないか、欄が無ければ nil
+---
+--- 数のキーは数で引き、無ければ同じ数字の文字列で引く。数字だけの文字列のキー（"01" など）は、
+--- 数（1）で引き、無ければ書いたままの文字列で引く。ほかの文字列はそのまま引く。
+--- キーが文字列でも数でもなければ nil。メタテーブルは通さない（rawget）
+---@param base any
+---@param ... string|number
+---@return any
+function PASTA.field(base, ...)
+    local value = base
+    for i = 1, select("#", ...) do
+        if type(value) ~= "table" then return nil end
+        local key = select(i, ...)
+        local found
+        if type(key) == "number" then
+            found = rawget(value, key)
+            if found == nil then found = rawget(value, tostring(key)) end
+        elseif type(key) == "string" then
+            if key:match("^%d+$") then found = rawget(value, tonumber(key)) end
+            if found == nil then found = rawget(value, key) end
+        else
+            return nil
+        end
+        value = found
+    end
+    return value
+end
+
 --- シーン辞書を最終化する（スタブ実装）
 ---
 --- scene_dic.lua から呼び出される。Rust側の register_finalize_scene() で上書きされる。

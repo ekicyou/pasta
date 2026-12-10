@@ -92,6 +92,7 @@ require("pasta.shiori.event.scene_play")
 require("pasta.shiori.event.external_control")
 require("pasta.shiori.event.recommend")
 require("pasta.shiori.event.sys_resume")
+require("pasta.shiori.event.slot")
 
 --- @class EVENT
 local EVENT = {}

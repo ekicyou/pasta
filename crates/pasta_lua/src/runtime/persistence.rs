@@ -124,6 +124,7 @@ pub(crate) fn save_file_path(
 /// - `_DESCRIPTION` - Module description
 /// - `load()` - Load data from persistence file
 /// - `save(data)` - Save data to persistence file
+/// - `empty_like(t)` - New empty table that `save` writes as `[]` exactly when `t` would be
 ///
 /// `base_dir` resolves the configured relative save path.
 pub fn register(lua: &Lua, config: &PersistenceConfig, base_dir: &Path) -> LuaResult<Table> {
@@ -163,6 +164,17 @@ pub fn register(lua: &Lua, config: &PersistenceConfig, base_dir: &Path) -> LuaRe
     module.set(
         "save",
         lua.create_function(move |lua, data: Table| save_impl(lua, &save_state, data))?,
+    )?;
+
+    module.set(
+        "empty_like",
+        lua.create_function(|lua, table: Table| {
+            let out = lua.create_table()?;
+            if is_array_marked(lua, &table) {
+                out.set_metatable(Some(lua.array_metatable()))?;
+            }
+            Ok(out)
+        })?,
     )?;
 
     Ok(module)
@@ -435,11 +447,7 @@ fn convert_table(
 ) -> Result<toml::Value, String> {
     let entries = raw_entries(table);
     if entries.is_empty() {
-        // メタテーブルは mlua の配列の印だけを見る
-        let is_array = table
-            .metatable()
-            .is_some_and(|mt| mt.to_pointer() == lua.array_metatable().to_pointer());
-        return Ok(if is_array {
+        return Ok(if is_array_marked(lua, table) {
             toml::Value::Array(Vec::new())
         } else {
             toml::Value::Table(toml::Table::new())
@@ -573,6 +581,13 @@ fn convert_keyed(
 // ---------------------------------------------------------------------------
 // SaveCodec（TOML の値 → Lua の値）
 // ---------------------------------------------------------------------------
+
+/// 表に mlua の配列の印（空の表を TOML の `[]` で書く印）が付いているか。
+fn is_array_marked(lua: &Lua, table: &Table) -> bool {
+    table
+        .metatable()
+        .is_some_and(|mt| mt.to_pointer() == lua.array_metatable().to_pointer())
+}
 
 /// TOML の値を Lua の値にする（日時は文字列、配列には配列の印）。
 /// 設定の読み込みの変換（module_registry）は呼ばず、ここに小さな写しを持つ。

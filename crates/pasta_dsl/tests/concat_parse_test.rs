@@ -44,6 +44,7 @@ fn local_var(name: &str) -> Expr {
     Expr::VarRef {
         name: name.to_string(),
         scope: VarScope::Local,
+        fields: vec![],
     }
 }
 
@@ -219,14 +220,16 @@ fn test_concat_accepts_all_arith_operand_kinds() {
         operands[0],
         Expr::VarRef {
             name: "g".into(),
-            scope: VarScope::Global
+            scope: VarScope::Global,
+            fields: vec![]
         }
     );
     assert_eq!(
         operands[1],
         Expr::VarRef {
             name: "p".into(),
-            scope: VarScope::Property
+            scope: VarScope::Property,
+            fields: vec![]
         }
     );
     assert!(

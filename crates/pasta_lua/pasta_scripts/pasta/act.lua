@@ -253,7 +253,8 @@ end
 --- talkトークン蓄積
 --- @param self Act アクションオブジェクト
 --- @param actor Actor アクターオブジェクト
---- nil は空文字扱い（talk を積まない。変数参照由来なら値の無い変数の失敗表記を積む）。nil 以外は tostring する。
+--- nil は空文字扱い（talk を積まない。変数参照由来なら値の無い変数の失敗表記を積む）。
+--- 表は字を出さず、文字列にできない値の失敗表記を積む。ほかは tostring する。
 --- @param text any 発話テキスト
 --- @param var_name string|nil 変数参照由来のとき変数パス（nil 時の報告用）
 --- @return Act self メソッドチェーン用
@@ -267,6 +268,14 @@ function ACT_IMPL.talk(self, actor, text, var_name)
                 warning = string.format("act:talk - undefined variable: '%s'", var_name),
             })
         end
+        return self
+    end
+    if type(text) == "table" then
+        FAILURE.report(self, {
+            label = FAILURE.LABEL.NOT_STRING,
+            subject = var_name and FAILURE.var(var_name) or nil,
+            warning = string.format("act:talk - value is a table: '%s'", var_name or ""),
+        })
         return self
     end
     table.insert(self.token, { type = "talk", actor = actor, text = tostring(text), seams = take_seam(self) })

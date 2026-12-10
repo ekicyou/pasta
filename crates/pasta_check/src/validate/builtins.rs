@@ -5,8 +5,9 @@
 /// `GLOBAL` の関数（`yield`・`チェイントーク`・シーン数・シーン数完全一致は `pasta/global.lua`、
 /// ゴースト終了と自動トークの停止・再開は `pasta/shiori/entry.lua`、
 /// おすすめメニューの項目・区切りは `pasta/shiori/event/recommend.lua`、
-/// 演劇再開とクリック待ち・既読スキップのモードは再生の受け口）
-pub const GLOBAL_NAMES: [&str; 22] = [
+/// 演劇再開とクリック待ち・既読スキップのモードは再生の受け口、
+/// スロットの保存・読込・消去・情報は `pasta/shiori/event/slot.lua`）
+pub const GLOBAL_NAMES: [&str; 30] = [
     "yield",
     "チェイントーク",
     "scene_count",
@@ -29,6 +30,14 @@ pub const GLOBAL_NAMES: [&str; 22] = [
     "click_wait_mode",
     "既読スキップモード",
     "read_skip_mode",
+    "スロット保存",
+    "slot_save",
+    "スロット読込",
+    "slot_load",
+    "スロット消去",
+    "slot_clear",
+    "スロット情報",
+    "slot_info",
 ];
 
 /// act のメソッド（`pasta/act.lua` の `ACT_IMPL` の関数。メタメソッドの `__index` は除く）

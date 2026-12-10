@@ -341,10 +341,14 @@ describe("FAILURE.LABEL と要件 3.1 の文言", function()
     local FAILURE = require("pasta.failure")
     local L = FAILURE.LABEL
 
-    test("種類の名前の表は 17 種", function()
+    test("種類の名前の表は 18 種", function()
         local n = 0
         for _ in pairs(L) do n = n + 1 end
-        expect(n):toBe(17)
+        expect(n):toBe(18)
+    end)
+
+    test("スロットを使えない（18 種目）", function()
+        expect(L.SLOT):toBe("スロットを使えない")
     end)
 
     test("使い方の誤り（17 種目）", function()

@@ -3,7 +3,7 @@
 //! `!id[@scoped_ident][(args)]` 形式のキューコマンド行を構造的に表現する AST ノード型。
 //! コマンド名の意味解釈は行わない（dola 側の責務）。
 
-use super::{Span, VarScope};
+use super::{FieldKey, Span, VarScope};
 
 // ============================================================================
 // CueCommandNode - Cue Command Line AST Node
@@ -62,6 +62,8 @@ pub struct ScopedName {
     pub name: String,
     /// 対象が変数（`＠＄名前`・`＠＄＊名前`・`＠＄０`）なら、そのスコープ
     pub var: Option<VarScope>,
+    /// 対象の変数の欄の道筋
+    pub fields: Vec<FieldKey>,
     /// ソース位置
     pub span: Span,
 }
@@ -100,5 +102,9 @@ pub enum CueArgToken {
     /// @参照トークン（例: @name）— @ を除いた名前を保持
     AtRef(String),
     /// 変数（`＄名前`・`＄＊名前`・`＄０`）
-    Var { name: String, scope: VarScope },
+    Var {
+        name: String,
+        scope: VarScope,
+        fields: Vec<FieldKey>,
+    },
 }

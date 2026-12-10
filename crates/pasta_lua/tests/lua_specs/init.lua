@@ -89,6 +89,10 @@ local specs = {
     "talk_output_characterization_test",  -- 柱を書かない辞書のトークの出力（イベント・チェイントーク・中断・近道・時報・選択肢・時間切れ）の特性化テスト
     "play_state_test",                    -- pasta.play 走り方の状態・柱からの受け取り・区切る act の印・ID・口のテスト
     "play_event_test",                    -- 1 行ずつの走り方のイベントのシーンの探し方・選ばれたシーンの続きのテスト
+    "slot_vars_test",                     -- pasta.slot_vars スロット変数の見分け・写す口・戻す口・TOML に書ける写しのテスト
+    "table_field_test",                   -- PASTA.field 欄の辿り方と、台詞に表を出した時の失敗の表記のテスト
+    "checkpoint_test",                    -- pasta.checkpoint 控えの取り方・着いた時の取り直しと取り消し・いちばん新しい控え・捨てる口のテスト
+    "slot_event_test",                    -- pasta.shiori.event.slot スロットの保存・消去・情報と予約の表のテスト
     -- 将来のテストスイートをここに追加
     -- "code_generator_test",
     -- "context_test",

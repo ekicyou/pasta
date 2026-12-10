@@ -19,6 +19,7 @@
 ---@field head string[]         頭に足す字（on_head の受け手が足す）
 ---@field held_op PlayHeld|nil  確定で STORE.play.held に置く演劇中断
 ---@field resume PlayHeld|nil   演劇再開の 1 本（確定で外見と残る命令を待ちの写しへ戻す）
+---@field checkpoint table|nil  その 1 本の始まりの控え（演劇の確定で STORE.play.checkpoint に置く）
 
 local FRAME = {}
 
@@ -108,6 +109,7 @@ function FRAME.open(act, config, tokens)
         head = {},
         held_op = unit.held_op,
         resume = unit.resume,
+        checkpoint = unit.checkpoint,
     }
     unit.frame = frame
     act._play_advance = nil
@@ -249,7 +251,7 @@ function FRAME.strip_parallel(tokens, collapse_section)
 end
 
 --- 出し直しの 1 本（待っている 1 本の時点のアクター状態を全部書き、素のトークンを新しい ID で組み直す）。
---- 控えは PLAY.stage に入り、応答に入った時の確定で新しい ID が待ちになる
+--- 仮置きは PLAY.stage に入り、応答に入った時の確定で新しい ID が待ちになる
 ---@param wait PlayWait
 ---@param req table|nil
 ---@return string|nil script
@@ -280,11 +282,23 @@ end
 ---@param tokens table[] 積むトークン
 ---@param here PlayHere
 ---@param line integer
----@return string|nil
-function FRAME.return_script(act, tokens, here, line)
+---@param checkpoint table|nil 確定で STORE.play.checkpoint に置く控え
+---@return string
+function FRAME.return_script(act, tokens, here, line, checkpoint)
     for _, t in ipairs(tokens) do act.token[#act.token + 1] = t end
-    act._play_unit = { mode = STAGE, here = here, line = line, form = "return" }
-    return act:build()
+    local unit = { mode = STAGE, here = here, line = line, form = "return", checkpoint = checkpoint }
+    act._play_unit = unit
+    local script = act:build()
+    if script ~= nil then return script end
+    -- 書く物が無くても続きのイベントは要る（値なしを返すと、出口が呼んだコルーチンを再開してしまう）
+    local frame = unit.frame
+    if frame == nil then
+        act._play_unit = unit
+        frame = FRAME.open(act, {}, {})
+    end
+    script = FRAME.close(act, frame, "\\e")
+    play().stage(act, frame, script)
+    return script
 end
 
 --- 形の差し替えの口。fn(frame) は (末尾, 頭) を返す

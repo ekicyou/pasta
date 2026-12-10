@@ -71,6 +71,7 @@ fn test_property_set_local_var_ref() {
         value: SetValue::Expr(Expr::VarRef {
             name: "var".to_string(),
             scope: VarScope::Local,
+            fields: vec![],
         }),
         span: Span::default(),
     };
@@ -96,6 +97,7 @@ fn test_property_set_global_var_ref() {
         value: SetValue::Expr(Expr::VarRef {
             name: "gvar".to_string(),
             scope: VarScope::Global,
+            fields: vec![],
         }),
         span: Span::default(),
     };
@@ -175,6 +177,7 @@ fn test_property_get_assign_local() {
         value: SetValue::Expr(Expr::VarRef {
             name: "p".to_string(),
             scope: VarScope::Property,
+            fields: vec![],
         }),
         span: Span::default(),
     };
@@ -200,6 +203,7 @@ fn test_property_get_assign_global() {
         value: SetValue::Expr(Expr::VarRef {
             name: "p".to_string(),
             scope: VarScope::Property,
+            fields: vec![],
         }),
         span: Span::default(),
     };
@@ -227,6 +231,7 @@ fn test_property_inline_get() {
         name: "p".to_string(),
         scope: VarScope::Property,
         span: Span::default(),
+        fields: vec![],
     };
     codegen.generate_action(&action, "さくら").unwrap();
 
@@ -256,6 +261,7 @@ fn test_property_in_expression_returns_error() {
             lhs: Box::new(Expr::VarRef {
                 name: "p".to_string(),
                 scope: VarScope::Property,
+                fields: vec![],
             }),
             rhs: Box::new(Expr::Integer(1)),
         }),

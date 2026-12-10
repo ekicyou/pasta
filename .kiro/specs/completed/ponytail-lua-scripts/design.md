@@ -179,7 +179,7 @@ graph TB
 - `book/src/internals/internal-modules.md` — `co_callback`・`co_preempt` の欄、シーン文脈の復元、`scene_names`、`call_expr`・`drop_self`、`ACTOR_WORD_BUILDER_IMPL`、`get_global_name`、単語の取り出し口、`pasta.buf`・`pasta.lua_version` の節。
 - `book/src/internals/talk-output.md`・`book/src/internals/index.md`・`book/src/internals/registry-search.md` — 消した部品の名前を今の名前に直す（`internals/debug.md` のキックの記述は残す。設計の決定 10）。
 - `.claude/skills/*/references/*.md` — `node book/tools/gen-skill-refs.mjs` で作り直す（手で書かない）。
-- `.kiro/specs/novel-checkpoint-rollback/brief.md` — 24 行の `STORE.co_callback` を「待ちのコルーチンは `CALLBACK.pending` だけが持つ」に直す（実装のとき・要件 6.5）。
+- `.kiro/specs/completed/novel-checkpoint-rollback/brief.md` — 24 行の `STORE.co_callback` を「待ちのコルーチンは `CALLBACK.pending` だけが持つ」に直す（実装のとき・要件 6.5）。
 - `.kiro/specs/shiori4-v4-lua-api/brief.md` — 20・43 行の `STORE.co_callback` の前提を、同じコミットで同じく直す（要件 6.5・設計の決定 8）。
 
 ## System Flows

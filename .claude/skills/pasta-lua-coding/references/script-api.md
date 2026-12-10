@@ -685,8 +685,16 @@ end
 | `GLOBAL["クリック待ちモード"]` | `GLOBAL.click_wait_mode` と同じ関数。`＞クリック待ちモード` が呼ぶ（[クリック待ちモード・既読スキップモード](https://ekicyou.github.io/pasta/grammar/call-jump.html#クリック待ちモード既読スキップモード)） |
 | `GLOBAL.read_skip_mode` | `read_skip_mode(act, value)`。`value` が `"入"` か `"切"` なら `save["既読スキップモード"]` に入れる。それ以外は使い方の誤りを報告し、値を変えない。出力は積まない（失敗表記を除く） |
 | `GLOBAL["既読スキップモード"]` | `GLOBAL.read_skip_mode` と同じ関数。`＞既読スキップモード` が呼ぶ |
+| `GLOBAL.slot_save` | `slot_save(act, slot)`。いちばん新しい控えと日時を `save.pasta_slots[slot]` に置き、保存ファイルを書く |
+| `GLOBAL["スロット保存"]` | `GLOBAL.slot_save` と同じ関数。`＞スロット保存` が呼ぶ（[スロットの保存と読込](https://ekicyou.github.io/pasta/grammar/call-jump.html#スロットの保存と読込)） |
+| `GLOBAL.slot_load` | `slot_load(act, slot)`。スロットの控えへ戻る。成功すると戻らない |
+| `GLOBAL["スロット読込"]` | `GLOBAL.slot_load` と同じ関数。`＞スロット読込` が呼ぶ |
+| `GLOBAL.slot_clear` | `slot_clear(act)`。スロット変数を全部消し、控えを全部捨てる |
+| `GLOBAL["スロット消去"]` | `GLOBAL.slot_clear` と同じ関数。`＞スロット消去` が呼ぶ |
+| `GLOBAL.slot_info` | `slot_info(act, slot)`。`{ 表題 = …, title = …, 日時 = …, datetime = … }` の新しい表を返す。保存が無ければ `nil` |
+| `GLOBAL["スロット情報"]` | `GLOBAL.slot_info` と同じ関数。`＠スロット情報` が呼ぶ |
 
-- `GLOBAL.close_ghost`・`GLOBAL["ゴースト終了"]`・`GLOBAL.pause_auto_talk`・`GLOBAL["自動トーク停止"]`・`GLOBAL.resume_auto_talk`・`GLOBAL["自動トーク再開"]` は、`main.lua` の後に読み込まれる `pasta.shiori.entry` が登録する。`main.lua` でこれらの名前に代入しても上書きされる（読み込み順は [起動シーケンスとモジュール解決](startup.md)）。演劇再開・クリック待ちモード・既読スキップモードの 6 つの名前も同じで、`pasta.shiori.event.play` が登録する。
+- `GLOBAL.close_ghost`・`GLOBAL["ゴースト終了"]`・`GLOBAL.pause_auto_talk`・`GLOBAL["自動トーク停止"]`・`GLOBAL.resume_auto_talk`・`GLOBAL["自動トーク再開"]` は、`main.lua` の後に読み込まれる `pasta.shiori.entry` が登録する。`main.lua` でこれらの名前に代入しても上書きされる（読み込み順は [起動シーケンスとモジュール解決](startup.md)）。演劇再開・クリック待ちモード・既読スキップモードの 6 つの名前も同じで、`pasta.shiori.event.play` が登録する。スロットの 8 つの名前は `pasta.shiori.event.slot` が登録する。
 
 ## SAVE
 
@@ -715,6 +723,31 @@ save.talk_count = (save.talk_count or 0) + 1
 ```
 
 `require("pasta.save")` が返す表は、`act.save`・`init_scene` の戻り値の `save` と同じ表である。ACT を受け取らない場所（`main.lua` のトップレベルなど）から永続化データを読み書きするときに使う。
+
+## SLOT_VARS
+
+`pasta.slot_vars`（`require("pasta.slot_vars")`）は、[スロット変数](https://ekicyou.github.io/pasta/grammar/variables.html#スロット変数)を写して戻すモジュールである。
+
+| 関数 | 働き |
+| ---- | ---- |
+| `SLOT_VARS.is_slot(name)` | `name` がスロット変数の名前なら `true` |
+| `SLOT_VARS.copy()` | 今のスロット変数だけの深い写しの表を返す |
+| `SLOT_VARS.restore(values)` | スロット変数を全部消してから、`values` のスロット変数を入れる。空の表なら全部消す |
+| `SLOT_VARS.writable(value, where)` | 保存ファイルに書ける値だけの深い写しを返す。書けない値は外して、`where` を道筋にした警告を 1 回出す |
+| `SLOT_VARS.copy_shared()` | スロット変数でも `pasta_` で始まる名前でもないグローバル変数の深い写しを返す |
+| `SLOT_VARS.restore_shared(values)` | `copy_shared` の写しへ戻す |
+
+- どの関数も `pasta.save` の表を取り替えない。中身だけを入れ替えるので、`act.save` を握ったままでよい。
+- どの関数も `pasta_` で始まる名前に触れない。
+- 写しは、保存ファイルと同じ決まりで書けない値（関数・userdata・巡る表・数のキーと名前のキーを混ぜた表・穴のある配列・深すぎる表）を外す。
+
+```lua
+local SLOT_VARS = require("pasta.slot_vars")
+
+local before = SLOT_VARS.copy()
+-- …
+SLOT_VARS.restore(before)   -- スロット変数を before の値へ戻す
+```
 
 ## SCENE
 
@@ -825,9 +858,9 @@ end
 
 ## PASTA
 
-`pasta` モジュール（`require "pasta"`）の関数のうち、式の算術と連結の生成コードが使う 2 つを扱う。DSL の式の算術と連結は、演算ごとに Lua の演算子を括弧で囲んだ `(左 演算子 右)` になり、被演算子はこの 2 つの関数で数値・文字列にしてから演算子に渡される（[DSL と Lua の対応表](https://ekicyou.github.io/pasta/grammar/variables.html#dsl-と-lua-の対応表)）。
+`pasta` モジュール（`require "pasta"`）の関数のうち、式の生成コードが使う 3 つを扱う。DSL の式の算術と連結は、演算ごとに Lua の演算子を括弧で囲んだ `(左 演算子 右)` になり、被演算子は `PASTA.num`・`PASTA.str` で数値・文字列にしてから演算子に渡される。[表の記法](https://ekicyou.github.io/pasta/grammar/variables.html#表の記法)は `PASTA.field` になる（[DSL と Lua の対応表](https://ekicyou.github.io/pasta/grammar/variables.html#dsl-と-lua-の対応表)）。
 
-- 2 つとも act のメソッドではない（`self` を取らない）。そのため、`＠名前（…）`・`＠名前` の検索の 3 段目では見つからない（[検索と呼び出し](#検索と呼び出し)）。
+- 3 つとも act のメソッドではない（`self` を取らない）。そのため、`＠名前（…）`・`＠名前` の検索の 3 段目では見つからない（[検索と呼び出し](#検索と呼び出し)）。
 - 被演算子の表に `__add`・`__concat`・`__tostring` などのメタメソッドがあっても呼ばない。
 - Lua のエラーを投げない。手書きの Lua からも呼べる。
 
@@ -886,4 +919,32 @@ PASTA.num("*", "abc", "var.x")   -- 0（警告を 1 行出し、失敗表記を�
 PASTA.str(3)                     -- "3"
 PASTA.str(nil, "var.x")          -- ""（警告しない）
 PASTA.str(true, "@真()")         -- ""（警告を 1 行出し、失敗表記を積む）
+```
+
+### PASTA.field(base, ...)
+
+```lua
+PASTA.field(base, ...) -> any
+```
+
+`base` の表から、キーを順に辿って欄を読む。DSL の `＄一覧＾１＾表題` は `PASTA.field(var.一覧, 1, "表題")` になる。
+
+| キー | 引き方 |
+| ---- | ------ |
+| 数値 | 数のキーで引き、無ければ `tostring` した文字列のキーで引く |
+| 半角数字だけの文字列（`"1"`・`"01"`） | 数のキーで引き、無ければ書いたままの文字列のキーで引く |
+| ほかの文字列 | そのまま引く |
+| 文字列と数値以外 | `nil` を返す |
+
+- 途中の値が表でないか、欄が無ければ `nil` を返す。
+- キーを渡さなければ `base` を返す。
+- 表は `rawget` で引き、メタテーブルを通さない。
+
+```lua
+local PASTA = require "pasta"
+
+PASTA.field({ { 表題 = "第一章" } }, 1, "表題")   -- "第一章"
+PASTA.field({ ["1"] = "s" }, 1)                  -- "s"
+PASTA.field({ [1] = "n", ["01"] = "z" }, "01")   -- "n"
+PASTA.field("文字列", 1)                         -- nil
 ```

@@ -93,6 +93,7 @@ pasta.failure ──→ （@pasta_log・pasta.config を報告の時点で読む
 | `pasta.act`・`pasta.shiori.act` | シーン関数が第 1 引数で受け取る ACT。トークの蓄積、名前の解決（`call`・`word` など）、`yield`。`pasta.shiori.act` は `pasta.act` を継承し、`build` をさくらスクリプトの生成に差し替え、`get_property` などの SHIORI 固有のメソッドを加える |
 | `pasta.global` | 利用者が関数を足すグローバル関数の表。`yield` と `チェイントーク` を最初から持つ |
 | `pasta.play`・`pasta.play_frame` | 1 行ずつの走り方の区切り。演劇と設定の act をアクション行ごとに `coroutine.yield` で止め、待っている 1 本と走り方を `STORE.play` に持つ（[区切りと枠](talk-output.md#区切りと枠)） |
+| `pasta.checkpoint` | 演劇の 1 本ごとの控えと、控えへ戻る読込の頭出し。目当てのシーンのコルーチンを自分で再開して N 行目まで走らせる（[控えと戻り方](talk-output.md#控えと戻り方)） |
 | `pasta.save` | 永続化データの表。`require` された時点で 1 回だけ `@pasta_persistence.load()` を呼び、その結果を返す |
 | `pasta.shiori.event` | `EVENT.fire` と `EVENT.drive`。`EVENT.fire` はハンドラの戻り値を応答にする。`EVENT.drive` はシーンコルーチンの再開の手順（割り込みの種類の判定 → 出力が出るまで再開 → 予約の消費 → 種類と台詞の有無による `STORE.co_scene` の更新）と、中断のシーンの流し方（`run_interrupt_scene`）の持ち主で、`EVENT.fire`・`CALLBACK.try_route`・`CALLBACK.sweep` のすべてがこれを使う |
 | `pasta.shiori.event.callback` | `get_property` のコールバック待ちのコルーチンを、待っているイベント名ごとに持つ。一致したコールバックの再開（`try_route`）と期限切れの掃引（`sweep`）を行い、再開そのものは `EVENT.drive` に任せる |
@@ -103,14 +104,15 @@ ACT・STORE・PROXY・SCENE・SAVE の内部構造は [Lua ランタイム内部
 
 ### コルーチンの持ち主
 
-実行中のシーンのコルーチンを持つ場所は次の 4 つだけである。
+実行中のシーンのコルーチンを持つ場所は次の 5 つだけである。
 
 | 持ち主 | 持つもの | 寿命 |
 | ------ | -------- | ---- |
 | 再開する側のローカル変数（`EVENT.fire`・`CALLBACK.try_route`・`CALLBACK.sweep`） | ハンドラが返したコルーチン、または `CALLBACK.pending` から外した待機のコルーチン | `EVENT.drive` での再開が終わるまで |
 | `STORE.co_scene` | 中断した（`suspended` の）継続待ちのコルーチン 1 つ、または `nil` | 仮想イベントの OnTalk か 1 行ずつの走り方の続きのイベントで再開されるか、別のシーンの再開の結果で捨てられるまで（台詞を出した割り込み・指名した再生・エラー。[続きの決まり](#継続トークチェイントークと-co_scene-の更新)） |
 | `CALLBACK.pending[イベント名]` | `get_property` のコールバックを待つコルーチン | 該当するコールバックが届くか、タイムアウトで掃引されるまで |
-| `STORE.play.held.co` | 設定へ入る時に待っていた演劇の続き | `＞演劇再開` の 1 本を返した回に `PLAY.after_drive` が `STORE.co_scene` へ戻すか、走り方がトークか演劇に確定して控えごと捨てられるまで |
+| `STORE.play.held.co` | 設定へ入る時に待っていた演劇の続き | `＞演劇再開` の 1 本を返した回に `PLAY.after_drive` が `STORE.co_scene` へ戻すか、走り方がトークか演劇に確定して取っておいた演劇ごと捨てられるまで |
+| `CHECKPOINT.restore` のローカル変数と `act._stage_resume` | 読込で頭出しする、目当てのシーンのコルーチン | 頭出しに失敗して捨てられるか、1 本目を返した回に `PLAY.after_drive` が `STORE.co_scene` へ置くまで |
 
 待ちのコルーチンを持つのは `CALLBACK.pending` だけである。`CALLBACK.consume_staged` が待ちとして登録すれば真を返し、`EVENT.drive` は `co` を `nil` にしてから `set_co_scene` に渡す。
 
@@ -215,7 +217,7 @@ EVENT.drive(co, act, ...)
                                                kind が "interrupt" なら target._on_speech = run_interrupt_scene
  3. ok, value = resume_until_valid(co, ...)   ... は最初の resume にだけ渡す
  4. scene_act = FAILURE.act_of(co) or act      target と scene_act の _on_speech を nil に戻す（成否によらず）
- 5. ok が偽 → PLAY.abort(scene_act)            待っている 1 本と控えを捨てる
+ 5. ok が偽 → PLAY.abort(scene_act)            待っている 1 本と仮置きを捨てる
              STOP.hold(co, value)             止まったコルーチンの act とエラーの値を控える
              CALLBACK.discard_staged()        中断の前にエラーで終わったシーンの予約を捨てる
              set_co_scene(nil, false)         STORE.co_scene を空にする
@@ -224,7 +226,7 @@ EVENT.drive(co, act, ...)
  7. spoke = scene_act._spoke                   印が nil（組み立てていない）なら value が nil でも "" でもないか
  8. scene_act._interrupted が真 → set_co_scene(scene_act._interrupt_co, false)
     それ以外                    → set_co_scene(co, kind == "interrupt" and not spoke)
- 9. PLAY.after_drive(scene_act)                ＞演劇再開 の回なら、取っておいた演劇の続きを STORE.co_scene へ戻す
+ 9. PLAY.after_drive(scene_act)                ＞演劇再開 か読込の回なら、その続きを STORE.co_scene へ置く
 10. return true, value
 ```
 
@@ -339,6 +341,8 @@ set_co_scene(co, keep)
 
 ```text
 SHIORI_ACT_IMPL.build(self)
+ 0. self._play_seek があれば ACT.IMPL.build(self) でトークンを捨て、
+    self._play_unit・self._play_tokens・self.cue_marks を消して return nil   頭出しの間は組み立てない
  1. token = self._play_tokens or ACT.IMPL.build(self)   まとめたトークン列（0 件なら nil）
  2. spoke = token ~= nil and BUILDER.speaks(token)       演劇と設定の 1 本ではアクション行があれば真
     self._spoke = self._spoke or spoke           同じ再開の中では一度立てたら落とさない
@@ -463,7 +467,7 @@ VM の構築      register_persistence_module → persistence::register
 - `persistence::register` は、保存先が絶対パスであるか、`..`・ルート・ドライブの接頭辞を含むと `RuntimeError` を返す。これは `from_loader_with_scene_dic` の `?` で構築全体の失敗になる。
 - `load_from_file` はファイルを読み、先頭 2 バイトが gzip のマジック（`1f 8b`）なら `GzDecoder` で展開してから、そうでなければそのまま TOML の文書（`toml::Table`）として解析する。空のファイルは空の表になる。
 - `load_impl` は `read_or_quarantine` で読み、結果の `toml::Table` を `toml_to_lua` で Lua の表にして返す。`read_or_quarantine` は、ファイルが無ければ警告を出して空の表にし、読めなければ `.broken`（既にあれば `.broken.1`・`.broken.2`…）の名前へ移して警告を出し、空の表にする。読んだ結果は、保存を止める印 `SaveGate` として Lua の `app_data` に置く。読めた・無かった・退避できたときは `Open`、読めず退避もできなかったときは理由付きの `Closed`（エラーのログを出す）で、`Closed` は `Open` で上書きしない。
-- `save_impl`（`save(data)`）と `save_persistence_data`（`Drop`）は、同じ `save_table` を通る。`save_table` は、印がまだ無ければ先に `read_or_quarantine` で読み（読めないセーブを確かめずに上書きしないため）、印が `Closed` なら何も書かずに `SaveDisabled` を返す。`Open` なら `lua_table_to_toml_document` で表を `toml::Table` にする。この変換は書けない値のキーだけを外し（入れ子の上限は 32 段の `SAVE_MAX_DEPTH`）、外したキーごとに `key '{道筋}' was not saved: {理由}` の警告を出してから `save_to_file` に渡す。
+- `save_impl`（`save(data)`）と `save_persistence_data`（`Drop`）は、同じ `save_table` を通る。`save_table` は、印がまだ無ければ先に `read_or_quarantine` で読み（読めない保存ファイルを確かめずに上書きしないため）、印が `Closed` なら何も書かずに `SaveDisabled` を返す。`Open` なら `lua_table_to_toml_document` で表を `toml::Table` にする。この変換は書けない値のキーだけを外し（入れ子の上限は 32 段の `SAVE_MAX_DEPTH`）、外したキーごとに `key '{道筋}' was not saved: {理由}` の警告を出してから `save_to_file` に渡す。
 - `save_to_file` は親ディレクトリを作り、`toml::to_string` で書いた TOML を `obfuscate` に応じて `GzEncoder` で圧縮するかそのままにして、`Path::with_extension("tmp")` のファイルに書いて `sync_all` し、`fs::rename` で保存先に置き換える。`rename` が失敗したら一時ファイルを消してエラーを返す。
 - `Drop` での保存（`crates/pasta_lua/src/runtime/lifecycle.rs`）は、`PastaLuaRuntime` が保持する `PastaConfig` とベースディレクトリから保存先を計算し直し、`require("pasta.save")` を評価した表を書き出す。`require` が失敗した場合（`@pasta_persistence` の登録前など）は保存を省く。変換・書き込みの失敗はエラーログに出し、`Drop` からは伝えない。
 - `Drop` での保存は、`PastaLuaRuntime` が破棄されるすべての場合に走る。SHIORI 層では、ゴーストの終了（`SHIORI.unload` を呼んだ後のランタイムの破棄）と、`load` のやり直しで前のランタイムを捨てるときがこれにあたる。起動が途中で失敗して構築中のランタイムが破棄されるときも同じ処理が走る。`unload` を呼ばれずにホストのプロセスが終わったときはランタイムが破棄されないため、保存されない（[SHIORI 層](shiori.md#unloaddllmain-と-teardown)）。
@@ -488,7 +492,7 @@ VM の構築      register_persistence_module → persistence::register
 ## 不変条件と制約
 
 - VM は `PastaLuaRuntime` ごとに 1 つであり、1 つのスレッドだけが触る。`Lua::unsafe_new_with` の使用は、ライブラリの指定を検証済みの `RuntimeConfig` から作ることと、単一スレッドで使うことを前提にしている。
-- コルーチンを再開するのは `resume_until_valid` だけであり、それを呼ぶのは `EVENT.drive` と、`EVENT.drive` の再開の中で中断のシーンを動かす `run_interrupt_scene` だけである。`EVENT.drive` を呼ぶのは `EVENT.fire`・`CALLBACK.try_route`・`CALLBACK.sweep` だけである。Rust 側はコルーチンを再開しない。
+- コルーチンを再開するのは `resume_until_valid` と、読込の頭出しの `CHECKPOINT.restore` だけである。`resume_until_valid` を呼ぶのは `EVENT.drive` と、`EVENT.drive` の再開の中で中断のシーンを動かす `run_interrupt_scene` だけである。`CHECKPOINT.restore` は、`EVENT.drive` の再開の中で、目当てのシーンのコルーチンを N 行目まで再開する（[控えと戻り方](talk-output.md#控えと戻り方)）。`EVENT.drive` を呼ぶのは `EVENT.fire`・`CALLBACK.try_route`・`CALLBACK.sweep` だけである。Rust 側はコルーチンを再開しない。
 - `STORE.co_scene` は、中断中のコルーチン 1 つか `nil` だけを持ち、ランタイムの中で書くのは `set_co_scene` と `PLAY.after_drive` だけである（`STORE.reset` も `nil` に戻す）。コールバック待ちのコルーチンは `STORE.co_scene` に入らない。中断のシーンのコルーチンは、1 行ずつの走り方の間だけ `STORE.co_scene` に入る。
 - 出力の無い中断（`nil` の `yield`）は、どの呼び出し元から再開した場合も同じリクエストの中で飛ばされる。
 - 継続したシーンは、最初の `resume` で受け取った ACT を使い続ける。イベントごとに作られる ACT は、新しく始まったシーンにだけ渡る。
@@ -507,7 +511,7 @@ VM の構築      register_persistence_module → persistence::register
 - `crates/pasta_lua/src/runtime/`
 - `crates/pasta_lua/pasta_scripts/pasta/`
 
-本文で参照した主なファイルは次のとおりである。VM の構築は `crates/pasta_lua/src/runtime/mod.rs`・`crates/pasta_lua/src/runtime/factory.rs`・`crates/pasta_lua/src/runtime/module_registry.rs`、永続化は `crates/pasta_lua/src/runtime/persistence.rs`・`crates/pasta_lua/src/runtime/lifecycle.rs`・`crates/pasta_lua/pasta_scripts/pasta/save.lua`、イベントとコルーチンは `crates/pasta_lua/pasta_scripts/pasta/shiori/event/init.lua`・`crates/pasta_lua/pasta_scripts/pasta/shiori/event/callback.lua`・`crates/pasta_lua/pasta_scripts/pasta/scene.lua`・`crates/pasta_lua/pasta_scripts/pasta/act.lua`・`crates/pasta_lua/pasta_scripts/pasta/shiori/act.lua`、1 行ずつの走り方は `crates/pasta_lua/pasta_scripts/pasta/play.lua`・`crates/pasta_lua/pasta_scripts/pasta/play_frame.lua`・`crates/pasta_lua/pasta_scripts/pasta/shiori/event/play.lua`、台詞の判定は `crates/pasta_lua/pasta_scripts/pasta/shiori/sakura_builder.lua`、はっきり捨てる印は `crates/pasta_lua/pasta_scripts/pasta/store.lua`・`crates/pasta_lua/pasta_scripts/pasta/shiori/event/scene_play.lua`、失敗の報告は `crates/pasta_lua/pasta_scripts/pasta/failure.lua` にある。`SHIORI.request` を呼ぶ側は `crates/pasta_shiori/src/shiori.rs`、構築を呼ぶローダは `crates/pasta_lua/src/loader/mod.rs` である。
+本文で参照した主なファイルは次のとおりである。VM の構築は `crates/pasta_lua/src/runtime/mod.rs`・`crates/pasta_lua/src/runtime/factory.rs`・`crates/pasta_lua/src/runtime/module_registry.rs`、永続化は `crates/pasta_lua/src/runtime/persistence.rs`・`crates/pasta_lua/src/runtime/lifecycle.rs`・`crates/pasta_lua/pasta_scripts/pasta/save.lua`、イベントとコルーチンは `crates/pasta_lua/pasta_scripts/pasta/shiori/event/init.lua`・`crates/pasta_lua/pasta_scripts/pasta/shiori/event/callback.lua`・`crates/pasta_lua/pasta_scripts/pasta/scene.lua`・`crates/pasta_lua/pasta_scripts/pasta/act.lua`・`crates/pasta_lua/pasta_scripts/pasta/shiori/act.lua`、1 行ずつの走り方は `crates/pasta_lua/pasta_scripts/pasta/play.lua`・`crates/pasta_lua/pasta_scripts/pasta/play_frame.lua`・`crates/pasta_lua/pasta_scripts/pasta/shiori/event/play.lua`、控えと読込の頭出しは `crates/pasta_lua/pasta_scripts/pasta/checkpoint.lua`、台詞の判定は `crates/pasta_lua/pasta_scripts/pasta/shiori/sakura_builder.lua`、はっきり捨てる印は `crates/pasta_lua/pasta_scripts/pasta/store.lua`・`crates/pasta_lua/pasta_scripts/pasta/shiori/event/scene_play.lua`、失敗の報告は `crates/pasta_lua/pasta_scripts/pasta/failure.lua` にある。`SHIORI.request` を呼ぶ側は `crates/pasta_shiori/src/shiori.rs`、構築を呼ぶローダは `crates/pasta_lua/src/loader/mod.rs` である。
 
 ## 経緯
 

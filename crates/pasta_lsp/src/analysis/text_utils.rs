@@ -1,5 +1,7 @@
 //! Source text utility functions for line/offset calculations.
 
+use pasta_dsl::parser::ast::{FieldKey, VarScope};
+
 use super::token_types::{RawToken, token_type, utf8_len_to_utf16, utf8_offset_to_utf16};
 
 // ============================================================================
@@ -269,6 +271,40 @@ pub(super) fn find_dynamic_ref(text: &str, var_name: &str, global: bool) -> Opti
         let rest = rest.strip_prefix(var_name)?;
         Some((i, text.len() - rest.len()))
     })
+}
+
+/// `text` の先頭から続く表の道筋 `＾キー…` を、キーごとの (開始, 終了) バイト位置で返す。
+/// 読めなくなった所で止める。
+pub(super) fn field_path_spans(text: &str, fields: &[FieldKey]) -> Vec<(usize, usize)> {
+    let mut spans = Vec::new();
+    let mut pos = 0;
+    for field in fields {
+        let Some(rest) = text[pos..].strip_prefix(['＾', '^']) else {
+            break;
+        };
+        let rest = match field {
+            FieldKey::Name(name) => rest.strip_prefix(name.as_str()),
+            FieldKey::Number(_) => {
+                let n = rest
+                    .find(|c: char| !(c.is_ascii_digit() || ('０'..='９').contains(&c)))
+                    .unwrap_or(rest.len());
+                (n > 0).then(|| &rest[n..])
+            }
+            FieldKey::Var { name, scope } => rest.strip_prefix(['＄', '$']).and_then(|r| {
+                let r = match scope {
+                    VarScope::Global => r.strip_prefix(['＊', '*'])?,
+                    VarScope::Property => r.strip_prefix(['％', '%'])?,
+                    _ => r,
+                };
+                r.strip_prefix(name.as_str())
+            }),
+        };
+        let Some(rest) = rest else { break };
+        let end = text.len() - rest.len();
+        spans.push((pos, end));
+        pos = end;
+    }
+    spans
 }
 
 /// Find the end of an argument in a comma/、-separated list.

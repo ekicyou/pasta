@@ -229,6 +229,13 @@ pub fn has_conditions(attrs: &[SceneAttr]) -> bool {
         .any(|attr| matches!(attr, SceneAttr::Cond { .. } | SceneAttr::Flag { .. }))
 }
 
+/// 条件のキーを頭の変数と段の並びに割る（`＄一覧＾1＾表題` → `＄一覧`・`["1", "表題"]`）。`＄` で始まる段はキーの変数
+pub fn split_cond_key(key: &str) -> (&str, Vec<&str>) {
+    let mut parts = key.split('＾');
+    let head = parts.next().unwrap_or_default();
+    (head, parts.collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

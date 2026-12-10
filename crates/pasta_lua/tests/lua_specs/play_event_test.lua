@@ -936,6 +936,71 @@ describe("設定の走り方・演劇中断・演劇再開", function()
         end)
     end)
 
+    test("控えの在る待ちの ＞演劇再開 は、並び・表情・着せ替えを待っていた 1 本の始まりの状態で出し、変数は戻さない", function()
+        with_env(function()
+            require("pasta.checkpoint")._register()
+            local function sakura(act, tags) act:sakura_script(act.actors["さくら"], tags) end
+            scene("OnPevStart", "演劇", function(act)
+                act:line()
+                sakura(act, "\\s[5]")
+                act:actor_proxy("さくら"):talk("一行目。")
+                act:line()
+                sakura(act, "\\![bind,帽子,麦わら,1]")
+                act:actor_proxy("さくら"):talk("二行目。")
+                say(act, "さくら", "三行目。")
+            end)
+            scene("OnPevSet", "設定", function(act)
+                act:line()
+                act:clear_spot()
+                act:set_spot("うにゅう", 0)
+                act:set_spot("さくら", 1)
+                sakura(act, "\\s[9]\\![bind,眼鏡,丸,1]")
+                act:actor_proxy("さくら"):talk("設定です。")
+                SAVE["pev_設定の値"] = "設定で変えた"
+                stage_resume(act)
+            end)
+            local first = request("OnPevStart")
+            local second = request("OnPlayNext", { [0] = wait_id(first) })
+            expect(has(second, "二行目。")):toBe(true)
+            local cp = STORE.play.checkpoint
+            expect(cp ~= nil and cp.line == 2):toBe(true)
+            local set_res = request("OnPevSet")
+            expect(STORE.actor_spots):toEqual({ ["うにゅう"] = 0, ["さくら"] = 1 })
+
+            local res = request("OnPlayNext", { [0] = wait_id(set_res) })
+            expect(has(res, "二行目。")):toBe(true)
+            expect(has(res, "\\s[5]")):toBe(true)
+            expect(has(res, "\\![bind-noevent,眼鏡,丸,0]")):toBe(true)
+            expect(STORE.actor_spots):toEqual({ ["さくら"] = 0, ["うにゅう"] = 1 })
+            expect(STORE.play.checkpoint):toBe(cp)
+            expect(SAVE["pev_設定の値"]):toBe("設定で変えた")
+            SAVE["pev_設定の値"] = nil
+
+            local after = request("OnPlayNext", { [0] = wait_id(res) })
+            expect(has(after, "三行目。")):toBe(true)
+        end)
+    end)
+
+    test("頭出しの印の在る act の ＞演劇再開 は、走り方の確かめより前に何もせず戻る", function()
+        with_env(function()
+            local tokens
+            scene("OnPevTalk", nil, function(act)
+                say(act, "さくら", "前。")
+                local n = #act.token
+                act._play_seek = { cp = { line = 2 } }
+                stage_resume(act)
+                act._play_seek = nil
+                tokens = #act.token - n
+                say(act, "さくら", "後。")
+            end)
+            local res = request("OnPevTalk")
+            expect(tokens):toBe(0)
+            expect(has(res, "使い方の誤り")):toBe(false)
+            expect(has(res, "後。")):toBe(true)
+            expect(STORE.play.mode):toBe("トーク")
+        end)
+    end)
+
     test("設定でない時の ＞演劇再開 は使い方の誤りを今の出口で出し、続きは走る", function()
         with_env(function()
             scene("OnPevTalk", nil, function(act)
