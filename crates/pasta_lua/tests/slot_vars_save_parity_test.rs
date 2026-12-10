@@ -86,3 +86,36 @@ fn slot_vars_writable_matches_persistence_roundtrip() {
     let mismatched: String = lua.load(CHECK).eval().unwrap();
     assert_eq!(mismatched, "", "写しと保存ファイルで残る値が違うサンプル");
 }
+
+#[test]
+fn slot_vars_writable_keeps_loaded_empty_array() {
+    let lua = common::e2e_helpers::create_runtime_with_finalize().unwrap();
+    let dir = TempDir::new().unwrap();
+    std::fs::write(dir.path().join("save.toml"), "e = []\n").unwrap();
+    let config = PersistenceConfig {
+        obfuscate: false,
+        file_path: "save.toml".to_string(),
+        debug_mode: false,
+    };
+    let module = persistence::register(&lua, &config, dir.path()).unwrap();
+    let loaded: mlua::Table = lua
+        .globals()
+        .get::<mlua::Table>("package")
+        .unwrap()
+        .get("loaded")
+        .unwrap();
+    loaded.set("@pasta_persistence", module).unwrap();
+
+    lua.load(
+        r#"
+        local SLOT_VARS = require("pasta.slot_vars")
+        local persistence = require("@pasta_persistence")
+        local copy = SLOT_VARS.writable({ e = persistence.load().e }, "var", 0)
+        assert(persistence.save({ e = copy.e }))
+        "#,
+    )
+    .exec()
+    .unwrap();
+    let text = std::fs::read_to_string(dir.path().join("save.toml")).unwrap();
+    assert!(text.contains("e = []"), "空の配列が配列のまま残らない: {text}");
+}

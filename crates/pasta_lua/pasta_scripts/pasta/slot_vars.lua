@@ -52,6 +52,12 @@ local function convert_table(t, depth, ancestors, path, dropped)
     end
     if strings > 0 and ints > 0 then return nil, "table mixes array items and named keys" end
     local out = {}
+    if strings == 0 and ints == 0 then
+        -- 空の表の [] と {} は、Lua から見えない配列の印だけが分ける
+        local ok, persistence = pcall(require, "@pasta_persistence")
+        if ok and type(persistence) == "table" and persistence.empty_like then return persistence.empty_like(t) end
+        return out
+    end
     if strings > 0 then
         for k, v in next, t do
             local key_path = path .. "." .. k
