@@ -49,7 +49,7 @@
 - **In scope**:
   - 上の指摘 1〜21 の修正と、その振る舞いを固めるテスト（`crates/pasta_lua/tests/lua_specs/**`、`crates/pasta_lua/tests/shiori/**` のうち、この領域を確かめるもの）。
   - 挙動を変える直しに合わせたマニュアルの直し（`book/src/internals/shiori.md` の時計とトークの節、`book/src/lua/shiori-events.md` の設定の表と RES の表、`book/src/reference/pasta-toml.md` の `hour_margin` の行、`book/src/internals/execution-model.md`、`book/src/internals/internal-modules.md`）と、`gen-skill-refs` が作る references。
-  - `.kiro/specs/novel-checkpoint-rollback/brief.md`・`.kiro/specs/shiori4-v4-lua-api/brief.md` の `STORE.co_callback` の言及の直し（実装のとき）。
+  - `.kiro/specs/completed/novel-checkpoint-rollback/brief.md`・`.kiro/specs/shiori4-v4-lua-api/brief.md` の `STORE.co_callback` の言及の直し（実装のとき）。
 - **Out of scope**:
   - 空の `pasta.areka`（`pasta/areka/init.lua`）。0.6.0 の `novel-areka-contract` の置き場として残す（2026-10-19 開発者の決定）。
   - Rust 側（`crates/pasta_lua/src/**`。`ponytail-lua-loader`・`ponytail-lua-transpiler`・`ponytail-lua-debug` が持つ）。`apply_shiori_defaults` が型を見ないことも、Rust 側は変えない（Lua 側で既定に戻す）。

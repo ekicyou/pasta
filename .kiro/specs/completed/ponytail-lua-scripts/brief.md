@@ -75,7 +75,7 @@
 - **In**: 上の 1〜9 と、ギャップ分析で増えた同じ領域の指摘。あわせて、次も直す。
   - テスト：`tests/lua_specs/*`、`tests/shiori/virtual_event_config_resolution_test.rs`
   - マニュアル：`book/src/internals/shiori.md`（L383・時計の節）、`book/src/lua/shiori-events.md`（設定の表・RES の表）、`book/src/internals/execution-model.md`、`book/src/internals/internal-modules.md`
-  - `.kiro/specs/novel-checkpoint-rollback/brief.md` L24（`co_callback` の言及）
+  - `.kiro/specs/completed/novel-checkpoint-rollback/brief.md` L24（`co_callback` の言及）
 - **Out**: 空の `pasta.areka`（`pasta/areka/init.lua`）は残す（2026-10-19 開発者の決定）。0.5.0 の `novel-areka-contract` の置き場のため。
 
 ## Boundary Candidates
