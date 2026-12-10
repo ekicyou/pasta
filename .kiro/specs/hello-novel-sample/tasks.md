@@ -255,7 +255,7 @@
   - _Dispatch: mechanical — 今の tutorial-check の段に並べて足す_
   - _Requirements: 21.3, 21.4_
 
-- [ ] 4.7 (P) 検査の章の組み込みの名前の一覧に、スロットの 8 個を足す
+- [x] 4.7 (P) 検査の章の組み込みの名前の一覧に、スロットの 8 個を足す
   - `book/src/debug/validate.md` の組み込みの飛び先の一覧に、`スロット保存`・`slot_save`・`スロット読込`・`slot_load`・`スロット消去`・`slot_clear`・`スロット情報`・`slot_info` を足す
   - `grammar/call-jump.md` は直さない（クリック待ちモードの最初の値 `クリック` は正しい）
   - 完了の状態: 一覧に 8 個があり、マニュアルの検査一式が通る。`grammar/call-jump.md` に差分が無い
