@@ -147,7 +147,7 @@ fn field_step(table: &Table, key: Value) -> Value {
     let get = |k: Value| table.raw_get::<Value>(k).unwrap_or(Value::Nil);
     match key {
         Value::Integer(_) | Value::Number(_) => match get(key.clone()) {
-            Value::Nil => get_text(table, &key.to_string().unwrap_or_default()),
+            Value::Nil => get_text(table, &number_text(&key)),
             found => found,
         },
         Value::String(s) => match s.to_str() {
@@ -155,6 +155,43 @@ fn field_step(table: &Table, key: Value) -> Value {
             Err(_) => get(Value::String(s)),
         },
         _ => Value::Nil,
+    }
+}
+
+/// 数を Lua の `tostring`（`%.14g`）と同じ字にする。mlua の `to_string` は小数を Rust の書き方にする
+fn number_text(key: &Value) -> String {
+    let n = match key {
+        Value::Integer(i) => return i.to_string(),
+        Value::Number(n) => *n,
+        _ => return String::new(),
+    };
+    if !n.is_finite() {
+        return if n.is_nan() {
+            "nan".into()
+        } else if n > 0.0 {
+            "inf".into()
+        } else {
+            "-inf".into()
+        };
+    }
+    if n == 0.0 {
+        return if n.is_sign_negative() { "-0" } else { "0" }.into();
+    }
+    let sci = format!("{n:.13e}");
+    let (mantissa, exp) = sci.split_once('e').unwrap_or((&sci, "0"));
+    let exp: i32 = exp.parse().unwrap_or(0);
+    let trim = |s: &str| -> String {
+        if s.contains('.') {
+            s.trim_end_matches('0').trim_end_matches('.').to_string()
+        } else {
+            s.to_string()
+        }
+    };
+    if !(-4..14).contains(&exp) {
+        let sign = if exp < 0 { '-' } else { '+' };
+        format!("{}e{sign}{:02}", trim(mantissa), exp.abs())
+    } else {
+        trim(&format!("{n:.*}", (13 - exp) as usize))
     }
 }
 
