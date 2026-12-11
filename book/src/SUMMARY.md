@@ -29,7 +29,14 @@
 
 - [ノベルゲームの作り方](novel/index.md)
   - [見本を置いて動かす](novel/sample.md)
+  - [演劇の走り方](novel/stage-lines.md)
+  - [柱](novel/pillars.md)
+  - [ト書き](novel/stage-directions.md)
+  - [台詞](novel/dialogue.md)
+  - [分岐](novel/branching.md)
+  - [待つ場面](novel/waiting-scene.md)
   - [システム画面を写して使う](novel/system-screens.md)
+  - [戻る物と戻らない物](novel/restore.md)
   - [配布する](novel/distribution.md)
   - [画面を組む人へ](novel/screen-builder.md)
 
