@@ -428,6 +428,7 @@ Wave 4（見込み）リリース（0.7.0 の spec は 0 本）
 スキル `/release` が段 3 の手順 0 で読む（`.claude/skills/release/procedure.md`）。「次の版の更新のときに」と申し送る事は、ここへ 1 項目で足す。項目の頭に、書いたときの最新の版を「`v{その版}` の後」の形で書く（その版より後のリリースが済んだら、済んだものとして読み飛ばされる。消すのは、次に roadmap を触る PR）。版の更新の 7 ファイルの外を触る仕事は、ここへ書かずに、リリースの前に別の PR で片づける（残っていると `/release` は段 3 で止まる）。
 
 - `v0.6.6` の後: `choice-condition-timeout`（PR #320）は互換の無い変更。見どころの「動きが変わる点」に、`！select` の時間が秒からミリ秒に変わったことを前後の例で載せる（`！select（１０）` → `！select（１００００）`、`act:choice_timeout(10)` → `act:choice_timeout(10000)`）。見どころの候補は、選択肢の行の条件（`＠？手を振る「手を振ってみる」　＆＄＊数≧３`）と時間切れの飛び先（`！select（１００００、時間切れ）`）。
+- `v0.6.6` の後: `hello-novel-sample` で変わった点を見どころの「動きが変わる点」に載せる。選択肢の表示の字の中の `＠`・`＄` は参照になる（字として出すなら `＠＠`・`＄＄`）。ローカル変数と引数が、選択肢をまたいで枝と時間切れの飛び先へ引き継がれる。組み込みの命令は呼び出し元の引数を受け取らない（生成キャッシュは 1 回作り直される）。`＄＊既読スキップモード` は読み込みで `切` になり、クリック待ちモード・クリック待ち時間・音量は値が無ければ既定値を持つ。既読スキップは選択肢で切れない。見どころの候補は、見本ゴースト `hello-novel` とマニュアルのノベルの部。
 
 ## Specs (dependency order)
 
@@ -438,7 +439,7 @@ Wave 4（見込み）リリース（0.7.0 の spec は 0 本）
 - [ ] novel-areka-output -- areka にしか無い出力（舞台・並び・転換・ウインドウモードの位置と重ね順・スポットの座標・続きの在る 1 本 `next`・高速再生の入切 `fastmode`・並走で返す早送り `fastforward`）。フェーズ 3（areka の実装を待つ）。版は未定（2026-11-20 の棚卸で `cue-command-runtime`・`novel-talk-flow` から分けた）。Dependencies: novel-talk-flow, sakura-build-in-rust（`scene-stage-attributes`・`novel-areka-contract` は入った）
 - [ ] novel-checkpoint-rollback -- 演劇の 1 本ごとに、再生位置・変数・アクター状態を控え（さくらスクリプトは控えない）、ロードのときに一番新しい控えから再開する。「スロット」で始まるグローバル変数を写し取る・戻す口も持つ（2026-11-19 に `novel-variable-scope` を閉じた）。フェーズ 1。2026-11-20 の棚卸で、バックログの行へ戻る分を `novel-backlog-rollback` へ分けた。2026-12-08 の棚卸で、`novel-save-slots`（スロットを選ぶセーブとロード。控えをスロットへ読み書きし、スロットの中身（日時・章の名前）を場面から読む）を件 2 としてまとめた。Dependencies: novel-talk-flow
 - [ ] novel-backlog-rollback -- さくらスクリプトに目印を埋め、控えの輪を持ち、ベースウェアが知らせた目印の時点へ戻す（後の控えを捨てる・バックログを消す合図・戻れない行）。フェーズ 2（SSP の対応待ち）。版は未定（2026-11-20 の棚卸で `novel-checkpoint-rollback` から分けた）。Dependencies: novel-checkpoint-rollback, novel-areka-contract, sakura-build-in-rust
-- [ ] hello-novel-sample -- 見本のノベル。物語と、タイトル・セーブ・ロード・設定の場面一式とシェル。背景と舞台を使わない SSP の物語にする（2026-11-19 の決定）ので、SSP の実機で確かめる。2026-12-08 の棚卸で、`manual-novel-guide`（マニュアルに、見本のノベルを題材にノベルゲームの作り方の部を足す）を件 2 としてまとめた。Dependencies: novel-talk-flow, novel-checkpoint-rollback（先の 4 本と `novel-areka-contract` は入った）
+- [x] hello-novel-sample -- 見本のノベル。物語と、タイトル・セーブ・ロード・設定の場面一式とシェル。背景と舞台を使わない SSP の物語にする（2026-11-19 の決定）ので、SSP の実機で確かめる。2026-12-08 の棚卸で、`manual-novel-guide`（マニュアルに、見本のノベルを題材にノベルゲームの作り方の部を足す）を件 2 としてまとめた。Dependencies: novel-talk-flow, novel-checkpoint-rollback（先の 4 本と `novel-areka-contract` は入った）。2026-12-11 に完了。見本で見つかった pasta の穴（選択肢の表示の字・枝への引き継ぎ・組み込みの命令の引数・既読スキップ・待つ場面・ゴースト終了・読み込みの既定値）はこの spec で直し、残りを `novel-state-reads`・`save-variable-defaults` に起票した
 
 - [ ] appearance-in-rust -- 見た目の記録と復旧（`appearance.lua`）・装い（`actor_style.lua`）・タグの値の書き方とタグの読み取り（`tag.lua`・`tag_at`）を Rust へ移す。Lua は同じ名前の薄い殻として残し、出力は 1 バイトも変えない。組み立て 1 回の計測を最初に作る（2026-12-11 の discovery で起票）。版は未定。Dependencies: none
 - [ ] sakura-build-in-rust -- さくらスクリプトの組み立て本体（`sakura_builder.lua` の `BUILDER.build`・`act.lua` の `group_by_actor`・`merge_consecutive_talks`）を Rust へ移し、Lua からは 1 回呼ぶだけにする。列の計算と表示の判定を Rust の 1 か所にする。cue の描画関数は Lua のまま呼び返す（2026-12-11 の discovery で起票）。版は未定。Dependencies: appearance-in-rust
