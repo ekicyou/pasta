@@ -738,7 +738,7 @@ describe("待っている 1 本の出し直し", function()
         end)
     end)
 
-    test("演劇のクリック待ちの出し直しは未読扱いで、確定で既読スキップモードを切にする", function()
+    test("演劇のクリック待ちの出し直しは既読の 1 本で、既読スキップモードを切にしない", function()
         with_env(function()
             local SAVE = require("pasta.save")
             local saved = SAVE["既読スキップモード"]
@@ -747,7 +747,7 @@ describe("待っている 1 本の出し直し", function()
                 request("OnPevStart")
                 SAVE["既読スキップモード"] = "入"
                 expect(wait_id(second("")) ~= nil):toBe(true)
-                expect(SAVE["既読スキップモード"]):toBe("切")
+                expect(SAVE["既読スキップモード"]):toBe("入")
             end)
             SAVE["既読スキップモード"] = saved
             if not ok then error(err, 0) end
@@ -926,6 +926,42 @@ describe("設定の走り方・演劇中断・演劇再開", function()
 
             local after = request("OnPlayNext", { [0] = new_id })
             expect(has(after, "二行目。")):toBe(true)
+        end)
+    end)
+
+    test("設定で既読スキップモードを入にして ＞演劇再開 すると、出し直しの 1 本で切れず、次の既読の 1 本を飛ばす", function()
+        with_env(function()
+            local read, mode = SAVE.pasta_read, SAVE["既読スキップモード"]
+            local ok, err = pcall(function()
+                SAVE.pasta_read = { OnPevStart = { ["2"] = true } }
+                scene("OnPevStart", "演劇", function(act)
+                    say(act, "さくら", "一行目。")
+                    say(act, "さくら", "二行目。")
+                    say(act, "さくら", "三行目。")
+                end)
+                scene("OnPevSet", "設定", function(act)
+                    act:call_restore(nil, "既読スキップモード", nil, "入")
+                    say(act, "さくら", "飛ばすね。")
+                    stage_resume(act)
+                end)
+                request("OnPevStart")
+                local again = request("OnPlayNext", { [0] = wait_id(request("OnPevSet")) })
+                expect(has(again, "一行目。")):toBe(true)
+                expect(has(again, "\\x")):toBe(true)
+                expect(SAVE["既読スキップモード"]):toBe("入")
+
+                local skipped = request("OnPlayNext", { [0] = wait_id(again) })
+                expect(has(skipped, "\\_q")):toBe(true)
+                expect(has(skipped, "二行目。")):toBe(true)
+                expect(has(skipped, "\\x")):toBe(false)
+
+                local unread = request("OnPlayNext", { [0] = wait_id(skipped) })
+                expect(has(unread, "三行目。")):toBe(true)
+                expect(has(unread, "\\x")):toBe(true)
+                expect(SAVE["既読スキップモード"]):toBe("切")
+            end)
+            SAVE.pasta_read, SAVE["既読スキップモード"] = read, mode
+            if not ok then error(err, 0) end
         end)
     end)
 

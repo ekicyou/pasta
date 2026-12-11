@@ -137,6 +137,8 @@ function FRAME.open(act, config, tokens)
     frame.id = play().next_id()
     if frame.form == "again" then
         frame.next_ms = unit.next_ms
+        -- 待っていた演劇の 1 本は、確定した時に既読になっている
+        if frame.mode == STAGE then frame.read = true end
     elseif unit.form == "read_skip" and frame.mode == STAGE then
         frame.form = "read_skip"
         config.no_wait = true
