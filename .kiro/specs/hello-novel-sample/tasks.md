@@ -357,7 +357,7 @@
   - _Requirements: 23.1, 23.2, 23.3_
 
 - [ ] 5. 仕上げ: 実機の通し・配布・穴の起票
-- [ ] 5.1 SSP で見本を通しで遊び、結果を記録する
+- [x] 5.1 SSP で見本を通しで遊び、結果を記録する
   - 見本をタイトル画面から 2 つの結末まで通しで遊ぶ。進める（吹き出しのクリック・拾わないシェルのクリック・Enter とスペース）・ボタンとキー・保存と読込・自動保存・つづきから・クリック待ちモードのオート・既読スキップモード・曲と効果音・透明度を見る
   - `novel-talk-flow` の 4 つ（`\x` で待つ間の `OnSecondChange` の Status に talking が入る・演劇の間のスリープ明け・設定の 1 本の `\__v[disable]` の区間がバックログに残らず閉じる・`OnKeyPress` の Enter とスペースで進む）を見る
   - 右クリックのメニューがいつものまま出ること、ゴーストの切り替えで挨拶が出て切り替わること、ボタンが演劇の間ずっと出ていることを見る
@@ -368,7 +368,7 @@
   - _Dispatch: standard — 実機の通しの結果を見本と送り先に振り分ける_
   - _Requirements: 11.1, 11.4, 12.6, 14.3, 17.1, 17.2, 17.3, 17.4, 17.5_
 
-- [ ] 5.2 `pasta_check release` で配布物を作り、SSP へ落として確かめる
+- [x] 5.2 `pasta_check release` で配布物を作り、SSP へ落として確かめる
   - 2.4 で用意した `pasta.dll` と `THIRD_PARTY_LICENSES.txt` を、上書きのフォルダ `release/hello-novel-overlay/ghost/master/` に写す（ルートの `/release/` は `.gitignore` 済み）
   - リポジトリのルートで `pasta_check release --target crates/pasta_sample_ghost/ghosts/hello-novel --release release/hello-novel --nar release/hello-novel.nar --copy release/hello-novel-overlay` を走らせ、`type,ghost` の `release/hello-novel.nar` を作る（`--copy` は配布フォルダのルートに重ねるフォルダ。旗は `.claude/skills/pasta-check/SKILL.md` の `release` の節のとおり）
   - `.nar` を SSP へ落として入れ、起動してタイトル画面が出ることを見る
