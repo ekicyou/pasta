@@ -8,7 +8,7 @@
 - 4.8 で references を生成した後は、部の章を変える変更はどれも、同じ変更で `node book/tools/gen-skill-refs.mjs` を走らせて references を作り直す（`.claude/skills/pasta-ghost-authoring/` を書き換えるので、4.8 と同じく開発者の許可を取る）。辞書を直して作例を直した時も同じ。
 - steering の `roadmap.md`・`structure.md` の直しは、完了の時（`kiro-complete`）に行う。この計画に入れない。
 
-- [ ] 1. 土台: 見本のゴーストの骨組みと素材
+- [x] 1. 土台: 見本のゴーストの骨組みと素材
 - [x] 1.1 hello-novel のゴーストの定義と設定を置き、クレートの説明に 2 つ目の見本を足す
   - `ghosts/hello-novel/` に `install.txt`（hello-pasta と同じ形の 5 行: `charset,UTF-8`・`type,ghost`・`name,hello-novel`・`directory,hello-novel`・`accept,`。1 行目の `charset,UTF-8` は `pasta_check release` の段 5 が求める）と `ghost/master/descript.txt`（`charset,UTF-8`・`type,ghost`・`name,hello-novel`・`sakura.name,女の子`・`kero.name,男の子`・`char2.name,メニュー`・`craftman` の 3 行・`shiori,pasta.dll`）を置く。`homeurl`・`craftmanurl` は書かない
   - `pasta.toml` は hello-pasta の `[loader]`・`[logging]`・`[talk]`・`[persistence]`・`[debug]` を写し、`[scene] match = "exact"` とアクター 3 人のスポット（女の子 0・男の子 1・メニュー 2）を書く。`[ghost]` と `scripts/` は作らない
@@ -45,7 +45,7 @@
   - _Dispatch: mechanical — 開発者が選んだ音を形を揃えて置き、記録する_
   - _Requirements: 4.1, 4.2, 15.2, 15.3, 15.4, 15.5_
 
-- [ ] 2. 見本の辞書
+- [x] 2. 見本の辞書
 - [x] 2.1 (P) アクター辞書に表情とパラレルの印の単語を書く
   - 女の子（サーフェス 0〜8）・男の子（10〜18）の表情の単語を、hello-pasta の `03-face.pasta` と同じ名前と番号で書く
   - パラレルの印の単語を 1 つ持つ（例 `＠びくっ：\![parallel,1]\s[3]\_w[300]`）。メニューのアクターの単語は置かない
@@ -121,7 +121,7 @@
   - _Dispatch: judgment — 完了済みの走り方のエンジンを、取り決めを崩さずに直す_
   - _Requirements: 12.6, 17.3_
 
-- [ ] 3. 見本のテスト
+- [x] 3. 見本のテスト
 - [x] 3.1 見本のテストの手助けを作る
   - `tests/novel_common/mod.rs` に、設計の手助けの契約の関数（写し・読み込み・要求・200 の値・204 の判定・続きの ID・選択肢・選ぶ・走り方と取っておいた演劇・見張り・辞書の走査）を置く。頭に `#![allow(dead_code)]` を付け、`PASTA_DEBUG` を外す `#[ctor]` を自分で持つ
   - 写しは `profile/` と `pasta.dll` を除く。`watchdog` は筋書きを別のスレッドで走らせ、秒を超えたら筋書きの名前を付けて panic する（runtime と一時フォルダは筋書きの中で作る）
@@ -255,7 +255,7 @@
   - _Dispatch: standard — 写して使う部品の章と案内の章を書き起こす_
   - _Requirements: 19.4, 19.6, 20.1, 20.2, 20.3, 20.7, 21.1, 22.1, 22.2, 22.3, 22.4_
 
-- [ ] 4.6 CI に照合の段を足す
+- [x] 4.6 CI に照合の段を足す
   - `build.yml` の `manual-light` に、`tutorial-check` の段に並べて `node book/tools/novel-check.mjs` の段を足す（paths を絞らないので、見本の辞書だけの変更でも走る）
   - `manual.yml` の paths（push と pull_request の両方）に `crates/pasta_sample_ghost/ghosts/hello-novel/ghost/master/dic/**` を足し、`tutorial-check` の後に照合の段を足し、頭の注記を合わせる。自己テストは今の段が拾う
   - 完了の状態: 差分が 2 つの段と paths の 2 行と注記だけで、足した段のコマンドを手元で走らせると通る
