@@ -457,7 +457,8 @@ VM の構築      register_persistence_module → persistence::register
                  保存先・obfuscate・debug_mode を PersistenceState にまとめて
                  load / save のクロージャに持たせ、@pasta_persistence として登録する
 初回の require  pasta.save → @pasta_persistence.load()（load_impl → load_from_file）
-                 → 既読スキップモードを消し、クリック待ちモードが無ければ "クリック" を入れる
+                 → 既読スキップモードを "切" にし、クリック待ちモード・クリック待ち時間・
+                 pasta_volume_music / effect / voice が無ければ既定の値（"クリック"・3000・100）を入れる
                  → 返った表が package.loaded["pasta.save"] に入り、以後は同じ表を返す
 実行中          ACT.new が act.save に同じ表を入れる。生成コードの save.名前 = 式 や
                  act:init_scene の戻り値で読み書きする

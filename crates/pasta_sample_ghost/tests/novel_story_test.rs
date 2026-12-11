@@ -284,10 +284,10 @@ fn next_lap_to_corridor(rt: &PastaLuaRuntime) -> String {
     find_key(rt)
 }
 
-/// メニューの読み方画面で既読スキップモードを入にし、演劇再開の出し直しの 1 本（押さずに進む形）を返す
+/// メニューの設定画面で既読スキップモードを入にし、演劇再開の出し直しの 1 本（押さずに進む形）を返す
 fn skip_read_from_menu(rt: &PastaLuaRuntime) -> String {
-    let ways = pick(rt, &open_menu(rt), "読み方");
-    let notice = pick(rt, &ways, "読んだ所を飛ばす");
+    let ways = pick(rt, &open_menu(rt), "設定");
+    let notice = pick(rt, &ways, "既読スキップを入にする");
     let resumed = next_line(rt, &notice);
     assert!(
         !resumed.contains("\\x") && resumed.contains("\\__v\\![raise,OnPlayNext,"),
@@ -370,9 +370,9 @@ fn read_skip_from_menu_survives_press_on_notice_line() {
         let mut title = open_menu(&rt);
         for by_key in [false, true] {
             pick(&rt, &title, "はじめから");
-            let ways = pick(&rt, &open_menu(&rt), "読み方");
-            let notice = pick(&rt, &ways, "読んだ所を飛ばす");
-            assert!(notice.contains("読んだ所は飛ばすね"), "{notice}");
+            let ways = pick(&rt, &open_menu(&rt), "設定");
+            let notice = pick(&rt, &ways, "既読スキップを入にする");
+            assert!(notice.contains("既読スキップを入にしたよ"), "{notice}");
             let mut cur = if by_key {
                 value(&rt, "OnKeyPress", &["Return", "13"])
             } else {
@@ -491,8 +491,8 @@ fn auto_from_menu_resumes_with_timed_wait() {
         let rt = load(dir.path());
         let first = start(&rt);
         assert!(!first.contains("timerraise"), "{first}");
-        let ways = pick(&rt, &open_menu(&rt), "読み方");
-        let notice = pick(&rt, &ways, "押さなくても進むようにする");
+        let ways = pick(&rt, &open_menu(&rt), "設定");
+        let notice = pick(&rt, &ways, "オートにする");
         let resumed = next_line(&rt, &notice);
         assert!(
             resumed.contains("\\__v\\![timerraise,3000,1,OnPlayNext,"),

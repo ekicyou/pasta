@@ -1735,7 +1735,7 @@ describe("クリック待ちモードと既読スキップモードの呼び出�
         end)
     end)
 
-    test("再起動（save の読み込み）で既読スキップモードは消え、クリック待ちモードと時間は残る", function()
+    test("再起動（save の読み込み）で既読スキップモードは切に戻り、クリック待ちモードと時間は残る", function()
         local persistence = package.loaded["@pasta_persistence"]
         local loaded_save = package.loaded["pasta.save"]
         package.loaded["@pasta_persistence"] = {
@@ -1746,7 +1746,7 @@ describe("クリック待ちモードと既読スキップモードの呼び出�
         package.loaded["pasta.save"] = nil
         local ok, err = pcall(function()
             local reloaded = require("pasta.save")
-            expect(reloaded["既読スキップモード"]):toBeNil()
+            expect(reloaded["既読スキップモード"]):toBe("切")
             expect(reloaded["クリック待ちモード"]):toBe("オート")
             expect(reloaded["クリック待ち時間"]):toBe(2500)
         end)
@@ -1755,7 +1755,7 @@ describe("クリック待ちモードと既読スキップモードの呼び出�
         if not ok then error(err, 0) end
     end)
 
-    test("保存に無ければ、読み込みでクリック待ちモードはクリックになる", function()
+    test("保存に無ければ、読み込みで作者の読む予約の値は既定の値になる", function()
         local persistence = package.loaded["@pasta_persistence"]
         local loaded_save = package.loaded["pasta.save"]
         package.loaded["@pasta_persistence"] = { load = function() return {} end }
@@ -1763,8 +1763,11 @@ describe("クリック待ちモードと既読スキップモードの呼び出�
         local ok, err = pcall(function()
             local reloaded = require("pasta.save")
             expect(reloaded["クリック待ちモード"]):toBe("クリック")
-            expect(reloaded["クリック待ち時間"]):toBeNil()
-            expect(reloaded["既読スキップモード"]):toBeNil()
+            expect(reloaded["クリック待ち時間"]):toBe(3000)
+            expect(reloaded["既読スキップモード"]):toBe("切")
+            expect(reloaded.pasta_volume_music):toBe(100)
+            expect(reloaded.pasta_volume_effect):toBe(100)
+            expect(reloaded.pasta_volume_voice):toBe(100)
         end)
         package.loaded["@pasta_persistence"] = persistence
         package.loaded["pasta.save"] = loaded_save

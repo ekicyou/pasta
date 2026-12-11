@@ -435,13 +435,10 @@ end
 
 ## SAVE モジュールの内部
 
-`pasta.save` は、`@pasta_persistence` の `load()` の結果をそのまま返すモジュールである。実装は次のとおりである。
+`pasta.save` は、`@pasta_persistence` の `load()` の結果を返すモジュールである。返す前に、作者が `＄＊名前` で読む予約の値に必ず値を入れる。
 
-```lua
-local persistence = require("@pasta_persistence")
-local save = persistence.load()
-return save
-```
+- `既読スキップモード` は、読み込みのたびに `切` にする。
+- `クリック待ちモード`・`クリック待ち時間`・`pasta_volume_music`・`pasta_volume_effect`・`pasta_volume_voice` は、値が無いときだけ `クリック`・`3000`・`100` を入れる。
 
 - `load()` が呼ばれるのは、`pasta.save` が最初に `require` されたときの 1 回だけである。
 - `ACT.new` が ACT ごとに `require("pasta.save")` を `act.save` に入れるため、全 ACT と `init_scene` の戻り値 `save` は同じ表を指す。

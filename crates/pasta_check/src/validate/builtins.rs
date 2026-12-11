@@ -97,3 +97,13 @@ pub(crate) fn global_prefix_of(name: &str) -> Option<&'static str> {
         .filter(|b| name.starts_with(b))
         .max_by_key(|b| b.len())
 }
+
+/// 読み込みで pasta.dll が必ず値を入れる保存変数（`pasta/save.lua`）。条件に直に書いても未代入の注意を出さない
+pub const ENGINE_SAVE_VARS: [&str; 6] = [
+    "既読スキップモード",
+    "クリック待ちモード",
+    "クリック待ち時間",
+    "pasta_volume_music",
+    "pasta_volume_effect",
+    "pasta_volume_voice",
+];

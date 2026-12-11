@@ -8,8 +8,8 @@ use std::fs;
 use std::path::Path;
 
 use pasta_check::validate::{
-    ACT_METHODS, FileText, FindingKind, GLOBAL_NAMES, GhostInput, Report, SHIORI_ACT_METHODS,
-    Severity, TomlSource, module_name_of, pasta_dll_folders, pasta_dll_paths,
+    ACT_METHODS, ENGINE_SAVE_VARS, FileText, FindingKind, GLOBAL_NAMES, GhostInput, Report,
+    SHIORI_ACT_METHODS, Severity, TomlSource, module_name_of, pasta_dll_folders, pasta_dll_paths,
     select_dictionary_files, validate_ghost,
 };
 use pasta_lua::loader::{CacheManager, LoaderError, PastaLoader, discover_files};
@@ -1091,6 +1091,23 @@ fn builtin_names_match_runtime() {
         sorted(&SHIORI_ACT_METHODS),
         "SHIORI_ACT_IMPL"
     );
+}
+
+#[test]
+fn engine_save_vars_have_values_after_load() {
+    let temp = ghost(&[
+        ("pasta.toml", TOML.as_bytes()),
+        ("dic/a.pasta", TALK.as_bytes()),
+    ]);
+    let runtime = PastaLoader::load(temp.path()).unwrap();
+    for name in ENGINE_SAVE_VARS {
+        let has: bool = runtime
+            .lua()
+            .load(format!("return require('pasta.save')['{name}'] ~= nil"))
+            .eval()
+            .unwrap();
+        assert!(has, "読み込みの後に ＄＊{name} の値が無い");
+    }
 }
 
 // ---- (f) 静的な Call の検索 ----

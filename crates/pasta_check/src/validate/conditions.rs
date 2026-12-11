@@ -9,6 +9,7 @@ use pasta_core::registry::{SceneAttr, has_conditions, scene_priority, split_cond
 use pasta_dsl::PastaFile;
 use pasta_dsl::parser::{Attr, AttrBody, FileItem, LocalSceneItem, Span, VarScope, merge_attrs};
 
+use super::builtins::ENGINE_SAVE_VARS;
 use super::scenes::{SceneModel, scene_attrs_of};
 use super::{Finding, FindingKind, msg};
 
@@ -18,7 +19,7 @@ pub(crate) fn check(model: &SceneModel, parsed: &[(String, PastaFile)]) -> Vec<F
     findings
 }
 
-/// 条件・フラグの頭とキーの変数の `＄＊名前` のうち、辞書のどこでも `＄＊名前＝…` していないもの
+/// 条件・フラグの頭とキーの変数の `＄＊名前` のうち、辞書のどこでも `＄＊名前＝…` しておらず、pasta.dll も値を入れないもの
 fn unassigned(parsed: &[(String, PastaFile)]) -> Vec<Finding> {
     let mut assigned = BTreeSet::new();
     // 属性は書いた所ごとに 1 回（ファイル属性は受け継いだシーンの数でなく、その行に 1 回）
@@ -59,7 +60,7 @@ fn unassigned(parsed: &[(String, PastaFile)]) -> Vec<Finding> {
                 .filter_map(|var| var.strip_prefix("＄＊"))
                 .map(move |name| (path, a, name))
         })
-        .filter(|(_, _, name)| !assigned.contains(name))
+        .filter(|(_, _, name)| !assigned.contains(name) && !ENGINE_SAVE_VARS.contains(name))
         .map(|(path, a, name)| {
             finding(
                 FindingKind::CondVarUnassigned,

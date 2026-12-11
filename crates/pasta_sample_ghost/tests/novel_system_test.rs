@@ -1,4 +1,4 @@
-//! hello-novel のシステム画面のテスト（総当たり・入口・演劇再開・読み方）
+//! hello-novel のシステム画面のテスト（総当たり・入口・演劇再開・設定）
 
 mod novel_common;
 
@@ -32,7 +32,7 @@ fn screen_of(script: &str) -> Option<Screen> {
         ("ようこそ", Screen::Title),
         ("どこに保存する？", Screen::Save),
         ("どこから読む？", Screen::Load),
-        ("今は「", Screen::Mode),
+        ("クリック待ちは「", Screen::Mode),
         ("どうする？", Screen::Menu),
     ]
     .into_iter()
@@ -133,11 +133,11 @@ fn open(rt: &PastaLuaRuntime, screen: Screen, from_title: bool) -> String {
             let label = if screen == Screen::Load {
                 "つづきから"
             } else {
-                "読み方"
+                "設定"
             };
             value_of(&choose(rt, &title, label))
         }
-        (Screen::Mode, false) => value_of(&choose(rt, &menu, "読み方")),
+        (Screen::Mode, false) => value_of(&choose(rt, &menu, "設定")),
         (Screen::Load, false) => value_of(&choose(rt, &menu, "読込")),
     };
     assert!(
@@ -218,7 +218,7 @@ fn every_title_item_reaches_a_screen_stage_talk_or_exit() {
         &[
             ("はじめから", Stage),
             ("つづきから", At(Screen::Load)),
-            ("読み方", At(Screen::Mode)),
+            ("設定", At(Screen::Mode)),
             ("デスクトップで過ごす", Talk),
             ("終わる", Exit),
         ],
@@ -235,7 +235,7 @@ fn every_menu_item_reaches_a_screen_stage_or_exit() {
         &[
             ("保存", At(Screen::Save)),
             ("読込", At(Screen::Load)),
-            ("読み方", At(Screen::Mode)),
+            ("設定", At(Screen::Mode)),
             ("演劇へ戻る", Stage),
             ("タイトルへ", At(Screen::Title)),
             ("終わる", Exit),
@@ -287,11 +287,8 @@ fn auto(rt: &PastaLuaRuntime) {
 fn every_mode_screen_item_reaches_the_stage_or_menu_from_the_menu() {
     use Outcome::*;
     for (setup, switch) in [
-        (
-            nothing as fn(&PastaLuaRuntime),
-            "押さなくても進むようにする",
-        ),
-        (auto, "押して進むようにする"),
+        (nothing as fn(&PastaLuaRuntime), "オートにする"),
+        (auto, "クリックにする"),
     ] {
         walk_all(
             Screen::Mode,
@@ -299,8 +296,8 @@ fn every_mode_screen_item_reaches_the_stage_or_menu_from_the_menu() {
             setup,
             &[
                 (switch, Stage),
-                ("読んだ所を飛ばす", Stage),
-                ("メニューへ戻る", At(Screen::Menu)),
+                ("既読スキップを入にする", Stage),
+                ("やめる", At(Screen::Menu)),
             ],
         );
     }
@@ -310,11 +307,8 @@ fn every_mode_screen_item_reaches_the_stage_or_menu_from_the_menu() {
 fn every_mode_screen_item_returns_to_the_title_from_the_title() {
     use Outcome::*;
     for (setup, switch) in [
-        (
-            nothing as fn(&PastaLuaRuntime),
-            "押さなくても進むようにする",
-        ),
-        (auto, "押して進むようにする"),
+        (nothing as fn(&PastaLuaRuntime), "オートにする"),
+        (auto, "クリックにする"),
     ] {
         walk_all(
             Screen::Mode,
@@ -322,8 +316,8 @@ fn every_mode_screen_item_returns_to_the_title_from_the_title() {
             setup,
             &[
                 (switch, At(Screen::Title)),
-                ("読んだ所を飛ばす", At(Screen::Title)),
-                ("タイトルへ戻る", At(Screen::Title)),
+                ("既読スキップを入にする", At(Screen::Title)),
+                ("やめる", At(Screen::Title)),
             ],
         );
     }
@@ -332,23 +326,23 @@ fn every_mode_screen_item_returns_to_the_title_from_the_title() {
 #[test]
 fn mode_screen_opened_from_the_title_switches_the_modes() {
     watchdog(
-        "タイトルから開いた読み方画面",
+        "タイトルから開いた設定画面",
         WATCH_SECS,
         || {
             for (setup, label, key, want) in [
                 (
                     auto as fn(&PastaLuaRuntime),
-                    "押して進むようにする",
+                    "クリックにする",
                     "クリック待ちモード",
                     "クリック",
                 ),
+                (nothing, "オートにする", "クリック待ちモード", "オート"),
                 (
                     nothing,
-                    "押さなくても進むようにする",
-                    "クリック待ちモード",
-                    "オート",
+                    "既読スキップを入にする",
+                    "既読スキップモード",
+                    "入",
                 ),
-                (nothing, "読んだ所を飛ばす", "既読スキップモード", "入"),
             ] {
                 let dir = novel_master_copy();
                 let rt = load(dir.path());
@@ -448,8 +442,8 @@ fn setting_units_disable_the_log_and_add_no_read_marks() {
         let menu = open_menu(&rt);
         let save = value_of(&choose(&rt, &menu, "保存"));
         let menu = value_of(&choose(&rt, &save, "やめる"));
-        let mode = value_of(&choose(&rt, &menu, "読み方"));
-        let menu = value_of(&choose(&rt, &mode, "メニューへ戻る"));
+        let mode = value_of(&choose(&rt, &menu, "設定"));
+        let menu = value_of(&choose(&rt, &mode, "やめる"));
         for unit in [&menu, &save, &mode] {
             assert!(
                 unit.starts_with("\\__v[disable]"),
@@ -462,54 +456,96 @@ fn setting_units_disable_the_log_and_add_no_read_marks() {
 
 #[test]
 fn mode_screen_shows_only_the_other_click_mode_and_switches_it() {
-    watchdog("読み方画面", WATCH_SECS, || {
+    watchdog(
+        "設定画面のクリック待ちモード",
+        WATCH_SECS,
+        || {
+            let dir = novel_master_copy();
+            let rt = load(dir.path());
+            start_stage(&rt);
+            assert_eq!(save_value(&rt, "クリック待ちモード"), "クリック");
+
+            let mode = value_of(&choose(&rt, &open_menu(&rt), "設定"));
+            assert!(mode.contains("クリック待ちは「クリック」"), "{mode}");
+            assert!(
+                !labels(&mode).iter().any(|l| l == "クリックにする"),
+                "{mode}"
+            );
+            let done = value_of(&choose(&rt, &mode, "オートにする"));
+            assert!(done.contains("オートにしたよ。"), "{done}");
+            assert_eq!(save_value(&rt, "クリック待ちモード"), "オート");
+
+            let id = next_id(&done).unwrap_or_else(|| panic!("{done}"));
+            value(&rt, "OnPlayNext", &[&id]);
+            let mode = value_of(&choose(&rt, &open_menu(&rt), "設定"));
+            assert!(mode.contains("クリック待ちは「オート」"), "{mode}");
+            assert!(!labels(&mode).iter().any(|l| l == "オートにする"), "{mode}");
+            let done = value_of(&choose(&rt, &mode, "クリックにする"));
+            assert!(done.contains("クリックにしたよ。"), "{done}");
+            assert_eq!(save_value(&rt, "クリック待ちモード"), "クリック");
+        },
+    );
+}
+
+/// 設定画面の既読スキップの項目の字
+fn read_skip_items(script: &str) -> Vec<String> {
+    labels(script)
+        .into_iter()
+        .filter(|l| l.starts_with("既読スキップ"))
+        .collect()
+}
+
+#[test]
+fn mode_screen_turns_read_skip_on_and_off_as_a_pair() {
+    watchdog("設定画面の既読スキップ", WATCH_SECS, || {
         let dir = novel_master_copy();
         let rt = load(dir.path());
-        start_stage(&rt);
-        assert_eq!(save_value(&rt, "クリック待ちモード"), "クリック");
-
-        let mode = value_of(&choose(&rt, &open_menu(&rt), "読み方"));
-        assert!(mode.contains("今は「押して進む」"), "{mode}");
-        assert!(
-            !labels(&mode).iter().any(|l| l == "押して進むようにする"),
-            "{mode}"
-        );
-        let done = value_of(&choose(&rt, &mode, "押さなくても進むようにする"));
-        assert!(done.contains("押さなくても進むようにしたよ"), "{done}");
-        assert_eq!(save_value(&rt, "クリック待ちモード"), "オート");
+        let title = value(&rt, "OnBoot", &[]);
+        let mode = value_of(&choose(&rt, &title, "設定"));
+        assert!(mode.contains("既読スキップは「切」だよ。"), "{mode}");
+        assert_eq!(read_skip_items(&mode), ["既読スキップを入にする"], "{mode}");
+        let done = value_of(&choose(&rt, &mode, "既読スキップを入にする"));
+        assert!(done.contains("既読スキップを入にしたよ。"), "{done}");
+        assert_eq!(save_value(&rt, "既読スキップモード"), "入");
 
         let id = next_id(&done).unwrap_or_else(|| panic!("{done}"));
-        value(&rt, "OnPlayNext", &[&id]);
-        let mode = value_of(&choose(&rt, &open_menu(&rt), "読み方"));
-        assert!(mode.contains("今は「押さなくても進む」"), "{mode}");
-        assert!(
-            !labels(&mode)
-                .iter()
-                .any(|l| l == "押さなくても進むようにする"),
-            "{mode}"
+        let title = value(&rt, "OnPlayNext", &[&id]);
+        assert_screen(&title, Screen::Title);
+        let mode = value_of(&choose(&rt, &title, "設定"));
+        assert!(mode.contains("既読スキップは「入」だよ。"), "{mode}");
+        assert_eq!(read_skip_items(&mode), ["既読スキップを切にする"], "{mode}");
+        assert_eq!(
+            walk(&rt, &mode, "既読スキップを切にする"),
+            Outcome::At(Screen::Title)
         );
-        value_of(&choose(&rt, &mode, "押して進むようにする"));
-        assert_eq!(save_value(&rt, "クリック待ちモード"), "クリック");
+        assert_eq!(save_value(&rt, "既読スキップモード"), "切");
     });
 }
 
 #[test]
-fn mode_screen_turns_read_skip_on_once() {
-    watchdog("読んだ所を飛ばす", WATCH_SECS, || {
-        let dir = novel_master_copy();
-        let rt = load(dir.path());
-        start_stage(&rt);
-        assert_ne!(save_value(&rt, "既読スキップモード"), "入");
-        let mode = value_of(&choose(&rt, &open_menu(&rt), "読み方"));
-        let skip: Vec<String> = labels(&mode)
-            .into_iter()
-            .filter(|l| l.contains("飛ばす") || l.contains('入') || l.contains('切'))
-            .collect();
-        assert_eq!(skip, ["読んだ所を飛ばす"], "{mode}");
-        let done = value_of(&choose(&rt, &mode, "読んだ所を飛ばす"));
-        assert!(done.contains("読んだ所は飛ばすね"), "{done}");
-        assert_eq!(save_value(&rt, "既読スキップモード"), "入");
-    });
+fn mode_screen_opened_from_the_menu_turns_read_skip_off_and_resumes() {
+    watchdog(
+        "メニューから既読スキップを切",
+        WATCH_SECS,
+        || {
+            let dir = novel_master_copy();
+            let rt = load(dir.path());
+            start_stage(&rt);
+            let menu = open_menu(&rt);
+            rt.exec(r#"require("pasta.save")["既読スキップモード"] = "入""#)
+                .expect("入にする");
+            let mode = value_of(&choose(&rt, &menu, "設定"));
+            assert!(mode.contains("クリック待ちは「クリック」、"), "{mode}");
+            assert!(mode.contains("既読スキップは「入」だよ。"), "{mode}");
+            let done = value_of(&choose(&rt, &mode, "既読スキップを切にする"));
+            assert!(done.contains("既読スキップを切にしたよ。"), "{done}");
+            assert_eq!(save_value(&rt, "既読スキップモード"), "切");
+            let id = next_id(&done).unwrap_or_else(|| panic!("{done}"));
+            let resumed = value(&rt, "OnPlayNext", &[&id]);
+            assert!(resumed.contains("どうしたの？"), "{resumed}");
+            assert_eq!(play_state(&rt).mode, "演劇");
+        },
+    );
 }
 
 #[test]

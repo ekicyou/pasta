@@ -204,7 +204,7 @@ ghost/master/pasta.toml:6: 誤り: [scene.alias] の別名「会話」が OnBoot
 
 - `cond-var-unassigned` は、選択肢行の条件とフラグにも出る。
 - `cond-var-unassigned` は、`＄＊名前＝…` の行（シーンの中とアクター辞書の中）だけを代入として数える。Lua の中の代入は見えないので、誤りでなく注意にしている。
-- ローカル変数（`＄名前`）と、エンジンが入れる変数（Reference・日時。[エンジンが値を入れる変数](../grammar/variables.md#エンジンが値を入れる変数)）は、`cond-var-unassigned` の対象にしない。
+- ローカル変数（`＄名前`）と、エンジンが入れる変数（Reference・日時。[エンジンが値を入れる変数](../grammar/variables.md#エンジンが値を入れる変数)）は、`cond-var-unassigned` の対象にしない。読み込みで pasta が必ず値を入れるグローバル変数（`＄＊クリック待ちモード`・`＄＊クリック待ち時間`・`＄＊既読スキップモード`・`＄＊pasta_volume_music`・`＄＊pasta_volume_effect`・`＄＊pasta_volume_voice`）も対象にしない。
 - 同じ行の条件が何個の場面に受け継がれても（ファイル属性）、`cond-var-unassigned` はその行に 1 回だけ出る。
 - `scene-shadowed-by-priority` は、グローバルシーンどうし（別名を置き換えた後の照合用の名前が同じもの）と、同じグローバルシーンの中のローカルシーンどうしを比べる。
 
