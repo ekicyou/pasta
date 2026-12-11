@@ -183,3 +183,8 @@ areka へ返す形: `\![parallel,1]\p[0]\s[12]\_w[200]\s[10]\_w[200]\s[12]\![par
 - **自動で進むまでの時間**: 作者の口は `＞クリック待ちモード（オート、３０００）`・`＞クリック待ちモード（クリック）`（今の値は `＄＊クリック待ちモード`）と、その 1 本だけのト書き `！クリック待ち（ミリ秒）`（旧 `！時間で次へ`）。引数の無い `！クリック待ち` は、オートでも押されるまで待つ。続きの命令の時間の引数は、ここから決まる。
 - 取り決めの章（`book/src/reference/baseware-contract.md`）の言葉（並走・早送り・高速再生）は、取り決めを変える手順で別に直す。この spec の要件は、用語表の言葉で書く。
 - 形の差し替えの口の名前が決まった（novel-talk-flow の設計の議題 2）: `FRAME.define_form` の名前は `"tail"`・`"read_skip"`（既読スキップ。旧 `"fast"`）・`"advance"`（拾わなかったクリックへの返事＝進める。旧 `"click"`）。
+
+## 申し送り（2026-12-11 の discovery「Lua から Rust へ移す所」より）
+
+- さくらスクリプトの組み立て（`sakura_builder.lua`・`appearance.lua`・`actor_style.lua`・`tag.lua`、`act.lua` の `group_by_actor`・`merge_consecutive_talks`）は、`appearance-in-rust` → `sakura-build-in-rust` で Rust へ移る。この spec はその後に置いた（roadmap の依存）。組み立ての出力を足す・変える所は、Rust の組み立ての上で作る。
+- 分担の方針: コルーチンに関わる所（場面の進行）は Lua、静的な計算と組み立てが主のロジックは Rust（`.kiro/steering/tech.md` の「エンジン駆動モデル」）。cue の描画関数は Lua のまま、Rust から呼び返す。
