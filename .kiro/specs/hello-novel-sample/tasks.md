@@ -183,7 +183,7 @@
   - _Dispatch: standard — ランダムトークの選ばれ方を筋書きで確かめる_
   - _Requirements: 5.6, 11.5, 12.2, 12.3, 12.4, 12.5, 12.6, 16.9_
 
-- [ ] 3.6 (P) 静的な検査と validate のテストを書き、hello-pasta が変わらないことを確かめる
+- [x] 3.6 (P) 静的な検査と validate のテストを書き、hello-pasta が変わらないことを確かめる
   - `novel_static_test.rs` に足す: `scan_dic` で、ローカルシーンの名前が同じグローバルシーンの中の `＞` の飛び先と同じでなく、どのシーンの名前も組み込みの名前で始まらない。辞書に Lua のブロックが無く、`ghost/master/scripts/` が無い
   - 同じく: `install.txt` の 1 行目が `charset,UTF-8`、`pasta.toml` に `match = "exact"`、`descript.txt` に `homeurl` が無く、名前が hello-pasta と違う。`shell/master` と `ghost/master/sound` の全ファイルが素材の記録の表に載り、音は `OggS` で始まり合計 3 MiB 以下、ボタンの PNG が読め、`surfaces.txt` に `Menu` の当たり判定がある
   - `crates/pasta_check/tests/validate_cli_test.rs` に `test_validate_hello_novel_clean` を、hello-pasta の試験と同じ形で 1 本足す（誤り 0・注意 0・終了コード 0・対象を書き換えない）
@@ -328,3 +328,4 @@
 - 3.7 へ（エンジン）: `GLOBAL.stage_resume`（`pasta/shiori/event/play.lua`）が作る出し直しの 1 本に `read` が無く、`confirm_read` が未読と数えて、既読スキップモードを入にした直後に切へ戻す。読み方画面の「読んだ所を飛ばす」→ `＞演劇再開` が効かない。開発者の決定（2.7 と同じ）で pasta の側で直す。影響: `novel_story_test::second_lap_read_skip_stops_at_unread_straight_branch`（ignore 中）。
 - R13.2 の名前の決まりは「ローカルの名前を、同じグローバルの中から `＞` で呼ぶグローバルシーンの名前と同じにしない」（影になるのを防ぐ）。自分のローカルを `＞欄` で呼ぶのは正しい使い方。design.md の 554・685 行目と tasks 3.6 の「`＞` の飛び先と同じでない」は、完了までに R13.2 の言い方へ揃える（3.6 のレビュー）。
 - 3.7 へ（開発者の判断）: 物語の分かれ道（`・まっすぐ`・`・寄り道` など）はどれも選択肢の直後の 1 行だけで、既読スキップは選択肢の 1 本で必ず切れるので、R16.10 の「未読の行で止まる」が「選択肢で止まる」と見分けられない（3.3 のレビュー）。案: (a) 選択肢での停止で足りるとしてテストの名前を合わせる／(b) 分かれ道を 2 行にして未読・既読の対を見る。`GLOBAL.stage_resume` と `FRAME.reshow` の 1 本に `read` が無い件も一緒に直す。
+- 開発者の決定（2026-12-11）: 物語の分かれ道（`・寄り道`・`・お礼`・`・まっすぐ`・`・迷う`、と `・手伝う`/`・しかたない` も同じ形なら）を 2 行にし、2 周目の既読スキップが既読の 2 行目を飛ばし、未読の 2 行目で止まるのを見本とテストで見せる。3.7 で辞書・テスト・待つ場面の契約の表の文言を揃える。
