@@ -401,6 +401,7 @@ Wave 4（見込み）リリース（0.7.0 の spec は 0 本）
 - `novel-backlog-rollback`（2026-11-20 に `novel-checkpoint-rollback` から分けた）: フェーズ 2（SSP の対応待ち）。
 - `novel-areka-output`（2026-11-20 に `cue-command-runtime`・`novel-talk-flow` から分けた）: フェーズ 3（areka 待ち）。
 - `appearance-in-rust`・`sakura-build-in-rust`（2026-12-11 の discovery「Lua から Rust へ移す所」で起票）: さくらスクリプトの組み立てを Rust へ移す 2 本。この順で入れる。組み立てを触る `scene-anchor-link`・`novel-areka-output`・`novel-backlog-rollback` は、この 2 本の後に置く。
+- `novel-state-reads`・`save-variable-defaults`（2026-12-11、`hello-novel-sample` の 5.3 で起票）: 見本で見つかった DSL の穴のうち、pasta の側で直しきれなかった 2 つ（どれかのスロットに保存があるか・設定の場面から演劇を取っておいているかを読む）と、セーブ変数の既定値を load で入れる口。どちらも書く口は要件の議論で決める。
 
 ## 依存の更新（2026-10-24 起票）
 
@@ -441,6 +442,8 @@ Wave 4（見込み）リリース（0.7.0 の spec は 0 本）
 
 - [ ] appearance-in-rust -- 見た目の記録と復旧（`appearance.lua`）・装い（`actor_style.lua`）・タグの値の書き方とタグの読み取り（`tag.lua`・`tag_at`）を Rust へ移す。Lua は同じ名前の薄い殻として残し、出力は 1 バイトも変えない。組み立て 1 回の計測を最初に作る（2026-12-11 の discovery で起票）。版は未定。Dependencies: none
 - [ ] sakura-build-in-rust -- さくらスクリプトの組み立て本体（`sakura_builder.lua` の `BUILDER.build`・`act.lua` の `group_by_actor`・`merge_consecutive_talks`）を Rust へ移し、Lua からは 1 回呼ぶだけにする。列の計算と表示の判定を Rust の 1 か所にする。cue の描画関数は Lua のまま呼び返す（2026-12-11 の discovery で起票）。版は未定。Dependencies: appearance-in-rust
+- [ ] novel-state-reads -- 場面から、どれかのスロットに保存があるかと、演劇を取っておいているかを DSL で読めるようにする。見本の辞書とノベルの部の作例を同じ変更で直す。Dependencies: hello-novel-sample
+- [ ] save-variable-defaults -- セーブ変数の既定値を 1 か所に書き、load で値の無い物にだけ入れる。validate は値の在る変数として扱う。Dependencies: hello-novel-sample
 
 ## Existing Spec Updates
 
