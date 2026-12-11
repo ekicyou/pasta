@@ -223,7 +223,7 @@ fn slot_load_returns_to_saved_line_and_affinity() {
 
         to_line(&rt, next_line(&rt, &resumed), "二人のどこかを押して");
         let corridor = find_key(&rt);
-        let detour = pick(&rt, &corridor, "寄り道して帰る");
+        pick(&rt, &corridor, "寄り道して帰る");
         assert_eq!(save_var(&rt, "スロット好感度"), "2");
 
         let load_screen = pick(&rt, &open_menu(&rt), "読込");
@@ -235,12 +235,27 @@ fn slot_load_returns_to_saved_line_and_affinity() {
         assert!(line.contains("\\x\\![raise,OnPlayNext,"), "{line}");
         assert_eq!(save_var(&rt, "スロット好感度"), "1");
         assert_eq!(play_state(&rt).mode, "演劇");
-        let _ = detour;
     });
 }
 
+/// トークの走り方のボタンでタイトルへ戻り、手伝う道で `＊廊下` の選択肢 2 まで進める
+fn next_lap_to_corridor(rt: &PastaLuaRuntime) -> String {
+    let c1 = to_choice(rt, pick(rt, &open_menu(rt), "はじめから"));
+    to_line(rt, pick(rt, &c1, "いっしょに探す"), "二人のどこかを押して");
+    find_key(rt)
+}
+
+/// メニューの読み方画面で既読スキップモードを入にし、演劇再開の出し直しの 1 本を返す
+fn skip_read_from_menu(rt: &PastaLuaRuntime) -> String {
+    let ways = pick(rt, &open_menu(rt), "読み方");
+    let notice = pick(rt, &ways, "読んだ所を飛ばす");
+    let resumed = next_line(rt, &notice);
+    assert!(resumed.contains("\\x\\![raise,OnPlayNext,"), "{resumed}");
+    assert_eq!(save_var(rt, "既読スキップモード"), "入", "{resumed}");
+    resumed
+}
+
 #[test]
-#[ignore = "演劇再開の出し直しの 1 本が未読に数えられ、既読スキップモードを切に戻す（エンジン。3.7 で扱う）"]
 fn second_lap_read_skip_stops_at_unread_straight_branch() {
     watchdog("2 周目の既読スキップ", SECS, || {
         let dir = novel_master_copy();
@@ -250,32 +265,28 @@ fn second_lap_read_skip_stops_at_unread_straight_branch() {
         let ending = to_line(&rt, pick(&rt, &corridor, "寄り道して帰る"), ENDING_A);
         to_afterword(&rt, ending);
 
-        // 2 周目: トークの走り方のボタンでタイトルへ
-        let title = value_of(&click(&rt, "2", "Menu"));
-        let c1 = to_choice(&rt, pick(&rt, &title, "はじめから"));
-        to_line(
-            &rt,
-            pick(&rt, &c1, "いっしょに探す"),
-            "二人のどこかを押して",
+        // 選択肢で既読スキップモードは切れるので、分かれ道の 1 行目で入にする
+        let corridor = next_lap_to_corridor(&rt);
+        let detour = pick(&rt, &corridor, "寄り道して帰る");
+        assert!(detour.contains("クレープ食べていこう"), "{detour}");
+        let read = next_line(&rt, &skip_read_from_menu(&rt));
+        assert!(read.contains("駅前の店"), "{read}");
+        assert!(
+            read.starts_with("\\_q") && !read.contains("\\x"),
+            "既読の行で止まった:\n{read}"
         );
-        // 押すと既読スキップモードは切れるので、鍵を見つけてから入にする
-        value_of(&click(&rt, "1", "Body"));
-        let ways = pick(&rt, &open_menu(&rt), "読み方");
-        let notice = pick(&rt, &ways, "読んだ所を飛ばす");
         assert_eq!(save_var(&rt, "既読スキップモード"), "入");
+        to_afterword(&rt, to_line(&rt, read, ENDING_A));
 
-        let resumed = next_line(&rt, &notice);
-        assert_eq!(save_var(&rt, "既読スキップモード"), "入", "{resumed}");
-        let read = next_line(&rt, &resumed);
-        assert!(read.contains("わたしの鍵"), "{read}");
-        assert!(read.starts_with("\\_q") && !read.contains("\\x"), "{read}");
-
-        let corridor = to_choice(&rt, read);
+        let corridor = next_lap_to_corridor(&rt);
         let straight = pick(&rt, &corridor, "まっすぐ帰る");
         assert!(straight.contains("まっすぐ帰ろう"), "{straight}");
+        let unread = next_line(&rt, &skip_read_from_menu(&rt));
+        assert!(unread.contains("暗くなる前に"), "{unread}");
         assert!(
-            !straight.starts_with("\\_q") && straight.contains("\\x\\![raise,OnPlayNext,"),
-            "未読の行で止まらない:\n{straight}"
+            !unread.starts_with("\\_q") && unread.contains("\\x\\![raise,OnPlayNext,"),
+            "未読の行で止まらない:\n{unread}"
         );
+        assert_eq!(save_var(&rt, "既読スキップモード"), "切");
     });
 }
