@@ -3,7 +3,7 @@
 - 実装は、すべて開発者の Windows の機械で行う（SSP 2.9.34 以降・fal.ai・音の素材・`pasta_check release` が手元にある）。SSP を起動して確かめる所は、早い段の確かめ（2.4）と最後の通し（5.1）と配布の確かめ（5.2）をタスクにした。ほかのタスクの中でも、役に立つ時は SSP で軽く確かめてよい（結果は `manual-verification.md` に 1 行足す）。
 - 素材（1.3・1.4）は早い順に置いた。音のファイルと、物語の表情と掛け合いのコツは、そのタスクで開発者に選んでもらうか確かめてもらう。
 - `.claude/skills/pasta-ghost-authoring/` の書き換え（4.8）は、その段で開発者の許可を取る。
-- 触らない物: ルートの `Cargo.toml`・`Cargo.lock`、`release.ps1`・`release.yml`、`crates/pasta_sample_ghost/tests/common/mod.rs`、hello-pasta の辞書・シェル・テスト・入門の章、`book/src/grammar/call-jump.md`、エンジン（Rust と Lua の源）。ただし 2.7 の 2 件は、開発者の決定（2026-12-11）でこの spec のエンジンの直しとする。見本の実機で見つけたエンジンの不具合は、ゴーストの側の Lua でよけず、pasta の側で吸収する。
+- 触らない物: ルートの `Cargo.toml`・`Cargo.lock`、`release.ps1`・`release.yml`、`crates/pasta_sample_ghost/tests/common/mod.rs`、hello-pasta の辞書・シェル・テスト・入門の章、`book/src/grammar/call-jump.md`、エンジン（Rust と Lua の源）。ただし 2.7 の 2 件は、開発者の決定（2026-12-11）でこの spec のエンジンの直しとする（その後 2.8〜2.17 も同じ決定で直し、`grammar/call-jump.md` も 2.11・2.13〜2.16 で直した）。見本の実機で見つけたエンジンの不具合は、ゴーストの側の Lua でよけず、pasta の側で吸収する。
 - 関門: 辞書を変えたタスクは、同じ変更で `pasta_check validate` を見本に当て、誤りを出さない（誤り 0・注意 0 は 3.6 のテストで固める）。4 以降に辞書を変えたら、同じ変更で部の作例を直し `node book/tools/novel-check.mjs` を通す。テストの後に辞書を変えたら、同じ変更でテストの期待を直す。
 - 4.8 で references を生成した後は、部の章を変える変更はどれも、同じ変更で `node book/tools/gen-skill-refs.mjs` を走らせて references を作り直す（`.claude/skills/pasta-ghost-authoring/` を書き換えるので、4.8 と同じく開発者の許可を取る）。辞書を直して作例を直した時も同じ。
 - steering の `roadmap.md`・`structure.md` の直しは、完了の時（`kiro-complete`）に行う。この計画に入れない。
@@ -38,7 +38,7 @@
   - _Requirements: 11.1, 15.1, 15.3, 15.4, 15.5_
 
 - [x] 1.4 曲 2 つと効果音 1 つを置き、記録する
-  - 開発者に、CC0 か自作の音を選んでもらう。再配布か、作者が写して使うことを許さない物は入れない
+  - 開発者に、CC0 か自作の音を選んでもらう。再配布か、作者が写して使うことを許さない物は入れない（注: 3 つとも fal で生成し、Unlicense で公開する物を「自作」と読んだ。Implementation Notes）
   - `.ogg`（Ogg Vorbis）に揃え、曲は短いループにする。`ghost/master/sound/` に `day.ogg`（昼の曲）・`dusk.ogg`（夕方の曲）・`key.ogg`（効果音）を置く。合計 3 MiB（3,145,728 バイト）まで
   - 記録に、ファイルごとの入手先（出典の URL と確かめた日）か作り方と、利用条件を足す
   - 完了の状態: 3 つのファイルが頭の 4 バイト `OggS` で始まり、合計 3 MiB 以下。記録に 3 行ある
@@ -274,7 +274,7 @@
   - _Requirements: 5.6, 11.5, 12.2, 12.3, 12.4, 12.5, 12.6, 16.9_
 
 - [x] 3.6 (P) 静的な検査と validate のテストを書き、hello-pasta が変わらないことを確かめる
-  - `novel_static_test.rs` に足す: `scan_dic` で、ローカルシーンの名前が同じグローバルシーンの中の `＞` の飛び先と同じでなく、どのシーンの名前も組み込みの名前で始まらない。辞書に Lua のブロックが無く、`ghost/master/scripts/` が無い
+  - `novel_static_test.rs` に足す: `scan_dic` で、ローカルシーンの名前が同じグローバルシーンの中の `＞` の飛び先と同じでなく（注: 正しくは R13.2 の「同じグローバルの中から `＞` で呼ぶグローバルシーンの名前と同じでない」。Implementation Notes）、どのシーンの名前も組み込みの名前で始まらない。辞書に Lua のブロックが無く、`ghost/master/scripts/` が無い
   - 同じく: `install.txt` の 1 行目が `charset,UTF-8`、`pasta.toml` に `match = "exact"`、`descript.txt` に `homeurl` が無く、名前が hello-pasta と違う。`shell/master` と `ghost/master/sound` の全ファイルが素材の記録の表に載り、音は `OggS` で始まり合計 3 MiB 以下、ボタンの PNG が読め、`surfaces.txt` に `Menu` の当たり判定がある
   - `crates/pasta_check/tests/validate_cli_test.rs` に `test_validate_hello_novel_clean` を、hello-pasta の試験と同じ形で 1 本足す（誤り 0・注意 0・終了コード 0・対象を書き換えない）
   - 辞書の不具合を見つけたら、3.2〜3.5 と同じく、ここで直さずに tasks.md の Implementation Notes に 1 行で書いて 3.7 に回す
@@ -357,7 +357,7 @@
 
 - [x] 4.7 (P) 検査の章の組み込みの名前の一覧に、スロットの 8 個を足す
   - `book/src/debug/validate.md` の組み込みの飛び先の一覧に、`スロット保存`・`slot_save`・`スロット読込`・`slot_load`・`スロット消去`・`slot_clear`・`スロット情報`・`slot_info` を足す
-  - `grammar/call-jump.md` は直さない（クリック待ちモードの最初の値 `クリック` は正しい）
+  - `grammar/call-jump.md` は直さない（クリック待ちモードの最初の値 `クリック` は正しい）（注: このタスクでは直さなかった。後の 2.11・2.13〜2.16 のエンジンの直しで、その振る舞いを書くために直した）
   - 完了の状態: 一覧に 8 個があり、マニュアルの検査一式が通る。`grammar/call-jump.md` に差分が無い
   - _Boundary: ManualFixes_
   - _Dispatch: mechanical — 足す名前を設計が与える_
@@ -378,7 +378,7 @@
   - 見本をタイトル画面から 2 つの結末まで通しで遊ぶ。進める（吹き出しのクリック・拾わないシェルのクリック・Enter とスペース）・ボタンとキー・保存と読込・自動保存・つづきから・クリック待ちモードのオート・既読スキップモード・曲と効果音・透明度を見る
   - `novel-talk-flow` の 4 つ（`\x` で待つ間の `OnSecondChange` の Status に talking が入る・演劇の間のスリープ明け・設定の 1 本の `\__v[disable]` の区間がバックログに残らず閉じる・`OnKeyPress` の Enter とスペースで進む）を見る
   - 右クリックのメニューがいつものまま出ること、ゴーストの切り替えで挨拶が出て切り替わること、ボタンが演劇の間ずっと出ていることを見る
-  - 既読スキップモードはどの入力のイベントでも切に戻るので、それを見る間はシェルとキーに触らない
+  - 既読スキップモードはどの入力のイベントでも切に戻るので、それを見る間はシェルとキーに触らない（注: 2.10・2.11 の後は、選択肢・設定の間の入力・待つ 1 本の無い間の入力では切れない）
   - テストと違う動きは、見本で直せる物は直し（同じ変更でテストの期待と部の作例を直し、作例を直したら冒頭の決まりどおり同じ変更で `node book/tools/gen-skill-refs.mjs` を走らせて references を作り直す。開発者の許可を取る）、エンジンか取り決めの物は持ち主の spec へ送るか取り決めの章の手順で直し、記録に残す。areka の実機の確かめは完了の条件にしない
   - 完了の状態: `manual-verification.md` の「最後の通し」に、全項目の結果と、違った所の直しか送り先が書かれている
   - _Depends: 2.6, 3.7, 4.8_
@@ -396,7 +396,7 @@
   - _Requirements: 1.3, 18.1, 18.2, 18.3_
 
 - [x] 5.3 DSL の穴 5 か所を `/kiro-discovery` で 1 本に起票する
-  - 回りくどい 5 か所の表（保存があるかの判定・「空き」と今の値の表示・演劇を取っておいているかを読めない・1 行ずつの走り方で閉じる時の挨拶と終了・エンジンが書く変数を条件に書くと validate が注意を出す）を、`/kiro-discovery` で 1 本の起票にする
+  - 回りくどい 5 か所の表（保存があるかの判定・「空き」と今の値の表示・演劇を取っておいているかを読めない・1 行ずつの走り方で閉じる時の挨拶と終了・エンジンが書く変数を条件に書くと validate が注意を出す）を、`/kiro-discovery` で 1 本の起票にする（注: 2・4・5 はこの spec で直したので、1・3 を `novel-state-reads` に起票した。Implementation Notes）
   - 起票の brief に、「穴を埋める spec は、同じ変更で見本の辞書とノベルの部の作例を直す」を書く。実装と実機の確かめ（2.4・5.1）で新しく見つかった DSL の穴があれば、同じ起票に足す
   - 完了の状態: `.kiro/specs/` に起票の新しいフォルダと `brief.md` があり、5 か所と直し方の約束が書かれている。起票した名前を tasks.md の Implementation Notes に書く
   - _Boundary: GapReport_
@@ -436,3 +436,4 @@
 - 2.15 の残り（2026-12-11）: `.claude/skills/pasta-ghost-authoring/SKILL.md` の 64 行と 362 行の「読み方」を「設定」に直した（開発者の許可を得て）。5.3 の「回りくどい 5 か所」のうち、validate の注意（5）と「今の値の表示」（2 の半分）は 2.15 で片付いたので、起票の時に外す。
 - 2.16 の済み（2026-12-11）: `GLOBAL.close_ghost` が積む `\-` に印（`close`）を付け、1 行ずつの走り方の区切り（`play.lua` の `last_content`）はその印の付いた生の字も中身に数える。ほかのアクター無しの生の字（`＄％`・失敗の表記）と、その前のト書きは、今までどおり次の 1 本へ回る。見本の `＊お別れ` は `＞ゴースト終了（１５００）` で書く。5.3 の「回りくどい 5 か所」のうち 4 も片付いたので、起票は 1（保存があるかの判定）と 3（演劇を取っておいているかを読めない）に絞る。SSP の実機の再確認はしていない（応答の形は実機で閉じると確かめた前の書き方と同じ）。
 - 5.3 の済み（2026-12-11）: 回りくどい 5 か所のうち 2・4・5 はこの spec で直したので、残りの 1（保存があるかの判定）と 3（演劇を取っておいているかを読む）を `novel-state-reads` として起票した。brief に「穴を埋める spec は、同じ変更で見本の辞書とノベルの部の作例を直す」を書いた。マニュアルの OnClose の作例（4.5 のレビュー）は 2.16 で正しい形になったので起票に入れない。セーブ変数の既定値の口は `save-variable-defaults` として別に起票した。roadmap.md の「版がまだ決まっていないもの」と Specs に足した。
+- 完了時の棚卸（2026-12-11）: その場で解決 2 件（最終検証の所見の設定画面の穴を 2.17 で直した・「完了までに実態に合わせる」の文言を requirements.md・design.md・tasks.md・manual-verification.md・novel-terms.md でそろえた）。申し送り 4 件（完了済み `novel-talk-flow`・`novel-checkpoint-rollback` の冒頭に申し送りの節、進行中の `novel-backlog-rollback`・`novel-areka-output` の brief に申し送りの節）。起票 0 件（`novel-state-reads`・`save-variable-defaults` は 5.3 で起票済み）。R14.3 の areka への知らせは要らない（取り決めの章の変更は 2.7 の SSP の欄だけ）。

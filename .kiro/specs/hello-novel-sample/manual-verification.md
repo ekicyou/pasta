@@ -2,6 +2,8 @@
 
 SSP 2.9.44（`C:\wintools\ssp\ssp.exe`）で行う。`pasta.dll` は `cargo build --release --target i686-pc-windows-msvc -p pasta_shiori` の 32 ビット、`THIRD_PARTY_LICENSES.txt` はルートで `cargo about generate --output-file <hello-novel の ghost/master>/THIRD_PARTY_LICENSES.txt about.hbs`。どちらも `.gitignore` 済み。`scripts/` は作らない（設計の GhostPackage）。
 
+前の方の節の項目の名前（「読み方画面」「押して進む」「押さなくても進むようにする」など）は、その日の記録のまま残す。後に 2.15 で「設定画面」「オート」「クリック」などへ改めた。
+
 ## 確かめの項目表
 
 | 段 | 項目 | 要件 | 状態 |
@@ -25,6 +27,7 @@ SSP 2.9.44（`C:\wintools\ssp\ssp.exe`）で行う。`pasta.dll` は `cargo buil
 | 最後の通し（6 回目） | クリック待ちモードのオート | 10.1, 17.1 | 済み（2026-12-11。設定画面の「オートにする」の後、はじめから→結末 A まで、台詞の 1 本ごとに `\![timerraise,3000,1,OnPlayNext,…]` で押さずに進んだ。廊下の「すっかり夕方だね。」は自分の `！クリック待ち（２０００）` の 2 秒。結末 A の 1 行目は辞書の `！クリック待ち` どおりクリックを待った） |
 | 最後の通し | `novel-talk-flow` の 4 項目 | 17.3 | Enter・スペースで進む（1 回目）と、設定の 1 本の `\__v[disable]` がバックログに残らない（5 回目）は済み。`\x` で待つ間の Status と、演劇の間のスリープ明けも済み（2026-12-11、7 回目。ssp の MCP で、はじめからの 1 行目「あれ、家の鍵が無い。」が `\x` で待つ間の GetStatus は `talking,balloon(0=0),scriptbusy`（同じ Status が OnSecondChange に載る。OnSecondChange は応答が無いので pasta.log には出ない）。そこへ `OnSysResume` を送ると 204 で、15 秒待っても演劇の 1 本は差し替わらず、`OnPlayNext` で次の「どうしたの？」へ進んだ） |
 | 最後の通し | 右クリックのメニューがいつものまま出る・切り替えの挨拶・右クリックの「終了」 | 11.4, 12.5, 12.6 | 「終了」は済み（1 回目で「またね。」のあと押さずに閉じた）。切り替えの挨拶も済み（5 回目で「また会おうね。」のあと押さずに切り替わった）。右クリックのメニューがいつものまま出るのも済み（6 回目、開発者が見た） |
+| 取り決め | 見本で取り決めの章を直したか | 14.3 | 済み（`book/src/reference/baseware-contract.md` の変更は 2.7 の 1 か所だけで、SSP の欄（シーンの最後の行は `\_w[ミリ秒]\![raise,…]`）を直した。areka へ出す命令の欄は変えていないので、areka のセッションへ知らせる取り決めの不足は無い） |
 | 配布 | `pasta_check release` の `.nar` を SSP へ落として起動する | 18.1, 18.2 | 済み（2026-12-11。`pasta.dll` は `cargo build --release --target i686-pc-windows-msvc -p pasta_shiori` の 32 ビット（60b0b2f1 の後に作り直した物）、`THIRD_PARTY_LICENSES.txt` は 2.4 で `cargo about` から作った物を `release/hello-novel-overlay/ghost/master/` に写し、ルートで `pasta_check release --target crates/pasta_sample_ghost/ghosts/hello-novel --release release/hello-novel --nar release/hello-novel.nar --copy release/hello-novel-overlay`。検査は誤り 0・注意 0、`updates.txt` 33 行、`.nar` は 5,536,004 バイト・35 個（`profile/` は入らない）。読むだけのモードの SSP は NAR を入れないので、SSP をゴースト無しで作業用のフォルダへ写し、`--option bootunlock,standalone,callghost --sstp-listen none --install <nar>` で入れた。入った hello-novel の OnFirstBoot でタイトル（はじめから・設定・デスクトップで過ごす・終わる。保存が無いので つづきから は出ない）が出た。`release.ps1`・`release.yml` に差分は無い） |
 
 ## 早い段（2026-12-11）
