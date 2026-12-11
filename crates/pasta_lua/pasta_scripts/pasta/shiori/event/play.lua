@@ -140,10 +140,8 @@ function GLOBAL.stage_resume(act)
     local tokens = require("pasta.act").IMPL.build(act) or {}
     for _, t in ipairs(wait.raw or {}) do tokens[#tokens + 1] = t end
     act._play_tokens = tokens
-    act._play_unit = {
-        mode = wait.mode, here = wait.here, line = wait.line, kind = wait.kind, form = "again",
-        raw = wait.raw, next_ms = wait.next_ms, last = wait.last, resume = held,
-    }
+    act._play_unit = require("pasta.play_frame").again_unit(wait)
+    act._play_unit.resume = held
     local script = act:build()
     act._stage_resume = held
     coroutine.yield(script)

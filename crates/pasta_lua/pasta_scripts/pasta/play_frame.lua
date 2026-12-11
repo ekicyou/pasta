@@ -257,6 +257,17 @@ function FRAME.strip_parallel(tokens, collapse_section)
     return out
 end
 
+--- 待っている 1 本を組み直す枠の元（出し直しと演劇再開が使う）。
+--- 素のトークンの無い待ちは戻る時の 1 本目で、N 行目をまだ見せていないので、同じ形で組み直す
+---@param wait PlayWait
+---@return table
+function FRAME.again_unit(wait)
+    return {
+        mode = wait.mode, here = wait.here, line = wait.line, kind = wait.kind,
+        form = wait.raw and "again" or "return", raw = wait.raw, next_ms = wait.next_ms, last = wait.last,
+    }
+end
+
 --- 出し直しの 1 本（待っている 1 本の時点のアクター状態を全部書き、素のトークンを新しい ID で組み直す）。
 --- 仮置きは PLAY.stage に入り、応答に入った時の確定で新しい ID が待ちになる
 ---@param wait PlayWait
@@ -274,10 +285,7 @@ function FRAME.reshow(wait, req)
     if #state > 0 then tokens[1] = { type = "actor", tokens = state } end
     for _, t in ipairs(wait.raw or {}) do tokens[#tokens + 1] = t end
     local act = require("pasta.shiori.act").new(STORE.actors, req)
-    local unit = {
-        mode = wait.mode, here = wait.here, line = wait.line, kind = wait.kind, form = "again", raw = wait.raw,
-        next_ms = wait.next_ms, last = wait.last,
-    }
+    local unit = FRAME.again_unit(wait)
     act._play_tokens = tokens
     act._play_unit = unit
     local script = act:build()

@@ -754,6 +754,40 @@ describe("待っている 1 本の出し直し", function()
         end)
     end)
 
+    -- 戻る時の 1 本目（3 行目をまだ見せていない待ち）を返してから 3 行目を話す演劇
+    local function return_first()
+        local global
+        global = scene("OnPevStart", "演劇", function(act)
+            local here = { global = global, local_key = "__start__", scene_name = "OnPevStart" }
+            coroutine.yield(FRAME.return_script(act, {}, here, 3))
+            say(act, "さくら", "三行目。")
+        end)
+        return global
+    end
+
+    test("戻る時の 1 本目を待っている間の OnSecondChange は、何も返さず、既読にも数えず、既読スキップモードを切にしない", function()
+        with_env(function()
+            local SAVE = require("pasta.save")
+            local read, mode = SAVE.pasta_read, SAVE["既読スキップモード"]
+            local ok, err = pcall(function()
+                SAVE.pasta_read = nil
+                return_first()
+                local first = request("OnPevStart")
+                local id = wait_id(first)
+                expect(has(first, "\\x")):toBe(false)
+                expect(STORE.play.wait.id):toBe(id)
+                SAVE["既読スキップモード"] = "入"
+                expect(second("")):toBe(NO_CONTENT)
+                expect(STORE.play.wait.id):toBe(id)
+                expect(SAVE.pasta_read):toBeNil()
+                expect(SAVE["既読スキップモード"]):toBe("入")
+                expect(has(request("OnPlayNext", { [0] = id }), "三行目。")):toBe(true)
+            end)
+            SAVE.pasta_read, SAVE["既読スキップモード"] = read, mode
+            if not ok then error(err, 0) end
+        end)
+    end)
+
     test("選択肢待ちの出し直しは、同じ選択肢を付け、選択肢の待ちを置き直す", function()
         with_env(function()
             scene("OnPevStart", "演劇", function(act)
@@ -958,6 +992,37 @@ describe("設定の走り方・演劇中断・演劇再開", function()
                 local unread = request("OnPlayNext", { [0] = wait_id(skipped) })
                 expect(has(unread, "三行目。")):toBe(true)
                 expect(has(unread, "\\x")):toBe(true)
+                expect(SAVE["既読スキップモード"]):toBe("切")
+            end)
+            SAVE.pasta_read, SAVE["既読スキップモード"] = read, mode
+            if not ok then error(err, 0) end
+        end)
+    end)
+
+    test("戻る時の 1 本目を待っている間に設定へ入って ＞演劇再開 しても、まだ見せていない行を既読に数えない", function()
+        with_env(function()
+            local read, mode = SAVE.pasta_read, SAVE["既読スキップモード"]
+            local ok, err = pcall(function()
+                SAVE.pasta_read = nil
+                local global
+                global = scene("OnPevStart", "演劇", function(act)
+                    local here = { global = global, local_key = "__start__", scene_name = "OnPevStart" }
+                    coroutine.yield(FRAME.return_script(act, {}, here, 3))
+                    say(act, "さくら", "三行目。")
+                end)
+                scene("OnPevSet", "設定", function(act)
+                    act:call_restore(nil, "既読スキップモード", nil, "入")
+                    say(act, "さくら", "飛ばすね。")
+                    stage_resume(act)
+                end)
+                request("OnPevStart")
+                local again = request("OnPlayNext", { [0] = wait_id(request("OnPevSet")) })
+                expect(has(again, "\\x")):toBe(false)
+                expect(SAVE.pasta_read):toBeNil()
+                expect(SAVE["既読スキップモード"]):toBe("入")
+                local third = request("OnPlayNext", { [0] = wait_id(again) })
+                expect(has(third, "三行目。")):toBe(true)
+                expect(has(third, "\\x")):toBe(true)
                 expect(SAVE["既読スキップモード"]):toBe("切")
             end)
             SAVE.pasta_read, SAVE["既読スキップモード"] = read, mode
