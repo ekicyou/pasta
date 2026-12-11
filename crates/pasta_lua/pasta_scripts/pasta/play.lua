@@ -130,11 +130,12 @@ local CONTENT = {
     surface = true, wait = true, newline = true, clear = true,
 }
 
--- 列の最後の中身のトークンの位置（無ければ 0）。後ろのト書き・スポット・アクター無しの生の字は中身でない
+-- 列の最後の中身のトークンの位置（無ければ 0）。後ろのト書き・スポット・アクター無しの生の字は中身でない。
+-- ＞ゴースト終了 の \- だけは、次の 1 本へ回すと閉じないので中身に数える
 local function last_content(tokens)
     for i = #tokens, 1, -1 do
         local t = tokens[i]
-        if CONTENT[t.type] or (t.type == "raw_script" and t.actor ~= nil) then return i end
+        if CONTENT[t.type] or (t.type == "raw_script" and (t.actor ~= nil or t.close)) then return i end
     end
     return 0
 end

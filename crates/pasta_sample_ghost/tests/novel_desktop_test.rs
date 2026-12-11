@@ -307,9 +307,11 @@ fn close_and_ghost_changing_say_goodbye_in_every_mode() {
                 setup(&rt);
                 assert_eq!(play_state(&rt).mode, mode);
                 let bye = value(&rt, "OnClose", &["user"]);
+                let said = bye.find(FAREWELL);
+                let close = bye.find("\\_w[1500]\\-");
                 assert!(
-                    bye.contains(FAREWELL) && bye.contains("\\-"),
-                    "{mode} の OnClose: 挨拶と \\- を同じ 1 本に期待した:\n{bye}"
+                    matches!((said, close), (Some(s), Some(c)) if s < c && !bye[s..c].contains("\\x")),
+                    "{mode} の OnClose: 挨拶の後にクリックを待たず \\_w[1500]\\- を同じ 1 本に期待した:\n{bye}"
                 );
 
                 let dir = novel_master_copy();

@@ -22,6 +22,8 @@ function GLOBAL.close_ghost(act, ms)
         act:wait(ms)
     end
     act:raw_script([=[\-]=])
+    -- 1 行ずつの走り方でも、書いた行の 1 本の末尾で閉じる印（PLAY の区切りが見る）
+    act.token[#act.token].close = true
 end
 
 -- 非ASCII識別子のドット記法は LuaJIT 拡張のため、標準 Lua パーサー

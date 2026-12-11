@@ -276,6 +276,61 @@ describe("pasta.play - 持ち越し", function()
     end)
 end)
 
+describe("pasta.play - アクター無しの生のスクリプト", function()
+    local function bye(act)
+        say(act, SAKURA, "またね。")
+        require("pasta.shiori.entry")
+        require("pasta.global")["ゴースト終了"](act, 1500)
+    end
+
+    case("演劇の間は、書いた行の 1 本の末尾に入り、次の 1 本へ回らない", function()
+        local outs = run(gen("ply23_終了_1", "演劇", bye))
+        expect(outs):toEqual({ "\\p[0]またね。\\_w[1500]\\-" .. tail(1) })
+    end)
+
+    case("設定の間も、書いた行の 1 本の末尾に入る", function()
+        local outs = run(gen("ply23_終了_2", "設定", bye))
+        expect(outs):toEqual({ "\\__v[disable]\\p[0]またね。\\_w[1500]\\-\\__v" .. tail(1) })
+    end)
+
+    case("トークの走り方の字は変わらない", function()
+        local outs = run(gen("ply23_終了_3", nil, bye))
+        expect(outs):toEqual({ "\\p[0]またね。\\_w[1500]\\-\\e" })
+    end)
+
+    case("ほかのアクター無しの生の字（プロパティの書き込み）は、前のト書きと一緒に次の 1 本へ回る", function()
+        local outs = run(gen("ply23_終了_4", "演劇", function(act)
+            say(act, SAKURA, "あ。")
+            act:cue("効果音", nil, { n = 1, "se.ogg" })
+            act:set_property("ply23", "1")
+            say(act, UNYU, "う。")
+        end))
+        expect(outs):toEqual({
+            "\\p[0]あ。" .. tail(1),
+            "\\![sound,play,se.ogg]\\![set,property,ply23,1]\\p[1]う。" .. tail(2),
+        })
+    end)
+
+    case("アクター無しの失敗の表記も、前のト書きと一緒に次の 1 本へ回る", function()
+        local FAILURE = require("pasta.failure")
+        local outs = run(gen("ply23_終了_5", "演劇", function(act)
+            say(act, SAKURA, "あ。")
+            act:cue("効果音", nil, { n = 1, "se.ogg" })
+            FAILURE.report(act, {
+                label = FAILURE.LABEL.UNDEFINED_VAR,
+                subject = FAILURE.var("ply23"),
+                warning = "ply23 test",
+            })
+            say(act, UNYU, "う。")
+        end))
+        expect(#outs):toBe(2)
+        expect(outs[1]):toBe("\\p[0]あ。" .. tail(1))
+        expect(outs[2]:sub(1, #"\\![sound,play,se.ogg]")):toBe("\\![sound,play,se.ogg]")
+        expect(outs[2]:find("\\p[1]う。", 1, true) ~= nil):toBe(true)
+        expect(outs[2]:find("【", 1, true) ~= nil):toBe(true)
+    end)
+end)
+
 describe("pasta.play - シーンの終わり", function()
     case("後ろにアクション行の無い残りは、待たない 1 本で返す", function()
         local outs = run(gen("ply23_終_1", "演劇", function(act)

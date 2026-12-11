@@ -674,7 +674,7 @@ end
 | `GLOBAL["シーン数"]` | `GLOBAL.scene_count` と同じ動作の関数。`＞シーン数（名前）`・`＠シーン数（名前）` が呼ぶ（[シーン数・シーン数完全一致](https://ekicyou.github.io/pasta/grammar/call-jump.html#シーン数シーン数完全一致)） |
 | `GLOBAL.scene_count_exact` | `scene_count_exact(act, name)`。名前が `name` とちょうど等しいグローバルシーンの数を返す（[count_scene_exact](pasta-search.md#count_scenename--count_scene_exactname)）。引数の扱いは `GLOBAL.scene_count` と同じ |
 | `GLOBAL["シーン数完全一致"]` | `GLOBAL.scene_count_exact` と同じ動作の関数。`＞シーン数完全一致（名前）`・`＠シーン数完全一致（名前）` が呼ぶ（[シーン数・シーン数完全一致](https://ekicyou.github.io/pasta/grammar/call-jump.html#シーン数シーン数完全一致)） |
-| `GLOBAL.close_ghost` | `close_ghost(act, ms)`。`ms` が 1 以上の数値なら `act:wait(ms)` を積み、ゴーストを終了させる `\-` を `raw_script` で積む |
+| `GLOBAL.close_ghost` | `close_ghost(act, ms)`。`ms` が 1 以上の数値なら `act:wait(ms)` を積み、ゴーストを終了させる `\-` を `raw_script` で積む。この `\-` は、1 行ずつの走り方でも書いた行の 1 本に入る |
 | `GLOBAL["ゴースト終了"]` | `GLOBAL.close_ghost` と同じ関数。`＞ゴースト終了` が呼ぶ（[ゴースト終了](https://ekicyou.github.io/pasta/grammar/call-jump.html#ゴースト終了)） |
 | `GLOBAL.pause_auto_talk` | `pause_auto_talk(act)`。ランダムトーク・時報などの自動トークを止める。出力は積まない |
 | `GLOBAL["自動トーク停止"]` | `GLOBAL.pause_auto_talk` と同じ関数。`＞自動トーク停止` が呼ぶ（[自動トーク停止・自動トーク再開](https://ekicyou.github.io/pasta/grammar/call-jump.html#自動トーク停止自動トーク再開)） |
