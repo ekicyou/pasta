@@ -61,7 +61,7 @@ metadata:
 | [dialogue.md](references/dialogue.md) | 生成（マニュアルから） | [台詞](https://ekicyou.github.io/pasta/novel/dialogue.html) | 話者と表情・字の無い行で待たせない（パラレルの印） |
 | [branching.md](references/branching.md) | 生成（マニュアルから） | [分岐](https://ekicyou.github.io/pasta/novel/branching.html) | 選択肢で分ける・条件と時間切れ・場面の側の条件で結末を選ぶ・スロット変数とそうでない変数 |
 | [waiting-scene.md](references/waiting-scene.md) | 生成（マニュアルから） | [待つ場面](https://ekicyou.github.io/pasta/novel/waiting-scene.html) | その場面だけの反応（ローカルシーンの `・OnMouseClick`）・待つ場面へ戻るか先へ進むか・どのシーンも拾わないクリック・物を調べる場面 |
-| [system-screens.md](references/system-screens.md) | 生成（マニュアルから） | [システム画面を写して使う](https://ekicyou.github.io/pasta/novel/system-screens.html) | タイトル・メニュー・保存・読込・読み方（クリック待ちモード・既読スキップモード）の画面の写し方と並び・演劇中断と `＞演劇再開`・閉じる時の挨拶 |
+| [system-screens.md](references/system-screens.md) | 生成（マニュアルから） | [システム画面を写して使う](https://ekicyou.github.io/pasta/novel/system-screens.html) | タイトル・メニュー・保存・読込・設定（クリック待ちモード・既読スキップモード）の画面の写し方と並び・演劇中断と `＞演劇再開`・閉じる時の挨拶 |
 | [restore.md](references/restore.md) | 生成（マニュアルから） | [戻る物と戻らない物](https://ekicyou.github.io/pasta/novel/restore.html) | 保存する所・読込で戻る物と戻らない物・はじめから |
 | [authoring-patterns.md](references/authoring-patterns.md) | 手書き（スキルが権威） | — | 辞書制作の作例・ファイル分割指針・自然言語→シーン変換の手順 |
 
@@ -359,7 +359,7 @@ end
 | 話者と表情 | [dialogue.md](references/dialogue.md) |
 | 選択肢と結末の分け方 | [branching.md](references/branching.md) |
 | 立ち絵を押して調べる場面 | [waiting-scene.md](references/waiting-scene.md) |
-| タイトル・メニュー・保存・読込・読み方の画面 | [system-screens.md](references/system-screens.md) |
+| タイトル・メニュー・保存・読込・設定の画面 | [system-screens.md](references/system-screens.md) |
 | 保存と読込で戻る物 | [restore.md](references/restore.md) |
 
 見本のノベル hello-novel を写して始める手順は、マニュアルの [ノベルゲームの作り方](https://ekicyou.github.io/pasta/novel/index.html) にある。
