@@ -198,10 +198,49 @@ fn waiting_scene_reacts_to_hits_and_advances_on_miss() {
 
         let face = value_of(&click(&rt, "1", "Face"));
         assert!(face.contains("鍵は出てこないよ"), "{face}");
+        // 答えの行の間は、人物を押しても別の反応を拾わず、進める
+        let back = value_of(&click(&rt, "0", "Body"));
+        assert!(back.contains("二人のどこかを押して"), "{back}");
         let body = value_of(&click(&rt, "0", "Body"));
         assert!(body.contains("もう見たよ"), "{body}");
+        let back = value_of(&click(&rt, "0", ""));
+        assert!(back.contains("二人のどこかを押して"), "{back}");
         let corridor = find_key(&rt);
         assert!(corridor.contains("このあと"), "{corridor}");
+    });
+}
+
+#[test]
+fn answer_in_progress_is_not_interrupted_by_other_reactions() {
+    watchdog("答えの台詞の間の押下", SECS, || {
+        let dir = novel_master_copy();
+        let rt = load(dir.path());
+        to_search(&rt, "いっしょに探す");
+        let found = value_of(&click(&rt, "1", "Body"));
+        assert!(found.contains("さっき昇降口で拾った"), "{found}");
+
+        // 保存の後の演劇再開で出し直した答えの 1 行目
+        let screen = pick(&rt, &open_menu(&rt), "保存");
+        let done = pick(&rt, &screen, "１");
+        let reshown = next_line(&rt, &done);
+        assert!(reshown.contains("さっき昇降口で拾った"), "{reshown}");
+        let second = value_of(&click(&rt, "1", "Body"));
+        assert!(second.contains("早く言ってよ"), "{second}");
+        assert!(!second.contains("sound/key.ogg"), "{second}");
+
+        let corridor = value_of(&click(&rt, "0", "Body"));
+        assert!(corridor.contains("すっかり夕方"), "{corridor}");
+
+        // 読込で戻った答えの行
+        let load_screen = pick(&rt, &open_menu(&rt), "読込");
+        let back = pick(&rt, &load_screen, "１");
+        let first = next_line(&rt, &back);
+        assert!(first.contains("さっき昇降口で拾った"), "{first}");
+        let second = value_of(&click(&rt, "1", "Body"));
+        assert!(second.contains("早く言ってよ"), "{second}");
+        let corridor = value_of(&click(&rt, "0", "Body"));
+        assert!(!corridor.contains("もう見たよ"), "{corridor}");
+        assert!(corridor.contains("すっかり夕方"), "{corridor}");
     });
 }
 

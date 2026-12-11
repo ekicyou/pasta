@@ -98,6 +98,7 @@ function PLAY.on_mode_arrive(notice)
 end
 
 --- 区切りの間のイベントのシーン。今のシーンのグローバルのローカル（絞らない）→ 再生モードが演劇か設定のグローバル。
+--- ローカルシーンの行を待っている間は、今のシーンのローカルを選ばない（答えの途中で別の反応へ移さない）。
 --- いつものイベントの道（how = "event"）は、act のメソッドと GLOBAL の関数を今の段の順（ローカルの後・グローバルの前）で見る
 ---@param act table 条件の評価に使う act
 ---@param name string
@@ -105,8 +106,11 @@ end
 ---@return thread|nil
 function PLAY.event_scene(act, name, how)
     local SCENE = require("pasta.scene")
-    local here = store().play.here
-    local found = here and SCENE.search(name, here.global, act, how)
+    local play = store().play
+    local here = play.here
+    local wait_here = play.wait and play.wait.here
+    local in_local = wait_here ~= nil and wait_here.local_key ~= "__start__"
+    local found = here and not in_local and SCENE.search(name, here.global, act, how)
     if found then return SCENE.wrap(found.func) end
     if how == "event" then
         local fn = act[name]
