@@ -110,3 +110,8 @@
 ## 申し送り（novel-checkpoint-rollback の実装より、2026-12-09）
 
 - 頭出しの間も、柱の着いた知らせ（`PILLAR.on_arrive`）は受け手へ届く。頭出しが成功すると、頭出しの act の着地は「仮」の後に出口で「取り消し」が 1 回届く。受け手は、`CHECKPOINT.seeking(notice.act)` が真の知らせを無視するか、「仮」と「取り消し」を対で扱う。
+
+## 申し送り（2026-12-11 の discovery「Lua から Rust へ移す所」より）
+
+- さくらスクリプトの組み立て（`sakura_builder.lua`・`appearance.lua`・`actor_style.lua`・`tag.lua`、`act.lua` の `group_by_actor`・`merge_consecutive_talks`）は、`appearance-in-rust` → `sakura-build-in-rust` で Rust へ移る。この spec はその後に置いた（roadmap の依存）。組み立ての出力を足す・変える所は、Rust の組み立ての上で作る。
+- 分担の方針: コルーチンに関わる所（場面の進行）は Lua、静的な計算と組み立てが主のロジックは Rust（`.kiro/steering/tech.md` の「エンジン駆動モデル」）。cue の描画関数は Lua のまま、Rust から呼び返す。

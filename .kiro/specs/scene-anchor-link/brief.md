@@ -223,3 +223,8 @@
 
 - 選択肢の振り分け（`choice_select.lua` の、出したグローバルシーンのローカル → グローバルの順に探す手順）を `pasta/choice_route.lua` の `CHOICE_ROUTE.route(act, id, scope, event)` に取り出す（見つかればコルーチン、名前が無ければ nil、条件漏れは `event ＞id` の失敗表記）。アンカーの振り分けも、これを使える。
 - 選択肢の行の文法（`choice_line`）は、見出しの後ろに `(s ~ attr+)?`（条件とフラグ。宣言は専用の文の構文エラー）を足す。
+
+## 申し送り（2026-12-11 の discovery「Lua から Rust へ移す所」より）
+
+- さくらスクリプトの組み立て（`sakura_builder.lua`・`appearance.lua`・`actor_style.lua`・`tag.lua`、`act.lua` の `group_by_actor`・`merge_consecutive_talks`）は、`appearance-in-rust` → `sakura-build-in-rust` で Rust へ移る。この spec はその後に置いた（roadmap の依存）。組み立ての出力を足す・変える所は、Rust の組み立ての上で作る。
+- 分担の方針: コルーチンに関わる所（場面の進行）は Lua、静的な計算と組み立てが主のロジックは Rust（`.kiro/steering/tech.md` の「エンジン駆動モデル」）。cue の描画関数は Lua のまま、Rust から呼び返す。
