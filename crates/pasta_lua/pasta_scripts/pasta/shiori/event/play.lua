@@ -3,7 +3,7 @@
 ---
 --- REG.OnPlayNext: Reference0 が待っているクリック待ちの ID と同じなら、待ちを消して続きを返す。
 --- PLAY_EVENT.advance: どのシーンも拾わなかった左クリックと Enter・スペースで、クリック待ちを進める。
---- PLAY_EVENT.observe: 入力のイベントで既読スキップモードを切にし（設定の間は切にしない）、選択肢のイベントで選択肢の待ちを消す。
+--- PLAY_EVENT.observe: 入力のイベントで既読スキップモードを切にし（設定の間と、演劇が反応を待っている間は切にしない）、選択肢のイベントで選択肢の待ちを消す。
 --- GLOBAL.stage_resume（演劇再開）: 設定から、演劇中断で取っておいた演劇の待っていた 1 本へ戻す。
 --- GLOBAL.click_wait_mode（クリック待ちモード）・GLOBAL.read_skip_mode（既読スキップモード）: モードを変える呼び出し。
 --- ゴーストが先に REG.OnPlayNext を登録していれば上書きしない。
@@ -36,12 +36,14 @@ local function resume_click(advanced)
 end
 
 --- 入力と選択肢のイベントを見る（EVENT.fire の頭から）。
---- 設定の間の入力は、読み方を選ぶ画面を進める押下なので、既読スキップモードを切にしない
+--- 設定の間の入力は、読み方を選ぶ画面を進める押下なので、既読スキップモードを切にしない。
+--- 演劇のシーンが終わって待つ 1 本の無い間の入力も、場面の反応を選ぶ押下なので、切にしない
 ---@param req table
 function PLAY_EVENT.observe(req)
     local id = req and req.id
     if INPUT[id] then
-        if STORE.play.mode == "設定" then return end
+        local play = STORE.play
+        if play.mode == "設定" or (play.mode == "演劇" and play.wait == nil) then return end
         local save = require("pasta.save")
         if save["既読スキップモード"] == "入" then save["既読スキップモード"] = "切" end
     elseif CHOICE[id] then

@@ -307,7 +307,6 @@ fn second_lap_read_skip_stops_at_unread_straight_branch() {
         let ending = to_line(&rt, pick(&rt, &corridor, "寄り道して帰る"), ENDING_A);
         to_afterword(&rt, ending);
 
-        // 選択肢で既読スキップモードは切れるので、分かれ道の 1 行目で入にする
         let corridor = next_lap_to_corridor(&rt);
         let detour = pick(&rt, &corridor, "寄り道して帰る");
         assert!(detour.contains("クレープ食べていこう"), "{detour}");
@@ -354,7 +353,7 @@ fn second_lap_read_skip_from_menu_runs_to_choice_without_clicks() {
             assert!(skipped < 10, "選択肢に着かない:\n{cur}");
         }
         assert!(skipped >= 2, "飛ばした行が少ない: {skipped}");
-        assert_eq!(save_var(&rt, "既読スキップモード"), "切");
+        assert_eq!(save_var(&rt, "既読スキップモード"), "入");
     });
 }
 
@@ -391,6 +390,97 @@ fn read_skip_from_menu_survives_press_on_notice_line() {
             // 選択肢で待っている演劇を、メニューからタイトルへ戻して捨てる
             title = pick(&rt, &open_menu(&rt), "タイトルへ");
         }
+    });
+}
+
+/// 既読スキップの形の 1 本か（字を一度に出し、クリックを待たない）
+fn assert_skipped(script: &str) {
+    assert!(
+        script.contains("\\_q") && !script.contains("\\x"),
+        "既読の行で止まった:\n{script}"
+    );
+}
+
+/// 既読スキップの形の 1 本を押さずに進め、選択肢の 1 本を返す
+fn skip_to_choice(rt: &PastaLuaRuntime, mut cur: String) -> String {
+    for _ in 0..10 {
+        if !choices(&cur).is_empty() {
+            return cur;
+        }
+        assert_skipped(&cur);
+        cur = next_line(rt, &cur);
+    }
+    panic!("選択肢に着かない:\n{cur}")
+}
+
+/// 結末 A と結末 B を読んだ後の 3 周目を、メニューからの既読スキップで `＊廊下` の選択肢 2 まで進める
+fn third_lap_skip_to_corridor(rt: &PastaLuaRuntime) -> String {
+    to_search(rt, "いっしょに探す");
+    let corridor = find_key(rt);
+    let ending = to_line(rt, pick(rt, &corridor, "寄り道して帰る"), ENDING_A);
+    to_afterword(rt, ending);
+    let corridor = next_lap_to_corridor(rt);
+    let ending = to_line(rt, pick(rt, &corridor, "まっすぐ帰る"), ENDING_B);
+    to_afterword(rt, ending);
+
+    pick(rt, &open_menu(rt), "はじめから");
+    let c1 = skip_to_choice(rt, skip_read_from_menu(rt));
+    assert_eq!(save_var(rt, "既読スキップモード"), "入", "{c1}");
+
+    let mut cur = pick(rt, &c1, "いっしょに探す");
+    assert!(cur.contains("いいよ、"), "{cur}");
+    for _ in 0..10 {
+        assert_skipped(&cur);
+        if cur.contains("二人のどこかを押して") {
+            break;
+        }
+        cur = next_line(rt, &cur);
+    }
+    // 促す 1 本は押さずに進み、場面の終わりで読み手が人物を押すのを待つ
+    let id = next_id(&cur).expect("促す 1 本の OnPlayNext");
+    let ended = request(rt, "OnPlayNext", &[&id]);
+    assert!(is_no_content(&ended), "{ended}");
+    let found = value_of(&click(rt, "1", "Body"));
+    assert!(found.contains("さっき昇降口で拾った"), "{found}");
+    assert_eq!(save_var(rt, "既読スキップモード"), "入", "{found}");
+    let corridor = skip_to_choice(rt, found);
+    assert_eq!(save_var(rt, "既読スキップモード"), "入", "{corridor}");
+    corridor
+}
+
+#[test]
+fn third_lap_read_skip_keeps_skipping_after_read_choices() {
+    watchdog("3 周目の既読の選択肢", SECS, || {
+        let dir = novel_master_copy();
+        let rt = load(dir.path());
+        let corridor = third_lap_skip_to_corridor(&rt);
+        let mut cur = pick(&rt, &corridor, "寄り道して帰る");
+        assert!(cur.contains("クレープ食べていこう"), "{cur}");
+        for _ in 0..10 {
+            if cur.contains("最後まで読んでくれて") {
+                break;
+            }
+            assert_skipped(&cur);
+            cur = next_line(&rt, &cur);
+        }
+        assert!(cur.contains("最後まで読んでくれて"), "{cur}");
+        assert_eq!(play_state(&rt).mode, "トーク");
+    });
+}
+
+#[test]
+fn third_lap_read_skip_stops_at_unread_line_after_choice() {
+    watchdog("3 周目の未読の選択肢", SECS, || {
+        let dir = novel_master_copy();
+        let rt = load(dir.path());
+        let corridor = third_lap_skip_to_corridor(&rt);
+        let unread = pick(&rt, &corridor, "お礼をねだる");
+        assert!(unread.contains("今度クレープおごるね"), "{unread}");
+        assert!(
+            !unread.starts_with("\\_q") && unread.contains("\\x\\![raise,OnPlayNext,"),
+            "未読の行で止まらない:\n{unread}"
+        );
+        assert_eq!(save_var(&rt, "既読スキップモード"), "切");
     });
 }
 

@@ -704,7 +704,7 @@ describe("pasta.play - 既読と既読スキップ", function()
         expect(SAVE.pasta_read["ply25_未"]["2"]):toBe(true)
     end)
 
-    read_case("選択肢を待つ 1 本はふつうの形で、確定で既読スキップモードを切にし、既読にしない", function()
+    read_case("選択肢を待つ 1 本はふつうの形で、確定で既読スキップモードを切にせず、既読にしない", function()
         local fn = scene("ply25_選_1", "ply25_選", "演劇", function(act)
             say(act, SAKURA, "どっち？")
             act:choice("はい", "Yes")
@@ -713,7 +713,7 @@ describe("pasta.play - 既読と既読スキップ", function()
         SAVE[MODE] = "入"
         local outs = play_all(fn)
         expect(outs[1]:find("\\_q", 1, true)):toBeNil()
-        expect(SAVE[MODE]):toBe("切")
+        expect(SAVE[MODE]):toBe("入")
         expect(SAVE.pasta_read["ply25_選"]):toEqual({ ["1"] = true })
     end)
 

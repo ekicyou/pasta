@@ -1428,7 +1428,7 @@ OnBoot = ["起動"]
 - ほかのキーの `OnKeyPress`。
 - シーンが入力を拾ったが、何も出さずに終わった（待っている 1 本はそのまま待つ）。
 
-入力のイベント（`OnMouseClick`・`OnMouseDoubleClick`・`OnKeyPress`）は、設定の走り方の間を除いて、既読スキップモードを切にする（[クリック待ちモード・既読スキップモード](https://ekicyou.github.io/pasta/grammar/call-jump.html#クリック待ちモード既読スキップモード)）。
+入力のイベント（`OnMouseClick`・`OnMouseDoubleClick`・`OnKeyPress`）は、設定の走り方の間と、演劇のシーンが終わって待つ 1 本の無い間を除いて、既読スキップモードを切にする（[クリック待ちモード・既読スキップモード](https://ekicyou.github.io/pasta/grammar/call-jump.html#クリック待ちモード既読スキップモード)）。
 
 ### 出し直し
 

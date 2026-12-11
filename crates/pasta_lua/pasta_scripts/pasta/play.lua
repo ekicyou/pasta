@@ -370,8 +370,7 @@ local function confirm_read(unit)
     -- 戻る時の 1 本目は N 行目をまだ見せていないので、既読にも未読にも数えない
     local shown = unit.form ~= "return"
     if shown and unit.mode == PLAY.MODE.STAGE and unit.kind == "click" then mark_read(unit.here, unit.line) end
-    if unit.kind == "choice"
-        or (shown and unit.kind == "click" and unit.mode == PLAY.MODE.STAGE and not unit.read) then
+    if shown and unit.kind == "click" and unit.mode == PLAY.MODE.STAGE and not unit.read then
         local s = save()
         if s[READ_SKIP_MODE] == "入" then s[READ_SKIP_MODE] = "切" end
     end
