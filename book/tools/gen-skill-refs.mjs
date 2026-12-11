@@ -47,6 +47,14 @@ export const GENERATION_MAP = Object.freeze([
   ['reference/startup.md', LC],
   ['lua/script-api.md', LC],
   ['internals/internal-modules.md', LC],
+  ['novel/stage-lines.md', GA],
+  ['novel/pillars.md', GA],
+  ['novel/stage-directions.md', GA],
+  ['novel/dialogue.md', GA],
+  ['novel/branching.md', GA],
+  ['novel/waiting-scene.md', GA],
+  ['novel/system-screens.md', GA],
+  ['novel/restore.md', GA],
 ].map(([chapter, skill]) => Object.freeze({ chapter, skill })));
 
 // grammar/markers.md → markers.md、grammar/index.md → grammar-index.md、lua/modules/index.md → modules-index.md

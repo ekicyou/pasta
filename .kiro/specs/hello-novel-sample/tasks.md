@@ -202,7 +202,7 @@
   - _Dispatch: standard — 報告された不具合を 1 つずつ直して関門を通す_
   - _Requirements: 1.2, 16.1, 16.12_
 
-- [ ] 4. ノベルゲームの作り方の部
+- [x] 4. ノベルゲームの作り方の部
 - [x] 4.1 (P) 部の作例を見本の辞書と照らす道具と、その自己テストを作る
   - `tutorial-check.mjs` の `findIndentedFences` に `export` を付けるだけにする（中身と入門の照合は変えない）
   - `novel-check.mjs`: 部の章のどの ```` ```pasta ```` ブロックも、見本のどれかの辞書の全体か連続した抜き出しであることを照らす（片方向。名前の対を持たない）。直前の行が `<!-- novel-check: 説明用 -->` のブロックは照らさずに数え、印の直後が開きでなければ失敗にする。字下げ・引用の中のフェンスと、飾りの付いたフェンスは失敗にする。正規化と判定は `tutorial-check.mjs` の関数を使う
@@ -273,7 +273,7 @@
   - _Dispatch: mechanical — 足す名前を設計が与える_
   - _Requirements: 22.5_
 
-- [ ] 4.8 生成の表に部の 8 章を足し、スキルの references と表を作る
+- [x] 4.8 生成の表に部の 8 章を足し、スキルの references と表を作る
   - `gen-skill-refs.mjs` の `GENERATION_MAP` の末尾に、`novel/` の `stage-lines`・`pillars`・`stage-directions`・`dialogue`・`branching`・`waiting-scene`・`system-screens`・`restore` を `pasta-ghost-authoring` で足す
   - `gen-skill-refs-test.mjs`: 数の決め打ちは A-5 の `GENERATION_MAP.length === 33` の 1 か所だけにする。H-1・H-3・H-6・H-10・J-2・E の見出しと判定、合成の砂場、ファイルの頭の注記は、`GENERATION_MAP.length` から数えるか、数を書かない形にする
   - `.claude/skills/pasta-ghost-authoring/` を書き換える前に、開発者の許可を取る。許可が出なければ止めて伝える
