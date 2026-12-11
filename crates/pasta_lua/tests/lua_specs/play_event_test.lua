@@ -102,7 +102,7 @@ local function scene(written, mode, body, cond)
         act:clear_spot()
         act:set_spot("さくら", 0)
         act:set_spot("うにゅう", 1)
-        return body(act)
+        return body(act, ...)
     end)
     SCENE.set_attrs(SCN, "__start__", mode and { { key = "再生モード", value = mode } } or {})
     defs[global] = { written = written, mode = mode, cond = cond, locals = {} }
@@ -116,7 +116,7 @@ local function local_scene(global, written, body)
     local SCN = SCENE.create_global_table(global)
     SCENE.register(global, key, function(act, ...)
         act:init_scene(SCN, defs[global].written, written, key, { ... }, nil)
-        return body(act)
+        return body(act, ...)
     end)
     SCENE.set_attrs(SCN, key, {})
     defs[global].locals[written] = key
@@ -1666,5 +1666,163 @@ describe("クリック待ちモードと既読スキップモードの呼び出�
         package.loaded["@pasta_persistence"] = persistence
         package.loaded["pasta.save"] = loaded_save
         if not ok then error(err, 0) end
+    end)
+end)
+
+describe("選択肢で選んだ枝へのローカル変数の引き継ぎ", function()
+    local function second()
+        return ENTRY.request({
+            id = "OnSecondChange", method = "get", version = 30, reference = {},
+            security_level = "local", status = "", dic = { ["X-Pasta-Time"] = "1" },
+        })
+    end
+
+    local function wait_id(res)
+        return res:match("OnPlayNext,(%d+)%]")
+    end
+
+    local function shown(act, ...)
+        local v = act.var
+        return string.format("開いた所=%s・引数=%s・ｒ１=%s・ｒ５=%s",
+            tostring(v["開いた所"]), tostring((...)), tostring(v["ｒ１"]), tostring(v["ｒ５"]))
+    end
+
+    -- イベントのシーンが引数付きで画面のシーンへ飛び、画面がローカル変数を入れて選択肢を出す
+    local function screen(mode, timeout)
+        local global = scene("pev_画面", mode, function(act, from)
+            act.var["開いた所"] = from
+            say(act, "さくら", "どうする？")
+            act:choice("枝", "はい")
+            if timeout then act:choice_timeout(1000, "時間切れ") end
+        end)
+        for _, name in ipairs({ "枝", "時間切れ" }) do
+            local_scene(global, name, function(act, ...) say(act, "さくら", name .. "・" .. shown(act, ...)) end)
+        end
+        scene("OnPevStart", mode, function(act)
+            return SCENE.get(global, "__start__")(act, "タイトル")
+        end)
+        return global
+    end
+
+    local function select(global)
+        return request("OnChoiceSelectEx", { [0] = "はい", [1] = "枝", [2] = global })
+    end
+
+    local CARRIED = "枝・開いた所=タイトル・引数=タイトル・ｒ１=枝・ｒ５=nil"
+
+    test("トーク・演劇・設定のどの走り方でも、選んだ枝は出したシーンのローカル変数と引数で走る（Reference は今の要求の値）", function()
+        for _, mode in ipairs({ false, "演劇", "設定" }) do
+            with_env(function()
+                local global = screen(mode or nil)
+                local asked = request("OnPevStart", { [5] = "0" })
+                expect(has(asked, "\\q[はい,枝")):toBe(true)
+                expect(has(select(global), CARRIED)):toBe(true)
+                expect(STORE.choice_carry):toBeNil()
+            end)
+        end
+    end)
+
+    test("時間切れの飛び先も、出したシーンのローカル変数と引数で走る", function()
+        with_env(function()
+            screen(nil, true)
+            request("OnPevStart")
+            local res = request("OnChoiceTimeout")
+            expect(has(res, "時間切れ・開いた所=タイトル・引数=タイトル")):toBe(true)
+        end)
+    end)
+
+    test("枝が出した次の選択肢の枝へも引き継ぐ", function()
+        with_env(function()
+            local global = scene("OnPevStart", nil, function(act)
+                act.var["一つ目"] = "あ"
+                say(act, "さくら", "一つ目。")
+                act:choice("中", "中へ")
+            end)
+            local_scene(global, "中", function(act)
+                act.var["二つ目"] = "い"
+                say(act, "さくら", "二つ目。")
+                act:choice("奥", "奥へ")
+            end)
+            local_scene(global, "奥", function(act)
+                say(act, "さくら", tostring(act.var["一つ目"]) .. tostring(act.var["二つ目"]))
+            end)
+            request("OnPevStart")
+            request("OnChoiceSelectEx", { [0] = "中へ", [1] = "中", [2] = global })
+            expect(has(request("OnChoiceSelectEx", { [0] = "奥へ", [1] = "奥", [2] = global }), "あい")):toBe(true)
+        end)
+    end)
+
+    test("選択肢を出した後に変えた変数の表は、枝へ届かない（出した時の写しを渡す）", function()
+        with_env(function()
+            local kept
+            local global = screen(nil)
+            scene("OnPevKeep", nil, function(act)
+                kept = act.var
+                return SCENE.get(global, "__start__")(act, "タイトル")
+            end)
+            request("OnPevKeep")
+            kept["開いた所"] = "後から"
+            expect(has(select(global), CARRIED)):toBe(true)
+        end)
+    end)
+
+    test("別の出力を返した後は、前の選択肢のローカル変数を持ち越さない", function()
+        with_env(function()
+            local global = screen(nil)
+            scene("OnPevOther", nil, function(act) say(act, "さくら", "別の話。") end)
+            request("OnPevStart")
+            request("OnPevOther")
+            expect(STORE.choice_carry):toBeNil()
+            expect(has(select(global), "枝・開いた所=nil・引数=nil")):toBe(true)
+        end)
+    end)
+
+    test("途中の Call から戻った後に出した選択肢の枝は、呼んだ先でなく出したシーンの引数で走る", function()
+        with_env(function()
+            local global, prep
+            global = scene("pev_画面", nil, function(act)
+                act:restore_scene(SCENE.get(global, prep), act, "別")
+                say(act, "さくら", "どうする？")
+                act:choice("枝", "はい")
+            end)
+            prep = local_scene(global, "下ごしらえ", function() end)
+            local_scene(global, "枝", function(act, ...) say(act, "さくら", "引数=" .. tostring((...))) end)
+            scene("OnPevStart", nil, function(act)
+                return SCENE.get(global, "__start__")(act, "タイトル")
+            end)
+            request("OnPevStart")
+            expect(has(select(global), "引数=タイトル")):toBe(true)
+        end)
+    end)
+
+    test("演劇の選択肢待ちを出し直しても、選んだ枝は出したシーンのローカル変数と引数で走る", function()
+        with_env(function()
+            local global = screen("演劇")
+            request("OnPevStart")
+            expect(has(second(), "\\q[はい,枝")):toBe(true)
+            expect(has(select(global), CARRIED)):toBe(true)
+        end)
+    end)
+
+    test("設定の選択肢が出た後に ＞演劇再開 で戻した演劇の選択肢も、演劇のシーンのローカル変数と引数で走る", function()
+        with_env(function()
+            local global = screen("演劇")
+            local setting = scene("OnPevSet", "設定", function(act)
+                act.var["開いた所"] = "メニュー"
+                say(act, "さくら", "設定です。")
+                act:choice("戻る", "戻る")
+            end)
+            local_scene(setting, "戻る", function(act)
+                say(act, "さくら", "戻るよ。" .. tostring(act.var["開いた所"]))
+                act:call_restore(nil, "演劇再開", nil)
+            end)
+            request("OnPevStart")
+            request("OnPevSet")
+            local back = request("OnChoiceSelectEx", { [0] = "戻る", [1] = "戻る", [2] = setting })
+            expect(has(back, "戻るよ。メニュー")):toBe(true)
+            local again = request("OnPlayNext", { [0] = wait_id(back) })
+            expect(has(again, "\\q[はい,枝")):toBe(true)
+            expect(has(select(global), CARRIED)):toBe(true)
+        end)
     end)
 end)

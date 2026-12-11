@@ -155,4 +155,51 @@ describe("CHOICE_TIMEOUT", function()
         STORE.reset()
         expect(STORE.choice_timeout):toBe(nil)
     end)
+
+    local function carry(script, var, args)
+        local choice = { type = "choice", target = "はい", var = var, args = args }
+        local timeout = { type = "choice_timeout", ms = 1000, target = "待ち", scope = "会話1", var = var, args = args }
+        CHOICE_TIMEOUT.stage(script, timeout, { choice })
+        CHOICE_TIMEOUT.commit_returned(get("OnTalk"), ok(script))
+    end
+
+    test("200 で返した選択肢の、枝へ引き継ぐローカル変数と引数を飛び先ごとに覚える（時間切れの飛び先にも付ける）", function()
+        setup()
+        local var, args = { x = 1 }, { "a" }
+        carry("\\0あ\\q[はい,はい]", var, args)
+        expect(CHOICE_TIMEOUT.carried("はい").var):toBe(var)
+        expect(CHOICE_TIMEOUT.carried("はい").args):toBe(args)
+        expect(CHOICE_TIMEOUT.carried("いいえ")):toBe(nil)
+        expect(STORE.choice_timeout.var):toBe(var)
+        expect(STORE.choice_timeout.args):toBe(args)
+    end)
+
+    test("時間切れの飛び先の無い選択肢も、枝へ引き継ぐ値を覚える", function()
+        setup()
+        CHOICE_TIMEOUT.stage("\\0あ\\q[はい,はい]", nil, { { type = "choice", target = "はい", var = { x = 1 } } })
+        CHOICE_TIMEOUT.commit_returned(get("OnTalk"), ok("\\0あ\\q[はい,はい]"))
+        expect(CHOICE_TIMEOUT.carried("はい").var.x):toBe(1)
+        expect(STORE.choice_timeout):toBe(nil)
+    end)
+
+    test("枝へ引き継ぐ値は、別の 200・選択と時間切れのイベント（204 でも）・取り出し・STORE.reset で消え、204 と NOTIFY では残る", function()
+        local clears = {
+            function() CHOICE_TIMEOUT.commit_returned(get("OnTalk"), ok("\\0別の話")) end,
+            function() CHOICE_TIMEOUT.commit_returned(get("OnChoiceSelectEx"), NO_CONTENT) end,
+            function() CHOICE_TIMEOUT.commit_returned(get("OnChoiceTimeout"), NO_CONTENT) end,
+            function() CHOICE_TIMEOUT.take() end,
+            function() STORE.reset() end,
+        }
+        for _, clear in ipairs(clears) do
+            setup()
+            carry("\\0あ\\q[はい,はい]", {}, {})
+            clear()
+            expect(STORE.choice_carry):toBe(nil)
+        end
+        setup()
+        carry("\\0あ\\q[はい,はい]", {}, {})
+        CHOICE_TIMEOUT.commit_returned(get("OnTalk"), NO_CONTENT)
+        CHOICE_TIMEOUT.commit_returned({ method = "notify", id = "OnTalk" }, ok("\\0通知"))
+        expect(CHOICE_TIMEOUT.carried("はい") ~= nil):toBe(true)
+    end)
 end)

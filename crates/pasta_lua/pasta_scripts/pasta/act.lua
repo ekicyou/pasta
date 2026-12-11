@@ -178,6 +178,7 @@ end
 --- @field scene_name string|nil 実行中のグローバルシーンの書いた名前（エラーの表記用）
 --- @field local_scene_name string|nil 実行中のローカルシーンの書いた名前（エラーの表記用）
 --- @field line_map string|nil 実行中のシーンの行の対応（読み解かずに控えるだけ）
+--- @field _args any[]|nil 実行中のシーンの引数（選択肢のトークンに控え、選ばれた枝へ渡す）
 local ACT = {}
 
 local ACT_IMPL = {}
@@ -232,6 +233,7 @@ function ACT_IMPL.init_scene(self, scene, scene_name, local_scene_name, local_ke
     self.scene_name = scene_name
     self.local_scene_name = local_scene_name
     self.line_map = line_map
+    self._args = args
     -- 実行中のスレッドにこの act を対応させる（act を受け取らない ACT.num・ACT.str が引く）
     FAILURE.bind(self)
     if local_key ~= nil and (self._call_depth or 0) == 0 then
@@ -387,7 +389,9 @@ function ACT_IMPL.choice(self, target, display, conds)
     end
     -- scope: 選択肢を出した時点の実行中のグローバルシーン名（シーンの外なら nil）
     local scope = self.current_scene and self.current_scene.__global_name__
-    table.insert(self.token, { type = "choice", target = target, display = display or target, scope = scope })
+    table.insert(self.token, {
+        type = "choice", target = target, display = display or target, scope = scope, args = self._args,
+    })
     return self
 end
 
@@ -401,7 +405,7 @@ function ACT_IMPL.choice_timeout(self, ms, target)
         error("act:choice_timeout: target must be a string", 2)
     end
     local scope = self.current_scene and self.current_scene.__global_name__
-    table.insert(self.token, { type = "choice_timeout", ms = ms, target = target, scope = scope })
+    table.insert(self.token, { type = "choice_timeout", ms = ms, target = target, scope = scope, args = self._args })
     return self
 end
 
@@ -709,6 +713,22 @@ local function has_choice(tokens)
     return false
 end
 
+--- 選択肢と時間切れのトークンに、今のローカル変数の写しを付ける（選ばれた枝が受け取る）
+--- @param self Act
+--- @param tokens table[]
+local function attach_var(self, tokens)
+    local var
+    for _, t in ipairs(tokens) do
+        if t.type == "choice" or t.type == "choice_timeout" then
+            if var == nil then
+                var = {}
+                for k, v in pairs(self.var) do var[k] = v end
+            end
+            t.var = var
+        end
+    end
+end
+
 --- トークン取得とリセット（グループ化・統合済み）
 --- @param self Act アクションオブジェクト
 --- @return table[]|nil グループ化されたトークン配列、またはnil（トークン0件時・すべて空の raw_script の時）
@@ -721,6 +741,7 @@ function ACT_IMPL.build(self)
     PILLAR.settle(self)
     local tokens = self.token
     self.token = {}
+    attach_var(self, tokens)
 
     -- 出すものが無いときは nil を返す。
     -- 失敗表記を出さない設定で未登録アクターの空の目印だけが残ったときも含む
@@ -858,13 +879,14 @@ end
 --- @param ... any fn へ渡す引数
 --- @return any ... fn の戻り値
 function ACT_IMPL.restore_scene(self, fn, ...)
-    local scene, scene_name, local_scene_name, line_map =
-        self.current_scene, self.scene_name, self.local_scene_name, self.line_map
+    local scene, scene_name, local_scene_name, line_map, args =
+        self.current_scene, self.scene_name, self.local_scene_name, self.line_map, self._args
     self._call_depth = (self._call_depth or 0) + 1
     return (function(...)
         self._call_depth = self._call_depth - 1
         self.current_scene = scene
         self.scene_name, self.local_scene_name, self.line_map = scene_name, local_scene_name, line_map
+        self._args = args
         return ...
     end)(fn(...))
 end

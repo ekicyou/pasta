@@ -16,7 +16,7 @@ local CHOICE_TIMEOUT = require("pasta.choice_timeout")
 REG.OnChoiceTimeout = REG.OnChoiceTimeout or function(act)
     local memo = CHOICE_TIMEOUT.take()
     if memo then
-        return CHOICE_ROUTE.route(act, memo.target, memo.scope, "OnChoiceTimeout")
+        return CHOICE_ROUTE.route(act, memo.target, memo.scope, "OnChoiceTimeout", memo)
     end
     return SCENE.co_exec(act, "OnChoiceTimeout", nil, nil)
 end

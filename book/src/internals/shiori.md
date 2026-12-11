@@ -478,16 +478,18 @@ REG.OnChoiceSelectEx
 
 REG.OnChoiceTimeout
  1. CHOICE_TIMEOUT.take() で覚えた飛び先を取り出す（取り出すと消える）
- 2. 飛び先があれば CHOICE_ROUTE.route(act, 飛び先, 覚えたグローバルシーン名, "OnChoiceTimeout")
+ 2. 飛び先があれば CHOICE_ROUTE.route(act, 飛び先, 覚えたグローバルシーン名, "OnChoiceTimeout", 覚えた記憶)
     （nil でも 3 へは進まない）
  3. 無ければ SCENE.co_exec(act, "OnChoiceTimeout")
 
-CHOICE_ROUTE.route(act, 名前, 親, 主語)
+CHOICE_ROUTE.route(act, 名前, 親, 主語, 引き継ぎ)
  1. 親が文字列で、SCENE.get_global_table で引ける → それ
     そうでなければ                               → STORE.last_global_scene
- 2. SCENE.search(名前, 親, act) で探し、無ければ SCENE.search(名前, nil, act) でグローバルシーンを探す
-    見つかった関数をコルーチンに包んで返す
- 3. どちらも見つからない
+ 2. 引き継ぎ（省くと CHOICE_TIMEOUT.carried(名前)）のローカル変数の写しを、探す前に act.var へ入れる
+    （SHIORI_ACT.carry_var。Reference・イベント名・日時は今の要求の値）
+ 3. SCENE.search(名前, 親, act) で探し、無ければ SCENE.search(名前, nil, act) でグローバルシーンを探す
+    見つかった関数を、選択肢を出したシーンの引数で呼ぶコルーチンに包んで返す
+ 4. どちらも見つからない
       どちらかが "unmet" → FAILURE.raise で SCENE_UNMET（対象 主語 ＞名前）
       名前が無いだけ     → nil（204）
 ```

@@ -476,7 +476,7 @@ end
    - `reference[2]` が無いか、グローバルシーンの登録名でないとき（手書きのさくらスクリプトで出した選択肢、`reference[2]` を送らないベースウェアなど）は、最後に `init_scene` を呼んだグローバルシーンの配下から探す。このグローバルシーンは、Call から戻っても呼び出し元には戻らない。
 3. 見つからなければ 204 No Content を返す。
 
-- 1 と 2 の検索では、候補の条件をそのイベントの `act` の変数（Reference と日時の変数が入っている）で評価する（[条件で候補を絞る](https://ekicyou.github.io/pasta/grammar/block-structure.html#条件で候補を絞る)）。
+- 1 と 2 の検索では、候補の条件をそのイベントの `act` の変数（Reference と日時の変数が入っている）で評価する（[条件で候補を絞る](https://ekicyou.github.io/pasta/grammar/block-structure.html#条件で候補を絞る)）。2 では、選択肢を出したシーンのローカル変数と引数も引き継ぐ。1 の `＊OnChoiceSelectEx` には引き継がない（[ローカル変数](https://ekicyou.github.io/pasta/grammar/variables.html#ローカル変数)）。
 - 1 の `＊OnChoiceSelectEx` は、条件を満たす候補が無ければ無いものとして 2 へ進む。
 - 2 で、ローカルとグローバルのどちらにも選べるシーンが無く、どちらかが条件漏れ（名前に合うシーンはあるが条件を満たす候補が無い）だったときは、204 ではなく止まるエラー `【条件に合うシーンが無い：OnChoiceSelectEx ＞選択 ID】` になる（[条件に合うシーンが無いとき](https://ekicyou.github.io/pasta/grammar/call-jump.html#条件に合うシーンが無いとき)）。
 
