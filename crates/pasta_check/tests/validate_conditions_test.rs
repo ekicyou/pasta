@@ -93,6 +93,26 @@ fn unassigned_save_var_in_condition_is_warned_where_written() {
 }
 
 #[test]
+fn engine_save_vars_in_conditions_are_not_warned() {
+    let report = validate(&[(
+        "dic/a.pasta",
+        text(concat!(
+            "＊設定画面\n",
+            "　Alice：どうする？\n",
+            "　＠？オートにする　＆＄＊クリック待ちモード≠「オート」\n",
+            "　＠？既読スキップを切にする　＆＄＊既読スキップモード＝「入」\n",
+            "　＠？長くする　＆＄＊クリック待ち時間＜5000\n",
+            "　＠？静かにする　＆＄＊pasta_volume_music＞0\n",
+            "　＠？やめる　＆＄＊書き間違い\n",
+        )),
+    )]);
+    assert_eq!(
+        condition_findings(&report),
+        vec![unassigned("dic/a.pasta", 7, "書き間違い")]
+    );
+}
+
+#[test]
 fn unassigned_warning_column_points_at_the_condition() {
     let report = validate(&[("dic/a.pasta", text("＊雑談＆＄＊無い\n　Alice：やあ\n"))]);
     let f = report

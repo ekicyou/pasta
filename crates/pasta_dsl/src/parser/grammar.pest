@@ -259,7 +259,10 @@ cue_arg_id       = @{ (!(space_chars | "(" | ")" | "\u{FF08}" | "\u{FF09}" | ","
 
 // ################################################# choice
 question_marker = _{ "？" | "?" }
-choice_label    =  { slfence_ja1 ~ string_contents ~ strclose }
+// 表示の字は台詞と同じ物を並べる。さくらスクリプトは読まない（`\q` の引数は字として出るため）
+choice_talk     = @{ ( !( at | dollar | PEEK | eol ) ~ ANY )+ }
+choice_item     = _{ at_escape | dollar_escape | fn_call | word_ref | word_ref_dynamic | var_ref | choice_talk }
+choice_label    =  { slfence_ja1 ~ choice_item+ ~ strclose }
 choice_line     =  { pad ~ word_marker ~ question_marker ~ id ~ choice_label? ~ (s ~ attr+)? ~ or_comment_eol }
 
 // ################################################# code_block

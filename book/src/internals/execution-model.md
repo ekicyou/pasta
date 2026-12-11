@@ -92,6 +92,7 @@ pasta.failure ──→ （@pasta_log・pasta.config を報告の時点で読む
 | `pasta.failure` | 実行時の失敗の報告の出口。ログの警告と失敗表記のトークンを作る（[実行時の失敗の出力](../reference/runtime-failures.md)・[失敗の報告（pasta.failure）](internal-modules.md#失敗の報告pastafailure)） |
 | `pasta.act`・`pasta.shiori.act` | シーン関数が第 1 引数で受け取る ACT。トークの蓄積、名前の解決（`call`・`word` など）、`yield`。`pasta.shiori.act` は `pasta.act` を継承し、`build` をさくらスクリプトの生成に差し替え、`get_property` などの SHIORI 固有のメソッドを加える |
 | `pasta.global` | 利用者が関数を足すグローバル関数の表。`yield` と `チェイントーク` を最初から持つ |
+| `pasta.builtin` | pasta が `pasta.global` に定めた関数（組み込みの命令）の印。`act:call` が、明示した引数だけを渡すかどうかに使う |
 | `pasta.play`・`pasta.play_frame` | 1 行ずつの走り方の区切り。演劇と設定の act をアクション行ごとに `coroutine.yield` で止め、待っている 1 本と走り方を `STORE.play` に持つ（[区切りと枠](talk-output.md#区切りと枠)） |
 | `pasta.checkpoint` | 演劇の 1 本ごとの控えと、控えへ戻る読込の頭出し。目当てのシーンのコルーチンを自分で再開して N 行目まで走らせる（[控えと戻り方](talk-output.md#控えと戻り方)） |
 | `pasta.save` | 永続化データの表。`require` された時点で 1 回だけ `@pasta_persistence.load()` を呼び、その結果を返す |
@@ -200,7 +201,7 @@ end
 | 既定の OnChoiceSelectEx・OnChoiceTimeout（`crates/pasta_lua/pasta_scripts/pasta/shiori/event/choice_select.lua`・`crates/pasta_lua/pasta_scripts/pasta/shiori/event/choice_timeout.lua`） | 共通の `CHOICE_ROUTE.route`（`crates/pasta_lua/pasta_scripts/pasta/choice_route.lua`）で、`SCENE.search(名前, 親, act)`、無ければ `SCENE.search(名前, nil, act)`。どちらも無く条件漏れなら止まるエラー。名前は選択 ID か覚えた時間切れの飛び先、親は Reference2 か覚えたグローバルシーン名（既知のグローバルシーンのとき）で、そうでなければ `STORE.last_global_scene`（[既定ハンドラ](shiori.md#lua-側の-shiori-エントリとイベント配送)） |
 | 既定の OnPastaCallFunction（`crates/pasta_lua/pasta_scripts/pasta/shiori/event/external_control.lua`） | `act:find_handler("scene", Reference0)` で引いた関数を、Reference1 以降を添えて呼ぶ関数で包む。条件漏れ（2 つ目の値が `"unmet"`）は包まずに `SCENE_UNMET` の表記の応答を返す |
 
-- `PLAY.event_scene(act, 名前, how)`（`crates/pasta_lua/pasta_scripts/pasta/play.lua`）は、今のシーン（`STORE.play.here`）のグローバルシーンのローカルシーンを探し、無ければ、再生モードが演劇か設定のグローバルシーンだけを探す（[前方一致による候補の収集](registry-search.md#前方一致による候補の収集)）。`how` が `"event"` なら、その間に ACT のメソッドと `GLOBAL` の関数を見る。
+- `PLAY.event_scene(act, 名前, how)`（`crates/pasta_lua/pasta_scripts/pasta/play.lua`）は、今のシーン（`STORE.play.here`）のグローバルシーンのローカルシーンを探し（待っている 1 本がローカルシーンの行なら探さない）、無ければ、再生モードが演劇か設定のグローバルシーンだけを探す（[前方一致による候補の収集](registry-search.md#前方一致による候補の収集)）。`how` が `"event"` なら、その間に ACT のメソッドと `GLOBAL` の関数を見る。
 - 最初の `resume` で `EVENT.fire` が（`EVENT.drive` を通して）そのイベントの ACT を渡し、それが包みの `act` になる。
 - シーン関数の戻り値は捨てられる。応答になるのは、途中の `yield` で渡した値か、最後の `PLAY.finish(act)` の値である。`PLAY.finish` は、区切らない act では `act:build()` を返す。区切る act では、最後のアクション行の 1 本を返して止まった後、残りを返す（[区切りと枠](talk-output.md#区切りと枠)）。
 - Call（`act:call`・`act:call_restore`）で呼んだ先のシーン関数は、同じコルーチンの中の通常の関数呼び出しとして動く。呼び先での中断はコルーチン全体の中断になり、再開すると呼び先の続きから進む。途中の Call（`act:call_restore`）は、再開後に呼び先から戻った時点で `current_scene` を呼ぶ前の値に戻す（[シーン文脈の復元](internal-modules.md#シーン文脈の復元call_restorerestore_scene)）。
@@ -456,7 +457,8 @@ VM の構築      register_persistence_module → persistence::register
                  保存先・obfuscate・debug_mode を PersistenceState にまとめて
                  load / save のクロージャに持たせ、@pasta_persistence として登録する
 初回の require  pasta.save → @pasta_persistence.load()（load_impl → load_from_file）
-                 → 既読スキップモードを消し、クリック待ちモードが無ければ "クリック" を入れる
+                 → 既読スキップモードを "切" にし、クリック待ちモード・クリック待ち時間・
+                 pasta_volume_music / effect / voice が無ければ既定の値（"クリック"・3000・100）を入れる
                  → 返った表が package.loaded["pasta.save"] に入り、以後は同じ表を返す
 実行中          ACT.new が act.save に同じ表を入れる。生成コードの save.名前 = 式 や
                  act:init_scene の戻り値で読み書きする

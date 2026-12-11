@@ -11,6 +11,9 @@
 ---@field action boolean        アクション行を持つ 1 本か
 ---@field id string|nil         待つ 1 本の ID
 ---@field next_ms number|nil    `！クリック待ち（ミリ秒）` かオートの時間
+---@field marks table|nil       その 1 本の ！クリック待ち の印（出し直しで待ち方を決め直す時に使う）
+---@field skip boolean|nil      出し直しの 1 本を、既読スキップの形の末尾で出すか
+---@field last boolean|nil      シーンの最後のアクション行の 1 本か
 ---@field here PlayHere|nil
 ---@field line integer|nil      N 行目
 ---@field read boolean|nil      組む前に既読だったか（演劇だけ）
@@ -47,7 +50,10 @@ function DEFAULT.tail(frame)
         head, tail = "\\__v[disable]", "\\__v"
     end
     if frame.kind ~= "click" then return tail, head end
-    if frame.next_ms then
+    if frame.next_ms and frame.last then
+        -- 続きの無い 1 本は、時間のイベントの返事で \x を解けないので、時間の待ちにする
+        tail = tail .. string.format("\\_w[%d]", math.floor(frame.next_ms))
+    elseif frame.next_ms then
         tail = tail .. string.format("\\![timerraise,%d,1,OnPlayNext,%s]\\x\\![timerraise,0,1,OnPlayNext]",
             math.floor(frame.next_ms), frame.id)
     else
@@ -86,6 +92,26 @@ local function next_ms(act, marks)
     return nil
 end
 
+-- クリックを待つ 1 本の待ち方（出し直しの 1 本も、今のモードで決める）
+local function click_wait(act, config, unit, frame)
+    if frame.form == "again" then
+        frame.marks = unit.marks
+        -- 待っていた演劇の 1 本は、確定した時に既読になっている
+        if frame.mode == STAGE then
+            frame.read = true
+            frame.skip = (act.save or require("pasta.save"))["既読スキップモード"] == "入"
+        end
+    else
+        frame.marks = act.cue_marks
+        if unit.form == "read_skip" and frame.mode == STAGE then
+            frame.form = "read_skip"
+            config.no_wait = true
+            config.cue_instant = false
+        end
+    end
+    if frame.form ~= "read_skip" and not frame.skip then frame.next_ms = next_ms(act, frame.marks) end
+end
+
 --- 組み立ての前: 枠を決め、組み立ての設定（no_wait・cue_instant）を変える。
 --- 枠の元は PLAY が組み立ての直前に置く act._play_unit（mode・here・line、省ける kind = "none"・form・action・read）で、
 --- 1 回の組み立てで使い切る。置かれていない組み立て（get_property の一時の列など）には枠を付けない
@@ -106,6 +132,7 @@ function FRAME.open(act, config, tokens)
         line = unit.line,
         read = unit.read,
         advance = act._play_advance,
+        last = unit.last,
         head = {},
         held_op = unit.held_op,
         resume = unit.resume,
@@ -130,15 +157,7 @@ function FRAME.open(act, config, tokens)
     end
     frame.kind = "click"
     frame.id = play().next_id()
-    if frame.form == "again" then
-        frame.next_ms = unit.next_ms
-    elseif unit.form == "read_skip" and frame.mode == STAGE then
-        frame.form = "read_skip"
-        config.no_wait = true
-        config.cue_instant = false
-    else
-        frame.next_ms = next_ms(act, act.cue_marks)
-    end
+    click_wait(act, config, unit, frame)
     return frame
 end
 
@@ -157,6 +176,17 @@ function FRAME.form(name, frame)
     return DEFAULT[name](frame)
 end
 
+local function ends(frame)
+    if frame.form == "return" then return raise(frame.id), "" end
+    local tail, head = FRAME.form((frame.form == "read_skip" or frame.skip) and "read_skip" or "tail", frame)
+    if frame.form == "again" then
+        if frame.mode ~= SETTING then head, tail = "\\__v[disable]" .. head, "\\__v" .. tail end
+        -- 既読スキップの形の頭は、字を一度に出す字を自分で持つ
+        if not frame.skip then head = "\\_q" .. head end
+    end
+    return tail, head
+end
+
 --- 組み立ての後: 頭と末尾（文字列の最後の \e の手前）を足した字を返す
 ---@param act table
 ---@param frame PlayFrame|nil
@@ -171,16 +201,7 @@ function FRAME.close(act, frame, script)
             if not ok then warn("FRAME.close - head receiver failed: " .. tostring(err)) end
         end
     end
-    local tail, head
-    if frame.form == "return" then
-        tail, head = raise(frame.id), ""
-    else
-        tail, head = FRAME.form(frame.form == "read_skip" and "read_skip" or "tail", frame)
-    end
-    if frame.form == "again" then
-        if frame.mode ~= SETTING then head, tail = "\\__v[disable]" .. head, "\\__v" .. tail end
-        head = "\\_q" .. head
-    end
+    local tail, head = ends(frame)
     if frame.advance then
         local t, h = FRAME.form("advance", frame)
         head, tail = h .. head, tail .. t
@@ -250,6 +271,17 @@ function FRAME.strip_parallel(tokens, collapse_section)
     return out
 end
 
+--- 待っている 1 本を組み直す枠の元（出し直しと演劇再開が使う）。
+--- 素のトークンの無い待ちは戻る時の 1 本目で、N 行目をまだ見せていないので、同じ形で組み直す
+---@param wait PlayWait
+---@return table
+function FRAME.again_unit(wait)
+    return {
+        mode = wait.mode, here = wait.here, line = wait.line, kind = wait.kind,
+        form = wait.raw and "again" or "return", raw = wait.raw, marks = wait.marks, last = wait.last,
+    }
+end
+
 --- 出し直しの 1 本（待っている 1 本の時点のアクター状態を全部書き、素のトークンを新しい ID で組み直す）。
 --- 仮置きは PLAY.stage に入り、応答に入った時の確定で新しい ID が待ちになる
 ---@param wait PlayWait
@@ -267,10 +299,7 @@ function FRAME.reshow(wait, req)
     if #state > 0 then tokens[1] = { type = "actor", tokens = state } end
     for _, t in ipairs(wait.raw or {}) do tokens[#tokens + 1] = t end
     local act = require("pasta.shiori.act").new(STORE.actors, req)
-    local unit = {
-        mode = wait.mode, here = wait.here, line = wait.line, kind = wait.kind, form = "again", raw = wait.raw,
-        next_ms = wait.next_ms,
-    }
+    local unit = FRAME.again_unit(wait)
     act._play_tokens = tokens
     act._play_unit = unit
     local script = act:build()

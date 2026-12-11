@@ -429,7 +429,7 @@ fn concat_generated_forms_from_dsl() {
         ),
         (
             "＞＄種類＆「_挨拶」",
-            r#"return act:call(SCENE.__global_name__, act:call_key((PASTA.str(var.種類, "var.種類") .. "_挨拶")), {}, table.unpack(args))"#,
+            r#"return act:call(SCENE.__global_name__, act:call_key((PASTA.str(var.種類, "var.種類") .. "_挨拶")), {written = 0}, table.unpack(args))"#,
         ),
         (
             "＄＊回数＝＄＊回数＋1",

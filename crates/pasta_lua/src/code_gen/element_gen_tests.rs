@@ -236,7 +236,7 @@ fn call_scene_static_without_args_forwards_table_unpack_only() {
     });
     assert_eq!(
         text,
-        "act:call_restore(SCENE.__global_name__, \"次シーン\", {}, table.unpack(args))\n"
+        "act:call_restore(SCENE.__global_name__, \"次シーン\", {written = 0}, table.unpack(args))\n"
     );
 }
 
@@ -252,7 +252,7 @@ fn call_scene_with_empty_args_list_matches_no_args_form() {
     });
     assert_eq!(
         text,
-        "act:call_restore(SCENE.__global_name__, \"次\", {}, table.unpack(args))\n"
+        "act:call_restore(SCENE.__global_name__, \"次\", {written = 0}, table.unpack(args))\n"
     );
 }
 
@@ -278,7 +278,7 @@ fn call_scene_emits_positional_and_keyword_args_before_unpack() {
     });
     assert_eq!(
         text,
-        "act:call_restore(SCENE.__global_name__, \"次\", {}, 1, \"さくら\", table.unpack(args))\n"
+        "act:call_restore(SCENE.__global_name__, \"次\", {written = 2}, 1, \"さくら\", table.unpack(args))\n"
     );
 }
 
@@ -293,15 +293,15 @@ fn call_scene_exact_emits_exact_attrs_in_tail_and_mid() {
     let st = || CallTarget::Static("次".to_string());
     assert_eq!(
         exact(st(), true),
-        "return act:call(SCENE.__global_name__, \"次\", {exact = true}, table.unpack(args))\n"
+        "return act:call(SCENE.__global_name__, \"次\", {exact = true, written = 0}, table.unpack(args))\n"
     );
     assert_eq!(
         exact(st(), false),
-        "act:call_restore(SCENE.__global_name__, \"次\", {exact = true}, table.unpack(args))\n"
+        "act:call_restore(SCENE.__global_name__, \"次\", {exact = true, written = 0}, table.unpack(args))\n"
     );
     assert_eq!(
         exact(CallTarget::Dynamic(var_ref("x", VarScope::Local)), false),
-        "act:call_restore(SCENE.__global_name__, act:call_key(var.x, \"var.x\"), {exact = true}, table.unpack(args))\n"
+        "act:call_restore(SCENE.__global_name__, act:call_key(var.x, \"var.x\"), {exact = true, written = 0}, table.unpack(args))\n"
     );
 }
 
@@ -330,7 +330,7 @@ fn call_scene_tail_call_prepends_return() {
     });
     assert_eq!(
         text,
-        "return act:call(SCENE.__global_name__, \"次\", {}, table.unpack(args))\n"
+        "return act:call(SCENE.__global_name__, \"次\", {written = 0}, table.unpack(args))\n"
     );
 }
 
@@ -346,11 +346,11 @@ fn call_scene_dynamic_tail_and_mid_forms() {
     };
     assert_eq!(
         dyn_call(var_ref("行き先", VarScope::Local), args(), true),
-        "return act:call(SCENE.__global_name__, act:call_key(var.行き先, \"var.行き先\"), {}, 1, table.unpack(args))\n"
+        "return act:call(SCENE.__global_name__, act:call_key(var.行き先, \"var.行き先\"), {written = 1}, 1, table.unpack(args))\n"
     );
     assert_eq!(
         dyn_call(var_ref("行き先", VarScope::Local), args(), false),
-        "act:call_restore(SCENE.__global_name__, act:call_key(var.行き先, \"var.行き先\"), {}, 1, table.unpack(args))\n"
+        "act:call_restore(SCENE.__global_name__, act:call_key(var.行き先, \"var.行き先\"), {written = 1}, 1, table.unpack(args))\n"
     );
 }
 
@@ -375,7 +375,9 @@ fn call_scene_dynamic_key_single_var_ref_passes_value_and_path() {
     for (expr, key) in cases {
         assert_eq!(
             dyn_call(expr, None, false),
-            format!("act:call_restore(SCENE.__global_name__, {key}, {{}}, table.unpack(args))\n")
+            format!(
+                "act:call_restore(SCENE.__global_name__, {key}, {{written = 0}}, table.unpack(args))\n"
+            )
         );
     }
 }
@@ -422,7 +424,9 @@ fn call_scene_dynamic_key_single_fn_call_passes_value_and_desc() {
     for (expr, key) in cases {
         assert_eq!(
             dyn_call(expr, None, true),
-            format!("return act:call(SCENE.__global_name__, {key}, {{}}, table.unpack(args))\n")
+            format!(
+                "return act:call(SCENE.__global_name__, {key}, {{written = 0}}, table.unpack(args))\n"
+            )
         );
     }
 }
@@ -447,7 +451,9 @@ fn call_scene_dynamic_key_other_expr_passes_value_only() {
         let text = dyn_call(expr, None, false);
         assert_eq!(
             text,
-            format!("act:call_restore(SCENE.__global_name__, {key}, {{}}, table.unpack(args))\n")
+            format!(
+                "act:call_restore(SCENE.__global_name__, {key}, {{written = 0}}, table.unpack(args))\n"
+            )
         );
         assert!(!text.contains("tostring("), "no tostring: {text}");
     }

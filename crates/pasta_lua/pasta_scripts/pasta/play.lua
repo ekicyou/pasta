@@ -98,6 +98,7 @@ function PLAY.on_mode_arrive(notice)
 end
 
 --- 区切りの間のイベントのシーン。今のシーンのグローバルのローカル（絞らない）→ 再生モードが演劇か設定のグローバル。
+--- ローカルシーンの行を待っている間は、今のシーンのローカルを選ばない（答えの途中で別の反応へ移さない）。
 --- いつものイベントの道（how = "event"）は、act のメソッドと GLOBAL の関数を今の段の順（ローカルの後・グローバルの前）で見る
 ---@param act table 条件の評価に使う act
 ---@param name string
@@ -105,8 +106,11 @@ end
 ---@return thread|nil
 function PLAY.event_scene(act, name, how)
     local SCENE = require("pasta.scene")
-    local here = store().play.here
-    local found = here and SCENE.search(name, here.global, act, how)
+    local play = store().play
+    local here = play.here
+    local wait_here = play.wait and play.wait.here
+    local in_local = wait_here ~= nil and wait_here.local_key ~= "__start__"
+    local found = here and not in_local and SCENE.search(name, here.global, act, how)
     if found then return SCENE.wrap(found.func) end
     if how == "event" then
         local fn = act[name]
@@ -126,11 +130,12 @@ local CONTENT = {
     surface = true, wait = true, newline = true, clear = true,
 }
 
--- 列の最後の中身のトークンの位置（無ければ 0）。後ろのト書き・スポット・アクター無しの生の字は中身でない
+-- 列の最後の中身のトークンの位置（無ければ 0）。後ろのト書き・スポット・アクター無しの生の字は中身でない。
+-- ＞ゴースト終了 の \- だけは、次の 1 本へ回すと閉じないので中身に数える
 local function last_content(tokens)
     for i = #tokens, 1, -1 do
         local t = tokens[i]
-        if CONTENT[t.type] or (t.type == "raw_script" and t.actor ~= nil) then return i end
+        if CONTENT[t.type] or (t.type == "raw_script" and (t.actor ~= nil or t.close)) then return i end
     end
     return 0
 end
@@ -297,7 +302,9 @@ function PLAY.finish(act)
     end
     if not stepping_mode(p.mode) then return build_unit(act, unit_of(p)) end
     if frame().has_parallel(act.token, p.at) then return build_unit(act, unit_of(p, "none")) end
-    local script = build_front(act, unit_of(p), last_content(act.token))
+    local unit = unit_of(p)
+    unit.last = true
+    local script = build_front(act, unit, last_content(act.token))
     if seeking(act, p) then script = nil end
     if #act.token == 0 then return script end
     if script ~= nil then stop(act, script) end
@@ -364,8 +371,7 @@ local function confirm_read(unit)
     -- 戻る時の 1 本目は N 行目をまだ見せていないので、既読にも未読にも数えない
     local shown = unit.form ~= "return"
     if shown and unit.mode == PLAY.MODE.STAGE and unit.kind == "click" then mark_read(unit.here, unit.line) end
-    if unit.kind == "choice"
-        or (shown and unit.kind == "click" and unit.mode == PLAY.MODE.STAGE and not unit.read) then
+    if shown and unit.kind == "click" and unit.mode == PLAY.MODE.STAGE and not unit.read then
         local s = save()
         if s[READ_SKIP_MODE] == "入" then s[READ_SKIP_MODE] = "切" end
     end
@@ -389,7 +395,8 @@ local function confirm(req, unit)
             id = unit.id,
             kind = unit.kind,
             raw = unit.raw,
-            next_ms = unit.next_ms,
+            marks = unit.marks,
+            last = unit.last,
             actors = CUE_STATE.snapshot(true),
             cues = CUE_STATE.snapshot(false),
             here = unit.here,

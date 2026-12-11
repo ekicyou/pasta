@@ -79,11 +79,21 @@ local function speaks(unit, token)
     return token ~= nil and BUILDER.speaks(token)
 end
 
+local function choice_tokens(groups)
+    local out = {}
+    for _, token in ipairs(groups) do
+        for _, inner in ipairs(token.type == "actor" and token.tokens or {}) do
+            if inner.type == "choice" then out[#out + 1] = inner end
+        end
+    end
+    return out
+end
+
 --- 確定は要求の出口で、返した応答に入った物だけ
 local function stage_exits(script, silent, cue_ctx, token)
     if script then
         CUE_STATE.stage(script, cue_ctx.pending)
-        CHOICE_TIMEOUT.stage(script, BUILDER.last_choice_timeout(token))
+        CHOICE_TIMEOUT.stage(script, BUILDER.last_choice_timeout(token), choice_tokens(token))
     elseif silent and next(cue_ctx.pending) then
         -- タグを出さない値（声の音量）は画面と合わせる物が無いので、何も返さない応答でも確定する
         CUE_STATE.stage("", cue_ctx.pending)
@@ -286,6 +296,21 @@ function SHIORI_ACT_IMPL.transfer_req_to_var(self)
     end
 
     return self
+end
+
+--- 選択肢を出したシーンのローカル変数を act に入れる（Reference・イベント名・日時は今の要求の値にする）。
+--- act のメソッドにしない（メソッドは辞書の ＞名前 で呼べてしまう）
+--- @param act ShioriAct アクションオブジェクト
+--- @param var table 選択肢を出した時のローカル変数の写し
+function SHIORI_ACT.carry_var(act, var)
+    for k, v in pairs(var) do act.var[k] = v end
+    for i = 0, 9 do
+        act.var["ｒ" .. FULLWIDTH_DIGITS[i + 1]] = nil
+        act.var["r" .. i] = nil
+    end
+    act.var.req_id, act.var.req_base_id = nil, nil
+    SHIORI_ACT_IMPL.transfer_req_to_var(act)
+    SHIORI_ACT_IMPL.transfer_date_to_var(act)
 end
 
 -- ============================================================================

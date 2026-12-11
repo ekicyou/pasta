@@ -604,7 +604,7 @@ describe("cue の組み立て - 返す時に確定する", function()
             scene(env, "OnCbVoice", "cb_voice_1", function(act) act:cue("音量", nil, { n = 2, "声", "50" }) end)
             request(env, "OnCbVoice", "notify")
             expect(env.CUE_STATE.get("音量@声")):toBeNil()
-            expect(SAVE.pasta_volume_voice):toBeNil()
+            expect(SAVE.pasta_volume_voice):toBe(100)
         end)
     end)
 

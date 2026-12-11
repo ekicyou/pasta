@@ -7,6 +7,7 @@
 local ACTOR = require("pasta.actor")
 local SCENE = require("pasta.scene")
 local GLOBAL = require("pasta.global")
+local BUILTIN = require("pasta.builtin")
 local STORE = require("pasta.store")
 local WORD = require("pasta.word")
 local FAILURE = require("pasta.failure")
@@ -98,6 +99,19 @@ local function add_seams(dest, seams, offset)
     return dest
 end
 
+local PARALLEL_CLOSE = "\\![parallel,0]"
+
+--- 開いたままのパラレルの区間を、字の終わり（単語の終わり）で閉じる。
+--- 続く字とつなぐと区間の終わりが分からなくなるので、つなぐ前に呼ぶ
+--- @param text string
+--- @return string
+local function close_parallel(text)
+    local open
+    for pos in text:gmatch("()\\!%[parallel,1%]") do open = pos end
+    if open and not text:find(PARALLEL_CLOSE, open, true) then return text .. PARALLEL_CLOSE end
+    return text
+end
+
 --- グループ化トークン内の連続talkトークンを統合
 --- @param grouped table[] グループ化されたトークン配列
 --- @return table[] 統合済みトークン配列
@@ -112,6 +126,7 @@ local function merge_consecutive_talks(grouped)
             for _, inner in ipairs(token.tokens) do
                 if inner.type == "talk" then
                     if pending_talk then
+                        pending_talk.text = close_parallel(pending_talk.text)
                         -- 連続talk: テキスト結合（継ぎ目は結合前の長さだけずらす）
                         pending_talk.seams = add_seams(pending_talk.seams, inner.seams, #pending_talk.text)
                         pending_talk.text = pending_talk.text .. inner.text
@@ -164,6 +179,7 @@ end
 --- @field scene_name string|nil 実行中のグローバルシーンの書いた名前（エラーの表記用）
 --- @field local_scene_name string|nil 実行中のローカルシーンの書いた名前（エラーの表記用）
 --- @field line_map string|nil 実行中のシーンの行の対応（読み解かずに控えるだけ）
+--- @field _args any[]|nil 実行中のシーンの引数（選択肢のトークンに控え、選ばれた枝へ渡す）
 local ACT = {}
 
 local ACT_IMPL = {}
@@ -218,6 +234,7 @@ function ACT_IMPL.init_scene(self, scene, scene_name, local_scene_name, local_ke
     self.scene_name = scene_name
     self.local_scene_name = local_scene_name
     self.line_map = line_map
+    self._args = args
     -- 実行中のスレッドにこの act を対応させる（act を受け取らない ACT.num・ACT.str が引く）
     FAILURE.bind(self)
     if local_key ~= nil and (self._call_depth or 0) == 0 then
@@ -250,15 +267,14 @@ function ACT_IMPL.line(self, continued)
     return self
 end
 
---- talkトークン蓄積
+--- 台詞と選択肢の表示の字に出す値を字にする。
+--- nil は字にしない（変数参照由来なら値の無い変数の失敗表記を積む）。
+--- 表は字にせず、文字列にできない値の失敗表記を積む。ほかは tostring する。
 --- @param self Act アクションオブジェクト
---- @param actor Actor アクターオブジェクト
---- nil は空文字扱い（talk を積まない。変数参照由来なら値の無い変数の失敗表記を積む）。
---- 表は字を出さず、文字列にできない値の失敗表記を積む。ほかは tostring する。
---- @param text any 発話テキスト
+--- @param text any 出す値
 --- @param var_name string|nil 変数参照由来のとき変数パス（nil 時の報告用）
---- @return Act self メソッドチェーン用
-function ACT_IMPL.talk(self, actor, text, var_name)
+--- @return string|nil 字。出さないときは nil
+local function shown_text(self, text, var_name)
     if text == nil then
         -- var_name の無い nil は内側の参照が報告済みなので黙る
         if var_name then
@@ -268,7 +284,7 @@ function ACT_IMPL.talk(self, actor, text, var_name)
                 warning = string.format("act:talk - undefined variable: '%s'", var_name),
             })
         end
-        return self
+        return nil
     end
     if type(text) == "table" then
         FAILURE.report(self, {
@@ -276,9 +292,24 @@ function ACT_IMPL.talk(self, actor, text, var_name)
             subject = var_name and FAILURE.var(var_name) or nil,
             warning = string.format("act:talk - value is a table: '%s'", var_name or ""),
         })
-        return self
+        return nil
     end
-    table.insert(self.token, { type = "talk", actor = actor, text = tostring(text), seams = take_seam(self) })
+    return tostring(text)
+end
+
+--- talkトークン蓄積
+--- @param self Act アクションオブジェクト
+--- @param actor Actor アクターオブジェクト
+--- nil は空文字扱い（talk を積まない。変数参照由来なら値の無い変数の失敗表記を積む）。
+--- 表は字を出さず、文字列にできない値の失敗表記を積む。ほかは tostring する。
+--- @param text any 発話テキスト
+--- @param var_name string|nil 変数参照由来のとき変数パス（nil 時の報告用）
+--- @return Act self メソッドチェーン用
+function ACT_IMPL.talk(self, actor, text, var_name)
+    local shown = shown_text(self, text, var_name)
+    if shown ~= nil then
+        table.insert(self.token, { type = "talk", actor = actor, text = shown, seams = take_seam(self) })
+    end
     return self
 end
 
@@ -340,7 +371,8 @@ end
 --- 選択肢トークン蓄積（構造化データのみ、さくらスクリプト非依存）
 --- @param self Act アクションオブジェクト
 --- @param target string 選択肢のジャンプ先
---- @param display string|nil 表示テキスト（nilの場合targetを使用）
+--- @param display string|function|nil 表示テキスト（nilの場合targetを使用）。
+--- 関数は生成だけが渡す。条件を満たした後に呼び、返った部品 `{ 値, 変数パス }` の並びを talk と同じ規則で字にしてつなぐ
 --- @param conds table|nil 生成だけが渡す条件の項目の並び。外れたら積まずに self._choice_unmet へ飛び先を控える
 --- @return Act self メソッドチェーン用
 function ACT_IMPL.choice(self, target, display, conds)
@@ -349,9 +381,18 @@ function ACT_IMPL.choice(self, target, display, conds)
         table.insert(self._choice_unmet, target)
         return self
     end
+    if type(display) == "function" then
+        local parts = display()
+        for i, part in ipairs(parts) do
+            parts[i] = shown_text(self, part[1], part[2]) or ""
+        end
+        display = table.concat(parts)
+    end
     -- scope: 選択肢を出した時点の実行中のグローバルシーン名（シーンの外なら nil）
     local scope = self.current_scene and self.current_scene.__global_name__
-    table.insert(self.token, { type = "choice", target = target, display = display or target, scope = scope })
+    table.insert(self.token, {
+        type = "choice", target = target, display = display or target, scope = scope, args = self._args,
+    })
     return self
 end
 
@@ -365,7 +406,7 @@ function ACT_IMPL.choice_timeout(self, ms, target)
         error("act:choice_timeout: target must be a string", 2)
     end
     local scope = self.current_scene and self.current_scene.__global_name__
-    table.insert(self.token, { type = "choice_timeout", ms = ms, target = target, scope = scope })
+    table.insert(self.token, { type = "choice_timeout", ms = ms, target = target, scope = scope, args = self._args })
     return self
 end
 
@@ -673,6 +714,22 @@ local function has_choice(tokens)
     return false
 end
 
+--- 選択肢と時間切れのトークンに、今のローカル変数の写しを付ける（選ばれた枝が受け取る）
+--- @param self Act
+--- @param tokens table[]
+local function attach_var(self, tokens)
+    local var
+    for _, t in ipairs(tokens) do
+        if t.type == "choice" or t.type == "choice_timeout" then
+            if var == nil then
+                var = {}
+                for k, v in pairs(self.var) do var[k] = v end
+            end
+            t.var = var
+        end
+    end
+end
+
 --- トークン取得とリセット（グループ化・統合済み）
 --- @param self Act アクションオブジェクト
 --- @return table[]|nil グループ化されたトークン配列、またはnil（トークン0件時・すべて空の raw_script の時）
@@ -685,6 +742,7 @@ function ACT_IMPL.build(self)
     PILLAR.settle(self)
     local tokens = self.token
     self.token = {}
+    attach_var(self, tokens)
 
     -- 出すものが無いときは nil を返す。
     -- 失敗表記を出さない設定で未登録アクターの空の目印だけが残ったときも含む
@@ -739,11 +797,13 @@ end
 ---
 --- トランスパイラ出力から呼び出され、キーに対応するハンドラーを検索して実行する。
 --- find_handler("scene", key) でハンドラーを取得し、function なら直接呼ぶ。
+--- pasta の定めた GLOBAL の関数（組み込みの命令）には、attrs.written があれば先頭のその数だけを渡す
+--- （生成コードが後ろへ付け足した呼び出し元のシーンの引数を渡さない）。
 ---
 --- @param self Act アクションオブジェクト
 --- @param global_scene_name string|nil グローバルシーン名（互換性のため残す・未使用）
 --- @param key string|table 検索キー、または act:call_key が返した「呼ばない」印（検索せず nil）
---- @param attrs table|nil { exact = true } なら完全一致の Call（＞＞）。ほかの欄は読まない
+--- @param attrs table|nil exact が真なら完全一致の Call（＞＞）。written は DSL に書いた引数の数（生成コードが渡す）
 --- @param ... any 可変長引数（ハンドラーに渡す）
 --- @return any ハンドラーの戻り値、またはnil
 function ACT_IMPL.call(self, global_scene_name, key, attrs, ...)
@@ -763,6 +823,10 @@ function ACT_IMPL.call(self, global_scene_name, key, attrs, ...)
     local handler, miss = self:find_handler("scene", key, nil, how)
 
     if type(handler) == "function" then
+        local written = attrs and attrs.written
+        if written and BUILTIN.is(handler) then
+            return handler(self, table.unpack({ ... }, 1, written))
+        end
         return handler(self, ...)
     end
     local subject = (how and "＞＞" or "＞") .. tostring(key)
@@ -822,13 +886,14 @@ end
 --- @param ... any fn へ渡す引数
 --- @return any ... fn の戻り値
 function ACT_IMPL.restore_scene(self, fn, ...)
-    local scene, scene_name, local_scene_name, line_map =
-        self.current_scene, self.scene_name, self.local_scene_name, self.line_map
+    local scene, scene_name, local_scene_name, line_map, args =
+        self.current_scene, self.scene_name, self.local_scene_name, self.line_map, self._args
     self._call_depth = (self._call_depth or 0) + 1
     return (function(...)
         self._call_depth = self._call_depth - 1
         self.current_scene = scene
         self.scene_name, self.local_scene_name, self.line_map = scene_name, local_scene_name, line_map
+        self._args = args
         return ...
     end)(fn(...))
 end

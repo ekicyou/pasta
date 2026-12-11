@@ -12,9 +12,10 @@
 
 --- @class Global グローバル関数テーブル
 --- @field [string] fun(act: Act, ...): any
-local GLOBAL = {}
+local TABLE = {}
 
 local FAILURE = require("pasta.failure")
+local GLOBAL = require("pasta.builtin").definer(TABLE)
 
 --- yield（継続トーク）関数
 --- チェイントーク と同一動作。
@@ -29,7 +30,6 @@ end
 GLOBAL["チェイントーク"] = GLOBAL.yield
 
 --- シーン数の関数を作る（表記とログには fn_name をそのまま出す）
---- 2 つ目より後の引数は使わない: Call の形は呼んだシーンの引数を後ろに足すため、作者の書いた余分な引数と区別できない。
 ---@param fn_name string 関数の名前
 ---@param method string `@pasta_search` のメソッド名
 ---@return fun(act: table|nil, name: any, ...): integer
@@ -57,4 +57,4 @@ GLOBAL["シーン数"] = scene_counter("シーン数", "count_scene")
 GLOBAL.scene_count_exact = scene_counter("scene_count_exact", "count_scene_exact")
 GLOBAL["シーン数完全一致"] = scene_counter("シーン数完全一致", "count_scene_exact")
 
-return GLOBAL
+return TABLE

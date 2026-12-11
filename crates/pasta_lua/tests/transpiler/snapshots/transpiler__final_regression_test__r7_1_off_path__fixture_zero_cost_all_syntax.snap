@@ -42,7 +42,7 @@ do
         act:actor_proxy("うにゅう"):talk("「")
         act:actor_proxy("うにゅう"):talk(act:actor_proxy("うにゅう"):word("場所にいるよ"))
         act:actor_proxy("うにゅう"):talk("」")
-        return act:call(SCENE.__global_name__, "サブ会話", {}, table.unpack(args))
+        return act:call(SCENE.__global_name__, "サブ会話", {written = 0}, table.unpack(args))
     end
 
     function SCENE.サブ会話_1(act, ...)

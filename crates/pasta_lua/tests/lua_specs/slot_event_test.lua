@@ -559,6 +559,37 @@ describe("pasta.shiori.event.slot - 読込", function()
         end)
     end
 
+    case("ローカルシーンの行へ読み込むと、その行を待っている間は今のシーンのローカルをイベントで選ばない", function()
+        local global = "slt52_答_1"
+        local _, SCN = gen(global, mode("演劇"), function(a) say(a, SAKURA, "どこかを押して。") end)
+        SCENE.register(global, "OnMouseClick_1", function(a, ...)
+            a:init_scene(SCN, global, "OnMouseClick", "OnMouseClick_1", { ... }, nil)
+            say(a, SAKURA, "答えの一行目。")
+            say(a, SAKURA, "答えの二行目。")
+        end)
+        SCENE.set_attrs(SCN, "OnMouseClick_1", {})
+        local entry = entry_of(global, 1, {})
+        entry.here.local_key, entry.here.local_scene_name = "OnMouseClick_1", "OnMouseClick"
+        SAVE.pasta_slots = { ["1"] = entry }
+        local first, act = load_in(1, "演劇")
+        exit(res(first))
+        local shown = step(act._stage_resume.co)
+        expect(shown:find("答えの一行目。", 1, true) ~= nil):toBe(true)
+        exit(res(shown))
+        expect(STORE.play.here.local_key):toBe("OnMouseClick_1")
+
+        local saved_search = package.loaded["@pasta_search"]
+        package.loaded["@pasta_search"] = {
+            search_scene = function(_, name, gsn)
+                if gsn == global and name == "OnMouseClick" then return global, "OnMouseClick_1" end
+            end,
+        }
+        local ok, co = pcall(PLAY.event_scene, talk_act(), "OnMouseClick", "event")
+        package.loaded["@pasta_search"] = saved_search
+        if not ok then error(co, 0) end
+        expect(co):toBeNil()
+    end)
+
     case("頭出しの印の在る act では、読込は何もせず失敗の表記も出さない", function(ctx)
         SAVE[LIKE] = 3
         STORE.play.checkpoint = { line = 9 }

@@ -307,3 +307,22 @@ fn test_validate_characterize_top_profile_not_listed() {
         vec!["検査した辞書ファイル 1 個: 誤り 0 件、注意 0 件、飛び先を検査しなかった Call 0 件"]
     );
 }
+
+/// 見本のゴースト hello-novel も誤り 0 件・注意 0 件で終了コード 0、読むだけ
+#[test]
+fn test_validate_hello_novel_clean() {
+    let target =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../pasta_sample_ghost/ghosts/hello-novel");
+    let before = snapshot(&target);
+    let output = validate(&target);
+    assert_eq!(snapshot(&target), before);
+    let stdout = stdout_of(&output);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{stdout}{}",
+        stderr_of(&output)
+    );
+    assert!(stdout.contains("誤り 0 件、注意 0 件"), "{stdout}");
+    assert!(!stdout.contains("ghost/master/"), "{stdout}");
+}

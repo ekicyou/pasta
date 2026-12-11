@@ -7,7 +7,7 @@
 --- GLOBAL.slot_info（スロット情報）: スロットの表題と日時の新しい表を返す。
 --- スロットは pasta.save の pasta_slots に、文字列にそろえたスロットの名前をキーにして持つ。
 
-local GLOBAL = require("pasta.global")
+local GLOBAL = require("pasta.builtin").definer(require("pasta.global"))
 local SLOT_VARS = require("pasta.slot_vars")
 local CHECKPOINT = require("pasta.checkpoint")
 

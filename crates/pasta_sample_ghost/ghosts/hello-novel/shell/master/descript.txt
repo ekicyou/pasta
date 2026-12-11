@@ -1,0 +1,11 @@
+charset,UTF-8
+type,shell
+name,master
+craftman,ekicyou
+craftmanw,えちょ
+seriko.use_self_alpha,1
+sakura.balloon.offsetx,100
+sakura.balloon.offsety,-105
+kero.balloon.offsetx,50
+kero.balloon.offsety,120
+char2.seriko.defaultsurface,20

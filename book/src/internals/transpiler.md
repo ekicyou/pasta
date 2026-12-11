@@ -231,7 +231,7 @@ do
 
         act:line()
         act:actor_proxy("ぱすた"):talk("こんにちは")
-        return act:call(SCENE.__global_name__, "サブ", {}, table.unpack(args))
+        return act:call(SCENE.__global_name__, "サブ", {written = 0}, table.unpack(args))
     end
 
     function SCENE.サブ_1(act, ...)
@@ -267,9 +267,9 @@ end
 | 変数代入（ローカル・グローバル） | `var.名前 = 式`・`save.名前 = 式`。右辺が単語参照なら `act:word(名前)`、動的単語参照なら `act:word(var.変数名, "var.変数名")`、プロパティ参照だけなら `act:get_property(名前)` |
 | 変数代入（プロパティ） | `act:set_property(名前, 式)`。右辺が単語参照・動的単語参照なら、式の代わりに上と同じ `act:word(…)` を渡す |
 | 式文（`＄＝`） | 式が関数呼び出しそのもの（`act:expr_fn(…)`・`act:global_fn(…)`・`act:expr_fn_var(…)`）なら、その呼び出しを 1 文として出力する。それ以外の式（演算・括弧・リテラル・変数参照）は Lua の文にならないため、`do local _ = 式 end` で値を捨てる（`element_gen.rs` の `generate_var_set`） |
-| Call | ローカルシーンの最後の項目なら `return act:call(SCENE.__global_name__, キー, {}, 明示した引数…, table.unpack(args))`、それ以外なら `act:call_restore(SCENE.__global_name__, キー, {}, 明示した引数…, table.unpack(args))`（[末尾呼び出し](#末尾呼び出し)）。3 つ目の引数は、`＞＞` の Call なら `{exact = true}`、`＞` なら `{}`。キーは、静的ターゲットなら `"名前"`、動的ターゲットなら `act:call_key(…)`（[動的コールのキー](#動的コールのキー)） |
+| Call | ローカルシーンの最後の項目なら `return act:call(SCENE.__global_name__, キー, {written = N}, 明示した引数…, table.unpack(args))`、それ以外なら `act:call_restore(SCENE.__global_name__, キー, {written = N}, 明示した引数…, table.unpack(args))`（[末尾呼び出し](#末尾呼び出し)）。3 つ目の引数の `written` は明示した引数の数で、`＞＞` の Call では `{exact = true, written = N}` になる。キーは、静的ターゲットなら `"名前"`、動的ターゲットなら `act:call_key(…)`（[動的コールのキー](#動的コールのキー)） |
 | アクション行・継続行 | 行の頭の印 `act:line()`（継続行は `act:line(true)`）の 1 行（[行の頭の印](#行の頭の印)）に続けて、アクションごとに 1 文。アクターは `act:actor_proxy("アクター")` で得たプロキシで書く。発言は `act:actor_proxy("アクター"):talk(文字列)`、単語参照は `act:actor_proxy("アクター"):talk(act:actor_proxy("アクター"):word(名前))`、動的単語参照は `act:actor_proxy("アクター"):talk(act:actor_proxy("アクター"):word(var.変数名, "var.変数名"))`、さくらスクリプトは `act:actor_proxy("アクター"):sakura_script(文字列)` |
-| 選択肢行 | `act:choice(ジャンプ先, 表示テキスト)`。条件のある行は 3 つ目の引数に条件の並びを付ける。`＠？手を振る「手を振ってみる」　＆＄＊数≧３` は `act:choice("手を振る", "手を振ってみる", { { key = "＄＊数", op = ">=", value = 3 } })`、フラグは `{ key = "＄フラグ" }` |
+| 選択肢行 | `act:choice(ジャンプ先, 表示テキスト)`。条件のある行は 3 つ目の引数に条件の並びを付ける。`＠？手を振る「手を振ってみる」　＆＄＊数≧３` は `act:choice("手を振る", "手を振ってみる", { { key = "＄＊数", op = ">=", value = 3 } })`、フラグは `{ key = "＄フラグ" }`。表示テキストに変数・単語・関数の呼び出しがある行は、表示テキストの代わりに部品 `{ 値, 変数の場所 }` の並びを返す関数を渡す（`＠？a「１＄一」` は `act:choice("a", function() return { { "１" }, { var.一, "var.一" } } end)`）。部品の中身は、アクション行が `talk` に渡す引数と同じ生成（`shown_value_args`）である |
 | キューコマンド行 | `!select` は `act:choice_timeout(ミリ秒)`（引数が数値でなければ `nil`）。2 つ目の引数があれば、その名前を文字列で渡す（`！select（２００００、時間切れ）` は `act:choice_timeout(20000, "時間切れ")`）。ほかは `act:cue(名前, 対象, { n = 数, 引数… }[, refs])` の 1 文。対象が無ければ `nil`。`refs` は変数か `＠名前` があるときだけ付き、`[0]` が対象、`[1]` から後が引数の、変数の経路の文字列か `false`（`＠名前`）である。`＠名前` の引数は `{ cue_word = 名前 }` になる。`！位置＠＄０（＄１、１００）` は `act:cue("位置", args[1], { n = 2, args[2], 100 }, { [0] = "args[1]", [1] = "args[2]" })` |
 
 アクション行の中の変数参照と関数呼び出しは、次の形になる（`P` は `act:actor_proxy("アクター")`）。
@@ -296,7 +296,7 @@ end
 | `＄x＝＠f（）＾値＋１` | `var.x = (PASTA.num("+", PASTA.field(act:expr_fn("f"), "値"), "＠f（）＾値") + 1)` |
 | `＄x＝＠＄一覧＾１` | `var.x = act:word(PASTA.field(var.一覧, 1), "var.一覧＾１")` |
 | `＄x＝＠＄表＾関数（）＾表題` | `var.x = PASTA.field(act:expr_fn_var(PASTA.field(var.表, "関数"), "var.表＾関数"), "表題")` |
-| `＞＄一覧＾１` | `return act:call(SCENE.__global_name__, act:call_key(PASTA.field(var.一覧, 1), "var.一覧＾１"), {}, table.unpack(args))` |
+| `＞＄一覧＾１` | `return act:call(SCENE.__global_name__, act:call_key(PASTA.field(var.一覧, 1), "var.一覧＾１"), {written = 0}, table.unpack(args))` |
 
 関数の結果の欄の説明は、引数を省いた `＠名前（）＾キー` の形になる（`fn_field_desc`）。`PASTA.field` は `crates/pasta_lua/pasta_scripts/pasta/init.lua` にある。欄の引き方は [表の記法](../grammar/variables.md#表の記法) が正である。
 
@@ -323,7 +323,7 @@ end
 ＄表示＝「合計」＆＄n＆「個」 → var.表示 = (("合計" .. PASTA.str(var.n, "var.n")) .. "個")
 ＄s＝「合計」＆＄a＋＄b → var.s = ("合計" .. PASTA.str((PASTA.num("+", var.a, "var.a") + PASTA.num("+", var.b, "var.b"))))
 ＄n＝（「1」＆「2」）＋1 → var.n = (PASTA.num("+", (("1" .. "2"))) + 1)
-＞＄種類＆「_挨拶」  → return act:call(SCENE.__global_name__, act:call_key((PASTA.str(var.種類, "var.種類") .. "_挨拶")), {}, table.unpack(args))
+＞＄種類＆「_挨拶」  → return act:call(SCENE.__global_name__, act:call_key((PASTA.str(var.種類, "var.種類") .. "_挨拶")), {written = 0}, table.unpack(args))
 ＄＝＄未代入＆「x」  → do local _ = (PASTA.str(var.未代入, "var.未代入") .. "x") end
 ```
 
@@ -387,8 +387,8 @@ end
 Call の後にアクション行などが続く場合、および最後の項目が Call 以外の場合の Call は、途中の Call になる。
 
 ```text
-＞サブ                 → return act:call(SCENE.__global_name__, "サブ", {}, table.unpack(args))
-＞サブ（Call の後に続きあり） → act:call_restore(SCENE.__global_name__, "サブ", {}, table.unpack(args))
+＞サブ                 → return act:call(SCENE.__global_name__, "サブ", {written = 0}, table.unpack(args))
+＞サブ（Call の後に続きあり） → act:call_restore(SCENE.__global_name__, "サブ", {written = 0}, table.unpack(args))
 ```
 
 Lua は末尾位置の関数呼び出しで呼び出し元のスタックフレームを再利用する。`act:call` の実装も見つけたシーン関数を `return handler(self, ...)` の末尾位置で呼ぶため、シーンの末尾で次々に Call してもスタックは深くならない。`return` が付いた Call は呼び出し先の戻り値をそのまま返す。末尾の Call は戻る行が無いため、シーン文脈を戻さない。
@@ -445,7 +445,7 @@ AST の文字列（発言・単語の値・名前など）は `StringLiteralizer
 
 トランスパイル結果は、ゴーストのディレクトリ内のキャッシュ（既定は `profile/pasta/cache/lua`。設定は [pasta.toml リファレンス](../reference/pasta-toml.md)）へ書き出し、次回の起動で再利用する。ローダの増分処理は次の順に進む。
 
-1. **版と別名表の確認**（`CacheManager::prepare_cache_dir`）: キャッシュ内の `.cache_version` に記録した版が `pasta_lua` クレートの版と異なるか、`.scene_alias` に記録した別名表の指紋（`SceneAliasTable::fingerprint`）が今回の別名表の指紋と異なれば、キャッシュディレクトリを丸ごと削除して作り直し、現在の版と指紋を書き込む。`.scene_alias` が無い場合も、指紋が異なるものとして全破棄する。キャッシュの `.lua` には別名で置き換えた宣言名が書かれているため、`.pasta` を変えずに pasta.toml の別名表だけを変えても、古い宣言名のキャッシュは使われない。
+1. **版と別名表の確認**（`CacheManager::prepare_cache_dir`）: キャッシュ内の `.cache_version` に記録した版（`pasta_lua` クレートの版と内蔵スクリプトの MD5）が今のものと異なるか、`.scene_alias` に記録した別名表の指紋（`SceneAliasTable::fingerprint`）が今回の別名表の指紋と異なれば、キャッシュディレクトリを丸ごと削除して作り直し、現在の版と指紋を書き込む。`.scene_alias` が無い場合も、指紋が異なるものとして全破棄する。キャッシュの `.lua` には別名で置き換えた宣言名が書かれているため、`.pasta` を変えずに pasta.toml の別名表だけを変えても、古い宣言名のキャッシュは使われない。
 2. **更新判定**（`needs_transpile`）: 対象ファイルのキャッシュが無いか、ソースの更新時刻がキャッシュの更新時刻と違えば（新しい・古いを問わない）トランスパイルする。キャッシュの更新時刻は、書き出したときにソースの更新時刻へそろえてある（手順 4）。そのため、前の日付の `.pasta` をバックアップから戻した場合も変換し直される。更新時刻を取得できない場合もトランスパイルする。時刻が同じファイルはパースもせずに省く。
 3. **パースとトランスパイル**: ソースの更新時刻を取ってから `.pasta` を読み込み、パースし、`LuaTranspiler::transpile` で生成する。時刻を内容より先に取るのは、読んだ後の書き換えを次の起動で拾うためである。得られた `TranspileContext` はファイルごとに捨てる（[段階構成](#段階構成)）。
 4. **キャッシュへの保存**（`save_cache`・`stamp_cache`）: 生成した Lua を UTF-8 で書き出し、続けてキャッシュの更新時刻を、手順 3 で取ったソースの更新時刻にそろえる。基準ディレクトリの外にあるソースや、相対パスに `..` を含むソースは拒否する。書き出しの失敗は、そのファイルの失敗として手順 6 に集め、ロードを失敗させる（前の変換結果のまま動き続けない）。時刻をそろえられなかったときは警告を出して続ける。ソースの更新時刻を取れなかったときは、そろえない。どちらの場合もキャッシュの時刻がソースと違うので、次の起動で変換し直される。

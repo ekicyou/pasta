@@ -369,18 +369,19 @@ act:call(global_scene_name, key, attrs, ...) -> any
 | ---------- | -- | ---- |
 | `global_scene_name` | string または nil | 使わない（生成コードは `SCENE.__global_name__` を渡す） |
 | `key` | string または nil | 検索する名前。動的ターゲットの生成コードは [call_key](#call_keyvalue-var_path-desc) の戻り値を渡す |
-| `attrs` | table または nil | `exact` が真なら完全一致で探す（`＞＞`）。ほかの欄は読まない。生成コードは `＞＞` で `{exact = true}`、`＞` で `{}` を渡す |
+| `attrs` | table または nil | `exact` が真なら完全一致で探す（`＞＞`）。`written` は DSL の Call 行に明示した引数の数である。ほかの欄は読まない。生成コードは `＞` で `{written = N}`、`＞＞` で `{exact = true, written = N}` を渡す |
 | `...` | any | 呼び出す関数に渡す引数 |
 
 - `"scene"` モードで `key` を探し、見つかったのが関数なら `関数(act, ...)` を呼んでその戻り値を返す。関数は末尾位置で呼ぶ（`return 関数(act, ...)`）ため、`return act:call(…)` の形で呼び出しをつないでも、呼び出しは深くならない。
 - `attrs.exact` が偽か `attrs` が `nil` なら、シーンの比べ方は `[scene] match` どおりである。`[scene] match = "exact"` のときは、`attrs.exact` によらず完全一致になる。
+- 見つかった関数が、ランタイムが `GLOBAL` にあらかじめ登録した関数（[GLOBAL](#global)）で、`attrs.written` があるときは、`...` の先頭から `attrs.written` 個だけを渡す（[引数リスト](https://ekicyou.github.io/pasta/grammar/call-jump.html#引数リスト)）。`attrs.written` が無い呼び出しと、同じ名前へ登録し直した関数には、`...` をすべて渡す。
 - 関数以外の値が見つかったとき、または見つからないときは、警告ログ `act:call - handler not found: key='名前', mode='scene', via=act` とともにシーンが見つからない失敗を報告して、`nil` を返す。Lua から直接呼んだ場合も、DSL の Call 行と同じく失敗表記を積む。
 - 名前に合うシーンはあっても条件を満たす候補が無い（`find_handler` の 2 つ目の値が `"unmet"`）ときは、戻らずに止まるエラー「条件に合うシーンが無い」を投げる。表記は `【条件に合うシーンが無い：＞名前（＊止まったシーン）】` になる（`attrs.exact` が真なら `＞＞名前`。[条件に合うシーンが無いとき](https://ekicyou.github.io/pasta/grammar/call-jump.html#条件に合うシーンが無いとき)）。Lua から直接呼んだ場合も同じく止まる。
 - `key` が `nil` のときは、検索せずに警告ログ `act:call - nil key (undefined variable?), skipping scene search` とともに名前にならない値の失敗を報告して `nil` を返す。
 - `key` が `call_key` の返した「呼ばない」印のときは、検索も警告もせずに `nil` を返す（警告と失敗表記は `call_key` が出している）。
 - 呼び出しはコルーチンを新しく作らず、実行中のシーンのコルーチンの中で行う。呼んだ先で `yield` すると、呼び出し元のシーンごと中断する。
 - 実行中のシーンは戻さない。呼んだ先のシーン関数が `init_scene` を呼ぶと、戻った後も実行中のシーンは呼んだ先のシーンのままになる。戻った後に呼ぶ前のシーンへ戻す呼び出しは [call_restore](#call_restoreglobal_scene_name-key-attrs-) である。
-- DSL の Call 行は、ローカルシーンの最後の行なら `return act:call(SCENE.__global_name__, "名前", {}, 引数…)`、それ以外の行なら `act:call_restore(SCENE.__global_name__, "名前", {}, 引数…)` になる。`＞＞` の行では `{}` が `{exact = true}` になる。動的ターゲット（`＞＄名前` など）では、`"名前"` の代わりに `act:call_key(…)` が入る（[Call](https://ekicyou.github.io/pasta/grammar/call-jump.html)）。
+- DSL の Call 行は、ローカルシーンの最後の行なら `return act:call(SCENE.__global_name__, "名前", {written = N}, 引数…)`、それ以外の行なら `act:call_restore(SCENE.__global_name__, "名前", {written = N}, 引数…)` になる。`＞＞` の行では `{exact = true, written = N}` になる。動的ターゲット（`＞＄名前` など）では、`"名前"` の代わりに `act:call_key(…)` が入る（[Call](https://ekicyou.github.io/pasta/grammar/call-jump.html)）。
 
 ```lua
 act:call(nil, "挨拶", nil)                -- 「挨拶」で始まるシーンを探して呼ぶ
@@ -673,7 +674,7 @@ end
 | `GLOBAL["シーン数"]` | `GLOBAL.scene_count` と同じ動作の関数。`＞シーン数（名前）`・`＠シーン数（名前）` が呼ぶ（[シーン数・シーン数完全一致](https://ekicyou.github.io/pasta/grammar/call-jump.html#シーン数シーン数完全一致)） |
 | `GLOBAL.scene_count_exact` | `scene_count_exact(act, name)`。名前が `name` とちょうど等しいグローバルシーンの数を返す（[count_scene_exact](pasta-search.md#count_scenename--count_scene_exactname)）。引数の扱いは `GLOBAL.scene_count` と同じ |
 | `GLOBAL["シーン数完全一致"]` | `GLOBAL.scene_count_exact` と同じ動作の関数。`＞シーン数完全一致（名前）`・`＠シーン数完全一致（名前）` が呼ぶ（[シーン数・シーン数完全一致](https://ekicyou.github.io/pasta/grammar/call-jump.html#シーン数シーン数完全一致)） |
-| `GLOBAL.close_ghost` | `close_ghost(act, ms)`。`ms` が 1 以上の数値なら `act:wait(ms)` を積み、ゴーストを終了させる `\-` を `raw_script` で積む |
+| `GLOBAL.close_ghost` | `close_ghost(act, ms)`。`ms` が 1 以上の数値なら `act:wait(ms)` を積み、ゴーストを終了させる `\-` を `raw_script` で積む。この `\-` は、1 行ずつの走り方でも書いた行の 1 本に入る |
 | `GLOBAL["ゴースト終了"]` | `GLOBAL.close_ghost` と同じ関数。`＞ゴースト終了` が呼ぶ（[ゴースト終了](https://ekicyou.github.io/pasta/grammar/call-jump.html#ゴースト終了)） |
 | `GLOBAL.pause_auto_talk` | `pause_auto_talk(act)`。ランダムトーク・時報などの自動トークを止める。出力は積まない |
 | `GLOBAL["自動トーク停止"]` | `GLOBAL.pause_auto_talk` と同じ関数。`＞自動トーク停止` が呼ぶ（[自動トーク停止・自動トーク再開](https://ekicyou.github.io/pasta/grammar/call-jump.html#自動トーク停止自動トーク再開)） |

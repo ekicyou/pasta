@@ -451,11 +451,13 @@ describe("GLOBAL.close_ghost - ゴースト終了スクリプト", function()
     local function make_act_spy()
         local calls = {}
         local act = {
+            token = {},
             wait = function(_self, ms)
                 calls[#calls + 1] = "wait:" .. tostring(ms)
             end,
-            raw_script = function(_self, script)
+            raw_script = function(self, script)
                 calls[#calls + 1] = "raw:" .. script
+                self.token[#self.token + 1] = { type = "raw_script", text = script }
             end,
         }
         return act, calls

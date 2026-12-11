@@ -55,6 +55,14 @@ metadata:
 | [actor-dictionary.md](references/actor-dictionary.md) | 生成（マニュアルから） | [アクター辞書](https://ekicyou.github.io/pasta/grammar/actor-dictionary.html) | アクター辞書・`％` 行による立ち位置・バルーン連携・外見の復旧・コードブロック |
 | [pasta-toml.md](references/pasta-toml.md) | 生成（マニュアルから） | [pasta.toml リファレンス](https://ekicyou.github.io/pasta/reference/pasta-toml.html) | `pasta.toml` の全セクション・全キー・既定値 |
 | [runtime-failures.md](references/runtime-failures.md) | 生成（マニュアルから） | [実行時の失敗の出力](https://ekicyou.github.io/pasta/reference/runtime-failures.html) | 書き間違いが実行時に出す表記とログの警告・出る位置・重ねない規則・切り替えの設定・Lua からの報告（`act:failure`） |
+| [stage-lines.md](references/stage-lines.md) | 生成（マニュアルから） | [演劇の走り方](https://ekicyou.github.io/pasta/novel/stage-lines.html) | `＆再生モード：演劇` で 1 行ずつ見せる・1 本の区切り・途中の行の `＞` と最後の行の `＞`・いつもの反応が止まる訳・シーン名の完全一致 |
+| [pillars.md](references/pillars.md) | 生成（マニュアルから） | [柱](https://ekicyou.github.io/pasta/novel/pillars.html) | 場面の曲と表題（`＆曲`・`＆表題`）・重なる物と重ならない物・途中の行の `＞` では柱を打たない |
+| [stage-directions.md](references/stage-directions.md) | 生成（マニュアルから） | [ト書き](https://ekicyou.github.io/pasta/novel/stage-directions.html) | 書いた所で起きること・効果音と待つ・クリック待ち・ト書きの束 |
+| [dialogue.md](references/dialogue.md) | 生成（マニュアルから） | [台詞](https://ekicyou.github.io/pasta/novel/dialogue.html) | 話者と表情・字の無い行で待たせない（パラレルの印） |
+| [branching.md](references/branching.md) | 生成（マニュアルから） | [分岐](https://ekicyou.github.io/pasta/novel/branching.html) | 選択肢で分ける・条件と時間切れ・場面の側の条件で結末を選ぶ・スロット変数とそうでない変数 |
+| [waiting-scene.md](references/waiting-scene.md) | 生成（マニュアルから） | [待つ場面](https://ekicyou.github.io/pasta/novel/waiting-scene.html) | その場面だけの反応（ローカルシーンの `・OnMouseClick`）・待つ場面へ戻るか先へ進むか・どのシーンも拾わないクリック・物を調べる場面 |
+| [system-screens.md](references/system-screens.md) | 生成（マニュアルから） | [システム画面を写して使う](https://ekicyou.github.io/pasta/novel/system-screens.html) | タイトル・メニュー・保存・読込・設定（クリック待ちモード・既読スキップモード）の画面の写し方と並び・演劇中断と `＞演劇再開`・閉じる時の挨拶 |
+| [restore.md](references/restore.md) | 生成（マニュアルから） | [戻る物と戻らない物](https://ekicyou.github.io/pasta/novel/restore.html) | 保存する所・読込で戻る物と戻らない物・はじめから |
 | [authoring-patterns.md](references/authoring-patterns.md) | 手書き（スキルが権威） | — | 辞書制作の作例・ファイル分割指針・自然言語→シーン変換の手順 |
 
 ---
@@ -338,6 +346,23 @@ end
 ```
 
 > 📖 詳細: [references/block-structure.md](references/block-structure.md#選択肢行)
+
+### 3.11 Novel Scripts（ノベルの台本）
+
+ファイルの頭に `＆再生モード：演劇` を書くと、そのファイルのシーンは演劇の走り方になる。アクション行ごとに 1 本を返し、読み手が進めるのを待つ。書き方はいつものシーンと同じで、ノベルの台本の決まりは次の references にある。
+
+| 書きたいこと | 参照先 |
+| ------------ | ------ |
+| 1 行ずつ見せる・区切り・場面の移り方 | [stage-lines.md](references/stage-lines.md) |
+| 場面の曲と表題 | [pillars.md](references/pillars.md) |
+| 効果音・待つ・クリック待ち | [stage-directions.md](references/stage-directions.md) |
+| 話者と表情 | [dialogue.md](references/dialogue.md) |
+| 選択肢と結末の分け方 | [branching.md](references/branching.md) |
+| 立ち絵を押して調べる場面 | [waiting-scene.md](references/waiting-scene.md) |
+| タイトル・メニュー・保存・読込・設定の画面 | [system-screens.md](references/system-screens.md) |
+| 保存と読込で戻る物 | [restore.md](references/restore.md) |
+
+見本のノベル hello-novel を写して始める手順は、マニュアルの [ノベルゲームの作り方](https://ekicyou.github.io/pasta/novel/index.html) にある。
 
 ---
 

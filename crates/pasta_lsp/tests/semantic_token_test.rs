@@ -403,6 +403,22 @@ fn test_trailing_comment_choice_only() {
     assert_eq!(line_tokens(&format!("＊挨拶\n  ＠？次\n{tail}"), 1), vec![]);
 }
 
+/// 選択肢の表示の字の中の変数・単語・関数の呼び出しは、台詞の中と同じ色。字の色は足さない
+#[test]
+fn test_choice_label_references_colored_as_in_talk() {
+    let tail = "＊次\n  Alice：OK\n";
+    let line = |choice: &str| line_tokens(&format!("＊挨拶\n{choice}\n{tail}"), 1);
+    assert_eq!(
+        line("  ＠？次「１＄一＾題（＠語）」　＆＄一 ＃ メモ"),
+        vec![
+            (7, 4, token_type::VARIABLE),
+            (12, 2, token_type::WORD),
+            (17, 3, DECORATOR),
+            (21, 4, COMMENT)
+        ]
+    );
+}
+
 /// 選択肢の行の条件はシーンの条件と同じ色。行末のコメントは 1 回だけ
 #[test]
 fn test_choice_conditions_colored_as_attrs() {

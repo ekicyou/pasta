@@ -314,7 +314,7 @@ const GUIDE_SECTIONS = ['叶えたいこと', '辞書を書く', '確かめる',
 // D. ボイス（導入/締めキャラ口調・本体普通文体・コード内に口調なし）
 // ============================================================
 // 章の一覧（各フォルダは非再帰・SUMMARY.md を除く）。D 系はこのフォルダ群、T 系はこれに debug/ を足す。
-const VOICE_DIRS = ['', 'grammar', 'lua', 'lua/modules', 'getting-started', 'reference', 'internals', 'notes'];
+const VOICE_DIRS = ['', 'grammar', 'lua', 'lua/modules', 'getting-started', 'novel', 'reference', 'internals', 'notes'];
 function listChapters(dirs) {
   const out = [];
   for (const dir of dirs) {

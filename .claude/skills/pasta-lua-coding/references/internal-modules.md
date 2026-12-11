@@ -34,7 +34,8 @@ local STORE = require("pasta.store")
 | `last_global_scene` | `string\|nil` | 最後に `init_scene` したシーンテーブルの `__global_name__` | `ACT_IMPL.init_scene` だけが書く（Call から戻っても戻さない）。`CHOICE_ROUTE.route` が、選択肢を出したグローバルシーンが得られないときの、検索の親に使う |
 | `auto_talk_paused` | `boolean` | 自動トークを止めている印（既定 `false`）。回数は数えず、永続化しない | `GLOBAL.pause_auto_talk` が立て、`GLOBAL.resume_auto_talk` と `STORE.reset` が下ろす。仮想イベントの `dispatch`・`ACT_IMPL.yield`・つつき撫での既定ハンドラが読む（[自動トークを止めている間](shiori-events.md#自動トークを止めている間)） |
 | `cue_state` | `table<string, CueValue>` | 残る命令の確定した値（鍵 → タグの頭・対象・引数）。セッション中だけ保持し、永続化しない（読み込みのたびに空） | `pasta.cue_state` だけが読み書きする。書くのは `SHIORI.request` の出口の `CUE_STATE.commit_returned` の確定だけ。`STORE.reset` が空にする（[ト書きの出力](https://ekicyou.github.io/pasta/internals/talk-output.html#ト書きの出力)） |
-| `choice_timeout` | `ChoiceTimeoutMemo\|nil` | 時間切れの飛び先 `{ target, scope }`（飛び先の名前・`！select` を実行したグローバルシーンの登録名）。セッション中だけ保持し、永続化しない（読み込みのたびに空） | `pasta.choice_timeout` だけが読み書きする。書くのは `SHIORI.request` の出口の `CHOICE_TIMEOUT.commit_returned` と、OnChoiceTimeout の既定ハンドラが呼ぶ `CHOICE_TIMEOUT.take` だけ。`STORE.reset` が空にする（[時間切れの飛び先の記憶](#時間切れの飛び先の記憶pastachoice_timeout)） |
+| `choice_carry` | `table\|nil` | 最後に返した選択肢の飛び先 → 枝へ引き継ぐ `{ var, args }`（選択肢を出した時のローカル変数の写し・シーンの引数）。セッション中だけ保持し、永続化しない | `pasta.choice_timeout` だけが読み書きする（[時間切れの飛び先の記憶](#時間切れの飛び先の記憶pastachoice_timeout)） |
+| `choice_timeout` | `ChoiceTimeoutMemo\|nil` | 時間切れの飛び先 `{ target, scope, var, args }`（飛び先の名前・`！select` を実行したグローバルシーンの登録名・引き継ぐローカル変数の写しと引数）。セッション中だけ保持し、永続化しない（読み込みのたびに空） | `pasta.choice_timeout` だけが読み書きする。書くのは `SHIORI.request` の出口の `CHOICE_TIMEOUT.commit_returned` と、OnChoiceTimeout の既定ハンドラが呼ぶ `CHOICE_TIMEOUT.take` だけ。`STORE.reset` が空にする（[時間切れの飛び先の記憶](#時間切れの飛び先の記憶pastachoice_timeout)） |
 
 単語の 3 つのフィールドの値の形は [finalize_scene](#finalize_scene) の「単語収集データ構造」で扱う。
 
@@ -390,7 +391,7 @@ STORE.scenes = {
 
 戻り値は、見つかれば関数（`co_exec_exact` はコルーチン）1 つである。見つからないか、引いた値が関数でなければ、`nil` と見つからなかった側（`"global"` か `"local"`）の 2 値を返す。`local_name` が `nil` のときは常に `"global"` である。`local_name` を渡したときは、グローバルシーンが無ければ `"global"`、グローバルシーンはあるがローカルシーンが無いか関数でなければ `"local"` である。
 
-つつき・撫での既定ハンドラ（`pasta.shiori.event.mouse`）は、`SCENE.co_exec_event_exact(act, name)` でショートカットの 1〜8 段の名前を探す。トークの走り方では `co_exec_exact(name)` と同じで、1 行ずつの走り方では今のシーンのローカルを先に探し、走り方で絞る（[つつき・撫でのショートカット](shiori-events.md#つつき撫でのショートカット)）。`OnPastaScene` の既定ハンドラ（`pasta.shiori.event.scene_play`）は、Reference0 と Reference1（空の文字列なら `nil`）を渡し、戻り値の 2 つ目で失敗の表記を選ぶ（[OnPastaScene](shiori-events.md#onpastascene名前でシーンを再生)）。おすすめメニューの `run_menu` は、`local_name` を渡さずに `get_exact` で関数だけを引く。
+つつき・撫での既定ハンドラ（`pasta.shiori.event.mouse`）は、`SCENE.co_exec_event_exact(act, name)` でショートカットの 1〜8 段の名前を探す。トークの走り方では `co_exec_exact(name)` と同じで、1 行ずつの走り方では今のシーンのローカルを先に探し（待っている 1 本がローカルシーンの行なら探さない）、走り方で絞る（[つつき・撫でのショートカット](shiori-events.md#つつき撫でのショートカット)）。`OnPastaScene` の既定ハンドラ（`pasta.shiori.event.scene_play`）は、Reference0 と Reference1（空の文字列なら `nil`）を渡し、戻り値の 2 つ目で失敗の表記を選ぶ（[OnPastaScene](shiori-events.md#onpastascene名前でシーンを再生)）。おすすめメニューの `run_menu` は、`local_name` を渡さずに `get_exact` で関数だけを引く。
 
 ### co_exec_registered
 
@@ -398,15 +399,17 @@ STORE.scenes = {
 
 ### 選択肢の振り分け（pasta.choice_route）
 
-`CHOICE_ROUTE.route(act, name, scope, event)` は、OnChoiceSelectEx と OnChoiceTimeout の既定ハンドラが共有する検索である。`scope` が `SCENE.get_global_table` で引けるグローバルシーンの登録名でなければ `STORE.last_global_scene` を親にし、`SCENE.search(name, 親, act)`、無ければ `SCENE.search(name, nil, act)` で探して、見つかった関数を `SCENE.wrap` で包んだコルーチンを返す。名前に合うシーンが無ければ `nil` を、どちらかが条件漏れなら `FAILURE.raise` で `SCENE_UNMET`（対象 `event ＞name`）を投げる。手順は [既定ハンドラ](https://ekicyou.github.io/pasta/internals/shiori.html#lua-側の-shiori-エントリとイベント配送) が正である。
+`CHOICE_ROUTE.route(act, name, scope, event, carry)` は、OnChoiceSelectEx と OnChoiceTimeout の既定ハンドラが共有する検索である。探す前に、選択肢を出した時のローカル変数の写しを `SHIORI_ACT.carry_var(act, var)`（`pasta.shiori.act`）で `act.var` へ入れ（Reference・イベント名・日時は今の要求の値に戻す）、見つかった関数を、選択肢を出したシーンの引数で呼ぶ。`carry`（`{ var, args }`）は、OnChoiceTimeout が覚えた飛び先の記憶を渡し、省くと `CHOICE_TIMEOUT.carried(name)` で引く。`scope` が `SCENE.get_global_table` で引けるグローバルシーンの登録名でなければ `STORE.last_global_scene` を親にし、`SCENE.search(name, 親, act)`、無ければ `SCENE.search(name, nil, act)` で探して、見つかった関数を `SCENE.wrap` で包んだコルーチンを返す。名前に合うシーンが無ければ `nil` を、どちらかが条件漏れなら `FAILURE.raise` で `SCENE_UNMET`（対象 `event ＞name`）を投げる。手順は [既定ハンドラ](https://ekicyou.github.io/pasta/internals/shiori.html#lua-側の-shiori-エントリとイベント配送) が正である。
 
 ### 時間切れの飛び先の記憶（pasta.choice_timeout）
 
-`pasta.choice_timeout`（`CHOICE_TIMEOUT`）は、pasta が最後に返したさくらスクリプトの `！select` の飛び先を `STORE.choice_timeout` に覚える。組み立てで仮置きし、`SHIORI.request` の出口で返した応答に入った物だけを確定する（`pasta.cue_state`・`pasta.pillar` と同じ型）。
+`pasta.choice_timeout`（`CHOICE_TIMEOUT`）は、pasta が最後に返したさくらスクリプトの `！select` の飛び先を `STORE.choice_timeout` に、選択肢の飛び先ごとの、枝へ引き継ぐローカル変数の写しと引数を `STORE.choice_carry` に覚える。写しと引数は、`ACT_IMPL.choice`・`ACT_IMPL.choice_timeout` がトークンに付けるシーンの引数（`args`）と、`ACT_IMPL.build` がトークンに付ける `act.var` の写し（`var`）で、出し直しと演劇再開の 1 本は同じトークンを組み直すので、同じ値を覚え直す。組み立てで仮置きし、`SHIORI.request` の出口で返した応答に入った物だけを確定する（`pasta.cue_state`・`pasta.pillar` と同じ型）。
 
-- `CHOICE_TIMEOUT.stage(script, tok)` は、`pasta.shiori.act` の `build` が、組み立てた 1 本と、そのトークン列の最後の `choice_timeout` トークン（`BUILDER.last_choice_timeout`。選択肢が無ければ `nil`）を仮置きする。`nil` なら仮置きしない。
+- `CHOICE_TIMEOUT.stage(script, tok, choices)` は、`pasta.shiori.act` の `build` が、組み立てた 1 本と、そのトークン列の最後の `choice_timeout` トークン（`BUILDER.last_choice_timeout`。選択肢が無ければ `nil`）と、`choice` トークンの並びを仮置きする。どちらも無ければ仮置きしない。
 - `CHOICE_TIMEOUT.commit_returned(req, response)` は、仮置きを空にしてから次の表で確定する。
-- `CHOICE_TIMEOUT.take()` は確定した値を返して消す。OnChoiceTimeout の既定ハンドラが呼ぶ。
+- `CHOICE_TIMEOUT.take()` は確定した値を返して消す（`STORE.choice_carry` も消す）。OnChoiceTimeout の既定ハンドラが呼ぶ。
+- `CHOICE_TIMEOUT.carried(id)` は、`STORE.choice_carry` の、飛び先が `id` の `{ var, args }` を返す（消さない）。
+- `STORE.choice_carry` は、`STORE.choice_timeout` と同じ表で置き換えと消去を行い、ID が `OnChoiceTimeout` の要求でも消す。
 
 | 要求・応答 | 記憶 |
 | ---------- | ---- |
@@ -432,13 +435,10 @@ end
 
 ## SAVE モジュールの内部
 
-`pasta.save` は、`@pasta_persistence` の `load()` の結果をそのまま返すモジュールである。実装は次のとおりである。
+`pasta.save` は、`@pasta_persistence` の `load()` の結果を返すモジュールである。返す前に、作者が `＄＊名前` で読む予約の値に必ず値を入れる。
 
-```lua
-local persistence = require("@pasta_persistence")
-local save = persistence.load()
-return save
-```
+- `既読スキップモード` は、読み込みのたびに `切` にする。
+- `クリック待ちモード`・`クリック待ち時間`・`pasta_volume_music`・`pasta_volume_effect`・`pasta_volume_voice` は、値が無いときだけ `クリック`・`3000`・`100` を入れる。
 
 - `load()` が呼ばれるのは、`pasta.save` が最初に `require` されたときの 1 回だけである。
 - `ACT.new` が ACT ごとに `require("pasta.save")` を `act.save` に入れるため、全 ACT と `init_scene` の戻り値 `save` は同じ表を指す。

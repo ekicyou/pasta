@@ -763,6 +763,7 @@ saved = "2026/12/09 20:10"
 - 形の確かめ（要件 11.5）: `slot` は表・`saved` は文字列。`here` が在る時は、`here.global`・`here.local_key`・`here.scene_name` が文字列、`line` が 1 以上の整数、`arrived` が値なしか真偽値、`var`・`args`・`actors`（`spots`・`looks`・`cues`）が表。
 - 形の版の印は持たない。欄を足す時は、無い欄を今の形として読む。
 - 引数の配列は、最初の値なしの手前までを持つ（穴のある配列は書けないため。`checkpoint.lua` の `leading`）。
+- （申し送り: hello-novel-sample で改めた。選択肢の枝と時間切れの飛び先は、選択肢を出したシーンのローカル変数と引数を引き継ぐので、`var` には前の画面のローカル変数も入る。`requirements.md` 冒頭の申し送りを見る。）
 
 ## Error Handling
 

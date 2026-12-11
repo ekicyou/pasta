@@ -547,7 +547,13 @@ obfuscate = true
         Some("クリック"),
         "{text}"
     );
-    assert_eq!(doc.len(), 3, "only the save variables: {text}");
+    assert_eq!(
+        doc.get("既読スキップモード").and_then(|v| v.as_str()),
+        Some("切"),
+        "{text}"
+    );
+    // 作者の 2 つと、読み込みで値を入れる予約の 6 つ
+    assert_eq!(doc.len(), 8, "only the save variables: {text}");
 
     // 2 回目はそのときの値で置き換わる
     runtime.exec(r#"require("pasta.save").好感度 = 4"#).unwrap();

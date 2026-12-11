@@ -302,7 +302,7 @@ fn parse_local_scene_item(
 ///
 /// grammar.pest:
 /// `choice_line = { pad ~ word_marker ~ question_marker ~ id ~ choice_label? ~ (s ~ attr+)? ~ or_comment_eol }`
-/// `choice_label = { slfence_ja1 ~ string_contents ~ strclose }`
+/// `choice_label = { slfence_ja1 ~ choice_item+ ~ strclose }`
 pub(crate) fn parse_choice_line(
     pair: Pair<Rule>,
     filename: &str,
@@ -310,6 +310,7 @@ pub(crate) fn parse_choice_line(
     let span = Span::from_pair(&pair);
     let mut target = String::new();
     let mut label = None;
+    let mut label_items = Vec::new();
     let mut conds = Vec::new();
 
     for inner in pair.into_inner() {
@@ -318,11 +319,17 @@ pub(crate) fn parse_choice_line(
                 target = inner.as_str().to_string();
             }
             Rule::choice_label => {
-                for label_inner in inner.into_inner() {
-                    if label_inner.as_rule() == Rule::string_contents {
-                        label = Some(label_inner.as_str().to_string());
-                    }
+                let text = inner.as_str();
+                let text = &text["「".len()..text.len() - "」".len()];
+                if text.contains('」') {
+                    return Err(syntax_error(
+                        filename,
+                        inner.line_col(),
+                        "選択肢の表示の字の中に 」 は書けません（文字列を渡す関数の呼び出しは、先に変数へ入れてください）",
+                    ));
                 }
+                label = Some(text.to_string());
+                label_items = parse_actions(inner, filename)?;
             }
             Rule::attr => {
                 let line_col = inner.line_col();
@@ -343,6 +350,7 @@ pub(crate) fn parse_choice_line(
     Ok(ChoiceNode {
         target,
         label,
+        label_items,
         conds,
         span,
     })

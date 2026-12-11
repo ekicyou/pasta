@@ -111,7 +111,7 @@ ACT のメソッドは、さくらスクリプトに依存しない表を `act.t
 | `wait` | `ms` | `act:wait(ミリ秒)`（0 以上の整数に丸める） |
 | `newline` | `n` | `act:newline(回数)`（既定 1） |
 | `clear` | — | `act:clear()` |
-| `choice` | `target`・`display`・`scope` | `act:choice(ジャンプ先, 表示, 条件)`。`scope` は積んだ時点の `current_scene.__global_name__`（実行中のシーンが無ければ `nil`）。条件を満たさなければ積まない |
+| `choice` | `target`・`display`・`scope` | `act:choice(ジャンプ先, 表示, 条件)`。`scope` は積んだ時点の `current_scene.__global_name__`（実行中のシーンが無ければ `nil`）。条件を満たさなければ積まない。表示が関数なら、条件を満たした後に呼び、返った部品を `talk` と同じ規則（局所関数 `shown_text`）で字にしてつなぐ |
 | `choice_timeout` | `ms`・`target`・`scope` | `act:choice_timeout(ミリ秒, 飛び先)`。`target` は時間切れの飛び先（無ければ `nil`）、`scope` は積んだ時点の `current_scene.__global_name__` |
 | `spot` | `actor`・`spot` | `act:set_spot(名前, 番号)`。`act.actors` に無い名前なら積まない |
 | `clear_spot` | — | `act:clear_spot()` |
@@ -131,7 +131,7 @@ ACT のメソッドは、さくらスクリプトに依存しない表を `act.t
    - 話者のトークン（`talk`・`sakura_script`・`actor` 付きの `raw_script`）は、グループがまだ無いか、トークンの `actor` が現在のグループのアクターと別の表であれば、新しいグループ `{ type = "actor", actor = …, tokens = {} }` を結果に追加してから、そのグループの `tokens` に入れる。同じアクターなら現在のグループに入れる。
    - `actor` の無い `raw_script` は、グループがあればその `tokens` に、無ければ結果に直接置く。
    - それ以外（`surface`・`wait`・`newline`・`clear`・`choice`・`choice_timeout`・`cue`）は、グループがあればその `tokens` に入れ、無ければアクター `nil` のグループ `{ type = "actor", actor = nil, tokens = {} }` を結果に追加してから、そのグループの `tokens` に入れる。グループが無いのは、出力の先頭か `clear_spot` の後で、まだ発言を積んでいないときである。
-2. `merge_consecutive_talks` は、各グループの `tokens` の中で隣り合う `talk` のテキストを連結して 1 つの `talk` にする。後の `talk` の `seams` は、結合前のテキストの長さだけずらして結合後の `seams` に加える（局所関数 `add_seams`）。`sakura_script` など `talk` 以外のトークンが間にあれば結合は切れる。
+2. `merge_consecutive_talks` は、各グループの `tokens` の中で隣り合う `talk` のテキストを連結して 1 つの `talk` にする。後の `talk` の `seams` は、結合前のテキストの長さだけずらして結合後の `seams` に加える（局所関数 `add_seams`）。`sakura_script` など `talk` 以外のトークンが間にあれば結合は切れる。前の `talk` にパラレルの印 `\![parallel,1]` が開いたまま残っていれば、連結の前に、その末尾（単語の終わり）へ閉じる印 `\![parallel,0]` を足す。区間を縮める時（[区切りと枠](#区切りと枠)）に、続く台詞を区間に巻き込まないためである。
 
 結果は、`type = "actor"` のグループと、`spot`・`clear_spot`・グループの外の `raw_script` が並ぶ列になる。アクター `nil` のグループは、発言より前に積んだ表示制御などを積んだ順に持つ。組立はこのグループでスコープ切替タグを出さず、内側の出力はアクター未指定（`nil`）として観測される（[さくらスクリプトの組立](#さくらスクリプトの組立)）。失敗表記（未登録アクターの目印を除く）は `actor` の無い `raw_script` のため、直前に話したアクターのグループの内側か、グループが無ければ最上位に置かれる。どちらもスコープ切替タグを出さず、グループも区切らないため、後に同じアクターが話しても切り替えの出力は増えない。
 
@@ -431,7 +431,7 @@ actor_spots   さくら = 0、うにゅう = 1        config.spot_newlines = 1.5
 | `mode` | 確定した走り方（起動の時は `トーク`） |
 | `here` | 今のシーン（`global`・`local_key`・`scene_name`・`local_scene_name`） |
 | `line` | N 行目 |
-| `wait` | 待っている 1 本（`id`・`kind`・素のトークン `raw`・`next_ms`・その時点の外見と残る命令の写し・`here`・`line`・`mode`）。無ければ `nil` |
+| `wait` | 待っている 1 本（`id`・`kind`・素のトークン `raw`・`！クリック待ち` の印 `marks`・その時点の外見と残る命令の写し・`here`・`line`・`mode`）。無ければ `nil` |
 | `held` | 演劇中断で取っておいた演劇（前の走り方・続き・待っていた 1 本・今のシーン） |
 | `checkpoint` | 確定した控え（[控えと戻り方](#控えと戻り方)）。無ければ `nil` |
 | `seq` | ID の通し番号。1 本ごとに 1 増える |
@@ -440,7 +440,7 @@ actor_spots   さくら = 0、うにゅう = 1        config.spot_newlines = 1.5
 
 **区切る act**: `EVENT.drive` と `＊チェイントーク中断` の act が、`PLAY.drive(act)` で印を付ける。印の無い act（`get_property` の一時の列など）は区切らない。
 
-- `ACT_IMPL.line` の頭の `PLAY.line` は、前のアクション行の 1 本を、最後の中身のトークン（台詞・選択肢・表情・待ちなど。後ろのト書き・スポット・アクター無しの `raw_script` は含めない）までで切り、組み立てて `coroutine.yield` で止まる。後ろのトークン・柱の着地・クリック待ちの印は、次の 1 本へ移る。
+- `ACT_IMPL.line` の頭の `PLAY.line` は、前のアクション行の 1 本を、最後の中身のトークン（台詞・選択肢・表情・待ちなど。後ろのト書き・スポット・アクター無しの `raw_script` は含めない。ただし `＞ゴースト終了` の `\-` は含める）までで切り、組み立てて `coroutine.yield` で止まる。後ろのトークン・柱の着地・クリック待ちの印は、次の 1 本へ移る。
 - 継続行では区切らない。パラレルの印のある行では区切らず、次の行を同じ 1 本に入れる。
 - シーンの終わりの `PLAY.finish` は、最後のアクション行の 1 本を返して止まった後、残りを待たない 1 本で返す。
 - 区切る act の `＞yield` は、走り方が演劇か設定なら何もしない。トークの走り方なら、`PLAY.build_yield` がその 1 本の枠を付けて組み、止まる。
@@ -449,7 +449,7 @@ actor_spots   さくら = 0、うにゅう = 1        config.spot_newlines = 1.5
 
 | 種類（`kind`） | いつ | SSP の形の末尾 |
 | -------------- | ---- | -------------- |
-| `click` | 選択肢の無い 1 本 | `\x\![raise,OnPlayNext,ID]`。時間があれば `\![timerraise,ミリ秒,1,OnPlayNext,ID]\x\![timerraise,0,1,OnPlayNext]\![raise,OnPlayNext,ID]` |
+| `click` | 選択肢の無い 1 本 | `\x\![raise,OnPlayNext,ID]`。時間があれば `\![timerraise,ミリ秒,1,OnPlayNext,ID]\x\![timerraise,0,1,OnPlayNext]\![raise,OnPlayNext,ID]`。シーンの最後のアクション行の 1 本（`PLAY.finish` が切る 1 本。枠の `last`）は、時間があれば `\_w[ミリ秒]\![raise,OnPlayNext,ID]`。続きが無く、時間のイベントの返事で `\x` を解けないためである |
 | `choice` | 選択肢のある 1 本 | 足さない |
 | `none` | 待たない 1 本 | 足さない |
 
@@ -457,8 +457,8 @@ actor_spots   さくら = 0、うにゅう = 1        config.spot_newlines = 1.5
 | ------------ | ---- | ------ |
 | `normal` | ふつう | 上の末尾を足す |
 | `read_skip` | 演劇の既読の `click` で、既読スキップモードが入 | 頭に `\_q`、末尾は `\![raise,OnPlayNext,ID]` だけ。組み立ての設定 `no_wait` で自動の待ちを、`cue_instant = false` で瞬間の命令を出さない |
-| `again` | 出し直しと演劇再開 | 待ちの素のトークン（パラレルの区間を区間の最後の表情に縮めた物）から組み直し、待ち方を決め直さない。頭に `\_q`、`\__v[disable]` と `\__v` で囲む。自動の待ちと瞬間の命令を出さない |
-| `return` | 戻る時の 1 本目（`FRAME.return_script`） | 字も `\x` も無く、末尾に `\![raise,OnPlayNext,ID]` だけを足す |
+| `again` | 出し直しと演劇再開 | 待ちの素のトークン（パラレルの区間を区間の最後の表情に縮めた物）から組み直す。頭に `\_q`、`\__v[disable]` と `\__v` で囲む。自動の待ちと瞬間の命令を出さない。待ち方は今のモードで決め直す。演劇の 1 本は、既読スキップモードが入なら `read_skip` の末尾と頭にし、`\x` を出さない |
+| `return` | 戻る時の 1 本目（`FRAME.return_script`）と、それを待つ間の演劇再開 | 字も `\x` も無く、末尾に `\![raise,OnPlayNext,ID]` だけを足す |
 
 - 設定の 1 本は、頭に `\__v[disable]`、末尾の待ちの前に `\__v` を足す。
 - 時間は、`！クリック待ち（ミリ秒）` の印、引数の無い印（時間を付けない）、クリック待ちモードがオートならクリック待ち時間、の順に決まる。
@@ -480,7 +480,7 @@ actor_spots   さくら = 0、うにゅう = 1        config.spot_newlines = 1.5
 
 - 確定で `STORE.play` の走り方・今のシーン・N 行目を変え、待たない 1 本でなければ待ちを置く。外見と残る命令の写しは、その 1 本を確定した時点の値である。
 - 演劇の 1 本が控えを持っていれば、`STORE.play.checkpoint` に置く。
-- 演劇の `click` の 1 本は既読にする。`choice` の 1 本と、演劇の未読の `click` の 1 本は、既読スキップモードを切にする。形 `return` の 1 本は、既読にも未読にも数えない。
+- 演劇の `click` の 1 本は既読にする。演劇の未読の `click` の 1 本は、既読スキップモードを切にする。`choice` の 1 本は切にしない。出し直しと演劇再開で組み直した演劇の `click` の 1 本は既読として数え、既読スキップモードを切にしない。形 `return` の 1 本は、既読にも未読にも数えない。
 - 走り方がトークに戻ると、演劇中断で取っておいた演劇を捨て、仮想ディスパッチャの時計を決め直す（`restart_timers`）。設定から演劇へ移った時も、取っておいた演劇を捨てる。
 - トークから演劇へ確定すると、`PLAY.on_stage_start` の受け手へ知らせる。
 - 演劇再開の 1 本を確定すると、外見と残る命令を待ちの写しへ戻す（`CUE_STATE.restore_actor`・`CUE_STATE.restore_cues`）。

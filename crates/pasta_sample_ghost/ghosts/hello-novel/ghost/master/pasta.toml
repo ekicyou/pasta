@@ -1,0 +1,64 @@
+# pasta.toml - pasta ゴースト設定ファイル
+#
+# このファイルは pasta システムの動作を設定します。
+# 最小構成は少なくとも1つの [actor] のみです（その他のセクションは
+# 省略可能で、SHIORI デフォルトが自動補完されます）。
+
+# [教育的サンプル]
+# package セクションは SHIORI 用途では省略可能（不要）なため、本サンプルでは
+# 記述しません。将来的な pasta_lua の汎用用途（ノベルゲーム、ツール等）向けの
+# 「エンジンプロファイル専用」として予約されており、SHIORI（pasta.dll）は
+# 記述されていても無視します。
+
+[loader]
+# pasta DSL ファイルパターン
+pasta_patterns = ["dic/*.pasta"]
+# Lua モジュール検索パス（優先順位順）
+lua_search_paths = [
+    "profile/pasta/save/lua",   # ユーザー保存スクリプト
+    "scripts",                   # ユーザー作成スクリプト（カスタマイズ用）
+    "profile/pasta/pasta_scripts", # pasta 標準ランタイム
+    "profile/pasta/cache/lua",   # トランスパイル済みキャッシュ
+    "scriptlibs",                # 追加ライブラリ
+]
+# トランスパイル出力先
+transpiled_output_dir = "profile/pasta/cache/lua"
+
+[logging]
+# ログファイルパス（load_dir からの相対パス）
+file_path = "profile/pasta/logs/pasta.log"
+# デフォルトログレベル（error/warn/info/debug/trace）
+level = "debug"
+# EnvFilter ディレクティブ（設定時は level より優先）
+# 例: "debug,pasta_shiori=info,pasta_lua::runtime::persistence=warn"
+# filter = "debug"
+
+[talk]
+# トークウェイト設定（ミリ秒）
+script_wait_normal = 50     # 通常文字ウェイト（デフォルト: 50）
+script_wait_period = 1000   # 句点ウェイト（デフォルト: 1000）
+script_wait_comma = 500     # 読点ウェイト（デフォルト: 500）
+script_wait_strong = 500    # 強調記号ウェイト（デフォルト: 500）
+script_wait_leader = 200    # リーダーウェイト（デフォルト: 200）
+
+[actor."女の子"]
+spot = 0
+
+[actor."男の子"]
+spot = 1
+
+[actor."メニュー"]
+spot = 2
+
+[scene]
+match = "exact"
+
+[persistence]
+# セーブデータ（TOML）の保存先。書かなければ既定の profile/pasta/save/save.toml
+# file_path = "profile/pasta/save/save.toml"
+# true にすると gzip して save.dat に保存する
+# obfuscate = false
+
+[debug]
+# エディター（pasta-recipe・VS Code）の ▶ でシーンを鳴らせるようにする。自分のゴーストを配布する前に false にする
+enabled = true

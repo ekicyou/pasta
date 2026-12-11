@@ -15,13 +15,15 @@ local CUE_STATE = require "pasta.cue_state"
 local PILLAR = require "pasta.pillar"
 local CHOICE_TIMEOUT = require "pasta.choice_timeout"
 
-local GLOBAL = require "pasta.global"
+local GLOBAL = require("pasta.builtin").definer(require("pasta.global"))
 
 function GLOBAL.close_ghost(act, ms)
     if type(ms) == "number" and ms >= 1 then
         act:wait(ms)
     end
     act:raw_script([=[\-]=])
+    -- 1 行ずつの走り方でも、書いた行の 1 本の末尾で閉じる印（PLAY の区切りが見る）
+    act.token[#act.token].close = true
 end
 
 -- 非ASCII識別子のドット記法は LuaJIT 拡張のため、標準 Lua パーサー

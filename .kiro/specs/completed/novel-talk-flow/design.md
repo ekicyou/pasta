@@ -1,5 +1,18 @@
 # 設計: novel-talk-flow（ノベルの走り方）
 
+## 申し送り（hello-novel-sample より、2026-12-11）
+
+`hello-novel-sample` で、開発者の決定により次の所を改めた。下の本文は当時の記録として残す。振る舞いの全体は `requirements.md` 冒頭の同じ名前の節、今の仕組みはマニュアル `internals/talk-output.md`「区切りと枠」と `lua/shiori-events.md`「1 行ずつの走り方のイベント」が正。
+
+- **Requirements Traceability の 7.7 の行**: 同じローカルを頭から走らせない。待っている 1 本がどのローカルシーンの行でも、`PLAY.event_scene` は今のシーンのローカルのイベントを選ばず、押下は進めるになる。
+- **Traceability の 9.4 の行・PLAY の `PlayWait.next_ms`（「決め直さない」）・FRAME の末尾の表の「出し直し」の行（「もとと同じ種類の末尾」）**: 出し直しと演劇再開は、今のモードで待ち方を決め直す（既読スキップ入なら形 `read_skip`、オートなら時間付き、1 本自身の `！クリック待ち` が先。設定の 1 本はクリック待ち）。組み直しの元は `FRAME.again_unit` 1 つ。戻る時の 1 本目を待つ間の演劇再開は形 `return` で組み直す。
+- **Traceability の 13.3 の行**: 選択肢の 1 本では既読スキップモードを切にしない。切にするのは未読の演劇の `click` の 1 本だけ。出し直しと演劇再開で組み直した演劇の `click` の 1 本は既読に数え、切にしない。
+- **Traceability の 13.5 の行・PLAY_EVENT の `observe` の行**: 設定の走り方の間と、演劇で待つ 1 本の無い間の入力では切にしない。
+- **「読み込みで消す」と書いた所（This Spec Owns・Traceability の 13.1・PLAY の続く物・PLAY_EVENT・Logical Data Model・B-2）**: 読み込みで `切` を入れる。クリック待ちモード・クリック待ち時間も、無ければ既定値（`クリック`・`3000`）を入れる。`pasta_check validate` はこれらを値の在る変数として扱う。
+- **Traceability の 12.1 の行・FRAME の末尾の表の「時間付き」の行**: シーンの最後のアクション行の 1 本（枠の `last`）は、時間付きなら `\_w[ミリ秒]\![raise,OnPlayNext,ID]` で終わる。
+- **Traceability の 6.1・6.3 の行**: `merge_consecutive_talks` が、前の台詞に開いたままのパラレルの印を、連結の前に単語の終わりで閉じる（`\![parallel,0]` を足す）。`FRAME.strip_parallel` が続く台詞を巻き込まなくなった。
+- **区切り（`PLAY.line` の切り方）**: `GLOBAL.close_ghost` の `\-` に印 `close` を付け、`last_content` はその生の字も中身に数える。ほかのアクター無しの生の字は今までどおり次の 1 本へ回る。
+
 ## Overview
 
 **目的**: pasta でノベルゲームを書く作者が、台詞だけを書けば、SSP で 1 行ずつ読み進められるようにする。柱 `＆再生モード`（仮。トーク・演劇・設定）で走り方を決める。演劇と設定の間は、アクション行ごとにさくらスクリプトを 1 本返して待つ。読み手が進めたら、次の 1 本を返す。

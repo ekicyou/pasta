@@ -264,3 +264,84 @@ fn test_choice_line_in_local_scene_context() {
         result.err()
     );
 }
+
+// ============================================================================
+// 表示の字の中の変数・単語・関数の呼び出し
+// ============================================================================
+
+fn label_kinds(line: &str) -> Vec<String> {
+    let source = format!("＊メニュー\n{line}\n");
+    let choices = parse_and_extract_choices(&source);
+    assert_eq!(choices.len(), 1, "{line}");
+    choices[0]
+        .label_items
+        .iter()
+        .map(|a| match a {
+            Action::Talk { text, .. } => format!("talk:{text}"),
+            Action::VarRef { name, fields, .. } => format!("var:{name}:{}", fields.len()),
+            Action::WordRef { name, .. } => format!("word:{name}"),
+            Action::FnCall { name, fields, .. } => format!("fn:{name}:{}", fields.len()),
+            Action::DynamicWordRef { var_name, .. } => format!("dynword:{var_name}"),
+            Action::DynamicFnCall { var_name, .. } => format!("dynfn:{var_name}"),
+            Action::Escape { sequence, .. } => format!("escape:{sequence}"),
+            Action::SakuraScript { script, .. } => format!("sakura:{script}"),
+        })
+        .collect()
+}
+
+#[test]
+fn plain_label_is_one_talk_item() {
+    assert_eq!(label_kinds("　＠？挨拶「こんにちは」"), ["talk:こんにちは"]);
+    assert!(label_kinds("　＠？挨拶").is_empty());
+}
+
+#[test]
+fn label_accepts_variables_words_and_function_calls() {
+    assert_eq!(
+        label_kinds("　＠？スロット１「１　＄一＾表題（＄＊数）」　＆＄一"),
+        ["talk:１　", "var:一:1", "talk:（", "var:数:0", "talk:）"]
+    );
+    assert_eq!(
+        label_kinds("　＠？行く「＠場所へ＠スロット情報（１）＾表題」"),
+        ["word:場所へ", "fn:スロット情報:1"]
+    );
+    assert_eq!(
+        label_kinds("　＠？行く「＠＄名前　と＠＄関数（２）」"),
+        ["dynword:名前", "talk:と", "dynfn:関数"]
+    );
+}
+
+#[test]
+fn label_escapes_and_backslash_stay_text() {
+    assert_eq!(
+        label_kinds("　＠？買う「＄＄100＠＠家\\n」"),
+        ["escape:＄＄", "talk:100", "escape:＠＠", "talk:家\\n"]
+    );
+}
+
+#[test]
+fn label_keeps_the_written_text() {
+    let choices = parse_and_extract_choices("＊メニュー\n　＠？a「１　＄一＾表題」　＆＄一\n");
+    assert_eq!(choices[0].label.as_deref(), Some("１　＄一＾表題"));
+    assert_eq!(choices[0].conds.len(), 1);
+}
+
+#[test]
+fn label_item_spans_point_into_the_line() {
+    let source = "＊メニュー\n　＠？a「１＄一」\n";
+    let choices = parse_and_extract_choices(source);
+    let Action::VarRef { span, .. } = &choices[0].label_items[1] else {
+        panic!("変数でない: {:?}", choices[0].label_items);
+    };
+    assert_eq!(&source[span.start_byte..span.end_byte], "＄一");
+}
+
+#[test]
+fn closing_bracket_inside_label_is_an_error() {
+    let err = parse_str(
+        "＊メニュー\n　＠？a「自動　＠スロット情報（「自動保存」）＾表題」\n",
+        "test.pasta",
+    )
+    .expect_err("」 を含む表示の字は誤り");
+    assert!(err.to_string().contains("test.pasta at 2:"), "{err}");
+}

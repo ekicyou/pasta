@@ -195,8 +195,10 @@ pub enum LocalSceneItem {
 pub struct ChoiceNode {
     /// ジャンプ先のシーン名（`id`）
     pub target: String,
-    /// 任意の表示テキスト（`「」` 内文字列）。省略時 `None`
+    /// 任意の表示テキスト（`「」` 内に書いたままの字）。省略時 `None`
     pub label: Option<String>,
+    /// 表示テキストの中身（字・変数・単語・関数の呼び出し）。省略時は空
+    pub label_items: Vec<Action>,
     /// 条件とフラグだけ（`AttrBody::Cond`・`Flag`）。宣言は構文エラーで入らない
     pub conds: Vec<Attr>,
     /// ソース位置

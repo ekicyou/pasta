@@ -16,8 +16,11 @@ const CACHE_VERSION_FILE: &str = ".cache_version";
 /// Scene alias table fingerprint marker file name.
 const SCENE_ALIAS_MARKER_FILE: &str = ".scene_alias";
 
-/// Current cache version from Cargo.toml.
-pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
+/// Current cache version: the Cargo.toml version plus the digest of the embedded
+/// scripts, so a rebuilt DLL of the same version does not reuse generated Lua
+/// that was written for other scripts.
+pub const CURRENT_VERSION: &str =
+    concat!(env!("CARGO_PKG_VERSION"), "+", env!("PASTA_SCRIPTS_MD5"));
 
 /// Cache Manager for incremental transpilation.
 pub struct CacheManager {

@@ -315,6 +315,7 @@ fn choice_item(target: &str, label: Option<&str>) -> LocalSceneItem {
     LocalSceneItem::Choice(ChoiceNode {
         target: target.to_string(),
         label: label.map(|s| s.to_string()),
+        label_items: vec![],
         conds: vec![],
         span: Span::new(1, 1, 1, 5, 0, 9),
     })
@@ -330,6 +331,31 @@ fn choice_uses_label_or_falls_back_to_target() {
 
     let fallback = gen_to_string(|cg| cg.generate_local_scene_items(&[choice_item("はい", None)]));
     assert_eq!(fallback, "act:choice(\"はい\", \"はい\")\n");
+}
+
+fn parsed_choice(line: &str) -> String {
+    let file = pasta_dsl::parse_str(&format!("＊メニュー\n{line}\n"), "t.pasta").unwrap();
+    let pasta_dsl::parser::FileItem::GlobalSceneScope(scene) = &file.items[0] else {
+        unreachable!()
+    };
+    gen_to_string(|cg| cg.generate_local_scene_items(&scene.local_scenes[0].items))
+}
+
+/// 字だけの表示の字は文字列のまま。変数・単語・関数があれば、出す時に組み立てる関数を渡す
+#[test]
+fn choice_label_with_references_becomes_a_deferred_parts_function() {
+    assert_eq!(
+        parsed_choice("　＠？はい「Yes, sir」"),
+        "act:choice(\"はい\", \"Yes, sir\")\n"
+    );
+    assert_eq!(
+        parsed_choice("　＠？a「１　＄一＾表題（＄＊数）」　＆＄一"),
+        "act:choice(\"a\", function() return { { \"１　\" }, { PASTA.field(var.一, \"表題\"), \"var.一＾表題\" }, { \"（\" }, { save.数, \"save.数\" }, { \"）\" } } end, { { key = \"＄一\" } })\n"
+    );
+    assert_eq!(
+        parsed_choice("　＠？a「＠場所＠関数（１）＠＄名前　＠＠」"),
+        "act:choice(\"a\", function() return { { act:word(\"場所\") }, { (act:expr_fn(\"関数\", 1)) }, { act:word(var.名前, \"var.名前\") }, { \"＠\" } } end)\n"
+    );
 }
 
 fn select_cmd(command: &str, args: Vec<CueArgToken>) -> LocalSceneItem {

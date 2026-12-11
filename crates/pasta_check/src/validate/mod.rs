@@ -34,7 +34,7 @@ pub use module_name::module_name_of;
 
 /// 一致テスト用: 組み込みの飛び先の名前（GLOBAL・act・SHIORI 用の act のメソッド）
 #[doc(hidden)]
-pub use builtins::{ACT_METHODS, GLOBAL_NAMES, SHIORI_ACT_METHODS};
+pub use builtins::{ACT_METHODS, ENGINE_SAVE_VARS, GLOBAL_NAMES, SHIORI_ACT_METHODS};
 
 /// 殻が読むべきパスを、決まった順で返す: 辞書ファイル（.pasta のパターンに一致したもの）、
 /// その後ろに行事の表（ghost/master 直下の calendar.csv）。

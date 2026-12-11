@@ -124,7 +124,7 @@ export function isExcerptOf(dicContent, block) {
 // フェンスは照合をすり抜ける。ここで開き行を拾って失敗にする。
 // 言語名の後ろに飾りの付いた行頭の開き（```pasta title・```csv,ignore）も抽出されないので、
 // attributed-fence として拾う。行頭のフェンス（言語を問わない）の中は中身なので見ない。
-function findIndentedFences(markdown) {
+export function findIndentedFences(markdown) {
   const heads = [];
   let fence = null; // 開いている行頭のフェンスのバッククォート列
   for (const line of markdown.split('\n')) {

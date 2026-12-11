@@ -424,3 +424,5 @@ jobs:
         run: node book/tools/link-check.mjs
       - name: Tutorial artifact match check
         run: node book/tools/tutorial-check.mjs
+      - name: Novel sample artifact match check
+        run: node book/tools/novel-check.mjs

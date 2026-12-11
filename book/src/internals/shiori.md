@@ -478,16 +478,18 @@ REG.OnChoiceSelectEx
 
 REG.OnChoiceTimeout
  1. CHOICE_TIMEOUT.take() で覚えた飛び先を取り出す（取り出すと消える）
- 2. 飛び先があれば CHOICE_ROUTE.route(act, 飛び先, 覚えたグローバルシーン名, "OnChoiceTimeout")
+ 2. 飛び先があれば CHOICE_ROUTE.route(act, 飛び先, 覚えたグローバルシーン名, "OnChoiceTimeout", 覚えた記憶)
     （nil でも 3 へは進まない）
  3. 無ければ SCENE.co_exec(act, "OnChoiceTimeout")
 
-CHOICE_ROUTE.route(act, 名前, 親, 主語)
+CHOICE_ROUTE.route(act, 名前, 親, 主語, 引き継ぎ)
  1. 親が文字列で、SCENE.get_global_table で引ける → それ
     そうでなければ                               → STORE.last_global_scene
- 2. SCENE.search(名前, 親, act) で探し、無ければ SCENE.search(名前, nil, act) でグローバルシーンを探す
-    見つかった関数をコルーチンに包んで返す
- 3. どちらも見つからない
+ 2. 引き継ぎ（省くと CHOICE_TIMEOUT.carried(名前)）のローカル変数の写しを、探す前に act.var へ入れる
+    （SHIORI_ACT.carry_var。Reference・イベント名・日時は今の要求の値）
+ 3. SCENE.search(名前, 親, act) で探し、無ければ SCENE.search(名前, nil, act) でグローバルシーンを探す
+    見つかった関数を、選択肢を出したシーンの引数で呼ぶコルーチンに包んで返す
+ 4. どちらも見つからない
       どちらかが "unmet" → FAILURE.raise で SCENE_UNMET（対象 主語 ＞名前）
       名前が無いだけ     → nil（204）
 ```
@@ -526,7 +528,7 @@ SHIORI はベースウェアが問い合わせるだけの通信であり、シ�
 | -- | ------ | ---- |
 | `REG.OnPlayNext` | `EVENT.fire` の底 | 待ちの種類が `click` で、Reference0 が待ちの ID と同じなら、待ちを消して `STORE.co_scene` を返す。古い ID と ID の無い要求は `nil`（204） |
 | `PLAY_EVENT.advance(act)` | `EVENT.no_entry`（イベント名のシーンが無いとき） | 待ちの種類が `click` で、要求が左クリックの `OnMouseClick`（Reference5 が `0`）か、Enter・スペースの `OnKeyPress` なら、待ちを消して `STORE.co_scene` を返す。続きの ACT に `_play_advance` を立て、次の 1 本の枠に形 `advance` の字を足させる |
-| `PLAY_EVENT.observe(req)` | `EVENT.fire` の頭 | `OnMouseClick`・`OnMouseDoubleClick`・`OnKeyPress` で、`pasta.save` の既読スキップモードが `入` なら `切` にする。`OnChoiceSelect`・`OnChoiceSelectEx`・`OnChoiceTimeout` で、種類が `choice` の待ちを消す |
+| `PLAY_EVENT.observe(req)` | `EVENT.fire` の頭 | `OnMouseClick`・`OnMouseDoubleClick`・`OnKeyPress` で、`pasta.save` の既読スキップモードが `入` なら `切` にする（確定した走り方が設定の間と、演劇で待ちの無い間は切にしない）。`OnChoiceSelect`・`OnChoiceSelectEx`・`OnChoiceTimeout` で、種類が `choice` の待ちを消す |
 | `PLAY_EVENT.reshow(act)` | `REG.OnSecondChange` | 待ちがあり、Status に `talking` も `choosing` も無ければ、`FRAME.reshow` で組んだ出し直しの 1 本（文字列）を返す。続きは進めない |
 
 - `REG.OnPlayNext` と `PLAY_EVENT.advance` が返すコルーチンは `STORE.co_scene` そのものなので、`EVENT.drive` は続きの再開として扱う（[継続トークと co_scene の更新](execution-model.md#継続トークチェイントークと-co_scene-の更新)）。
@@ -547,7 +549,7 @@ SHIORI はベースウェアが問い合わせるだけの通信であり、シ�
 
 - スロットは `pasta.save` の `pasta_slots[名前]` に置く。名前は、数なら `tostring` した文字列、空でない文字列ならそのままである。ほかの値は名前にならない値を報告して何もしない。
 - `pasta_slots` が表でなければ、読む時は空と見て、書く時は作り直す。どちらも警告を出す。
-- 2 つ目より後の引数は読まない（呼んだシーンの引数が後ろに足されるため）。
+- 2 つ目より後の引数は読まない。
 - `slot_save`・`slot_load`・`slot_clear` は、頭出しの間は何もせずに戻る。`slot_info` は頭出しの間も答える。
 - スロットの写しと控えは `SLOT_VARS.writable` で取る。`slot_load` が写しを渡すのは、着いた時の控えへ戻ると、1 行目で控えの `actors` を取り直して書き換えるためである。
 - `saved` は、`act._resume_req`（無ければ `act.req`）の日付（`CLOCK.date`）を `年/月/日 時:分` の形にする。日付が取れなければ OS の時計を使う。

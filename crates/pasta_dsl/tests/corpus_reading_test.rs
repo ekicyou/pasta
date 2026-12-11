@@ -42,6 +42,10 @@ fn repo_dictionaries_parse_as_before_without_bare_strings() {
             failures.push(rel);
             continue;
         }
+        // hello-novel は「」なしの引数ができた後に、その書き方で書いた見本
+        if rel.contains("/ghosts/hello-novel/") {
+            continue;
+        }
         let body = source.strip_prefix('\u{FEFF}').unwrap_or(&source);
         let pairs = PastaParser2::parse(Rule::file, body).unwrap();
         for p in pairs.flatten() {

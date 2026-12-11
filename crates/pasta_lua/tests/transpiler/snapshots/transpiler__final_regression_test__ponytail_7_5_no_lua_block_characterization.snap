@@ -17,7 +17,7 @@ do
         act:actor_proxy("さくら"):talk("「")
         act:actor_proxy("さくら"):talk(act:actor_proxy("さくら"):word("挨拶"))
         act:actor_proxy("さくら"):talk("」")
-        return act:call(SCENE.__global_name__, "サブ", {}, table.unpack(args))
+        return act:call(SCENE.__global_name__, "サブ", {written = 0}, table.unpack(args))
     end
 
     function SCENE.空_1(act, ...)

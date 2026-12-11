@@ -66,9 +66,28 @@ const TITLE_DIC: &str = "\
 　　さくら：はじめから。
 
 　・つづきから
-　　＄s＝＠スロット情報（１）
 　　さくら：＄s＾表題　から。
 　　＞スロット読込（１）
+";
+
+const CHOICE_DIC: &str = "\
+＆再生モード：演劇
+
+＊OnTestAsk
+　＞問い（「タイトル」）
+
+＊問い
+　＄開いた所＝＄０
+　＞下ごしらえ（「別」）
+　さくら：どうする？
+　＠？進む
+　！select
+
+　・下ごしらえ
+　　＄下ごしらえ＝＄０
+
+　・進む
+　　さくら：＄開いた所　から　＄０　へ。
 ";
 
 fn write_ghost(base: &Path) {
@@ -78,6 +97,7 @@ fn write_ghost(base: &Path) {
     std::fs::write(dic.join("stage.pasta"), STAGE_DIC).unwrap();
     std::fs::write(dic.join("setting.pasta"), SETTING_DIC).unwrap();
     std::fs::write(dic.join("title.pasta"), TITLE_DIC).unwrap();
+    std::fs::write(dic.join("choice.pasta"), CHOICE_DIC).unwrap();
     std::fs::write(
         base.join("pasta.toml"),
         format!("[loader]\ndebug_mode = true\n\n{ACTORS}"),
@@ -337,4 +357,26 @@ fn title_menu_continues_only_with_saved_slot() {
         )
     );
     assert_eq!(like(&runtime), 4);
+}
+
+/// 選択肢を待つ間に保存し、起動し直して読み込んでも、選んだ枝は選択肢を出したシーンのローカル変数と引数で走る。
+#[test]
+fn saved_choice_carries_locals_and_args_into_branch_after_restart() {
+    let temp = tempfile::TempDir::new().unwrap();
+    let base = temp.path();
+    let runtime = new_ghost(base);
+    let choice = "\\q[進む,進む,問い_1]";
+    let asked = value(&runtime, "OnTestAsk", &[]);
+    assert!(asked.contains(choice), "{asked}");
+    let setting = value(&runtime, "OnTestSave", &[]);
+    let again = value(&runtime, "OnPlayNext", &[&next_id(&setting)]);
+    assert!(again.contains(choice), "{again}");
+    drop(runtime);
+
+    let runtime = load(base);
+    let first = value(&runtime, "OnTestLoad", &[]);
+    let asked = value(&runtime, "OnPlayNext", &[&next_id(&first)]);
+    assert!(asked.contains(choice), "{asked}");
+    let branch = value(&runtime, "OnChoiceSelectEx", &["進む", "進む", "問い_1"]);
+    assert!(branch.contains("タイトルから　タイトルへ。"), "{branch}");
 }
