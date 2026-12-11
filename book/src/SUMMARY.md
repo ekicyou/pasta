@@ -29,6 +29,9 @@
 
 - [ノベルゲームの作り方](novel/index.md)
   - [見本を置いて動かす](novel/sample.md)
+  - [システム画面を写して使う](novel/system-screens.md)
+  - [配布する](novel/distribution.md)
+  - [画面を組む人へ](novel/screen-builder.md)
 
 # Pasta DSL 文法
 
