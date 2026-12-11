@@ -33,6 +33,7 @@ Phase 12（初心者向けの入門ガイド）は、2026-10-17 の入門ガイ�
 - **マニュアルが権威**: mdBook（`book/`）が利用者向け情報と内部設計の唯一の権威。挙動を変えたら同じ変更でマニュアルを直し、`node book/tools/gen-skill-refs.mjs` でスキル `references/` を再生成する（CI の `--check`・`link-check.mjs` が鮮度とリンクを見る）。
 - **現行実装を正とする**: 旧仕様・吸収台帳の記述は材料であり規範ではない。
 - **デバッグ**: Rust ホスト型 DAP バックエンドを `pasta_lua` に内蔵。単一 DLL・opt-in・127.0.0.1 固定。ポートが取れなければ、警告を出してデバッグなしで起動を続ける。
+- **Lua と Rust の分担**（2026-12-11 の discovery で開発者が決めた）: コルーチンに関わる所（場面の進行）は Lua に置く。静的な計算と組み立てが主で大きくなってきたロジックから Rust へ移す。新しい仕組みは Lua で試作し、複雑になってコンパイラの助けが欲しくなったら Rust へ移す。移すときも Lua の同じ名前のモジュールを薄い殻として残し、`scripts/` での差し替えと Lua のテストを生かす。最初の 2 本は `appearance-in-rust` → `sakura-build-in-rust`。出力を 1 バイトも変えないことを合否にし、速さは測って記録するだけにする。
 - **FFI**: pasta.toml の `[loader] ffi = true`（既定は無効）で LuaJIT の FFI を開く。`ffi.load` は `pasta_lua` の `runtime/ffi_load/` の置き換えが受け、深いパス・ANSI に無い文字のフォルダ・隣の依存 DLL でも DLL を読む。C モジュールの `require` は使えない。
 - **エンジン**: コアは宿主非依存でアクタースレッドに pin。シーンキックは即時再生のみ。
 - **LuaJIT 2.1**: `coroutine.close`・`<close>` が無い。中断したコルーチンは参照を外して GC に任せる。
@@ -399,6 +400,7 @@ Wave 4（見込み）リリース（0.7.0 の spec は 0 本）
 - `shiori4-v4-host`・`shiori4-v4-lua-api`（2026-10-23 起票）: 中身は台帳の行にある。ノベルと同じリリースにする理由は無くなった（2026-11-20 の再測定）。`shiori4-v4-host` が `build.yml` を共有していた `pasta-dll-multiarch` は、2026-12-08 に入った。
 - `novel-backlog-rollback`（2026-11-20 に `novel-checkpoint-rollback` から分けた）: フェーズ 2（SSP の対応待ち）。
 - `novel-areka-output`（2026-11-20 に `cue-command-runtime`・`novel-talk-flow` から分けた）: フェーズ 3（areka 待ち）。
+- `appearance-in-rust`・`sakura-build-in-rust`（2026-12-11 の discovery「Lua から Rust へ移す所」で起票）: さくらスクリプトの組み立てを Rust へ移す 2 本。この順で入れる。組み立てを触る `scene-anchor-link`・`novel-areka-output`・`novel-backlog-rollback` は、この 2 本の後に置く。
 
 ## 依存の更新（2026-10-24 起票）
 
@@ -430,12 +432,15 @@ Wave 4（見込み）リリース（0.7.0 の spec は 0 本）
 
 - [ ] shiori4-v4-host -- 版 4 に本格対応する Rust の土台。ホストのテーブルを受け、アクタースレッドからの `host->request` を SHIORI のスレッドへ中継する。post（SSTP に揃えた `SEND`＋`Script`・`Option: nobreak`、`NOTIFY`）と `Tag` の Rust の側、unload での無効化、ホストの `log` への転送、Lua への低い入口と「版 4 で読まれた」の印（キックの即時化は、0.5.0 の `debug-mcp-runtime` がキックを消したので要らない）。取り決めの正本は shiori4 の `abi-conventions`・`host-protocol`（2026-10-23 起票。2 段の 2 段目。同じ日の棚卸で、Lua と DSL の口を `shiori4-v4-lua-api` へ分けた）。版は未定（ノベルと同じリリースにする理由は、2026-11-20 の再測定で無くなった）。`debug-mcp-runtime` と同じウェーブに置かない（`actor/`・`shiori.rs` のキックの道を共有する。あちらは 2026-11-03 に入った）。Dependencies: none（`shiori4-v3-portable`・`ponytail-shiori`・`debug-mcp-runtime` は入った）
 - [ ] shiori4-v4-lua-api -- 版 4 のホストの機能を Lua と DSL から使う口。ホストのプロパティの読み出し（今の `act:get_property` と `CALLBACK.pending` の上に作る）、シーンからの SEND・NOTIFY、終わりを待って `OnHostComplete` で待っているシーンを再開する書き方（`REG:register` との並び・チェイントークの `STORE.co_preempt` との関係・待っている間の unload）、SHIORI3 だけのときの扱い、`pasta_check` の組み込みの名前、マニュアル（2026-10-23 の棚卸で `shiori4-v4-host` から分けた）。版は未定。要件定義は Opus（2026-11-20 に Fable から替えた）。Dependencies: shiori4-v4-host
-- [ ] scene-anchor-link -- 台詞の中の `＠？シーン名`（`「表示名」` も付けられる）を、さくらスクリプトのアンカー `\_a` として出す。クリックで、`OnAnchorSelectEx` からそのシーンへ飛ぶ。選択肢の振り分けを共有し、LSP・VSCode の着色とマニュアル、`pasta_check validate` の飛び先の検査まで揃える（2026-10-08 起票）。版は未定。Dependencies: none（先に置いた `scene-condition-attributes` は 2026-11-05 に入った。`novel-talk-flow` とは `act.lua`・`sakura_builder.lua`・`choice_route.lua`・`element_gen.rs` を共有するので、同じウェーブに置かない）
+- [ ] scene-anchor-link -- 台詞の中の `＠？シーン名`（`「表示名」` も付けられる）を、さくらスクリプトのアンカー `\_a` として出す。クリックで、`OnAnchorSelectEx` からそのシーンへ飛ぶ。選択肢の振り分けを共有し、LSP・VSCode の着色とマニュアル、`pasta_check validate` の飛び先の検査まで揃える（2026-10-08 起票）。版は未定。Dependencies: sakura-build-in-rust（先に置いた `scene-condition-attributes` は 2026-11-05 に入った。`novel-talk-flow` とは `act.lua`・`sakura_builder.lua`・`choice_route.lua`・`element_gen.rs` を共有するので、同じウェーブに置かない。`sakura_builder.lua` を Rust へ移す `sakura-build-in-rust` の後に置く（2026-12-11））
 - [x] novel-talk-flow -- ノベル向けの出力に切り替える設定。台詞ごとのクリック待ち、話者名と声と変わらない行 ID、ランダムトークと時報の停止、起動時の場面、「次の場面へ」、完全一致の場面選びの切り替え（2026-10-21 に仕組みを `scene-exact-match` へ移し、2026-12-07 に入った）。0.7.0 のウェーブ 1（2026-12-08）。2026-12-09 に完了。Dependencies: none（`scene-stage-attributes`・`scene-exact-match`・`choice-condition-timeout`・`novel-areka-contract` は入った）
-- [ ] novel-areka-output -- areka にしか無い出力（舞台・並び・転換・ウインドウモードの位置と重ね順・スポットの座標・続きの在る 1 本 `next`・高速再生の入切 `fastmode`・並走で返す早送り `fastforward`）。フェーズ 3（areka の実装を待つ）。版は未定（2026-11-20 の棚卸で `cue-command-runtime`・`novel-talk-flow` から分けた）。Dependencies: novel-talk-flow（`scene-stage-attributes`・`novel-areka-contract` は入った）
+- [ ] novel-areka-output -- areka にしか無い出力（舞台・並び・転換・ウインドウモードの位置と重ね順・スポットの座標・続きの在る 1 本 `next`・高速再生の入切 `fastmode`・並走で返す早送り `fastforward`）。フェーズ 3（areka の実装を待つ）。版は未定（2026-11-20 の棚卸で `cue-command-runtime`・`novel-talk-flow` から分けた）。Dependencies: novel-talk-flow, sakura-build-in-rust（`scene-stage-attributes`・`novel-areka-contract` は入った）
 - [ ] novel-checkpoint-rollback -- 演劇の 1 本ごとに、再生位置・変数・アクター状態を控え（さくらスクリプトは控えない）、ロードのときに一番新しい控えから再開する。「スロット」で始まるグローバル変数を写し取る・戻す口も持つ（2026-11-19 に `novel-variable-scope` を閉じた）。フェーズ 1。2026-11-20 の棚卸で、バックログの行へ戻る分を `novel-backlog-rollback` へ分けた。2026-12-08 の棚卸で、`novel-save-slots`（スロットを選ぶセーブとロード。控えをスロットへ読み書きし、スロットの中身（日時・章の名前）を場面から読む）を件 2 としてまとめた。Dependencies: novel-talk-flow
-- [ ] novel-backlog-rollback -- さくらスクリプトに目印を埋め、控えの輪を持ち、ベースウェアが知らせた目印の時点へ戻す（後の控えを捨てる・バックログを消す合図・戻れない行）。フェーズ 2（SSP の対応待ち）。版は未定（2026-11-20 の棚卸で `novel-checkpoint-rollback` から分けた）。Dependencies: novel-checkpoint-rollback, novel-areka-contract
+- [ ] novel-backlog-rollback -- さくらスクリプトに目印を埋め、控えの輪を持ち、ベースウェアが知らせた目印の時点へ戻す（後の控えを捨てる・バックログを消す合図・戻れない行）。フェーズ 2（SSP の対応待ち）。版は未定（2026-11-20 の棚卸で `novel-checkpoint-rollback` から分けた）。Dependencies: novel-checkpoint-rollback, novel-areka-contract, sakura-build-in-rust
 - [ ] hello-novel-sample -- 見本のノベル。物語と、タイトル・セーブ・ロード・設定の場面一式とシェル。背景と舞台を使わない SSP の物語にする（2026-11-19 の決定）ので、SSP の実機で確かめる。2026-12-08 の棚卸で、`manual-novel-guide`（マニュアルに、見本のノベルを題材にノベルゲームの作り方の部を足す）を件 2 としてまとめた。Dependencies: novel-talk-flow, novel-checkpoint-rollback（先の 4 本と `novel-areka-contract` は入った）
+
+- [ ] appearance-in-rust -- 見た目の記録と復旧（`appearance.lua`）・装い（`actor_style.lua`）・タグの値の書き方とタグの読み取り（`tag.lua`・`tag_at`）を Rust へ移す。Lua は同じ名前の薄い殻として残し、出力は 1 バイトも変えない。組み立て 1 回の計測を最初に作る（2026-12-11 の discovery で起票）。版は未定。Dependencies: none
+- [ ] sakura-build-in-rust -- さくらスクリプトの組み立て本体（`sakura_builder.lua` の `BUILDER.build`・`act.lua` の `group_by_actor`・`merge_consecutive_talks`）を Rust へ移し、Lua からは 1 回呼ぶだけにする。列の計算と表示の判定を Rust の 1 か所にする。cue の描画関数は Lua のまま呼び返す（2026-12-11 の discovery で起票）。版は未定。Dependencies: appearance-in-rust
 
 ## Existing Spec Updates
 
