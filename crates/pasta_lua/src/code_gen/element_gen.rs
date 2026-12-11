@@ -278,7 +278,8 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
     ///
     /// Tail: `return act:call(SCENE.__global_name__, <key>, <attrs>, <args>)` (Lua TCO).
     /// Mid: `act:call_restore(SCENE.__global_name__, <key>, <attrs>, <args>)`.
-    /// `<attrs>` is `{exact = true}` for `＞＞`, otherwise `{}`.
+    /// `<attrs>` is `{written = N}` (N = number of explicit args; built-in commands
+    /// receive only those), with `exact = true` first for `＞＞`.
     /// `<key>` is `"名前"` (static) or `act:call_key(…)` (dynamic, see [`Self::call_key`]).
     pub(super) fn generate_call_scene(
         &mut self,
@@ -286,6 +287,7 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
         is_tail_call: bool,
     ) -> Result<(), TranspileError> {
         let out_line_before = self.out_line();
+        let written = call_scene.args.as_ref().map_or(0, |args| args.items.len());
         let args_str = if let Some(ref args) = call_scene.args {
             let parts = self.generate_args_string(args)?;
             if parts.is_empty() {
@@ -311,9 +313,9 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
             "act:call_restore"
         };
         let attrs = if call_scene.exact {
-            "{exact = true}"
+            format!("{{exact = true, written = {written}}}")
         } else {
-            "{}"
+            format!("{{written = {written}}}")
         };
         self.writeln(&format!(
             "{}(SCENE.__global_name__, {}, {}, {})",

@@ -1632,6 +1632,109 @@ describe("クリック待ちモードと既読スキップモードの呼び出�
         end)
     end)
 
+    --- 引数 received を受け取ったシーンから、生成コードの形（書いた引数の数を attrs に入れ、後ろへ受け取った引数を付け足す）で呼ぶ
+    local function call_from(received, name, ...)
+        local written = { n = select("#", ...), ... }
+        calls = calls + 1
+        local inner = "PevCfgInner" .. calls
+        scene(inner, nil, function(act, ...)
+            local args = { ... }
+            local list = { table.unpack(written, 1, written.n) }
+            for i = 1, #args do list[written.n + i] = args[i] end
+            act:call_restore(nil, name, { written = written.n }, table.unpack(list, 1, written.n + #args))
+            say(act, "さくら", "後。")
+        end)
+        local id = "OnPevCfg" .. calls
+        scene(id, nil, function(act)
+            return act:call(nil, inner, {}, table.unpack(received))
+        end)
+        return request(id)
+    end
+
+    test("引数を受け取ったシーンから呼んでも、組み込みの命令は書いた引数だけを受け取る", function()
+        clean(function()
+            with_env(function()
+                local res = call_from({ "タイトル" }, "クリック待ちモード", "クリック")
+                expect(has(res, "使い方の誤り")):toBe(false)
+                expect(has(res, "後。")):toBe(true)
+                expect(SAVE["クリック待ちモード"]):toBe("クリック")
+
+                SAVE["クリック待ち時間"] = 3000
+                res = call_from({ "500" }, "クリック待ちモード", "オート")
+                expect(has(res, "使い方の誤り")):toBe(false)
+                expect(SAVE["クリック待ちモード"]):toBe("オート")
+                expect(SAVE["クリック待ち時間"]):toBe(3000)
+
+                res = call_from({ "入" }, "既読スキップモード")
+                expect(has(res, "【使い方の誤り：＞既読スキップモード")):toBe(true)
+                expect(SAVE["既読スキップモード"]):toBeNil()
+            end)
+        end)
+    end)
+
+    test("手書きの Lua から呼んだ組み込みの命令は、渡した引数をすべて受け取る", function()
+        clean(function()
+            with_env(function()
+                local GLOBAL = require("pasta.global")
+                GLOBAL.pev_wrapper = function(act, value)
+                    return act:call(nil, "クリック待ちモード", nil, value)
+                end
+                local ok, err = pcall(function()
+                    for _, body in ipairs({
+                        function(act, ...)
+                            local args = { ... }
+                            act:call_restore(nil, "クリック待ちモード", nil, args[1])
+                        end,
+                        function(act, ...)
+                            act:call_restore(nil, "pev_wrapper", { written = 0 }, ...)
+                        end,
+                    }) do
+                        SAVE["クリック待ちモード"] = "オート"
+                        calls = calls + 1
+                        local id = "OnPevCfg" .. calls
+                        local inner = scene("PevCfgInner" .. calls, nil, body)
+                        scene(id, nil, function(act) return act:call(nil, defs[inner].written, {}, "クリック") end)
+                        expect(has(request(id), "使い方の誤り")):toBe(false)
+                        expect(SAVE["クリック待ちモード"]):toBe("クリック")
+                    end
+                end)
+                GLOBAL.pev_wrapper = nil
+                if not ok then error(err, 0) end
+            end)
+        end)
+    end)
+
+    test("ゴーストが GLOBAL に定めた関数とシーンは、今までどおり付け足した引数も受け取る", function()
+        clean(function()
+            with_env(function()
+                local GLOBAL = require("pasta.global")
+                local builtin = GLOBAL["既読スキップモード"]
+                local got = {}
+                local function record(key)
+                    return function(_, ...) got[key] = { n = select("#", ...), ... } end
+                end
+                GLOBAL.pev_ghost_fn = record("fn")
+                GLOBAL["既読スキップモード"] = record("override")
+                scene("PevCfgTarget", nil, record("scene"))
+                local ok, err = pcall(function()
+                    call_from({ "タイトル" }, "pev_ghost_fn", "x")
+                    call_from({ "タイトル" }, "既読スキップモード", "入")
+                    call_from({ "タイトル" }, "PevCfgTarget", "x")
+                end)
+                GLOBAL.pev_ghost_fn, GLOBAL["既読スキップモード"] = nil, builtin
+                if not ok then error(err, 0) end
+                expect(got.fn.n):toBe(2)
+                expect(got.fn[2]):toBe("タイトル")
+                expect(got.override.n):toBe(2)
+                expect(got.override[1]):toBe("入")
+                expect(got.override[2]):toBe("タイトル")
+                expect(got.scene.n):toBe(2)
+                expect(got.scene[2]):toBe("タイトル")
+                expect(SAVE["既読スキップモード"]):toBeNil()
+            end)
+        end)
+    end)
+
     test("再起動（save の読み込み）で既読スキップモードは消え、クリック待ちモードと時間は残る", function()
         local persistence = package.loaded["@pasta_persistence"]
         local loaded_save = package.loaded["pasta.save"]

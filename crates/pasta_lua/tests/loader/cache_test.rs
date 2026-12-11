@@ -67,6 +67,24 @@ fn test_prepare_cache_dir_clears_on_version_mismatch() {
     assert_eq!(fs::read_to_string(&version_file).unwrap(), CURRENT_VERSION);
 }
 
+#[test]
+fn test_prepare_cache_dir_clears_when_only_the_package_version_matches() {
+    let (temp, manager) = create_test_cache_manager();
+
+    let cache_dir = temp.path().join("profile/pasta/cache/lua");
+    fs::create_dir_all(cache_dir.join("pasta/scene")).unwrap();
+    fs::write(cache_dir.join(".cache_version"), env!("CARGO_PKG_VERSION")).unwrap();
+    fs::write(cache_dir.join(".scene_alias"), FP).unwrap();
+
+    let test_file = cache_dir.join("pasta/scene/test.lua");
+    fs::write(&test_file, "-- old content").unwrap();
+
+    manager.prepare_cache_dir(FP).unwrap();
+
+    assert!(!test_file.exists());
+    assert_ne!(CURRENT_VERSION, env!("CARGO_PKG_VERSION"));
+}
+
 // ========================================================================
 // Scene Alias Marker Tests
 // ========================================================================

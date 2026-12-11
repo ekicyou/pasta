@@ -10,7 +10,7 @@
 
 local REG = require("pasta.shiori.event.register")
 local STORE = require("pasta.store")
-local GLOBAL = require("pasta.global")
+local GLOBAL = require("pasta.builtin").definer(require("pasta.global"))
 
 local PLAY_EVENT = {}
 

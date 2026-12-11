@@ -108,7 +108,7 @@ fn dynamic_references_read_fields() {
 fn call_target_reads_fields() {
     assert_has_line(
         "＞＄一覧＾１",
-        r#"return act:call(SCENE.__global_name__, act:call_key(PASTA.field(var.一覧, 1), "var.一覧＾１"), {}, table.unpack(args))"#,
+        r#"return act:call(SCENE.__global_name__, act:call_key(PASTA.field(var.一覧, 1), "var.一覧＾１"), {written = 0}, table.unpack(args))"#,
     );
 }
 

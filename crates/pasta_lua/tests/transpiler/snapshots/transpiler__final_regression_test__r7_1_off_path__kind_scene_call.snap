@@ -14,7 +14,7 @@ do
 
         act:line()
         act:actor_proxy("さくら"):talk("「サブルーチンを呼びます」")
-        return act:call(SCENE.__global_name__, "サブ", {}, table.unpack(args))
+        return act:call(SCENE.__global_name__, "サブ", {written = 0}, table.unpack(args))
     end
 
     function SCENE.サブ_1(act, ...)

@@ -152,6 +152,10 @@ fn open(rt: &PastaLuaRuntime, screen: Screen, from_title: bool) -> String {
 fn walk(rt: &PastaLuaRuntime, script: &str, label: &str) -> Outcome {
     let mut response = choose(rt, script, label);
     for _ in 0..4 {
+        assert!(
+            !response.contains("【使い方の誤り"),
+            "`{label}` の先で使い方の誤り:\n{response}"
+        );
         let mode = play_state(rt).mode;
         if mode == "トーク" {
             return Outcome::Talk;
@@ -323,6 +327,38 @@ fn every_mode_screen_item_returns_to_the_title_from_the_title() {
             ],
         );
     }
+}
+
+#[test]
+fn mode_screen_opened_from_the_title_switches_the_modes() {
+    watchdog(
+        "タイトルから開いた読み方画面",
+        WATCH_SECS,
+        || {
+            for (setup, label, key, want) in [
+                (
+                    auto as fn(&PastaLuaRuntime),
+                    "押して進むようにする",
+                    "クリック待ちモード",
+                    "クリック",
+                ),
+                (
+                    nothing,
+                    "押さなくても進むようにする",
+                    "クリック待ちモード",
+                    "オート",
+                ),
+                (nothing, "読んだ所を飛ばす", "既読スキップモード", "入"),
+            ] {
+                let dir = novel_master_copy();
+                let rt = load(dir.path());
+                setup(&rt);
+                let mode = open(&rt, Screen::Mode, true);
+                assert_eq!(walk(&rt, &mode, label), Outcome::At(Screen::Title));
+                assert_eq!(save_value(&rt, key), want, "{label}");
+            }
+        },
+    );
 }
 
 #[test]

@@ -15,7 +15,7 @@ local CUE_STATE = require "pasta.cue_state"
 local PILLAR = require "pasta.pillar"
 local CHOICE_TIMEOUT = require "pasta.choice_timeout"
 
-local GLOBAL = require "pasta.global"
+local GLOBAL = require("pasta.builtin").definer(require("pasta.global"))
 
 function GLOBAL.close_ghost(act, ms)
     if type(ms) == "number" and ms >= 1 then

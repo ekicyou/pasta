@@ -31,7 +31,7 @@ fn test_cache_incremental_update() {
     std::fs::create_dir_all(&cache_dir).unwrap();
 
     // Write current version to .cache_version (otherwise it will be cleared)
-    let version = env!("CARGO_PKG_VERSION");
+    let version = pasta_lua::loader::CURRENT_VERSION;
     std::fs::write(cache_dir.join(".cache_version"), version).unwrap();
     // Write the default scene alias table fingerprint too (otherwise it will be cleared)
     std::fs::write(

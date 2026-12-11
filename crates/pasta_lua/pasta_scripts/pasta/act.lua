@@ -7,6 +7,7 @@
 local ACTOR = require("pasta.actor")
 local SCENE = require("pasta.scene")
 local GLOBAL = require("pasta.global")
+local BUILTIN = require("pasta.builtin")
 local STORE = require("pasta.store")
 local WORD = require("pasta.word")
 local FAILURE = require("pasta.failure")
@@ -796,11 +797,13 @@ end
 ---
 --- トランスパイラ出力から呼び出され、キーに対応するハンドラーを検索して実行する。
 --- find_handler("scene", key) でハンドラーを取得し、function なら直接呼ぶ。
+--- pasta の定めた GLOBAL の関数（組み込みの命令）には、attrs.written があれば先頭のその数だけを渡す
+--- （生成コードが後ろへ付け足した呼び出し元のシーンの引数を渡さない）。
 ---
 --- @param self Act アクションオブジェクト
 --- @param global_scene_name string|nil グローバルシーン名（互換性のため残す・未使用）
 --- @param key string|table 検索キー、または act:call_key が返した「呼ばない」印（検索せず nil）
---- @param attrs table|nil { exact = true } なら完全一致の Call（＞＞）。ほかの欄は読まない
+--- @param attrs table|nil exact が真なら完全一致の Call（＞＞）。written は DSL に書いた引数の数（生成コードが渡す）
 --- @param ... any 可変長引数（ハンドラーに渡す）
 --- @return any ハンドラーの戻り値、またはnil
 function ACT_IMPL.call(self, global_scene_name, key, attrs, ...)
@@ -820,6 +823,10 @@ function ACT_IMPL.call(self, global_scene_name, key, attrs, ...)
     local handler, miss = self:find_handler("scene", key, nil, how)
 
     if type(handler) == "function" then
+        local written = attrs and attrs.written
+        if written and BUILTIN.is(handler) then
+            return handler(self, table.unpack({ ... }, 1, written))
+        end
         return handler(self, ...)
     end
     local subject = (how and "＞＞" or "＞") .. tostring(key)

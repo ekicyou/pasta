@@ -5,7 +5,7 @@
 --- 入れ物が無ければ（メニューの外では）何もしない。項目を台詞として積まない（act.token に触れない）。
 --- event/init.lua は require しない（循環させない）。
 
-local GLOBAL = require("pasta.global")
+local GLOBAL = require("pasta.builtin").definer(require("pasta.global"))
 
 ---@class RecommendItem
 ---@field name string          -- 区切り線は "-"

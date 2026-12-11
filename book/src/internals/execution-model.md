@@ -92,6 +92,7 @@ pasta.failure ──→ （@pasta_log・pasta.config を報告の時点で読む
 | `pasta.failure` | 実行時の失敗の報告の出口。ログの警告と失敗表記のトークンを作る（[実行時の失敗の出力](../reference/runtime-failures.md)・[失敗の報告（pasta.failure）](internal-modules.md#失敗の報告pastafailure)） |
 | `pasta.act`・`pasta.shiori.act` | シーン関数が第 1 引数で受け取る ACT。トークの蓄積、名前の解決（`call`・`word` など）、`yield`。`pasta.shiori.act` は `pasta.act` を継承し、`build` をさくらスクリプトの生成に差し替え、`get_property` などの SHIORI 固有のメソッドを加える |
 | `pasta.global` | 利用者が関数を足すグローバル関数の表。`yield` と `チェイントーク` を最初から持つ |
+| `pasta.builtin` | pasta が `pasta.global` に定めた関数（組み込みの命令）の印。`act:call` が、明示した引数だけを渡すかどうかに使う |
 | `pasta.play`・`pasta.play_frame` | 1 行ずつの走り方の区切り。演劇と設定の act をアクション行ごとに `coroutine.yield` で止め、待っている 1 本と走り方を `STORE.play` に持つ（[区切りと枠](talk-output.md#区切りと枠)） |
 | `pasta.checkpoint` | 演劇の 1 本ごとの控えと、控えへ戻る読込の頭出し。目当てのシーンのコルーチンを自分で再開して N 行目まで走らせる（[控えと戻り方](talk-output.md#控えと戻り方)） |
 | `pasta.save` | 永続化データの表。`require` された時点で 1 回だけ `@pasta_persistence.load()` を呼び、その結果を返す |
