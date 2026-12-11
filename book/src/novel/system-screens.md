@@ -218,6 +218,12 @@
 　・やめる
 　　＞メニュー
 
+　・OnMouseClick　＆＄ｒ４＝Menu
+　　＄拾った＝１
+
+　・OnKeyPress　＆＄ｒ１＝２７
+　　＄拾った＝１
+
 ＊OnClose
 　＞お別れ
 

@@ -418,6 +418,25 @@ fn load_screen_swallows_button_and_escape() {
 }
 
 #[test]
+fn mode_screen_opened_from_the_title_swallows_button_and_escape() {
+    watchdog(
+        "タイトルから開いた設定画面の入口",
+        WATCH_SECS,
+        || {
+            let dir = novel_master_copy();
+            let rt = load(dir.path());
+            let mode = open(&rt, Screen::Mode, true);
+            for (id, refs) in [("OnMouseClick", BUTTON), ("OnKeyPress", ESCAPE)] {
+                let r = request(&rt, id, refs);
+                assert!(screen_of(&r).is_none(), "{id} で画面が出た:\n{r}");
+            }
+            let back = value_of(&choose(&rt, &mode, "やめる"));
+            assert_screen(&back, Screen::Title);
+        },
+    );
+}
+
+#[test]
 fn save_from_menu_resumes_the_waiting_line() {
     watchdog("保存して演劇再開", WATCH_SECS, || {
         let dir = novel_master_copy();
