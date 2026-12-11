@@ -284,12 +284,15 @@ fn next_lap_to_corridor(rt: &PastaLuaRuntime) -> String {
     find_key(rt)
 }
 
-/// メニューの読み方画面で既読スキップモードを入にし、演劇再開の出し直しの 1 本を返す
+/// メニューの読み方画面で既読スキップモードを入にし、演劇再開の出し直しの 1 本（押さずに進む形）を返す
 fn skip_read_from_menu(rt: &PastaLuaRuntime) -> String {
     let ways = pick(rt, &open_menu(rt), "読み方");
     let notice = pick(rt, &ways, "読んだ所を飛ばす");
     let resumed = next_line(rt, &notice);
-    assert!(resumed.contains("\\x\\![raise,OnPlayNext,"), "{resumed}");
+    assert!(
+        !resumed.contains("\\x") && resumed.contains("\\__v\\![raise,OnPlayNext,"),
+        "出し直しの 1 本がクリックを待った:\n{resumed}"
+    );
     assert_eq!(save_var(rt, "既読スキップモード"), "入", "{resumed}");
     resumed
 }
@@ -327,5 +330,85 @@ fn second_lap_read_skip_stops_at_unread_straight_branch() {
             "未読の行で止まらない:\n{unread}"
         );
         assert_eq!(save_var(&rt, "既読スキップモード"), "切");
+    });
+}
+
+#[test]
+fn second_lap_read_skip_from_menu_runs_to_choice_without_clicks() {
+    watchdog("メニューからの既読スキップ", SECS, || {
+        let dir = novel_master_copy();
+        let rt = load(dir.path());
+        to_search(&rt, "いっしょに探す");
+        let corridor = find_key(&rt);
+        let ending = to_line(&rt, pick(&rt, &corridor, "寄り道して帰る"), ENDING_A);
+        to_afterword(&rt, ending);
+
+        let first = pick(&rt, &open_menu(&rt), "はじめから");
+        assert!(first.contains("\\x\\![raise,OnPlayNext,"), "{first}");
+        let mut cur = skip_read_from_menu(&rt);
+        let mut skipped = 0;
+        while choices(&cur).is_empty() {
+            assert!(!cur.contains("\\x"), "既読の行で止まった:\n{cur}");
+            cur = next_line(&rt, &cur);
+            skipped += 1;
+            assert!(skipped < 10, "選択肢に着かない:\n{cur}");
+        }
+        assert!(skipped >= 2, "飛ばした行が少ない: {skipped}");
+        assert_eq!(save_var(&rt, "既読スキップモード"), "切");
+    });
+}
+
+#[test]
+fn read_skip_from_menu_survives_press_on_notice_line() {
+    watchdog("知らせの行を押して進める", SECS, || {
+        let dir = novel_master_copy();
+        let rt = load(dir.path());
+        to_search(&rt, "いっしょに探す");
+        let corridor = find_key(&rt);
+        let ending = to_line(&rt, pick(&rt, &corridor, "寄り道して帰る"), ENDING_A);
+        to_afterword(&rt, ending);
+
+        let mut title = open_menu(&rt);
+        for by_key in [false, true] {
+            pick(&rt, &title, "はじめから");
+            let ways = pick(&rt, &open_menu(&rt), "読み方");
+            let notice = pick(&rt, &ways, "読んだ所を飛ばす");
+            assert!(notice.contains("読んだ所は飛ばすね"), "{notice}");
+            let mut cur = if by_key {
+                value(&rt, "OnKeyPress", &["Return", "13"])
+            } else {
+                value_of(&click(&rt, "0", "Body"))
+            };
+            assert_eq!(save_var(&rt, "既読スキップモード"), "入", "{cur}");
+            let mut skipped = 0;
+            while choices(&cur).is_empty() {
+                assert!(!cur.contains("\\x"), "既読の行で止まった:\n{cur}");
+                cur = next_line(&rt, &cur);
+                skipped += 1;
+                assert!(skipped < 10, "選択肢に着かない:\n{cur}");
+            }
+            assert!(skipped >= 2, "飛ばした行が少ない: {skipped}");
+            // 選択肢で待っている演劇を、メニューからタイトルへ戻して捨てる
+            title = pick(&rt, &open_menu(&rt), "タイトルへ");
+        }
+    });
+}
+
+#[test]
+fn auto_from_menu_resumes_with_timed_wait() {
+    watchdog("メニューからのオート", SECS, || {
+        let dir = novel_master_copy();
+        let rt = load(dir.path());
+        let first = start(&rt);
+        assert!(!first.contains("timerraise"), "{first}");
+        let ways = pick(&rt, &open_menu(&rt), "読み方");
+        let notice = pick(&rt, &ways, "押さなくても進むようにする");
+        let resumed = next_line(&rt, &notice);
+        assert!(
+            resumed.contains("\\__v\\![timerraise,3000,1,OnPlayNext,"),
+            "出し直しの 1 本が時間で進まない:\n{resumed}"
+        );
+        let next = next_line(&rt, &resumed);
+        assert!(next.contains("\\![timerraise,3000,1,OnPlayNext,"), "{next}");
     });
 }

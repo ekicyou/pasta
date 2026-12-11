@@ -803,6 +803,59 @@ describe("待っている 1 本の出し直し", function()
         end)
     end)
 
+    test("既読スキップモードが入なら、演劇の出し直しは押さずに進む形で、設定の出し直しはクリック待ちのまま", function()
+        with_env(function()
+            local SAVE = require("pasta.save")
+            local saved = SAVE["既読スキップモード"]
+            local ok, err = pcall(function()
+                two_lines()
+                request("OnPevStart")
+                SAVE["既読スキップモード"] = "入"
+                local res = second("")
+                expect(has(res, "一行目。そう。")):toBe(true)
+                expect(has(res, "\\__v[disable]")):toBe(true)
+                expect(has(res, "\\_q")):toBe(true)
+                expect(has(res, "\\x")):toBe(false)
+                expect(has(res, "\\__v\\![raise,OnPlayNext," .. wait_id(res) .. "]\\e")):toBe(true)
+                expect(STORE.play.wait.id):toBe(wait_id(res))
+                expect(SAVE["既読スキップモード"]):toBe("入")
+
+                scene("OnPevSet", "設定", function(act)
+                    say(act, "さくら", "設定の一行目。")
+                    say(act, "さくら", "設定の二行目。")
+                end)
+                request("OnPevSet")
+                local set = second("")
+                expect(has(set, "設定の一行目。")):toBe(true)
+                expect(has(set, "\\__v\\x\\![raise,OnPlayNext," .. wait_id(set) .. "]\\e")):toBe(true)
+            end)
+            SAVE["既読スキップモード"] = saved
+            if not ok then error(err, 0) end
+        end)
+    end)
+
+    test("待っている間にクリック待ちモードをオートにすると、出し直しは今の時間の形になり、クリックへ戻せばクリック待ち", function()
+        with_env(function()
+            local SAVE = require("pasta.save")
+            local mode, time = SAVE["クリック待ちモード"], SAVE["クリック待ち時間"]
+            local ok, err = pcall(function()
+                two_lines()
+                expect(has(request("OnPevStart"), "timerraise")):toBe(false)
+                SAVE["クリック待ちモード"], SAVE["クリック待ち時間"] = "オート", 2000
+                local res = second("")
+                local id = res:match("timerraise,2000,1,OnPlayNext,(%d+)%]")
+                expect(id ~= nil):toBe(true)
+                expect(has(res, "\\![raise,OnPlayNext," .. tostring(id) .. "]\\e")):toBe(true)
+                SAVE["クリック待ちモード"] = "クリック"
+                local back = second("")
+                expect(has(back, "timerraise")):toBe(false)
+                expect(has(back, "\\__v\\x\\![raise,OnPlayNext," .. wait_id(back) .. "]\\e")):toBe(true)
+            end)
+            SAVE["クリック待ちモード"], SAVE["クリック待ち時間"] = mode, time
+            if not ok then error(err, 0) end
+        end)
+    end)
+
     -- 戻る時の 1 本目（3 行目をまだ見せていない待ち）を返してから 3 行目を話す演劇
     local function return_first()
         local global
@@ -1031,7 +1084,7 @@ describe("設定の走り方・演劇中断・演劇再開", function()
         end)
     end)
 
-    test("設定で既読スキップモードを入にして ＞演劇再開 すると、出し直しの 1 本で切れず、次の既読の 1 本を飛ばす", function()
+    test("設定で既読スキップモードを入にして ＞演劇再開 すると、出し直しの 1 本も押さずに進み、次の既読の 1 本を飛ばす", function()
         with_env(function()
             local read, mode = SAVE.pasta_read, SAVE["既読スキップモード"]
             local ok, err = pcall(function()
@@ -1049,7 +1102,10 @@ describe("設定の走り方・演劇中断・演劇再開", function()
                 request("OnPevStart")
                 local again = request("OnPlayNext", { [0] = wait_id(request("OnPevSet")) })
                 expect(has(again, "一行目。")):toBe(true)
-                expect(has(again, "\\x")):toBe(true)
+                expect(has(again, "\\__v[disable]")):toBe(true)
+                expect(has(again, "\\_q")):toBe(true)
+                expect(has(again, "\\x")):toBe(false)
+                expect(has(again, "\\__v\\![raise,OnPlayNext," .. wait_id(again) .. "]\\e")):toBe(true)
                 expect(SAVE["既読スキップモード"]):toBe("入")
 
                 local skipped = request("OnPlayNext", { [0] = wait_id(again) })
@@ -1063,6 +1119,73 @@ describe("設定の走り方・演劇中断・演劇再開", function()
                 expect(SAVE["既読スキップモード"]):toBe("切")
             end)
             SAVE.pasta_read, SAVE["既読スキップモード"] = read, mode
+            if not ok then error(err, 0) end
+        end)
+    end)
+
+    test("設定の 1 本を待っている間のクリックとキーは既読スキップモードを切にせず、演劇へ戻った後の押下は切にする", function()
+        with_env(function()
+            local read, mode = SAVE.pasta_read, SAVE["既読スキップモード"]
+            local ok, err = pcall(function()
+                SAVE.pasta_read = nil
+                scene("OnPevStart", "演劇", function(act)
+                    say(act, "さくら", "一行目。")
+                    say(act, "さくら", "二行目。")
+                end)
+                scene("OnPevSet", "設定", function(act)
+                    act:call_restore(nil, "既読スキップモード", nil, "入")
+                    say(act, "さくら", "飛ばすね。")
+                    say(act, "さくら", "ほんとに。")
+                    stage_resume(act)
+                end)
+                request("OnPevStart")
+                expect(has(request("OnPevSet"), "飛ばすね。")):toBe(true)
+                expect(has(request("OnKeyPress", { [0] = "Return", [1] = "13" }), "ほんとに。")):toBe(true)
+                expect(SAVE["既読スキップモード"]):toBe("入")
+                local again = request("OnMouseClick", { [3] = "0", [4] = "Body", [5] = "0" })
+                expect(has(again, "一行目。")):toBe(true)
+                expect(has(again, "\\x")):toBe(false)
+                expect(SAVE["既読スキップモード"]):toBe("入")
+                expect(STORE.play.mode):toBe("演劇")
+                request("OnMouseClick", { [3] = "0", [4] = "Body", [5] = "1" })
+                expect(SAVE["既読スキップモード"]):toBe("切")
+            end)
+            SAVE.pasta_read, SAVE["既読スキップモード"] = read, mode
+            if not ok then error(err, 0) end
+        end)
+    end)
+
+    test("設定でクリック待ちモードを変えて ＞演劇再開 すると、出し直しの 1 本が今のモードの待ち方になる", function()
+        with_env(function()
+            local mode, time = SAVE["クリック待ちモード"], SAVE["クリック待ち時間"]
+            local ok, err = pcall(function()
+                scene("OnPevStart", "演劇", function(act)
+                    say(act, "さくら", "一行目。")
+                    say(act, "さくら", "二行目。")
+                end)
+                scene("OnPevAuto", "設定", function(act)
+                    act:call_restore(nil, "クリック待ちモード", nil, "オート", "2000")
+                    stage_resume(act)
+                end)
+                scene("OnPevClick", "設定", function(act)
+                    act:call_restore(nil, "クリック待ちモード", nil, "クリック")
+                    stage_resume(act)
+                end)
+                local first = request("OnPevStart")
+                expect(has(first, "timerraise")):toBe(false)
+
+                local auto = request("OnPevAuto")
+                local id = auto:match("timerraise,2000,1,OnPlayNext,(%d+)%]")
+                expect(has(auto, "一行目。")):toBe(true)
+                expect(id ~= nil):toBe(true)
+                expect(has(auto, "\\__v\\![timerraise,2000,1,OnPlayNext," .. tostring(id) .. "]\\x")):toBe(true)
+
+                local click = request("OnPevClick")
+                expect(has(click, "一行目。")):toBe(true)
+                expect(has(click, "timerraise")):toBe(false)
+                expect(has(click, "\\__v\\x\\![raise,OnPlayNext," .. wait_id(click) .. "]\\e")):toBe(true)
+            end)
+            SAVE["クリック待ちモード"], SAVE["クリック待ち時間"] = mode, time
             if not ok then error(err, 0) end
         end)
     end)

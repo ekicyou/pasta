@@ -526,7 +526,7 @@ SHIORI はベースウェアが問い合わせるだけの通信であり、シ�
 | -- | ------ | ---- |
 | `REG.OnPlayNext` | `EVENT.fire` の底 | 待ちの種類が `click` で、Reference0 が待ちの ID と同じなら、待ちを消して `STORE.co_scene` を返す。古い ID と ID の無い要求は `nil`（204） |
 | `PLAY_EVENT.advance(act)` | `EVENT.no_entry`（イベント名のシーンが無いとき） | 待ちの種類が `click` で、要求が左クリックの `OnMouseClick`（Reference5 が `0`）か、Enter・スペースの `OnKeyPress` なら、待ちを消して `STORE.co_scene` を返す。続きの ACT に `_play_advance` を立て、次の 1 本の枠に形 `advance` の字を足させる |
-| `PLAY_EVENT.observe(req)` | `EVENT.fire` の頭 | `OnMouseClick`・`OnMouseDoubleClick`・`OnKeyPress` で、`pasta.save` の既読スキップモードが `入` なら `切` にする。`OnChoiceSelect`・`OnChoiceSelectEx`・`OnChoiceTimeout` で、種類が `choice` の待ちを消す |
+| `PLAY_EVENT.observe(req)` | `EVENT.fire` の頭 | `OnMouseClick`・`OnMouseDoubleClick`・`OnKeyPress` で、`pasta.save` の既読スキップモードが `入` なら `切` にする（確定した走り方が設定の間は切にしない）。`OnChoiceSelect`・`OnChoiceSelectEx`・`OnChoiceTimeout` で、種類が `choice` の待ちを消す |
 | `PLAY_EVENT.reshow(act)` | `REG.OnSecondChange` | 待ちがあり、Status に `talking` も `choosing` も無ければ、`FRAME.reshow` で組んだ出し直しの 1 本（文字列）を返す。続きは進めない |
 
 - `REG.OnPlayNext` と `PLAY_EVENT.advance` が返すコルーチンは `STORE.co_scene` そのものなので、`EVENT.drive` は続きの再開として扱う（[継続トークと co_scene の更新](execution-model.md#継続トークチェイントークと-co_scene-の更新)）。

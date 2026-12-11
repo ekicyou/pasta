@@ -720,7 +720,7 @@ OnTalk = ["会話", "おしゃべり"]
 
 - 未読の 1 本に着いた時。
 - 選択肢を待つ 1 本に着いた時。
-- 入力のイベント（`OnMouseClick`・`OnMouseDoubleClick`・`OnKeyPress`）が届いた時。
+- 入力のイベント（`OnMouseClick`・`OnMouseDoubleClick`・`OnKeyPress`）が届いた時。設定の走り方の間の入力では切れない。
 
 `＞クリック待ちモード` は `GLOBAL["クリック待ちモード"]`（`GLOBAL.click_wait_mode`）、`＞既読スキップモード` は `GLOBAL["既読スキップモード"]`（`GLOBAL.read_skip_mode`）で解決される。
 
