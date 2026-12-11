@@ -17,6 +17,7 @@ fn every_boot_event_returns_title_in_setting_mode() {
             let title = value(&rt, id, &[]);
             let l = labels(&title);
             assert!(l.iter().any(|x| x == "はじめから"), "{id}: {l:?}\n{title}");
+            assert!(l.iter().any(|x| x == "読み方"), "{id}: {l:?}\n{title}");
             assert_eq!(play_state(&rt).mode, "設定", "{id}");
         }
     });

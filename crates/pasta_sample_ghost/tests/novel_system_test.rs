@@ -120,20 +120,25 @@ fn stage_with_all_slots(rt: &PastaLuaRuntime) {
     }
 }
 
-/// 画面を開く（演劇の行で待つ所から）
-fn open(rt: &PastaLuaRuntime, screen: Screen, load_from_title: bool) -> String {
+/// 画面を開く（演劇の行で待つ所から。from_title なら、メニューからタイトルへ出てタイトルから開く）
+fn open(rt: &PastaLuaRuntime, screen: Screen, from_title: bool) -> String {
     stage_with_all_slots(rt);
     let menu = open_menu(rt);
-    let script = match screen {
-        Screen::Menu => menu,
-        Screen::Save => value_of(&choose(rt, &menu, "保存")),
-        Screen::Mode => value_of(&choose(rt, &menu, "読み方")),
-        Screen::Title => value_of(&choose(rt, &menu, "タイトルへ")),
-        Screen::Load if load_from_title => {
+    let script = match (screen, from_title) {
+        (Screen::Menu, _) => menu,
+        (Screen::Save, _) => value_of(&choose(rt, &menu, "保存")),
+        (Screen::Title, _) => value_of(&choose(rt, &menu, "タイトルへ")),
+        (Screen::Load, true) | (Screen::Mode, true) => {
             let title = value_of(&choose(rt, &menu, "タイトルへ"));
-            value_of(&choose(rt, &title, "つづきから"))
+            let label = if screen == Screen::Load {
+                "つづきから"
+            } else {
+                "読み方"
+            };
+            value_of(&choose(rt, &title, label))
         }
-        Screen::Load => value_of(&choose(rt, &menu, "読込")),
+        (Screen::Mode, false) => value_of(&choose(rt, &menu, "読み方")),
+        (Screen::Load, false) => value_of(&choose(rt, &menu, "読込")),
     };
     assert!(
         script.contains("\\![set,choicetimeout,0]"),
@@ -172,19 +177,19 @@ fn walk(rt: &PastaLuaRuntime, script: &str, label: &str) -> Outcome {
 /// 画面の全項目を 1 つずつ新しい一時フォルダで選ぶ。expected は項目の字と着く所（項目の全部を並べる）
 fn walk_all(
     screen: Screen,
-    load_from_title: bool,
+    from_title: bool,
     setup: fn(&PastaLuaRuntime),
     expected: &[(&'static str, Outcome)],
 ) {
     let want: Vec<&'static str> = expected.iter().map(|(l, _)| *l).collect();
     for &(label, outcome) in expected {
-        let name = format!("{screen:?}（タイトルから={load_from_title}）の {label}");
+        let name = format!("{screen:?}（タイトルから={from_title}）の {label}");
         let want = want.clone();
         let got = watchdog(&name.clone(), WATCH_SECS, move || {
             let dir = novel_master_copy();
             let rt = load(dir.path());
             setup(&rt);
-            let script = open(&rt, screen, load_from_title);
+            let script = open(&rt, screen, from_title);
             // スロットの行は「番号　表題（日時）」なので、頭の番号で比べる
             let heads: Vec<String> = labels(&script)
                 .iter()
@@ -209,6 +214,7 @@ fn every_title_item_reaches_a_screen_stage_talk_or_exit() {
         &[
             ("はじめから", Stage),
             ("つづきから", At(Screen::Load)),
+            ("読み方", At(Screen::Mode)),
             ("デスクトップで過ごす", Talk),
             ("終わる", Exit),
         ],
@@ -268,32 +274,55 @@ fn every_load_screen_item_reaches_the_stage_or_where_it_was_opened() {
     }
 }
 
+fn auto(rt: &PastaLuaRuntime) {
+    rt.exec(r#"require("pasta.save")["クリック待ちモード"] = "オート""#)
+        .expect("オートにする");
+}
+
 #[test]
-fn every_mode_screen_item_reaches_the_stage_or_menu() {
+fn every_mode_screen_item_reaches_the_stage_or_menu_from_the_menu() {
     use Outcome::*;
-    walk_all(
-        Screen::Mode,
-        false,
-        nothing,
-        &[
-            ("押さなくても進むようにする", Stage),
-            ("読んだ所を飛ばす", Stage),
-            ("メニューへ戻る", At(Screen::Menu)),
-        ],
-    );
-    walk_all(
-        Screen::Mode,
-        false,
-        |rt| {
-            rt.exec(r#"require("pasta.save")["クリック待ちモード"] = "オート""#)
-                .expect("オートにする");
-        },
-        &[
-            ("押して進むようにする", Stage),
-            ("読んだ所を飛ばす", Stage),
-            ("メニューへ戻る", At(Screen::Menu)),
-        ],
-    );
+    for (setup, switch) in [
+        (
+            nothing as fn(&PastaLuaRuntime),
+            "押さなくても進むようにする",
+        ),
+        (auto, "押して進むようにする"),
+    ] {
+        walk_all(
+            Screen::Mode,
+            false,
+            setup,
+            &[
+                (switch, Stage),
+                ("読んだ所を飛ばす", Stage),
+                ("メニューへ戻る", At(Screen::Menu)),
+            ],
+        );
+    }
+}
+
+#[test]
+fn every_mode_screen_item_returns_to_the_title_from_the_title() {
+    use Outcome::*;
+    for (setup, switch) in [
+        (
+            nothing as fn(&PastaLuaRuntime),
+            "押さなくても進むようにする",
+        ),
+        (auto, "押して進むようにする"),
+    ] {
+        walk_all(
+            Screen::Mode,
+            true,
+            setup,
+            &[
+                (switch, At(Screen::Title)),
+                ("読んだ所を飛ばす", At(Screen::Title)),
+                ("タイトルへ戻る", At(Screen::Title)),
+            ],
+        );
+    }
 }
 
 #[test]
