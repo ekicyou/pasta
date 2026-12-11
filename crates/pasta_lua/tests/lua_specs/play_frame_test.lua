@@ -114,6 +114,14 @@ describe("pasta.play_frame - 演劇の形", function()
             .. "\\![timerraise,0,1,OnPlayNext]\\![raise,OnPlayNext,1]\\e")
     end)
 
+    case("シーンの最後の 1 本の時間付きは、\\x の代わりに時間の待ち", function()
+        local fill = function(act) act:cue("クリック待ち", nil, { n = 1, "3000" }) end
+        expect(build(unit("演劇", { last = true }), fill)):toBe("\\p[0]あ。\\_w[3000]\\![raise,OnPlayNext,1]\\e")
+        expect(build(unit("設定", { last = true }), fill))
+            :toBe("\\__v[disable]\\p[0]あ。\\__v\\_w[3000]\\![raise,OnPlayNext,2]\\e")
+        expect(build(unit("演劇", { last = true }))):toBe("\\p[0]あ。\\x\\![raise,OnPlayNext,3]\\e")
+    end)
+
     case("クリック待ちモードがオートならオートの時間で同じ形", function(save)
         save["クリック待ちモード"] = "オート"
         save["クリック待ち時間"] = 2000
@@ -290,6 +298,17 @@ describe("pasta.play_frame - パラレルの印", function()
         expect(has(out, "ピカ")):toBe(false)
         expect(has(out, "\\s[6]")):toBe(true)
         expect(has(out, "\\s[5]")):toBe(false)
+        expect(has(out, "あ。")):toBe(true)
+    end)
+
+    case("続く字とまとめる時、区間を単語の終わりで閉じる", function()
+        local act = SHIORI_ACT.new({})
+        act:talk(SAKURA, OPEN .. "\\s[5]")
+        act:talk(SAKURA, "あ。")
+        act:talk(SAKURA, "a" .. OPEN .. "b\\![parallel,0]c")
+        act:talk(SAKURA, "い。")
+        local merged = require("pasta.act").IMPL.build(act)
+        expect(merged[1].tokens[1].text):toBe(OPEN .. "\\s[5]\\![parallel,0]あ。a" .. OPEN .. "b\\![parallel,0]cい。")
     end)
 end)
 

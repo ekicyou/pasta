@@ -98,6 +98,19 @@ local function add_seams(dest, seams, offset)
     return dest
 end
 
+local PARALLEL_CLOSE = "\\![parallel,0]"
+
+--- 開いたままのパラレルの区間を、字の終わり（単語の終わり）で閉じる。
+--- 続く字とつなぐと区間の終わりが分からなくなるので、つなぐ前に呼ぶ
+--- @param text string
+--- @return string
+local function close_parallel(text)
+    local open
+    for pos in text:gmatch("()\\!%[parallel,1%]") do open = pos end
+    if open and not text:find(PARALLEL_CLOSE, open, true) then return text .. PARALLEL_CLOSE end
+    return text
+end
+
 --- グループ化トークン内の連続talkトークンを統合
 --- @param grouped table[] グループ化されたトークン配列
 --- @return table[] 統合済みトークン配列
@@ -112,6 +125,7 @@ local function merge_consecutive_talks(grouped)
             for _, inner in ipairs(token.tokens) do
                 if inner.type == "talk" then
                     if pending_talk then
+                        pending_talk.text = close_parallel(pending_talk.text)
                         -- 連続talk: テキスト結合（継ぎ目は結合前の長さだけずらす）
                         pending_talk.seams = add_seams(pending_talk.seams, inner.seams, #pending_talk.text)
                         pending_talk.text = pending_talk.text .. inner.text

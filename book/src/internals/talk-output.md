@@ -131,7 +131,7 @@ ACT のメソッドは、さくらスクリプトに依存しない表を `act.t
    - 話者のトークン（`talk`・`sakura_script`・`actor` 付きの `raw_script`）は、グループがまだ無いか、トークンの `actor` が現在のグループのアクターと別の表であれば、新しいグループ `{ type = "actor", actor = …, tokens = {} }` を結果に追加してから、そのグループの `tokens` に入れる。同じアクターなら現在のグループに入れる。
    - `actor` の無い `raw_script` は、グループがあればその `tokens` に、無ければ結果に直接置く。
    - それ以外（`surface`・`wait`・`newline`・`clear`・`choice`・`choice_timeout`・`cue`）は、グループがあればその `tokens` に入れ、無ければアクター `nil` のグループ `{ type = "actor", actor = nil, tokens = {} }` を結果に追加してから、そのグループの `tokens` に入れる。グループが無いのは、出力の先頭か `clear_spot` の後で、まだ発言を積んでいないときである。
-2. `merge_consecutive_talks` は、各グループの `tokens` の中で隣り合う `talk` のテキストを連結して 1 つの `talk` にする。後の `talk` の `seams` は、結合前のテキストの長さだけずらして結合後の `seams` に加える（局所関数 `add_seams`）。`sakura_script` など `talk` 以外のトークンが間にあれば結合は切れる。
+2. `merge_consecutive_talks` は、各グループの `tokens` の中で隣り合う `talk` のテキストを連結して 1 つの `talk` にする。後の `talk` の `seams` は、結合前のテキストの長さだけずらして結合後の `seams` に加える（局所関数 `add_seams`）。`sakura_script` など `talk` 以外のトークンが間にあれば結合は切れる。前の `talk` にパラレルの印 `\![parallel,1]` が開いたまま残っていれば、連結の前に、その末尾（単語の終わり）へ閉じる印 `\![parallel,0]` を足す。区間を縮める時（[区切りと枠](#区切りと枠)）に、続く台詞を区間に巻き込まないためである。
 
 結果は、`type = "actor"` のグループと、`spot`・`clear_spot`・グループの外の `raw_script` が並ぶ列になる。アクター `nil` のグループは、発言より前に積んだ表示制御などを積んだ順に持つ。組立はこのグループでスコープ切替タグを出さず、内側の出力はアクター未指定（`nil`）として観測される（[さくらスクリプトの組立](#さくらスクリプトの組立)）。失敗表記（未登録アクターの目印を除く）は `actor` の無い `raw_script` のため、直前に話したアクターのグループの内側か、グループが無ければ最上位に置かれる。どちらもスコープ切替タグを出さず、グループも区切らないため、後に同じアクターが話しても切り替えの出力は増えない。
 
@@ -449,7 +449,7 @@ actor_spots   さくら = 0、うにゅう = 1        config.spot_newlines = 1.5
 
 | 種類（`kind`） | いつ | SSP の形の末尾 |
 | -------------- | ---- | -------------- |
-| `click` | 選択肢の無い 1 本 | `\x\![raise,OnPlayNext,ID]`。時間があれば `\![timerraise,ミリ秒,1,OnPlayNext,ID]\x\![timerraise,0,1,OnPlayNext]\![raise,OnPlayNext,ID]` |
+| `click` | 選択肢の無い 1 本 | `\x\![raise,OnPlayNext,ID]`。時間があれば `\![timerraise,ミリ秒,1,OnPlayNext,ID]\x\![timerraise,0,1,OnPlayNext]\![raise,OnPlayNext,ID]`。シーンの最後のアクション行の 1 本（`PLAY.finish` が切る 1 本。枠の `last`）は、時間があれば `\_w[ミリ秒]\![raise,OnPlayNext,ID]`。続きが無く、時間のイベントの返事で `\x` を解けないためである |
 | `choice` | 選択肢のある 1 本 | 足さない |
 | `none` | 待たない 1 本 | 足さない |
 

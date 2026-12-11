@@ -237,7 +237,7 @@ describe("pasta.play - 持ち越し", function()
         end))
         expect(outs):toEqual({
             "\\p[0]あ。" .. tail(1),
-            "\\p[1]う。\\![timerraise,3000,1,OnPlayNext,2]\\x\\![timerraise,0,1,OnPlayNext]\\![raise,OnPlayNext,2]\\e",
+            "\\p[1]う。\\_w[3000]\\![raise,OnPlayNext,2]\\e",
         })
     end)
 

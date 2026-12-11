@@ -142,7 +142,7 @@ function GLOBAL.stage_resume(act)
     act._play_tokens = tokens
     act._play_unit = {
         mode = wait.mode, here = wait.here, line = wait.line, kind = wait.kind, form = "again",
-        raw = wait.raw, next_ms = wait.next_ms, resume = held,
+        raw = wait.raw, next_ms = wait.next_ms, last = wait.last, resume = held,
     }
     local script = act:build()
     act._stage_resume = held

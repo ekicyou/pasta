@@ -297,7 +297,9 @@ function PLAY.finish(act)
     end
     if not stepping_mode(p.mode) then return build_unit(act, unit_of(p)) end
     if frame().has_parallel(act.token, p.at) then return build_unit(act, unit_of(p, "none")) end
-    local script = build_front(act, unit_of(p), last_content(act.token))
+    local unit = unit_of(p)
+    unit.last = true
+    local script = build_front(act, unit, last_content(act.token))
     if seeking(act, p) then script = nil end
     if #act.token == 0 then return script end
     if script ~= nil then stop(act, script) end
@@ -390,6 +392,7 @@ local function confirm(req, unit)
             kind = unit.kind,
             raw = unit.raw,
             next_ms = unit.next_ms,
+            last = unit.last,
             actors = CUE_STATE.snapshot(true),
             cues = CUE_STATE.snapshot(false),
             here = unit.here,

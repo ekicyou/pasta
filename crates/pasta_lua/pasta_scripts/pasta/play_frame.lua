@@ -11,6 +11,7 @@
 ---@field action boolean        アクション行を持つ 1 本か
 ---@field id string|nil         待つ 1 本の ID
 ---@field next_ms number|nil    `！クリック待ち（ミリ秒）` かオートの時間
+---@field last boolean|nil      シーンの最後のアクション行の 1 本か
 ---@field here PlayHere|nil
 ---@field line integer|nil      N 行目
 ---@field read boolean|nil      組む前に既読だったか（演劇だけ）
@@ -47,7 +48,10 @@ function DEFAULT.tail(frame)
         head, tail = "\\__v[disable]", "\\__v"
     end
     if frame.kind ~= "click" then return tail, head end
-    if frame.next_ms then
+    if frame.next_ms and frame.last then
+        -- 続きの無い 1 本は、時間のイベントの返事で \x を解けないので、時間の待ちにする
+        tail = tail .. string.format("\\_w[%d]", math.floor(frame.next_ms))
+    elseif frame.next_ms then
         tail = tail .. string.format("\\![timerraise,%d,1,OnPlayNext,%s]\\x\\![timerraise,0,1,OnPlayNext]",
             math.floor(frame.next_ms), frame.id)
     else
@@ -106,6 +110,7 @@ function FRAME.open(act, config, tokens)
         line = unit.line,
         read = unit.read,
         advance = act._play_advance,
+        last = unit.last,
         head = {},
         held_op = unit.held_op,
         resume = unit.resume,
@@ -269,7 +274,7 @@ function FRAME.reshow(wait, req)
     local act = require("pasta.shiori.act").new(STORE.actors, req)
     local unit = {
         mode = wait.mode, here = wait.here, line = wait.line, kind = wait.kind, form = "again", raw = wait.raw,
-        next_ms = wait.next_ms,
+        next_ms = wait.next_ms, last = wait.last,
     }
     act._play_tokens = tokens
     act._play_unit = unit
