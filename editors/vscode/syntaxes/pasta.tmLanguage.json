@@ -149,7 +149,22 @@
                     "name": "keyword.control.pasta"
                 },
                 "4": {
-                    "name": "string.quoted.other.pasta"
+                    "name": "string.quoted.other.pasta",
+                    "patterns": [
+                        {
+                            "match": "[＠@]{2}|[＄$]{2}",
+                            "name": "constant.character.escape.pasta"
+                        },
+                        {
+                            "include": "#inline-dynamic-ref"
+                        },
+                        {
+                            "include": "#inline-word-ref"
+                        },
+                        {
+                            "include": "#inline-var-ref"
+                        }
+                    ]
                 },
                 "5": {
                     "patterns": [

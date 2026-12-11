@@ -416,18 +416,34 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
         let span = action_span(action);
         let out_line_before = self.out_line();
         let actor = &format!("act:actor_proxy({})", StringLiteralizer::literalize(actor)?);
-        match action {
-            Action::Talk { text, .. } => {
-                // act:actor_proxy("アクター"):talk("文字列")
-                let literal = StringLiteralizer::literalize(text)?;
-                self.writeln(&format!("{}:talk({})", actor, literal))?;
-            }
+        if let Action::SakuraScript { script, .. } = action {
+            let literal = StringLiteralizer::literalize(script)?;
+            self.writeln(&format!("{}:sakura_script({})", actor, literal))?;
+        } else if let Some(args) = self.shown_value_args(action, actor)? {
+            self.writeln(&format!("{}:talk({})", actor, args))?;
+        }
+
+        self.record_span_since(out_line_before, span);
+
+        Ok(())
+    }
+
+    /// The `値[, 変数パス]` arguments that show an action's value as text: an action
+    /// line passes them to `talk(…)`, a choice label wraps them as one part.
+    /// `actor` is the receiver of `word`/`expr_fn` (an actor proxy, or `act`).
+    /// `None` for a sakura script and for an empty escape.
+    pub(super) fn shown_value_args(
+        &self,
+        action: &Action,
+        actor: &str,
+    ) -> Result<Option<String>, TranspileError> {
+        Ok(Some(match action {
+            Action::Talk { text, .. } => StringLiteralizer::literalize(text)?,
             Action::WordRef {
                 name: word_name, ..
             } => {
-                // act:actor_proxy("アクター"):talk(act:actor_proxy("アクター"):word("単語名"))
                 let word_literal = StringLiteralizer::literalize(word_name)?;
-                self.writeln(&format!("{}:talk({}:word({}))", actor, actor, word_literal))?;
+                format!("{}:word({})", actor, word_literal)
             }
             Action::VarRef {
                 name,
@@ -438,17 +454,11 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
                 match scope {
                     VarScope::Property => {
                         let prop_literal = StringLiteralizer::literalize(name)?;
-                        self.writeln(&format!(
-                            "{}:talk(tostring(act:get_property({})))",
-                            actor, prop_literal
-                        ))?;
+                        format!("tostring(act:get_property({}))", prop_literal)
                     }
-                    _ => {
-                        // Pass the value as-is: talk() renders nil as empty and warns with
-                        // the variable path (2nd arg) instead of printing "nil".
-                        let ref_args = Self::dynamic_ref_args(name, scope, fields)?;
-                        self.writeln(&format!("{}:talk({})", actor, ref_args))?;
-                    }
+                    // Pass the value as-is: talk() renders nil as empty and warns with
+                    // the variable path (2nd arg) instead of printing "nil".
+                    _ => Self::dynamic_ref_args(name, scope, fields)?,
                 }
             }
             Action::FnCall {
@@ -473,27 +483,23 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
                         (global_fn_call(name, &args_str)?, format!("＊{}", name))
                     }
                 };
-                self.write_talk_of_call(actor, call, &callee, fields)?;
+                Self::call_value_args(call, &callee, fields)?
             }
-            Action::SakuraScript { script, .. } => {
-                // SakuraScript is output as act:actor_proxy("アクター"):sakura_script()
-                let literal = StringLiteralizer::literalize(script)?;
-                self.writeln(&format!("{}:sakura_script({})", actor, literal))?;
-            }
+            Action::SakuraScript { .. } => return Ok(None),
             Action::Escape {
                 sequence: escape, ..
             } => {
                 // `\\`/`\%` talk both chars (the sakura tokenizer treats them as one
                 // literal unit); `＠＠`/`＄＄` talk only the second char.
-                if let Some(c) = escape.chars().nth(1) {
-                    let text = if escape.starts_with('\\') {
-                        escape.clone()
-                    } else {
-                        c.to_string()
-                    };
-                    let literal = StringLiteralizer::literalize(&text)?;
-                    self.writeln(&format!("{}:talk({})", actor, literal))?;
-                }
+                let Some(c) = escape.chars().nth(1) else {
+                    return Ok(None);
+                };
+                let text = if escape.starts_with('\\') {
+                    escape.clone()
+                } else {
+                    c.to_string()
+                };
+                StringLiteralizer::literalize(&text)?
             }
             Action::DynamicWordRef {
                 var_name,
@@ -501,9 +507,8 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
                 fields,
                 ..
             } => {
-                // act:actor_proxy("アクター"):talk(act:actor_proxy("アクター"):word(var.x, "var.x"))
                 let ref_args = Self::dynamic_ref_args(var_name, var_scope, fields)?;
-                self.writeln(&format!("{}:talk({}:word({}))", actor, actor, ref_args))?;
+                format!("{}:word({})", actor, ref_args)
             }
             Action::DynamicFnCall {
                 var_name,
@@ -526,34 +531,23 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
                     dsl_var(var_name, var_scope),
                     field_suffix(var_fields)
                 );
-                self.write_talk_of_call(actor, call, &callee, fields)?;
+                Self::call_value_args(call, &callee, fields)?
             }
-        }
-
-        self.record_span_since(out_line_before, span);
-
-        Ok(())
+        }))
     }
 
-    /// Talk a function call's result. Outer parens keep only the first return
-    /// value; with a field path the written path is passed for the failure message.
-    fn write_talk_of_call(
-        &mut self,
-        actor: &str,
+    /// A function call's result as shown-value arguments. Outer parens keep only the
+    /// first return value; with a field path the written path is passed for the failure message.
+    fn call_value_args(
         call: String,
         callee: &str,
         fields: &[FieldKey],
-    ) -> Result<(), TranspileError> {
+    ) -> Result<String, TranspileError> {
         if fields.is_empty() {
-            return self.writeln(&format!("{}:talk(({}))", actor, call));
+            return Ok(format!("({})", call));
         }
         let desc = StringLiteralizer::literalize(&fn_field_desc(callee, fields))?;
-        self.writeln(&format!(
-            "{}:talk({}, {})",
-            actor,
-            Self::field_expr(call, fields)?,
-            desc
-        ))
+        Ok(format!("{}, {}", Self::field_expr(call, fields)?, desc))
     }
 
     /// Generate code block.

@@ -185,7 +185,12 @@ fn walk_all(
             let rt = load(dir.path());
             setup(&rt);
             let script = open(&rt, screen, load_from_title);
-            assert_eq!(labels(&script), want, "{screen:?} の項目:\n{script}");
+            // スロットの行は「番号　表題（日時）」なので、頭の番号で比べる
+            let heads: Vec<String> = labels(&script)
+                .iter()
+                .map(|l| l.split('　').next().unwrap_or_default().to_string())
+                .collect();
+            assert_eq!(heads, want, "{screen:?} の項目:\n{script}");
             walk(&rt, &script, label)
         });
         assert_eq!(got, outcome, "{name}");
@@ -450,8 +455,34 @@ fn save_screen_shows_titles_of_saved_slots_and_empty_ones() {
         start_stage(&rt);
         save_to(&rt, "２");
         let save = value_of(&choose(&rt, &open_menu(&rt), "保存"));
-        assert!(save.contains("\\n１　空き"), "{save}");
-        assert!(save.contains("\\n２　放課後　"), "表題が無い:\n{save}");
-        assert!(save.contains("\\n３　空き"), "{save}");
+        let l = labels(&save);
+        assert_eq!(l.len(), 4, "{l:?}");
+        assert_eq!(l[0], "１　空き");
+        assert!(
+            l[1].starts_with("２　放課後（") && l[1].ends_with("）"),
+            "表題と日時が無い: {l:?}"
+        );
+        assert_eq!(l[2], "３　空き");
+        assert!(!save.contains('【'), "失敗表記:\n{save}");
+    });
+}
+
+#[test]
+fn load_screen_rows_are_the_choices_and_empty_slots_are_not_shown() {
+    watchdog("読込画面の行", WATCH_SECS, || {
+        let dir = novel_master_copy();
+        let rt = load(dir.path());
+        start_stage(&rt);
+        save_to(&rt, "２");
+        let load = value_of(&choose(&rt, &open_menu(&rt), "読込"));
+        let l = labels(&load);
+        assert_eq!(l.len(), 3, "{l:?}");
+        assert!(l[0].starts_with("自動　放課後（"), "{l:?}");
+        assert!(
+            l[1].starts_with("２　放課後（") && l[1].ends_with("）"),
+            "{l:?}"
+        );
+        assert_eq!(l[2], "やめる");
+        assert!(!load.contains('【'), "失敗表記:\n{load}");
     });
 }

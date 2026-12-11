@@ -87,7 +87,7 @@ pub(crate) fn parse_actions(pair: Pair<Rule>, filename: &str) -> Result<Vec<Acti
     for inner in pair.into_inner() {
         let action_span = Span::from_pair(&inner);
         match inner.as_rule() {
-            Rule::talk => {
+            Rule::talk | Rule::choice_talk => {
                 actions.push(Action::Talk {
                     text: inner.as_str().to_string(),
                     span: action_span,

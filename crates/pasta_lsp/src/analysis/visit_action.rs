@@ -29,7 +29,13 @@ impl super::AnalysisEngine {
                 }
             }
             LocalSceneItem::Choice(choice) => {
-                // 名前と見出しの色は足さない。条件はシーンの条件と同じ色で、行末のコメントは最後の条件の後ろ
+                // 名前と見出しの字の色は足さない。見出しの中の変数・単語・関数の呼び出しは台詞の中と同じ色。
+                // 条件はシーンの条件と同じ色で、行末のコメントは最後の条件の後ろ
+                for item in &choice.label_items {
+                    if !matches!(item, Action::Talk { .. }) {
+                        Self::visit_action(item, source, tokens);
+                    }
+                }
                 if choice.conds.is_empty() {
                     if choice.span.is_valid() {
                         Self::visit_choice_comment(choice, source, tokens);

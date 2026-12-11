@@ -264,15 +264,14 @@ function ACT_IMPL.line(self, continued)
     return self
 end
 
---- talkトークン蓄積
+--- 台詞と選択肢の表示の字に出す値を字にする。
+--- nil は字にしない（変数参照由来なら値の無い変数の失敗表記を積む）。
+--- 表は字にせず、文字列にできない値の失敗表記を積む。ほかは tostring する。
 --- @param self Act アクションオブジェクト
---- @param actor Actor アクターオブジェクト
---- nil は空文字扱い（talk を積まない。変数参照由来なら値の無い変数の失敗表記を積む）。
---- 表は字を出さず、文字列にできない値の失敗表記を積む。ほかは tostring する。
---- @param text any 発話テキスト
+--- @param text any 出す値
 --- @param var_name string|nil 変数参照由来のとき変数パス（nil 時の報告用）
---- @return Act self メソッドチェーン用
-function ACT_IMPL.talk(self, actor, text, var_name)
+--- @return string|nil 字。出さないときは nil
+local function shown_text(self, text, var_name)
     if text == nil then
         -- var_name の無い nil は内側の参照が報告済みなので黙る
         if var_name then
@@ -282,7 +281,7 @@ function ACT_IMPL.talk(self, actor, text, var_name)
                 warning = string.format("act:talk - undefined variable: '%s'", var_name),
             })
         end
-        return self
+        return nil
     end
     if type(text) == "table" then
         FAILURE.report(self, {
@@ -290,9 +289,24 @@ function ACT_IMPL.talk(self, actor, text, var_name)
             subject = var_name and FAILURE.var(var_name) or nil,
             warning = string.format("act:talk - value is a table: '%s'", var_name or ""),
         })
-        return self
+        return nil
     end
-    table.insert(self.token, { type = "talk", actor = actor, text = tostring(text), seams = take_seam(self) })
+    return tostring(text)
+end
+
+--- talkトークン蓄積
+--- @param self Act アクションオブジェクト
+--- @param actor Actor アクターオブジェクト
+--- nil は空文字扱い（talk を積まない。変数参照由来なら値の無い変数の失敗表記を積む）。
+--- 表は字を出さず、文字列にできない値の失敗表記を積む。ほかは tostring する。
+--- @param text any 発話テキスト
+--- @param var_name string|nil 変数参照由来のとき変数パス（nil 時の報告用）
+--- @return Act self メソッドチェーン用
+function ACT_IMPL.talk(self, actor, text, var_name)
+    local shown = shown_text(self, text, var_name)
+    if shown ~= nil then
+        table.insert(self.token, { type = "talk", actor = actor, text = shown, seams = take_seam(self) })
+    end
     return self
 end
 
@@ -354,7 +368,8 @@ end
 --- 選択肢トークン蓄積（構造化データのみ、さくらスクリプト非依存）
 --- @param self Act アクションオブジェクト
 --- @param target string 選択肢のジャンプ先
---- @param display string|nil 表示テキスト（nilの場合targetを使用）
+--- @param display string|function|nil 表示テキスト（nilの場合targetを使用）。
+--- 関数は生成だけが渡す。条件を満たした後に呼び、返った部品 `{ 値, 変数パス }` の並びを talk と同じ規則で字にしてつなぐ
 --- @param conds table|nil 生成だけが渡す条件の項目の並び。外れたら積まずに self._choice_unmet へ飛び先を控える
 --- @return Act self メソッドチェーン用
 function ACT_IMPL.choice(self, target, display, conds)
@@ -362,6 +377,13 @@ function ACT_IMPL.choice(self, target, display, conds)
         self._choice_unmet = self._choice_unmet or {}
         table.insert(self._choice_unmet, target)
         return self
+    end
+    if type(display) == "function" then
+        local parts = display()
+        for i, part in ipairs(parts) do
+            parts[i] = shown_text(self, part[1], part[2]) or ""
+        end
+        display = table.concat(parts)
     end
     -- scope: 選択肢を出した時点の実行中のグローバルシーン名（シーンの外なら nil）
     local scope = self.current_scene and self.current_scene.__global_name__

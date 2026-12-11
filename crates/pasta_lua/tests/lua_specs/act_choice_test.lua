@@ -354,3 +354,63 @@ describe("ACT - choice と choice_timeout の混合", function()
         expect(act.token[3].type):toBe("choice_timeout")
     end)
 end)
+
+-- ============================================================================
+-- 表示の字を出す時に組み立てる
+-- ============================================================================
+
+describe("ACT - choice() の表示の字の組み立て", function()
+    test("部品の関数を渡すと、値を台詞と同じ規則で字にしてつなぐ", function()
+        local ACT = require("pasta.act")
+        local act = ACT.new(create_mock_actors())
+
+        act:choice("t", function() return { { "１　" }, { "題", "var.題" }, { 3 }, { false } } end)
+
+        expect(#act.token):toBe(1)
+        expect(act.token[1].display):toBe("１　題3false")
+    end)
+
+    test("値の無い変数は空として出し、失敗表記を選択肢の前に積む", function()
+        local ACT = require("pasta.act")
+        local act = ACT.new(create_mock_actors())
+
+        act:choice("t", function() return { { "a" }, { nil, "var.無い" }, { "b" } } end)
+
+        expect(act.token[#act.token].type):toBe("choice")
+        expect(act.token[#act.token].display):toBe("ab")
+        expect(#act.token):toBe(2)
+    end)
+
+    test("内側が報告済みの nil（変数の場所なし）は黙って空にする", function()
+        local ACT = require("pasta.act")
+        local act = ACT.new(create_mock_actors())
+
+        act:choice("t", function() return { { "a" }, { nil } } end)
+
+        expect(#act.token):toBe(1)
+        expect(act.token[1].display):toBe("a")
+    end)
+
+    test("条件で外れた選択肢は部品の関数を呼ばない", function()
+        local ACT = require("pasta.act")
+        local act = ACT.new(create_mock_actors())
+        local called = false
+
+        act:choice("t", function() called = true; return {} end, { { key = "＄無い" } })
+
+        expect(called):toBe(false)
+        expect(#act.token):toBe(0)
+    end)
+
+    test("値の , と ] は \\q の引数の中で逃がす", function()
+        local ACT = require("pasta.act")
+        local BUILDER = require("pasta.shiori.sakura_builder")
+        local act = ACT.new(create_mock_actors())
+        act:talk(act.actors.sakura, "どれ？")
+
+        act:choice("t", function() return { { "1 " }, { "a,b]c", "var.題" } } end)
+
+        local script = BUILDER.build(act:build(), {})
+        expect(script:find("\\q[1 a\\,b\\]c,t]", 1, true) ~= nil):toBe(true)
+    end)
+end)

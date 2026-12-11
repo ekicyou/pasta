@@ -78,7 +78,14 @@ pub(crate) fn check(parsed: &[(String, PastaFile)], texts: &[(String, FileText)]
                             .filter_map(action_error_span)
                             .for_each(|s| found(FindingKind::TranspilePropertyInExpr, s));
                     }
-                    LocalSceneItem::CueCommand(_) | LocalSceneItem::Choice(_) => {}
+                    LocalSceneItem::Choice(choice) => {
+                        choice
+                            .label_items
+                            .iter()
+                            .filter_map(action_error_span)
+                            .for_each(|s| found(FindingKind::TranspilePropertyInExpr, s));
+                    }
+                    LocalSceneItem::CueCommand(_) => {}
                 }
             }
         }

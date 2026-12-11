@@ -774,6 +774,16 @@ async function runTests(): Promise<void> {
     expect(scopeCoversExactly('　＠？はい「はい」 ＃c', '＃c', COMMENT_SCOPE), 'choice trailing comment');
   });
 
+  test('選択肢の行: 見出しの中の変数・単語・関数の呼び出しを台詞の中と同じ色にする', () => {
+    const c = '　＠？a「１　＄一＾表題（＠語＠＄名＠＠）」　＆＄一';
+    expect(scopeCoversExactly(c, '「１　＄一＾表題（＠語＠＄名＠＠）」', STRING_SCOPE), 'heading keeps its color');
+    expect(scopeCoversExactly(c, '＄一＾表題', 'variable.other.reference.pasta'), 'variable with field in heading');
+    expect(scopeCoversExactly(c, '＠語＠＄名', 'markup.inline.raw.string.pasta'), 'word and dynamic reference in heading');
+    expect(scopeCoversExactly(c, '＠＠', 'constant.character.escape.pasta'), 'escape in heading');
+    expect(scopeCoversExactly(c, '＄一', ATTR_SCOPE, c.indexOf('＆')), 'condition after heading');
+    expect(!hasScope(tokenizeLine('　＠？a「\\n」').tokens, 'string.other.sakura-script.pasta'), 'no sakura script in heading');
+  });
+
   test('選択肢の行: 見出し・飛び先の後ろの条件を属性の色にする', () => {
     for (const [line, cond] of [
       ['　＠？はい「はい」 ＆＄＊数≧３', '＄＊数≧３'],

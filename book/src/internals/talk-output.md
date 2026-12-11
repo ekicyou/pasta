@@ -111,7 +111,7 @@ ACT のメソッドは、さくらスクリプトに依存しない表を `act.t
 | `wait` | `ms` | `act:wait(ミリ秒)`（0 以上の整数に丸める） |
 | `newline` | `n` | `act:newline(回数)`（既定 1） |
 | `clear` | — | `act:clear()` |
-| `choice` | `target`・`display`・`scope` | `act:choice(ジャンプ先, 表示, 条件)`。`scope` は積んだ時点の `current_scene.__global_name__`（実行中のシーンが無ければ `nil`）。条件を満たさなければ積まない |
+| `choice` | `target`・`display`・`scope` | `act:choice(ジャンプ先, 表示, 条件)`。`scope` は積んだ時点の `current_scene.__global_name__`（実行中のシーンが無ければ `nil`）。条件を満たさなければ積まない。表示が関数なら、条件を満たした後に呼び、返った部品を `talk` と同じ規則（局所関数 `shown_text`）で字にしてつなぐ |
 | `choice_timeout` | `ms`・`target`・`scope` | `act:choice_timeout(ミリ秒, 飛び先)`。`target` は時間切れの飛び先（無ければ `nil`）、`scope` は積んだ時点の `current_scene.__global_name__` |
 | `spot` | `actor`・`spot` | `act:set_spot(名前, 番号)`。`act.actors` に無い名前なら積まない |
 | `clear_spot` | — | `act:clear_spot()` |

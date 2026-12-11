@@ -168,13 +168,18 @@ pub fn choices(script: &str) -> Vec<Choice> {
     found
 }
 
-/// 字が label の選択肢を OnChoiceSelectEx で選び、応答の全文を返す。無ければ panic
+/// 字が label の選択肢（無ければ、字が `label　…` で始まる一覧の行）を OnChoiceSelectEx で選び、応答の全文を返す。無ければ panic
 pub fn choose(rt: &PastaLuaRuntime, script: &str, label: &str) -> String {
     let all = choices(script);
-    let c = all.iter().find(|c| c.label == label).unwrap_or_else(|| {
-        let labels: Vec<&str> = all.iter().map(|c| c.label.as_str()).collect();
-        panic!("選択肢 `{label}` が無い（在るのは {labels:?}）:\n{script}")
-    });
+    let row = format!("{label}　");
+    let c = all
+        .iter()
+        .find(|c| c.label == label)
+        .or_else(|| all.iter().find(|c| c.label.starts_with(&row)))
+        .unwrap_or_else(|| {
+            let labels: Vec<&str> = all.iter().map(|c| c.label.as_str()).collect();
+            panic!("選択肢 `{label}` が無い（在るのは {labels:?}）:\n{script}")
+        });
     // On・script: の ID は SSP が OnChoiceSelectEx でなくその名前で送る。見本はこの形を出さない
     assert!(
         !c.id.starts_with("On") && !c.id.starts_with("script:"),

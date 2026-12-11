@@ -51,12 +51,12 @@ fn continue_appears_only_after_autosave_and_opens_load_screen() {
         let screen = value_of(&choose(&rt, &title, "つづきから"));
         let l = labels(&screen);
         assert!(
-            l.iter().any(|x| x == "自動"),
+            l.iter().any(|x| x.starts_with("自動　放課後（")),
             "自動保存の項目が無い: {l:?}\n{screen}"
         );
         for empty in ["1", "2", "3", "１", "２", "３"] {
             assert!(
-                !l.iter().any(|x| x == empty),
+                !l.iter().any(|x| x.starts_with(empty)),
                 "空きスロット {empty} が項目に出た: {l:?}"
             );
         }

@@ -9,8 +9,8 @@ use pasta_core::registry::{
     WEIGHT_KEYS, priority_value, weight_value,
 };
 use pasta_dsl::parser::{
-    ActorScope, Attr, AttrBody, AttrValue, GlobalSceneScope, LocalSceneItem, LocalSceneScope,
-    SceneActorItem, merge_attrs,
+    Action, ActorScope, Attr, AttrBody, AttrValue, GlobalSceneScope, LocalSceneItem,
+    LocalSceneScope, SceneActorItem, merge_attrs,
 };
 use std::io::Write;
 
@@ -345,6 +345,9 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
 
     /// Generate `act:choice("target", "display")` Lua call for a choice node.
     ///
+    /// A label with variables, words or function calls is passed as a function
+    /// returning its parts, so it is evaluated only when the conditions are met.
+    ///
     /// Records the choice's `.pasta` [`Span`](pasta_dsl::parser::Span) against the
     /// single output line it emits, via `record_span_since`.
     fn generate_choice(
@@ -353,7 +356,18 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
     ) -> Result<(), TranspileError> {
         let display = choice.label.as_deref().unwrap_or(&choice.target);
         let target_lit = StringLiteralizer::literalize_with_span(&choice.target, &choice.span)?;
-        let display_lit = StringLiteralizer::literalize_with_span(display, &choice.span)?;
+        let is_text = |a: &Action| matches!(a, Action::Talk { .. });
+        let display_lit = if choice.label_items.iter().all(is_text) {
+            StringLiteralizer::literalize_with_span(display, &choice.span)?
+        } else {
+            let mut parts = Vec::with_capacity(choice.label_items.len());
+            for item in &choice.label_items {
+                if let Some(args) = self.shown_value_args(item, "act")? {
+                    parts.push(format!("{{ {} }}", args));
+                }
+            }
+            format!("function() return {{ {} }} end", parts.join(", "))
+        };
         let out_line_before = self.out_line();
         let mut items = Vec::with_capacity(choice.conds.len());
         for a in &choice.conds {
