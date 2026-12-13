@@ -29,6 +29,17 @@ You operate in two modes:
 
 ## Execution Steps
 
+### Step 0: Bring in the remote default branch (always first, both modes)
+
+Run this before reading any spec file, on every invocation, including a resumed run or a run with task numbers. Never skip it because the branch looks recent.
+
+1. `{remote}`: `origin` if `git remote` lists it, else the only remote. With no remote, or several without `origin`, warn once and go to Step 1.
+2. `{default-branch}`: `git symbolic-ref --quiet --short refs/remotes/{remote}/HEAD` without the `{remote}/` prefix; if empty, the local `main`, else the local `master`. If none resolves, STOP and report.
+3. `git fetch {remote} {default-branch}`. If it fails, STOP and report; do not implement on a possibly stale base.
+4. `git merge --no-edit {remote}/{default-branch}` (on the default branch itself: `git merge --ff-only {remote}/{default-branch}`). Resolve conflicts and complete the merge; never force, reset, stash, or discard local changes. If the merge cannot start (e.g. uncommitted changes in the way) or a conflict cannot be resolved with confidence, run `git merge --abort` when a merge is in progress, then STOP and report the cause and the files involved.
+5. `git merge-base --is-ancestor {remote}/{default-branch} HEAD` must exit 0; otherwise STOP and report.
+6. Report one line: how many commits came in (or `Already up to date`), with the short SHA of `{remote}/{default-branch}`. If commits came in, re-read in Step 1 any spec or steering file they changed, even if it is already in the conversation.
+
 ### Step 1: Gather Context
 
 Reuse steering/spec context already available from conversation; load missing context below.
