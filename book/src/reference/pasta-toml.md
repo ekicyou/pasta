@@ -161,6 +161,7 @@ debug_mode = false                            # 読み込みと保存のたび�
 file_path = "profile/pasta/logs/pasta.log"   # ログファイルの場所（profile/ の下だけ）
 level = "info"                               # 記録する細かさ（error / warn / info / debug / trace）
 # filter = "debug,pasta_shiori=info"         # 出どころごとの細かさ（書くと level より優先）
+rotation_days = 7                            # 残す日数（今日を含む）
 balloon_warning = true                       # 書き間違いを【…】で吹き出しに出す（配る前に false）
 
 # ------------------------------------------------------------
@@ -1036,6 +1037,7 @@ obfuscate = true
 | `file_path` | 文字列 | `"profile/pasta/logs/pasta.log"` | ログファイルのパス（`profile/` フォルダの下だけ） |
 | `level` | 文字列 | `"info"` | 記録するログレベル（`error`/`warn`/`info`/`debug`/`trace`） |
 | `filter` | 文字列 | （なし） | 出どころごとのログレベル（tracing の EnvFilter の書式）。書くと `level` より優先される |
+| `rotation_days` | 整数 | `7` | ログを残す日数（今日を含む） |
 | `balloon_warning` | 真偽値 | `true` | 失敗表記（`【…】`。実行時の失敗と止まるエラーの表記）をバルーンに出す。`false` で出さない（ログの警告は出る）。配る前に `false` にする |
 
 ログは 1 件が 1 行で、時刻（UTC）・レベル・出どころ・メッセージ・値の順に並ぶ。
@@ -1056,6 +1058,8 @@ filter = "debug,pasta_shiori=info"
 この例では、全体を `debug` まで記録し、出どころが `pasta_shiori` で始まるログだけを `info` までにする。
 
 - `file_path` に書けるのは、`profile/` フォルダの下を指す相対パスだけである（`profile/` の後にファイル名が要る。`..` を含むパスと絶対パスは不可。`profile` の大文字・小文字は区別する）。条件を満たさない値（例: `logs/pasta.log`）のときは、既定のログファイルへ書き、warn（`Cannot use [logging] file_path; logging to the default log file instead`）をログに出す。ゴーストの起動は続く。
+- 今日のログは、いつも `file_path` のファイルに書かれる。日付が変わると、それまでのログは `pasta.log.1` に、`pasta.log.1` は `pasta.log.2` に名前が変わり、`rotation_days` の日数からあふれた古いファイルは消える。日数は、ゴーストを動かした日で数える。日付はログの時刻と同じ UTC で、日本時間の午前 9 時に変わる。
+- `rotation_days` の `0` は `1`（今日の分だけを残す）と同じである。
 - `filter`・`level` として解釈できない値のときは `info` になる。
 - 環境変数 `PASTA_LOG` が設定されていると、`filter`・`level` より優先される。
 - 読み込みの終わりの行（`SHIORI load entry completed`）と、デバッグの有効・無効の行（`Debug enabled`・`Debug disabled`）は、`level`・`filter`・`PASTA_LOG` によらず、読み込み（リロードを含む）のたびに必ず書く。有効・無効の行は、終わりの行より前に出る。

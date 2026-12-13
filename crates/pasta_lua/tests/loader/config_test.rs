@@ -128,6 +128,7 @@ fn test_logging_config_default() {
     assert_eq!(config.file_path, "profile/pasta/logs/pasta.log");
     assert_eq!(config.level, "info");
     assert!(config.filter.is_none());
+    assert_eq!(config.rotation_days, 7);
 }
 
 #[test]
@@ -136,6 +137,7 @@ fn test_logging_config_to_filter_directive_with_filter() {
         file_path: default_log_file_path(),
         level: "info".to_string(),
         filter: Some("debug,pasta_shiori=trace".to_string()),
+        ..Default::default()
     };
     assert_eq!(config.to_filter_directive(), "debug,pasta_shiori=trace");
 }
@@ -145,7 +147,7 @@ fn test_logging_config_to_filter_directive_with_level_only() {
     let config = LoggingConfig {
         file_path: default_log_file_path(),
         level: "warn".to_string(),
-        filter: None,
+        ..Default::default()
     };
     assert_eq!(config.to_filter_directive(), "warn");
 }
@@ -312,8 +314,8 @@ fn test_persistence_effective_file_path() {
     }
 }
 
-/// 撤去したキー（`[lua] libs`・`[logging] rotation_days`）を書いた
-/// `pasta.toml` でも読み込みが成功し、`[logging]` の他の 3 項目は書いたとおりに効き、
+/// 撤去したキー（`[lua] libs`）を書いた `pasta.toml` でも読み込みが成功し、
+/// `[logging]` の 4 項目は書いたとおりに効き、
 /// `[lua] libs` に書いた `env` で `@env` が有効にならない。
 #[test]
 fn removed_keys_are_ignored_on_load() {
@@ -345,7 +347,8 @@ filter = "warn,pasta_lua=debug"
         .config()
         .expect("loader sets config")
         .logging()
-        .expect("[logging] must parse despite rotation_days");
+        .expect("[logging] must parse");
+    assert_eq!(logging.rotation_days, 14);
     assert_eq!(logging.file_path, "profile/pasta/logs/custom.log");
     assert_eq!(logging.level, "debug");
     assert_eq!(logging.filter.as_deref(), Some("warn,pasta_lua=debug"));
