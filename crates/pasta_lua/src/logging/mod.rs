@@ -1,11 +1,11 @@
 //! Logging module for pasta_lua.
 //!
-//! Provides instance-specific logging to a fixed-name file (no rotation)
+//! Provides instance-specific logging to a fixed-name file, rotated daily,
 //! and a global registry for multi-instance log routing.
 //!
 //! # Components
 //!
-//! - `PastaLogger` - Instance-specific file logger (fixed file name, never rotated)
+//! - `PastaLogger` - Instance-specific file logger (fixed file name, rotated daily)
 //! - `GlobalLoggerRegistry` - Singleton registry for log routing
 //! - `LoadDirGuard` - RAII guard for setting log context
 

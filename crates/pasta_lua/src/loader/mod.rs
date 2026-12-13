@@ -292,7 +292,14 @@ impl PastaLoader {
             }
             Err(e) => {
                 // Whatever the reason, fall back to the default log file so no logs are lost.
-                let logger = match crate::logging::PastaLogger::new(base_dir, None) {
+                let fallback_config = LoggingConfig {
+                    file_path: default_log_file_path(),
+                    ..logging_config.clone()
+                };
+                let logger = match crate::logging::PastaLogger::new(
+                    base_dir,
+                    Some(&fallback_config),
+                ) {
                     Ok(logger) => std::sync::Arc::new(logger),
                     Err(default_err) => {
                         warn!(error = %default_err, "Failed to create instance logger, logging disabled");

@@ -36,10 +36,10 @@
 | ファイル | 主な型・関数 | 役割 |
 | -------- | ------------ | ---- |
 | `crates/pasta_lua/src/logging/tracing_init.rs` | `init_tracing`・`update_tracing_filter`・`RegistryFilter`・`build_filter` | tracing の購読者を 1 回だけ設置し、量の判定を登録簿の項目（設置パスごと）に任せる |
-| `crates/pasta_lua/src/logging/logger.rs` | `PastaLogger` | 1 つのゴーストのログファイル。パスの検査、非同期の書き込み、破棄時のフラッシュ |
+| `crates/pasta_lua/src/logging/logger.rs` | `PastaLogger` | 1 つのゴーストのログファイル。パスの検査、同期の書き込み、日ごとのローテート、破棄時のフラッシュ |
 | `crates/pasta_lua/src/logging/registry.rs` | `GlobalLoggerRegistry`・`ClaimToken`・`RoutingWriter`・`CURRENT_LOAD_DIR`・`LoadDirGuard` | 設置パスをキーに、ロガー・量の設定・占有の世代を 1 項目にまとめる簿と、書き込み先をスレッドローカルの設置パスで選ぶ writer |
 | `crates/pasta_lua/src/runtime/log.rs` | `register`・`value_to_string`・`get_caller_info` | `@pasta_log` のモジュール表と 5 つのレベル関数 |
-| `crates/pasta_lua/src/loader/config/sections.rs` | `LoggingConfig` | `[logging]` の型（`file_path`・`level`・`filter`）と、フィルタ文字列への変換 `to_filter_directive` |
+| `crates/pasta_lua/src/loader/config/sections.rs` | `LoggingConfig` | `[logging]` の型（`file_path`・`level`・`filter`・`rotation_days`）と、フィルタ文字列への変換 `to_filter_directive` |
 
 ロガーを作って登録する側は、`crates/pasta_shiori/src/shiori.rs` の `PastaShiori::load`（段階 1）と `crates/pasta_lua/src/loader/mod.rs` の `PastaLoader::create_and_register_logger`（段階 1.5）である。
 
@@ -55,7 +55,7 @@ GlobalLoggerRegistry::make_writer（イベントごと）
      │  CURRENT_LOAD_DIR（スレッドローカル）で文脈（設置パス）を得る
      │  resolve: Mutex<HashMap<設置パス, 項目>> を引く（振り分けの 3 規則）
      ▼
-RoutingWriter ── 決まった → PastaLogger::write → RollingFileAppender → ログファイル
+RoutingWriter ── 決まった → PastaLogger::write → DailyFile → ログファイル
                └ 無い     → 何もせず書いたことにする（捨てる）
 ```
 
@@ -92,7 +92,7 @@ SHIORI として読み込まれるとき、ロガーは 2 段階で用意され�
     update_tracing_filter(設置パス, [logging] または既定) でその項目の量の設定を作り直す
  6. PastaLogger::new(設置パス, [logging] または既定)
     成功 → 同じ設置パスで登録し直す（段階 1 のロガーを置き換える）
-    失敗 → PastaLogger::new(設置パス, None) で既定のログファイルのロガーを作り直す
+    失敗 → file_path だけを既定に替えた設定で、既定のログファイルのロガーを作り直す
            成功 → 同じ設置パスで登録し、その後で warn を 1 件出す
                   （不正と判断した file_path・切り替え先 profile/pasta/logs/pasta.log・失敗の理由）
            失敗 → warn「logging disabled」を出し、ロガー無しで続行（登録は変えない）
@@ -217,10 +217,23 @@ FFI 入口のスレッド: recv_timeout(5 秒)
 
    `profile/pasta/logs/pasta.log`・`profile/x.log` は正しい。`profile.log`・`profiles/x.log` のように文字列として `profile` で始まっても `profile/` ディレクトリの下にないもの、`profile` だけのもの、`../x.log`・`profile/../x.log`・`logs/x.log` は不正である。
 3. 親ディレクトリを作る（`create_dir_all`）。
-4. `RollingFileAppender` を `Rotation::NEVER` とファイル名そのものを接頭辞にして作る。日付の接尾辞は付かず、ファイル名は `file_path` のとおりになる。既存のファイルには追記する。
-5. `RollingFileAppender` をミューテックスで包んで `PastaLogger` が保持する。
+4. ファイルを追記で開き（`DailyFile`）、ミューテックスで包んで `PastaLogger` が保持する。ファイル名は `file_path` のとおりになる。
+5. 設定があれば、番号が `rotation_days` 以上の古いファイルを消す。`file_path` を変えたゴーストでも段階 1 のログは既定の場所に書かれるので、既定の場所の古いファイルも同じ数で消す。
 
-`PastaLogger` の `Drop` はフラッシュする。`tracing_appender::non_blocking` のワーカースレッドは使わない。ワーカースレッドは `WorkerGuard` を破棄しても join されないので、ホストが unload の直後に pasta.dll を解放すると、外れたコードの上で動き続けて落ちる。ログファイルは日付で分けず、古いファイルの削除もしない。
+`PastaLogger` の `Drop` はフラッシュする。`tracing_appender::non_blocking` のワーカースレッドは使わない。ワーカースレッドは `WorkerGuard` を破棄しても join されないので、ホストが unload の直後に pasta.dll を解放すると、外れたコードの上で動き続けて落ちる。
+
+#### 日ごとのローテート
+
+書く行の頭の 10 バイト（`2026-12-13` の形）が、前に書いた行の日付と違うとき、`DailyFile` は行を書く前に次の順に進む。
+
+1. ログファイルの頭の 10 バイトを読む。空か、同じ日付なら、番号はずらさない。段階 1 と段階 1.5 のロガーや別のプロセスのように、同じファイルに書く別のロガーが先にずらしていても、二重にはずらさない。
+2. 違う日付なら、`pasta.log.1` から続く番号を大きいほうから 1 つずつ増やし、最後に今のファイルを `pasta.log.1` にする。`rotation_days` からあふれるものは名前を変えずに消す。
+3. ファイルを開き直す。
+
+- 日付は、時計でもファイルの更新日時でもなく、行から取る。ベースウェアが pasta の時計だけを進めると、更新日時とは食い違い続け、読み込み直すたびにずらしてしまう。
+- 段階 1 のロガーは `rotation_days` を知らないので、ずらすだけで消さない。あふれた分は、段階 1.5 のロガーを作るときに消える。
+- 途中で失敗したら（ほかのプログラムがファイルを開いているなど）そこで止め、今のファイルに書き続ける。失敗はログに出さない。次に開いたときにやり直す。動かすのは空いている番号の手前までなので、やり直しを重ねても古いファイルは押し出されない。
+- 大きさの上限は無い。
 
 ### `@pasta_log` の呼び出し
 
@@ -296,7 +309,7 @@ VM の中の文字列（DSL から生成したコード、`scripts/` の Lua ソ
 - フィルタは登録簿の項目（設置パス）ごとに持ち、あるゴーストの `[logging]` はそのゴーストのログだけに効く。スパンの中身で絞る指定は効かず、`tracing::enabled!` はディレクトリごとの断りを映さない（[ログフィルタ](#ログフィルタ)）。
 - ログの振り分け先は、イベントを出したスレッドの `CURRENT_LOAD_DIR` と登録簿の中身だけで決まる（振り分けの 3 規則）。文脈のあるスレッドのログを別の設置パスのロガーへ書くことは無い。捨てるときもエラーにならない。
 - 登録簿のキーは設置パスの `PathBuf` で、正規化せずに完全一致で比べる。段階 1 と段階 1.5 は同じ設置パスの値を使う。
-- ログファイルのパスは、設置パスからの相対パスが `profile/` ディレクトリの下にあり `..` を含まないものに限られる。満たさない `file_path` は既定のログファイルに切り替わる。ファイルは追記で、ローテーションも切り詰めもしない。
+- ログファイルのパスは、設置パスからの相対パスが `profile/` ディレクトリの下にあり `..` を含まないものに限られる。満たさない `file_path` は既定のログファイルに切り替わる。ファイルは追記で、切り詰めない。今日のログのファイル名は変わらず、日付が変わると前のファイルに番号が付く。
 - 書き込みは呼び出したスレッドで同期に行い、行を捨てない。ロガーはスレッドを持たないので、unload の後に pasta.dll のコードの上で動くロガーのスレッドは残らない。
 - `@pasta_log` と `@enc` は、不正な入力で Lua のエラーを出さない。`@pasta_log` は必ず文字列にして記録し、`@enc` は `(nil, メッセージ)` を返す。
 - 文字コードの変換をするのは Windows だけである。Windows 以外では 2 つの関数が UTF-8 のまま通す。
@@ -318,7 +331,7 @@ VM の中の文字列（DSL から生成したコード、`scripts/` の Lua ソ
 - [lua-logging](https://github.com/ekicyou/pasta/tree/main/.kiro/specs/completed/lua-logging) — `@pasta_log`（Lua からのロギング）
 - [logger-configuration](https://github.com/ekicyou/pasta/tree/main/.kiro/specs/completed/logger-configuration) — `[logging]` によるフィルタの設定と差し替え
 - [load-error-logging](https://github.com/ekicyou/pasta/tree/main/.kiro/specs/completed/load-error-logging) — 段階 1 のロガーによる起動時のログの記録と、固定のファイル名
-- [pasta-toml-logging-consistency](https://github.com/ekicyou/pasta/tree/main/.kiro/specs/completed/pasta-toml-logging-consistency) — 文脈の無いログを唯一のロガーへ書く振り分け、不正な `file_path` の既定ファイルへのフォールバック、`rotation_days` の撤去
+- [pasta-toml-logging-consistency](https://github.com/ekicyou/pasta/tree/main/.kiro/specs/completed/pasta-toml-logging-consistency) — 文脈の無いログを唯一のロガーへ書く振り分け、不正な `file_path` の既定ファイルへのフォールバック、効かなくなっていた `rotation_days` の撤去（後に、番号をずらす形で復活した）
 
 ---
 

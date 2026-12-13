@@ -27,6 +27,11 @@ pub struct LoggingConfig {
     /// Example: "debug,pasta_shiori=info,pasta_lua=warn"
     #[serde(default)]
     pub filter: Option<String>,
+
+    /// 今日を含めて残すログファイルの数（ログを書いた日で数える。0 は 1 と同じ）。
+    /// Default: 7
+    #[serde(default = "default_rotation_days")]
+    pub rotation_days: u32,
 }
 
 impl Default for LoggingConfig {
@@ -35,6 +40,7 @@ impl Default for LoggingConfig {
             file_path: default_log_file_path(),
             level: default_log_level(),
             filter: None,
+            rotation_days: default_rotation_days(),
         }
     }
 }
@@ -53,6 +59,10 @@ impl LoggingConfig {
 
 pub fn default_log_file_path() -> String {
     "profile/pasta/logs/pasta.log".to_string()
+}
+
+fn default_rotation_days() -> u32 {
+    7
 }
 
 fn default_log_level() -> String {
