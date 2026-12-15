@@ -402,6 +402,7 @@ Wave 4（見込み）リリース（0.7.0 の spec は 0 本）
 - `novel-areka-output`（2026-11-20 に `cue-command-runtime`・`novel-talk-flow` から分けた）: フェーズ 3（areka 待ち）。
 - `appearance-in-rust`・`sakura-build-in-rust`（2026-12-11 の discovery「Lua から Rust へ移す所」で起票）: さくらスクリプトの組み立てを Rust へ移す 2 本。この順で入れる。組み立てを触る `scene-anchor-link`・`novel-areka-output`・`novel-backlog-rollback` は、この 2 本の後に置く。
 - `novel-state-reads`・`save-variable-defaults`（2026-12-11、`hello-novel-sample` の 5.3 で起票）: 見本で見つかった DSL の穴のうち、pasta の側で直しきれなかった 2 つ（どれかのスロットに保存があるか・設定の場面から演劇を取っておいているかを読む）と、セーブ変数の既定値を load で入れる口。どちらも書く口は要件の議論で決める。
+- `actor-enter-contract`（2026-12-15 の discovery で起票）: 取り決めを版 2 に上げ、並びの命令 `play,cast` をデスクトップでも使える `\![actor,enter|leave,…]` に揃える。出し直しと読込で、並びに居ないアクターの外見の記録が巻き戻らない問題も直す。`enter` を出す所は `novel-areka-output` に送った。
 
 ## 依存の更新（2026-10-24 起票）
 
@@ -437,7 +438,7 @@ Wave 4（見込み）リリース（0.7.0 の spec は 0 本）
 - [ ] shiori4-v4-lua-api -- 版 4 のホストの機能を Lua と DSL から使う口。ホストのプロパティの読み出し（今の `act:get_property` と `CALLBACK.pending` の上に作る）、シーンからの SEND・NOTIFY、終わりを待って `OnHostComplete` で待っているシーンを再開する書き方（`REG:register` との並び・チェイントークの `STORE.co_preempt` との関係・待っている間の unload）、SHIORI3 だけのときの扱い、`pasta_check` の組み込みの名前、マニュアル（2026-10-23 の棚卸で `shiori4-v4-host` から分けた）。版は未定。要件定義は Opus（2026-11-20 に Fable から替えた）。Dependencies: shiori4-v4-host
 - [ ] scene-anchor-link -- 台詞の中の `＠？シーン名`（`「表示名」` も付けられる）を、さくらスクリプトのアンカー `\_a` として出す。クリックで、`OnAnchorSelectEx` からそのシーンへ飛ぶ。選択肢の振り分けを共有し、LSP・VSCode の着色とマニュアル、`pasta_check validate` の飛び先の検査まで揃える（2026-10-08 起票）。版は未定。Dependencies: sakura-build-in-rust（先に置いた `scene-condition-attributes` は 2026-11-05 に入った。`novel-talk-flow` とは `act.lua`・`sakura_builder.lua`・`choice_route.lua`・`element_gen.rs` を共有するので、同じウェーブに置かない。`sakura_builder.lua` を Rust へ移す `sakura-build-in-rust` の後に置く（2026-12-11））
 - [x] novel-talk-flow -- ノベル向けの出力に切り替える設定。台詞ごとのクリック待ち、話者名と声と変わらない行 ID、ランダムトークと時報の停止、起動時の場面、「次の場面へ」、完全一致の場面選びの切り替え（2026-10-21 に仕組みを `scene-exact-match` へ移し、2026-12-07 に入った）。0.7.0 のウェーブ 1（2026-12-08）。2026-12-09 に完了。Dependencies: none（`scene-stage-attributes`・`scene-exact-match`・`choice-condition-timeout`・`novel-areka-contract` は入った）
-- [ ] novel-areka-output -- areka にしか無い出力（舞台・並び・転換・ウインドウモードの位置と重ね順・スポットの座標・続きの在る 1 本 `next`・高速再生の入切 `fastmode`・並走で返す早送り `fastforward`）。フェーズ 3（areka の実装を待つ）。版は未定（2026-11-20 の棚卸で `cue-command-runtime`・`novel-talk-flow` から分けた）。Dependencies: novel-talk-flow, sakura-build-in-rust（`scene-stage-attributes`・`novel-areka-contract` は入った）
+- [ ] novel-areka-output -- areka にしか無い出力（舞台・並び・転換・ウインドウモードの位置と重ね順・スポットの座標・続きの在る 1 本 `next`・高速再生の入切 `fastmode`・並走で返す早送り `fastforward`）。フェーズ 3（areka の実装を待つ）。版は未定（2026-11-20 の棚卸で `cue-command-runtime`・`novel-talk-flow` から分けた）。Dependencies: novel-talk-flow, sakura-build-in-rust, actor-enter-contract（`scene-stage-attributes`・`novel-areka-contract` は入った）
 - [ ] novel-checkpoint-rollback -- 演劇の 1 本ごとに、再生位置・変数・アクター状態を控え（さくらスクリプトは控えない）、ロードのときに一番新しい控えから再開する。「スロット」で始まるグローバル変数を写し取る・戻す口も持つ（2026-11-19 に `novel-variable-scope` を閉じた）。フェーズ 1。2026-11-20 の棚卸で、バックログの行へ戻る分を `novel-backlog-rollback` へ分けた。2026-12-08 の棚卸で、`novel-save-slots`（スロットを選ぶセーブとロード。控えをスロットへ読み書きし、スロットの中身（日時・章の名前）を場面から読む）を件 2 としてまとめた。Dependencies: novel-talk-flow
 - [ ] novel-backlog-rollback -- さくらスクリプトに目印を埋め、控えの輪を持ち、ベースウェアが知らせた目印の時点へ戻す（後の控えを捨てる・バックログを消す合図・戻れない行）。フェーズ 2（SSP の対応待ち）。版は未定（2026-11-20 の棚卸で `novel-checkpoint-rollback` から分けた）。Dependencies: novel-checkpoint-rollback, novel-areka-contract, sakura-build-in-rust
 - [x] hello-novel-sample -- 見本のノベル。物語と、タイトル・セーブ・ロード・設定の場面一式とシェル。背景と舞台を使わない SSP の物語にする（2026-11-19 の決定）ので、SSP の実機で確かめる。2026-12-08 の棚卸で、`manual-novel-guide`（マニュアルに、見本のノベルを題材にノベルゲームの作り方の部を足す）を件 2 としてまとめた。Dependencies: novel-talk-flow, novel-checkpoint-rollback（先の 4 本と `novel-areka-contract` は入った）。2026-12-11 に完了。見本で見つかった pasta の穴（選択肢の表示の字・枝への引き継ぎ・組み込みの命令の引数・既読スキップ・待つ場面・ゴースト終了・読み込みの既定値）はこの spec で直し、残りを `novel-state-reads`・`save-variable-defaults` に起票した
@@ -446,6 +447,7 @@ Wave 4（見込み）リリース（0.7.0 の spec は 0 本）
 - [ ] sakura-build-in-rust -- さくらスクリプトの組み立て本体（`sakura_builder.lua` の `BUILDER.build`・`act.lua` の `group_by_actor`・`merge_consecutive_talks`）を Rust へ移し、Lua からは 1 回呼ぶだけにする。列の計算と表示の判定を Rust の 1 か所にする。cue の描画関数は Lua のまま呼び返す（2026-12-11 の discovery で起票）。版は未定。Dependencies: appearance-in-rust
 - [ ] novel-state-reads -- 場面から、どれかのスロットに保存があるかと、演劇を取っておいているかを DSL で読めるようにする。見本の辞書とノベルの部の作例を同じ変更で直す。Dependencies: hello-novel-sample
 - [ ] save-variable-defaults -- セーブ変数の既定値を 1 か所に書き、load で値の無い物にだけ入れる。validate は値の在る変数として扱う。Dependencies: hello-novel-sample
+- [ ] actor-enter-contract -- 取り決めを版 2 に上げ、並びの命令 `\![play,cast,set|clear,…]` を、デスクトップでも舞台でも使える `\![actor,enter,名前,スコープ]`・`\![actor,leave[,名前]]` に揃える（areka はアクターを着せ替えのしまい先の名札としてだけ持つ）。依頼書の追いと対応表、用語表も直す。出し直しと読込で、並びに居ないアクターの外見の記録を控えの値へ戻す（2026-12-15 の discovery で起票）。版は未定。Dependencies: none
 
 ## Existing Spec Updates
 
@@ -454,6 +456,10 @@ Wave 4（見込み）リリース（0.7.0 の spec は 0 本）
 2026-10-21 の discovery「PastaDSL機能ヒアリング」（ghost_dev の「emo2 開発」「ぱすた開発」セッションへの聞き取り）で、次の brief に「申し送り（2026-10-21 の discovery「PastaDSL機能ヒアリング」より）」の節を足した。
 
 - `cue-command-runtime`（外見として記録させない生のさくらスクリプトの実例）は、2026-12-06 に入った。
+
+2026-12-15 の discovery「アクターの登場の命令」で、次の brief に申し送りを足した。
+
+- [ ] novel-areka-output -- 話者の交代で `\![actor,enter,…]` を出す所・areka 向けに着せ替えの復旧を止める枝・`enter` の後に `\s` を必ず出すこと。Dependencies: actor-enter-contract
 
 ## Direct Implementation Candidates
 
