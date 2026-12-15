@@ -71,6 +71,7 @@ Skills are located in `.claude/skills/*/SKILL.md` (mostly `kiro-*`)
 - `pasta-check` — reference for the `pasta_check` CLI (ghost release build `release`, later check commands)
 - `pasta-ghost-authoring` — Pasta DSL grammar and dictionary-writing patterns for a ghost's `.pasta` files
 - `pasta-lua-coding` — pasta.dll Lua runtime API reference and coding conventions (ghost `scripts/`, Lua blocks in Pasta DSL)
+- `japanese-writing` — Japanese writing rules for manuals, docs, specs, commit/PR text and chat answers; use together with the yomiyasu proofreading skill (write with these rules, then proofread)
 - `comment-cleanup` — comment-only cleanup pass (removes narration, change history and `.kiro` references; keeps `// SAFETY:` and rustdoc contracts); defaults to the uncommitted diff
 - Use skills explicitly requested by the user and skills relevant to the task's domain, including design, accessibility, and UX.
 - Select skills from their descriptions or metadata first, then read only the selected skills and the references needed for the task.
