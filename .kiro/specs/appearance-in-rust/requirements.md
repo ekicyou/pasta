@@ -46,7 +46,8 @@
 3. When 装いのあるアクターの台詞に引数の無い `\c`・`\x` が入っているとき, the pasta ランタイム shall 移す前と同じ位置に装いを出し直す。
 4. When 巻き戻しで戻る画面の表情と着せ替えを書くとき, the pasta ランタイム shall 移す前と同じタグ列を出す。
 5. When 選択肢・音・位置などのタグの値を書くとき, the pasta ランタイム shall 移す前と同じエスケープと引用で書く。
-6. The pasta ランタイム shall いまある Lua のテスト（`appearance_test.lua`・`actor_style_test.lua`・`store_appearance_test.lua`・`sakura_builder_test.lua`・`talk_output_characterization_test.lua`・`cue_render_test.lua` ほか）と、`SHIORI.request` を通す E2E のテストを、テストの期待を変えずに通す。
+6. The pasta ランタイム shall いまある Lua のテスト（`appearance_test.lua`・`actor_style_test.lua`・`store_appearance_test.lua`・`sakura_builder_test.lua`・`talk_output_characterization_test.lua`・`cue_render_test.lua` ほか）と、`SHIORI.request` を通す E2E のテストを、テストの期待を変えずに通す。Rust のテストの準備にある `@pasta_sakura_script` のスタブ（`tests/common/mod.rs`・`event_handler_test.rs`・`conformance_test.rs`）を殻が動くように直すのは、期待を変えることに当たらない。
+7. When 作者が Lua で組んださくらスクリプトに UTF-8 でないバイト列が入っているとき, the pasta ランタイム shall 移す前と 1 バイトも違わない文字列を返す。
 
 ### Requirement 2: Lua の殻の関数名と呼び方を変えない
 
