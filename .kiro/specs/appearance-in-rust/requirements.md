@@ -25,6 +25,7 @@
   - 組み立て本体の `pasta/shiori/sakura_builder.lua`（話者のまとめ・段落・選択肢・列の状態・`\e`）と、cue の描画の `pasta/shiori/cue_render.lua`。これらは後に続く `sakura-build-in-rust` が Rust へ移す。この spec は 2 つのファイルを書き換えない。
   - 場面の進行（コルーチン）、イベント、`REG`。
   - 着せ替えの復旧で出力が膨らむ件（roadmap のバックログ）。出力を変えることになるので、ここでは直さない。
+  - 実行中にモジュールの表の関数を書き換えたとき、その書き換えが同じモジュールのほかの関数に効くこと（例: `TAG.arg` を書き換えると `TAG.bang` の出力が変わること）。3 つのモジュールは作者向けの頁に無く、この使い方は約束していない。作者が差し替える口は `scripts/` の同じ名前のファイルである（Requirement 2.5）。
   - タグの切り出しの規則のうち、pest の文法と VS Code の tmGrammar。どちらも今のまま残す。
   - 同じウェーブの `save-variable-defaults` と分けるため、組み込みモジュールの登録（`runtime/module_registry.rs`）への新しいモジュールの追加、`pasta/save.lua`・`loader/config/`・`pasta_check` の検査（`validate/`）、リリースの席（`release.yml`・`release.ps1`・`.claude/skills/release/`）、新しいクレートの依存の追加は行わない。
 - **Adjacent expectations**:
@@ -48,6 +49,7 @@
 5. When 選択肢・音・位置などのタグの値を書くとき, the pasta ランタイム shall 移す前と同じエスケープと引用で書く。
 6. The pasta ランタイム shall いまある Lua のテスト（`appearance_test.lua`・`actor_style_test.lua`・`store_appearance_test.lua`・`sakura_builder_test.lua`・`talk_output_characterization_test.lua`・`cue_render_test.lua` ほか）と、`SHIORI.request` を通す E2E のテストを、テストの期待を変えずに通す。Rust のテストの準備にある `@pasta_sakura_script` のスタブ（`tests/common/mod.rs`・`event_handler_test.rs`・`conformance_test.rs`）を殻が動くように直すのは、期待を変えることに当たらない。
 7. When 作者が Lua で組んださくらスクリプトに UTF-8 でないバイト列が入っているとき, the pasta ランタイム shall 移す前と 1 バイトも違わない文字列を返す。
+8. When 作者のテストが `lua_test.mocks` で `@pasta_sakura_script` を替え玉に入れ替えてから組み立てを読み込んで呼んだとき, the 殻と組み立て shall エラーを出さずに、移す前と同じ結果を返す。
 
 ### Requirement 2: Lua の殻の関数名と呼び方を変えない
 
@@ -100,7 +102,7 @@
 #### Acceptance Criteria
 
 1. The pasta ランタイム shall タグの読み取りに、台詞の変換が使う正規表現（`SAKURA_TAG_PATTERN`）と同じ規則を使う。
-2. The pasta ランタイム shall Lua で書いたタグの切り出しの写しを持たない（前提: 写しはこの spec で消す。Open Question 2）。
+2. The pasta ランタイム shall Lua で書いたタグの切り出しの写しを持たない。写しはこの spec で消す。組み立ての 6 か所は殻の `tag_at` を呼び続ける。
 3. When `TAG.num` に整数の値・整数でない値・`-0`・無限大・非数を渡したとき, the pasta ランタイム shall 移す前と同じ文字列を返す。
 4. When `TAG.arg` に `\`・`%`・`]`・`,`・`"` を含む文字列を渡したとき, the pasta ランタイム shall 移す前と同じエスケープと引用をした文字列を返す。
 5. When タグの読み取りが閉じない角括弧・閉じない囲み・末尾の `\`・エスケープ（`\\`・`\%`）に出会ったとき, the pasta ランタイム shall 移す前と同じ値と次の位置を返す。
@@ -114,7 +116,7 @@
 
 1. When シーンのコルーチンの中から殻の関数を呼んだとき, the pasta ランタイム shall エラーを出さずに結果を返す。
 2. The pasta ランタイム shall 殻の関数の処理の中で、作者のシーンや作者が登録した関数を呼ばない。
-3. If 殻の関数に移す前の Lua の版でもエラーになる型の引数（例: `observe` の `text` に文字列でない値）を渡したとき, then the pasta ランタイム shall Lua のエラーを出す（前提: エラーの文言は移す前と同じでなくてよい。Open Question 4）。
+3. If 殻の関数に移す前の Lua の版でもエラーになる型の引数（例: `observe` の `text` に文字列でない値）を渡したとき, then the pasta ランタイム shall Lua のエラーを出す。エラーの文言は移す前と同じでなくてよい。
 
 ### Requirement 8: 足した関数の公開の範囲
 
@@ -124,7 +126,7 @@
 
 1. The pasta ランタイム shall 見た目の記録と復旧、装いの切り替えと出し直し、タグの値の書き方とタグの読み取りの計算を、既存の組み込みモジュール `@pasta_sakura_script` に足した関数で行い、新しい組み込みモジュールを作らない。
 2. The pasta ランタイム shall 既存の `talk_to_script`・`break_lines` と、`_VERSION`・`_DESCRIPTION` の値と振る舞いを変えない。
-3. Where 足した関数を内部用とするとき, the `@pasta_sakura_script` の頁 shall 足した関数が殻のための内部用であり、作者は `pasta.shiori.appearance`・`actor_style`・`tag` を使うことを書く（前提: 内部用とする。Open Question 1）。
+3. The `@pasta_sakura_script` の頁 shall 足した関数が殻のための内部用であり、作者は `pasta.shiori.appearance`・`actor_style`・`tag` を使うことを書き、足した関数の名前と引数は書かない。
 
 ### Requirement 9: 組み立ての時間の計測
 
@@ -135,8 +137,8 @@
 1. The 計測 shall 代表の入力（話者の切り替え・見た目の復旧・装い・タグを含む台詞）でさくらスクリプトを組み立てる時間を測り、1 回あたりの時間を出力する。
 2. The 計測 shall 標準ライブラリの時計で測り、新しい依存を足さない。
 3. The 計測 shall 測った時間で合否を決めず、時間がどうであってもテストを落とさない。
-4. When 最初の段で計測を作ったとき, the 開発者 shall 移す前の数字を spec の文書に記録する。
-5. When 移し終えたとき, the 開発者 shall 同じ機械・同じ入力で測った移した後の数字を、移す前の数字と並べて spec の文書に記録する。
+4. When 最初の段で計測を作ったとき, the 開発者 shall 移す前の数字を、この spec の `research.md` の「計測」の節に、release の x86 と x64 の両方について、機械と入力と並べて記録する。
+5. When 移し終えたとき, the 開発者 shall 同じ機械・同じ入力・同じビルドで測った移した後の数字を、`research.md` の「計測」の節に移す前の数字と並べて記録する。
 
 ### Requirement 10: テストを x86 でも省かない
 
@@ -155,14 +157,16 @@
 
 1. The マニュアルの内部設計の章（`book/src/internals/talk-output.md` ほか） shall 3 つの Lua のモジュールを殻と書き、計算が `@pasta_sakura_script` にあることを書く。
 2. The マニュアルの内部設計の章 shall Lua の `tag_at` が Rust の正規表現の写しであるという記述を消し、タグの読み取りが Rust の正規表現 1 つであることを書く。
-3. The `@pasta_sakura_script` の頁 shall Requirement 8 で決めた公開の範囲に合わせて、足した関数を書く。
+3. The `@pasta_sakura_script` の頁 shall Requirement 8.3 のとおり、足した関数を内部用と書く。
 4. When マニュアルを書き直したとき, the 開発者 shall マニュアルから作るスキルの references を作り直し、書き直した内容と食い違わないようにする。
 
-## Open Questions
+## 決めたこと（2026-12-18 の要件のディスカッション）
 
-要件のディスカッションで決める。上の要件は、それぞれの「前提」で書いた。
+全議題を推奨案で確定した。
 
-1. **足した関数の公開の範囲**（Requirement 8.3・11.3）: `@pasta_sakura_script` に足した関数を、マニュアルに載せる公開の関数にするか、殻のための内部用にするか。前提: 内部用とし、`@pasta_sakura_script` の頁には「殻のための内部用。作者は `pasta.shiori.appearance`・`actor_style`・`tag` を使う」とだけ書く。公開にすると、関数の名前と引数が版をまたいで守る約束になり、後に続く `sakura-build-in-rust` で形を変えにくくなる。
-2. **Lua の `tag_at` の写しを消す時期**（Requirement 6.2）: 組み立ての `sakura_builder.lua` は `APPEARANCE.tag_at` を 6 か所で呼ぶ（字の判定・`\c`・行末）。写しを消すと、この 6 か所が単位ごとに Rust を呼ぶ。この spec で消すか、組み立てごと移す `sakura-build-in-rust` まで残すか、計測の数字を見て決めるか。前提: この spec で消す（brief の Desired Outcome のとおり）。移す前と後の数字は Requirement 9 で記録する。
-3. **計測の数字を書く場所**（Requirement 9.4・9.5）: 前提: この spec の文書（`research.md` か設計の文書）に、機械・ビルド（x86／x64・release／debug）・入力と並べて書く。
-4. **型の違う引数でのエラーの文言**（Requirement 7.3）: 移す前の Lua の版がエラーにする引数を渡したとき、エラーの文言まで揃えるか。前提: Lua のエラーを出すことだけを揃え、文言は揃えない（いまのテストに、エラーの文言を確かめる物は無い）。
+1. 足した関数は内部用とする（Requirement 8.3・11.3）。次の spec で形を変える余地を残し、作者の入口は Lua の殻のままにする。
+2. Lua の `tag_at` の写しはこの spec で消す（Requirement 6.2）。組み立ての 6 か所が読むのは作者の短いテキストだけで、長い出力を読む `observe`・`through` は 1 回の呼び出しで Rust へ渡る。
+3. 計測の数字は `research.md` の「計測」の節に、release の x86 と x64 で残す（Requirement 9.4・9.5）。debug の数字は残さない。
+4. 型の違う引数は、エラーになるかどうかだけを揃え、文言は揃えない（Requirement 7.3）。
+5. 作者の差し替えで守るのは `scripts/` のファイルだけとし、実行中に表の関数を書き換える使い方は約束しない（Boundary Context）。
+6. 作者のテストで `lua_test.mocks` を使っても殻と組み立てが動くことを要件に足す（Requirement 1.8）。直し方は設計で決める。
