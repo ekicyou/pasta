@@ -8,8 +8,8 @@ pasta は、日本語 DSL（Pasta DSL）で書いた辞書を Lua へトラン�
 
 - **0.6.0〜0.6.2**: VS Code を使わないエディタ `pasta-recipe`（x64・arm64）を v0.6.0（2026-11-14）で、時報の後のトーク時刻の直しと祝日・行事の日時変数を v0.6.1（2026-11-15）で、hello-pasta のネットワーク更新を v0.6.2（2026-11-15）で出した。v0.6.2 の後に、マニュアルを読む人の側から書き直す `manual-reader-first`（入門用のスターター `pasta-starter.nar`）と `hello-pasta-book-sync` が入った（まだリリースしていない）。2026-11-21 に `hello-pasta-book-sync` の仕組みを戻し、ネットワーク更新の置き場所を最新 Release の nar そのままにした（更新が届くのはリリースのときだけ。開発者の方針の変更）。
 - **0.6.3〜0.6.6**: スターターの nar と保存変数 `＄＊デバッグ` のデバッグの入れ切り（`shiori-debug-toggle`）を v0.6.3（2026-11-21）で、「ゴーストをリロード」を v0.6.4（2026-11-23）で、行末の待ち（`line-end-wait`）を v0.6.5（2026-11-26）で、▶ の前にゴーストが落ち着くのを待つ直しとベースウェアとの取り決めの章（`novel-areka-contract`）を v0.6.6（2026-12-04）で出した。
-- **0.7.0: ノベルゲームの、今の SSP で動く分（2026-11-20 棚卸の推奨・開発者の承認待ち）**。2026-11-19 の深掘りで Phase 13 を 0.7.0 から外し、残す物を棚卸で決めることにした。推奨は、骨子のフェーズ 1 の 10 本と `shiori-debug-toggle`（下の「0.7.0 の範囲」）。そのうち `novel-areka-contract` と `shiori-debug-toggle` は入って v0.6.6・v0.6.3 で出したので、残りはフェーズ 1 の 9 本だった。2026-12-08 までに 4 本（ト書き・柱・完全一致の場面選び・選択肢の条件と時間切れ）が入り、同じ日の棚卸で 2 組をまとめたので、残りは 3 本（`novel-talk-flow`・`novel-checkpoint-rollback`・`hello-novel-sample`）だった。この 3 本も 2026-12-11 までに入り、0.7.0 の spec は全部そろった。残りはリリースだけである（2026-12-18 の棚卸）。
-- **版がまだ決まっていないもの**: `scene-anchor-link`・`shiori4-v4-host`・`shiori4-v4-lua-api`・`novel-backlog-rollback`（フェーズ 2）・`novel-areka-output`（フェーズ 3）・`appearance-in-rust`・`sakura-build-in-rust`・`novel-state-reads`・`save-variable-defaults`・`actor-enter-contract`。0.7.0 の次のゴールは、まだ決めていない。まとめは下の「版がまだ決まっていないもの」にある。2026-12-08 から、今のゴールの着地を遅らせない範囲で割り込ませてよい（版に縛らない）。
+- **0.7.0: ノベルゲームの、今の SSP で動く分（2026-11-20 棚卸の推奨・開発者の承認待ち）**。2026-11-19 の深掘りで Phase 13 を 0.7.0 から外し、残す物を棚卸で決めることにした。推奨は、骨子のフェーズ 1 の 10 本と `shiori-debug-toggle`（下の「0.7.0 の範囲」）。そのうち `novel-areka-contract` と `shiori-debug-toggle` は入って v0.6.6・v0.6.3 で出したので、残りはフェーズ 1 の 9 本だった。2026-12-08 までに 4 本（ト書き・柱・完全一致の場面選び・選択肢の条件と時間切れ）が入り、同じ日の棚卸で 2 組をまとめたので、残りは 3 本（`novel-talk-flow`・`novel-checkpoint-rollback`・`hello-novel-sample`）だった。この 3 本も 2026-12-11 までに入った。2026-12-18 に、組み立てを Rust へ移す `appearance-in-rust`・`sakura-build-in-rust` と `save-variable-defaults` を 0.7.0 に足した（開発者の決定）。
+- **版がまだ決まっていないもの**: `scene-anchor-link`・`shiori4-v4-host`・`shiori4-v4-lua-api`・`novel-backlog-rollback`（フェーズ 2）・`novel-areka-output`（フェーズ 3）・`novel-state-reads`・`actor-enter-contract`。0.7.0 の次のゴールは、まだ決めていない。まとめは下の「版がまだ決まっていないもの」にある。2026-12-08 から、今のゴールの着地を遅らせない範囲で割り込ませてよい（版に縛らない）。
 - **Phase 13: areka でノベルゲーム**。2026-10-10 の discovery で、合格ライン・通り道・台本の書き方・巻き戻しの方式を決め、spec を起こした。2026-11-19 の深掘りで骨子を決め、pasta の側を 3 つのフェーズ（今の SSP・SSP の対応待ち・areka 待ち）に分けた（下の Phase 13 の頭）。
 - **Phase 11 の残り**: 文中のシーンリンク（`scene-anchor-link`）。どの版に入れるかは、まだ決めていない（下の棚卸の「開発者の判断が要るもの」）。
 
@@ -140,6 +140,7 @@ Phase 12（初心者向けの入門ガイド）は、2026-10-17 の入門ガイ�
 
 - **ウェーブの数**: `act.lua` を持てるのは 1 つのウェーブに 1 本なので、`act.lua` を触る 4 本（`cue-command-runtime`・`scene-stage-attributes`・`scene-exact-match`・`choice-condition-timeout`）は 1 本ずつ入れ、2026-12-08 までに全部入った。同じ日の棚卸で、`novel-save-slots` を `novel-checkpoint-rollback` へ、`manual-novel-guide` を `hello-novel-sample` へまとめた（どちらも 30 タスクの上限の内）。残る 3 本は前の spec の後にしか入れないので、spec のウェーブが 3 つと、リリースで 4。2026-12-11 までに 3 本とも入り、残りはリリースのウェーブだけである。
 - **入った物**: `novel-areka-contract`（2026-11-29）は v0.6.6 で、`shiori-debug-toggle`（2026-11-21）は v0.6.3 で出した。0.7.0 に残ったのは、ノベルのフェーズ 1 の 9 本だった。2 本をまとめて 7 本になり、2026-12-11 までに全部入った（`novel-talk-flow` 12-09・`novel-checkpoint-rollback` 12-10・`hello-novel-sample` 12-11）。ノベルの SSP の実機の確かめも、`hello-novel-sample` の `manual-verification.md` に済んだと記録してある。
+- **足した物（2026-12-18 開発者の決定）**: さくらスクリプトの組み立てを Rust へ移す `appearance-in-rust`・`sakura-build-in-rust` と、セーブ変数の既定値の `save-variable-defaults` を 0.7.0 に入れた。ノベルの 7 本が入った後の棚卸で決めた。
 - **範囲の外**: `novel-backlog-rollback`（フェーズ 2）、`novel-areka-output`（フェーズ 3）、`shiori4-v4-host`・`shiori4-v4-lua-api`（ノベルに依らない。版は未定）、`scene-anchor-link`（下の「版がまだ決まっていないもの」）。割り込みの `pasta-dll-multiarch` は 2026-12-08 に入った（0.7.0 の範囲には入れていないが、次のリリースで出る）。
 
 | 順 | spec | 要件定義 | 規模 | 始められる時期 |
@@ -153,20 +154,23 @@ Phase 12（初心者向けの入門ガイド）は、2026-10-17 の入門ガイ�
 | 7 | novel-talk-flow | Opus | 15〜18 | **完了（2026-12-09）**。先の 4 本は全部入った。話者の名前を `novel-areka-output` へ移せば 14〜17 |
 | 8 | novel-checkpoint-rollback | Opus | 16〜20（控えと再開・スロット） | **完了（2026-12-10）**。`novel-talk-flow` の後。2026-11-20 に巻き戻しの行の分を `novel-backlog-rollback` へ分けた。2026-12-08 に `novel-save-slots` を件 2 としてまとめた |
 | 9 | hello-novel-sample | Opus | 23〜29（見本とノベルの章） | **完了（2026-12-11）**。2026-12-08 に `manual-novel-guide` を件 2 としてまとめた。SSP の実機の確かめと、`.nar` を SSP に落とす配布の確かめも済んだ |
-| 10 | 0.7.0 のリリース（`release` スキル） | Opus | — | **今のウェーブ（2026-12-18 の棚卸）**。上の全部が入った |
+| 10 | appearance-in-rust | Opus | 16〜20（見た目の記録・装い・タグを Rust へ） | **ウェーブ 1（2026-12-18）**。2026-12-18 に開発者が 0.7.0 に入れた |
+| 11 | sakura-build-in-rust | Opus | 22〜27（組み立て本体を Rust へ） | ウェーブ 2 の見込み。`appearance-in-rust` の後（`sakura_script/`・`talk-output.md` を共有する） |
+| 12 | save-variable-defaults | Opus | 8〜11（pasta.toml の表）・13〜17（DSL） | **ウェーブ 1（2026-12-18）**。`appearance-in-rust` とソースを共有しない |
+| 13 | 0.7.0 のリリース（`release` スキル） | Opus | — | ウェーブ 3 の見込み。上の全部の後 |
 
 ## 棚卸（2026-12-18・main `f25b5489`）
 
 前回（2026-12-08・main `84352c7c`）の後に、0.7.0 の残りの 3 本が入った。`novel-talk-flow`（2026-12-09）、`novel-checkpoint-rollback`（2026-12-10）、`hello-novel-sample`（2026-12-11）。前回のウェーブ 1 と、見込みのウェーブ 2・3 が全部入った。spec のほかに、`pasta.log` の日ごとのローテート（PR#332）、`/kiro-impl` の最初の既定ブランチの取り込み（PR#331）、日本語の書き方のスキル `japanese-writing`（PR#334）が入った。起票は 2 回あった。2026-12-11 の discovery「Lua から Rust へ移す所」で `appearance-in-rust`・`sakura-build-in-rust`（PR#329）、2026-12-15 の discovery「アクターの登場の命令」で `actor-enter-contract`（PR#333）。`hello-novel-sample` の 5.3 で `novel-state-reads`・`save-variable-defaults` も起票した。リリースはしていない（最新は v0.6.6）。未完了は 10 本（常駐の `review-improvement-loop` を除く）、完了は 230 本。作業中のブランチは無い。
 
-- 今のゴールは 0.7.0 である（v0.7.0 のタグはまだ無い）。範囲の spec は全部入り、見込みのウェーブ 4 の入る条件（ノベルの SSP の実機の確かめ）も、`hello-novel-sample` の `manual-verification.md` に済んだと記録してある。だから今回のウェーブは `/release 0.7.0` である。
-- 測り直したのは 0 本。0.7.0 に残る spec が無く、リリースの席はほかの spec に譲らない。版の決まっていない spec は、次のゴールが決まった棚卸で測り直す。
-- 早道に近い形で進めた。前回の見込みどおりに入り、ウェーブを 1 つ進めただけである。
+- 今のゴールは 0.7.0 である（v0.7.0 のタグはまだ無い）。ノベルの 7 本は全部入り、ノベルの SSP の実機の確かめも、`hello-novel-sample` の `manual-verification.md` に済んだと記録してある。
+- 同じ日に、開発者の決定で `appearance-in-rust`・`sakura-build-in-rust`・`save-variable-defaults` を 0.7.0 に足した。最初はリリースだけのウェーブを組んだが、この 3 本を入れて組み直した。
+- 測り直したのは、足した 3 本（どれも初めての測り。brief の最後に「2026-12-18 棚卸の再測定」を書いた）。
 
 ### 即時修正（spec なし・本棚卸で実施して閉じた）
 
-- この roadmap — 入った 3 本を「完了フェーズ」の 0.7.0 の分の行に畳み、台帳から消した（`novel-checkpoint-rollback` の行は `[ ]` のまま残っていた）。「0.7.0 の範囲」と Phase 13 の順番の表を完了に直し、残る spec の Dependencies から入った spec を外した（`novel-state-reads`・`save-variable-defaults` は頭になった）。`act.lua`（950 行）と `sakura_builder.lua`（966 行）の行の数を今に直した。概要の「版がまだ決まっていないもの」に、前回の後に起票した 5 本を足した。
-- `steering/product.md` — 完了の数（230）、最終更新、現在地（0.7.0 の spec が全部そろった）。`steering/structure.md` — 見本のノベル `hello-novel` の置き場所とテスト、マニュアルの部の並び（ノベルの部）、照合の道具 `novel-check`。`steering/tech.md` — マニュアルの CI の `novel-check` と、起動の条件の hello-novel の辞書。ルートの `README.md` — マニュアルの部の表にノベルの部、`pasta_sample_ghost` の行に hello-novel。`crates/pasta_sample_ghost/README.md` — 頭の 1 行と木の図に hello-novel。
+- この roadmap — 足した 3 本を「0.7.0 の範囲」の表と台帳に置き、「版がまだ決まっていないもの」から外した。入った 3 本を「完了フェーズ」の 0.7.0 の分の行に畳み、台帳から消した（`novel-checkpoint-rollback` の行は `[ ]` のまま残っていた）。「0.7.0 の範囲」と Phase 13 の順番の表を完了に直し、残る spec の Dependencies から入った spec を外した（`novel-state-reads`・`save-variable-defaults` は頭になった）。`act.lua`（950 行）と `sakura_builder.lua`（966 行）の行の数を今に直した。概要の「版がまだ決まっていないもの」に、前回の後に起票した 5 本を足した。
+- `steering/product.md` — 完了の数（230）、最終更新、現在地（ノベルの 7 本が入り、3 本を足した）。`steering/structure.md` — 見本のノベル `hello-novel` の置き場所とテスト、マニュアルの部の並び（ノベルの部）、照合の道具 `novel-check`。`steering/tech.md` — マニュアルの CI の `novel-check` と、起動の条件の hello-novel の辞書。ルートの `README.md` — マニュアルの部の表にノベルの部、`pasta_sample_ghost` の行に hello-novel。`crates/pasta_sample_ghost/README.md` — 頭の 1 行と木の図に hello-novel。
 - `hello-novel-sample` の `manual-verification.md` の「残り」（右クリックの「終了」は最後の通しで済んだ）と、`design.md`・`tasks.md` の自分の記録の古いパス（`completed/` を足した）。
 - 確かめて閉じたもの: 入った 3 本の申し送りは、後の brief（`novel-areka-output`・`novel-backlog-rollback`・`novel-state-reads`・`save-variable-defaults`）と、完了した spec の頭の申し送りの節に入っている。見どころに載せる変更は、下の「次のリリースへの申し送り」に 3 項目ある。マニュアルの `debug/validate.md` の組み込みの名前の一覧は、スロットの 4 つを含む 30 個そろっている。マニュアルの章の数の決め打ち（入門 18・内部設計 10・スキルの生成の表 33）は合っている。入った spec の古いパスは、完了の記録の中のほかには残っていない。
 - spec へ預けたもの: `novel-checkpoint-rollback` の 6.1 の「戻る時の 1 本目に字の無い `\p` の行き来が出る」件（完了の棚卸で扱うはずが、どこにも申し送られていなかった）を、組み立てを Rust へ移す `sakura-build-in-rust` の brief に書いた。取り決めの章の「SSP の実機で確かめていない物」に残る音のタグ（`hello-novel-sample` と `novel-checkpoint-rollback` で確かめた）は、取り決めを版 2 に上げる `actor-enter-contract` の brief に書いた。
@@ -181,40 +185,68 @@ Phase 12（初心者向けの入門ガイド）は、2026-10-17 の入門ガイ�
 
 ### 要件定義のモデル
 
-今回のウェーブはリリースなので、要件定義は無い。リリースは、失敗した job の再実行の読み方を確かめるまで Opus で実行する（下の「リリース」）。
+3 本とも Opus。いちばん Fable に近いのは `save-variable-defaults`（既定値を書く口は pasta.toml の表か、DSL の書き方か）だが、案は 2 つに絞れていて、絡み合う問いが 3 つに満たない。組み立てを Rust へ移す 2 本は、出力を 1 バイトも変えないことが合否で、公開の口を変えない。
 
 ### ウェーブ（2026-12-18）
 
-0.7.0 の spec は 0 本になった。ウェーブはリリースだけである。`/release` は開発者が打ったときだけ走る（`/kiro-wave` はリリースを始めない）。
+0.7.0 の頭は `appearance-in-rust` と `save-variable-defaults` の 2 本で、ソースを共有しないので並べる。`sakura-build-in-rust` は `appearance-in-rust` の後にしか入れない。
 
 | spec | 子孫 | 種別 | 規模 | 要件定義 |
 | ---- | ---- | ---- | ---- | -------- |
-| 0.7.0 のリリース（`release` スキル） | — | リリース | — | — |
+| appearance-in-rust | 約 4（`sakura-build-in-rust`。ゴールの後の `scene-anchor-link`・`novel-areka-output`・`novel-backlog-rollback` も） | 基盤（Lua の見た目の記録・装い・タグを Rust へ移す。開発者が 0.7.0 に入れた） | 16〜20 | Opus |
+| save-variable-defaults | 0 | 機能（セーブ変数の既定値を書く口が無い。開発者の頼み） | 8〜11（pasta.toml の表）・13〜17（DSL の書き方） | Opus |
 
 開始コマンド（`/kiro-next` の報告と同じ形。俯瞰の頁が、この塊をコピーのボタンつきで出す）:
 
 ```
-Wave リリース（0.7.0 の spec は 0 本）
-/release 0.7.0
+Wave 2本
+Opus
+/kiro-start appearance-in-rust
+/kiro-start save-variable-defaults
 ```
 
 同じウェーブの約束:
 
-- リリースの実行中は、`release.ps1`・`release.yml`・`.claude/skills/release/` を触る spec を main へ入れない。
-- 見どころには、下の「次のリリースへの申し送り」の 3 項目（`！select` のミリ秒化・`hello-novel-sample` で変わった点・ログのローテート）を載せる。
+- どちらも、組み込みのモジュールの登録（`crates/pasta_lua/src/runtime/module_registry.rs`）に新しいモジュールを足さない。`appearance-in-rust` は今の `@pasta_sakura_script` に足す。`save-variable-defaults` は既定値を `PersistenceConfig`（`loader/config/sections.rs` → `persistence.rs`）か `@pasta_config` で渡す。
+- `appearance-in-rust` は、`pasta/save.lua`・`loader/config/`・`pasta_check` の検査（`validate/`）を触らない。
+- `save-variable-defaults` は、`sakura_script/`・`appearance.lua`・`actor_style.lua`・`tag.lua`・`talk-output.md` を触らない。
+- どちらも、リリースの席（`release.yml`・`release.ps1`・`.claude/skills/release/`）と `Cargo.lock` の依存の追加に触れない（新しいクレートは要らない）。
 
-ゴールに入っていて取らなかった頭: なし。ゴールの後（版が未定）の頭: `appearance-in-rust`・`actor-enter-contract`・`novel-state-reads`・`save-variable-defaults`・`shiori4-v4-host`。リリースの後の棚卸で、次のゴールが決まってから並べる。
+ゴールに入っていて取らなかった頭: なし。ゴールの後の頭: `actor-enter-contract`・`novel-state-reads`・`shiori4-v4-host`。
+
+### その先のウェーブ（2026-12-18 の見込み）
+
+次の棚卸で測り直して確かめる見込みである。ウェーブ 2 で 0.7.0 の spec が尽き、ウェーブ 3 がリリースになる。
+
+| ウェーブ | spec | 入る条件 | 要件定義 |
+| -------- | ---- | -------- | -------- |
+| 2 | sakura-build-in-rust | `appearance-in-rust` が入る（`sakura_script/`・`talk-output.md` を共有し、見た目の記録の Rust の口を使う） | Opus |
+| 3 | 0.7.0 のリリース | `sakura-build-in-rust`・`save-variable-defaults` が入る | — |
+
+```
+Wave 2（見込み）1本
+Opus
+/kiro-start sakura-build-in-rust
+```
+
+```
+Wave 3（見込み）リリース（0.7.0 の spec は 0 本）
+/release 0.7.0
+```
 
 ### 見つけた穴
 
 - `novel-checkpoint-rollback`: 止まるエラーの見出し「止まるエラーの控えと応答」と STOP の「控え」の語を、要件 16.8 の字のとおりには改めずに残した（完了のときに「開発者に確かめる」とした件。どこにも記録されていなかった）。改めるなら、`book/src/internals/shiori.md` の見出しの名前が変わり、`execution-model.md`・`internal-modules.md`・`loader.md`・`debug.md` の言及とスキルの references の生成し直しが要る（小さい）。
 - 舞台（areka）を使う見本は、起票していない（`novel-areka-output` の brief に「別の spec。areka の実装の後」とあるだけ）。バックログの行へ戻る巻き戻しと areka の実機の確かめは、`novel-backlog-rollback`・`novel-areka-output` が持つ。
+- `appearance-in-rust`: brief の今の状態に、控えの `pasta/checkpoint.lua`（`CHECKPOINT.push_screen`）が `APPEARANCE.write_all` を呼ぶことが抜けていた。`sakura_builder.lua` は `APPEARANCE.tag_at` を 6 か所で呼ぶので、Lua の写しを消すとタグごとに Rust を呼ぶ。写しを `sakura-build-in-rust` まで残すか、測って決めるかを要件で決める。
+- `sakura-build-in-rust`: `hello-novel-sample` の後、まとめ（`merge_consecutive_talks`）が `close_parallel` を呼び、選択肢の印に Lua の表（`var`）が付くようになった。まとめた表は Lua が読み書きする（`play_frame.lua`・`shiori/act.lua`）ので、まとめは同じ形の Lua の表を返し、`BUILDER.build` は別の呼び出しのまま残す。殻は `BUILDER.speaks`・`BUILDER.last_choice_timeout` と、Lua のテスト 4 つが使う `BUILDER._internal` の 9 つも残す。`\p` の行き来をまとめるのは出力を変えるので、移した後の別の段にする（規模 22〜27、まとめを入れると ＋2）。
+- `save-variable-defaults`: `[persistence]` は型の誤りを黙って既定に戻す（`pasta-toml.md`）ので、壊れた既定値で読み込みを止めるなら別の表にする。`＄＊既読スキップモード` は起動のたびに `切` を入れるので、「値が無いときだけ入れる」既定値にはならない。
 - 1,000 行に近いソース: `act.lua`（950 行）・`sakura_builder.lua`（966 行。`sakura-build-in-rust` が Rust へ移す）。テストの大きいファイル（`validate_parity_test.rs` 1,538 行・`play_event_test.lua` 1,934 行など）は、ソースでないので分けない。
 
 ### 開発者の判断が要るもの（ウェーブは止めない）
 
-- **0.7.0 の次のゴール**（未設定）: 版の決まっていない 10 本のどれを次の版にするかを決める。リリースの後の棚卸は、ゴールが無いと全部を候補にして測る。候補の塊は 3 つある。(1) 組み立てを Rust へ移す 2 本（`appearance-in-rust` → `sakura-build-in-rust`。`scene-anchor-link`・`novel-backlog-rollback`・`novel-areka-output` がこの後に並ぶ）、(2) 見本で見つかった DSL の穴の 2 本（`novel-state-reads`・`save-variable-defaults`。どちらも頭）、(3) 取り決め版 2 の `actor-enter-contract`（`novel-areka-output` の前）。
-- **0.7.0 の範囲**（前回からの持ち越し）: 範囲は推奨のまま全部入った。リリースを打てば、範囲もそのまま決まる。
+- **0.7.0 の次のゴール**（未設定）: 版の決まっていない 7 本のどれを次の版にするかを決める。リリースの後の棚卸は、ゴールが無いと全部を候補にして測る。頭は `actor-enter-contract`（取り決め版 2。`novel-areka-output` の前）・`novel-state-reads`（見本の DSL の穴）・`shiori4-v4-host`。
+- **0.7.0 の範囲**: ノベルの 7 本は推奨のまま全部入り、2026-12-18 に 3 本を足した（開発者の決定）。表の見出しの「承認待ち」は、リリースのときに外す。
 - 前回からの持ち越し: 話者の名前と曲のフェードの持ち主（推奨: `novel-areka-output`）、`parse_speed_test` の揺らぎの直し方、`shiori4-v4-host`・`shiori4-v4-lua-api` の版、会えた日数を数える spec を起票するか（推奨: 起票する）、`SOUL.md` §2・§5 の記述、`steering/structure.md` の作り直し、ghost_dev の emo2 開発のフォルダに残る撮影の保存データとログ。
 - **止まるエラーの「控え」の語**（`novel-checkpoint-rollback` の完了で「開発者に確かめる」とした件）: 要件 16.8 の字のとおりに見出しと語を改めるか、今のまま残すか。推奨: 今のまま残す（ノベルの控えと取り違える読み手が出たら改める）。
 - `review-improvement-loop`（常駐）が次に回るときは、v0.6.6 の後のコードを基準にする。
@@ -363,8 +395,7 @@ Wave リリース（0.7.0 の spec は 0 本）
 - `shiori4-v4-host`・`shiori4-v4-lua-api`（2026-10-23 起票）: 中身は台帳の行にある。ノベルと同じリリースにする理由は無くなった（2026-11-20 の再測定）。`shiori4-v4-host` が `build.yml` を共有していた `pasta-dll-multiarch` は、2026-12-08 に入った。
 - `novel-backlog-rollback`（2026-11-20 に `novel-checkpoint-rollback` から分けた）: フェーズ 2（SSP の対応待ち）。
 - `novel-areka-output`（2026-11-20 に `cue-command-runtime`・`novel-talk-flow` から分けた）: フェーズ 3（areka 待ち）。
-- `appearance-in-rust`・`sakura-build-in-rust`（2026-12-11 の discovery「Lua から Rust へ移す所」で起票）: さくらスクリプトの組み立てを Rust へ移す 2 本。この順で入れる。組み立てを触る `scene-anchor-link`・`novel-areka-output`・`novel-backlog-rollback` は、この 2 本の後に置く。
-- `novel-state-reads`・`save-variable-defaults`（2026-12-11、`hello-novel-sample` の 5.3 で起票）: 見本で見つかった DSL の穴のうち、pasta の側で直しきれなかった 2 つ（どれかのスロットに保存があるか・設定の場面から演劇を取っておいているかを読む）と、セーブ変数の既定値を load で入れる口。どちらも書く口は要件の議論で決める。
+- `novel-state-reads`（2026-12-11、`hello-novel-sample` の 5.3 で起票）: 見本で見つかった DSL の穴のうち、pasta の側で直しきれなかった 2 つ（どれかのスロットに保存があるか・設定の場面から演劇を取っておいているかを読む）。書く口は要件の議論で決める。同じ日に起票した `save-variable-defaults` と、組み立てを Rust へ移す `appearance-in-rust`・`sakura-build-in-rust` は、2026-12-18 に 0.7.0 に入れた（上の「0.7.0 の範囲」）。
 - `actor-enter-contract`（2026-12-15 の discovery で起票）: 取り決めを版 2 に上げ、並びの命令 `play,cast` をデスクトップでも使える `\![actor,enter|leave,…]` に揃える。出し直しと読込で、並びに居ないアクターの外見の記録が巻き戻らない問題も直す。`enter` を出す所は `novel-areka-output` に送った。
 
 ## 依存の更新（2026-10-24 起票）

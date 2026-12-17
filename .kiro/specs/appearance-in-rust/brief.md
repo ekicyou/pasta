@@ -64,3 +64,18 @@
 - Rust の関数の下で場面のコードが yield すると、C の境目を越えてエラーになる。移す部品は yield するコードを呼ばない。
 - Lua の殻の関数名と引数は変えない。作者が `scripts/` で差し替えた古い Lua の版も、同じ呼び出しで動き続けること。
 - 規模の上限は 30 タスク。
+
+## 2026-12-18 棚卸の再測定（main f25b5489）
+
+- **前提の変化**: 起票の後に入った `hello-novel-sample`（909289f4）は、移す 3 つのファイル（`appearance.lua`・`actor_style.lua`・`tag.lua`）を触っていない。行数も起票のときのまま。2026-12-18 に開発者が 0.7.0 に入れた。
+- **触るファイル**: 上の 3 つの Lua のファイルを殻にする。Rust は `crates/pasta_lua/src/sakura_script/`（`mod.rs` 390 行に関数を足す。中身は新しいファイルに置く）。テストは `tests/sakura_script/conformance_test.rs` と新しい Rust のテスト。文書は `book/src/internals/talk-output.md`（842 行）・`book/src/lua/modules/pasta-sakura-script.md` と、作り直すスキルの references。
+- **規模**: 16〜20 タスク。分けなくてよい。
+- **先に要るもの**: なし（頭に置ける）。
+- **種別**: 基盤（出力を変えずに Lua から Rust へ移す。2026-12-11 の discovery で開発者が決めた分担）。
+- **要件定義のモデル**: Opus（後戻りしにくい決定は、足した関数を公開するかの 2 択だけ）。
+- **分割の案**: なし。
+- **見つけた穴・古くなった記述**:
+  - 「Current State」に無い呼び手がある。巻き戻しの `pasta/checkpoint.lua` の `CHECKPOINT.push_screen` が `APPEARANCE.write_all` を呼ぶ（2026-12-10 から）。殻は `new`・`observe`・`restore`・`write_all`・`tag_at` の 5 つを残す。
+  - 組み立ての `sakura_builder.lua` は `APPEARANCE.tag_at` を 6 か所で呼ぶ（字の判定・`\c`・行末）。この spec は組み立てを触らないので、`tag_at` の Lua の写しを消すと、この 6 か所が 1 単位ごとに Rust を呼ぶ。写しを消すのを `sakura-build-in-rust` まで待つか、速さを測って決めるかを要件で決める。
+  - `tag.lua` は組み立ての外からも呼ばれる（`pasta/cue.lua`・`pasta/shiori/act.lua`・`cue_render.lua`）。殻の名前と引数を変えなければ、そのまま動く。
+  - 新しい組み込みのモジュールを作ると `runtime/module_registry.rs` を触り、同じウェーブの spec とぶつかりうる。`@pasta_sakura_script` に足す形なら触らない。

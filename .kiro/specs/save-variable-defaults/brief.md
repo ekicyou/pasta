@@ -57,3 +57,16 @@
 - 保存した値を上書きしない（データを失わない）。
 - 作者が書く口は、書けば効く形にする。壊れた既定値（型の誤りなど）は読み込みエラーで止める。
 - x86 と x64 の両方でテストを走らせる。
+
+## 2026-12-18 棚卸の再測定（main f25b5489）
+
+- **前提の変化**: 起票は `hello-novel-sample` の 5.3 で、その後に main は変わっていない。2.15 で `pasta/save.lua`（24 行）がエンジンの 6 つの変数に値を入れ、`pasta_check` の `ENGINE_SAVE_VARS`（`validate/builtins.rs`）が条件の検査（`validate/conditions.rs`）から外す。作者の変数は覆っていない。6 つのうち `既読スキップモード` は起動ごとに必ず `切` にするので、「値が無い時だけ入れる」既定値の口に寄せられるのは残りの 5 つだけ。2026-12-18 に開発者が 0.7.0 に入れた。
+- **触るファイル**: `pasta/save.lua`。pasta.toml の表にするなら `loader/config/sections.rs`・`mod.rs` と `pasta_check` の `validate/config.rs`。DSL にするなら文法（`grammar.pest`・tmGrammar）とコード生成。どちらでも `validate/builtins.rs`・`conditions.rs`、文書の `book/src/grammar/variables.md`・`book/src/reference/pasta-toml.md`・`book/src/debug/validate.md` と references。
+- **規模**: pasta.toml の表なら 8〜11 タスク。DSL の書き方なら 13〜17 タスク。
+- **先に要るもの**: なし（頭に置ける）。
+- **種別**: 機能（作者が書く新しい口。開発者が頼んだ。2026-12-11 の言葉は上）。
+- **要件定義のモデル**: Opus（書く口は 2 択で、絡む問いは 1 つ）。
+- **分割の案**: なし。`novel-state-reads` は「load で値を入れる」決まりを使う見込みだが、中身が別なのでまとめない。
+- **見つけた穴・古くなった記述**:
+  - pasta.toml の頁は、`[persistence]` の値の型が合わないとき、エラーにせず既定に戻すと書いている。既定値を `[persistence]` の中に置くと、「壊れた既定値は読み込みエラーで止める」と合わない。別のセクションにするか、そのキーだけエラーにする。
+  - 既定値を Lua へ渡すのに `runtime/module_registry.rs` を触ると、`appearance-in-rust` と同じウェーブに置けなくなりうる。`[persistence]` の読み込み（`sections.rs` → `runtime/persistence.rs`）か、`save.lua` から `@pasta_config` を読む形なら触らない。

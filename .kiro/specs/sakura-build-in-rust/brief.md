@@ -69,3 +69,18 @@
 ## 申し送り（`novel-checkpoint-rollback` より、2026-12-18 の棚卸で補った）
 
 - 戻る時の 1 本目と演劇再開の 1 本に、字の無い `\p` の行き来（`\p[1]\![set,scaling,100]\p[0]\p[1]\![set,alpha,100]\p[0]`）が出る。`CUE.push_actor_state` の並びと、`sakura_builder.lua` のグループの組み方による。出力は正しい。組み立てで `\p` の連続をまとめるなら、同じ変更で `crates/pasta_lua/tests/novel_checkpoint_e2e_test.rs` の期待（と演劇再開の期待）を直す。出力を 1 バイトも変えない合否とは別の変更なので、まとめるかは要件定義で決める。
+
+## 2026-12-18 棚卸の再測定（main f25b5489）
+
+- **前提の変化**: `hello-novel-sample`（909289f4）は `sakura_builder.lua`（966 行）と `cue_render.lua` を触っていない。話者のまとめのある `pasta/act.lua`（950 行）と `pasta/shiori/act.lua` は変わった。続けた台詞をつなぐ `merge_consecutive_talks` が、開いたままのパラレルの区間を閉じる `close_parallel` を呼ぶようになり、選択肢のトークンにローカル変数の写し（`attach_var`）が付くようになった。2026-12-18 に開発者が 0.7.0 に入れた。
+- **触るファイル**: `sakura_builder.lua`・`cue_render.lua`・`pasta/act.lua`（`group_by_actor`・`merge_consecutive_talks`・`close_parallel`）・`pasta/shiori/act.lua`・`crates/pasta_lua/src/sakura_script/`。テストは `crates/pasta_lua/tests/sakura_script/` と、殻を通す Lua のテスト。文書は `book/src/internals/talk-output.md` ほか。
+- **規模**: 22〜27 タスク。`\p` の行き来をまとめる変更を入れるなら、あと 2 増える。
+- **先に要るもの**: `appearance-in-rust`。
+- **種別**: 基盤（出力を変えずに Lua から Rust へ移す。2026-12-11 の discovery で開発者が決めた分担）。
+- **要件定義のモデル**: Opus。
+- **分割の案**: 30 を超えたら、話者のまとめ（`group_by_actor`・`merge_consecutive_talks`・`close_parallel`）と、列の計算・字の判定の 1 本化を先の spec に切る。今の見積もりでは切らない。
+- **見つけた穴・古くなった記述**:
+  - まとめたトークンの表は、組み立ての前に Lua が読み書きする。`pasta/play_frame.lua` がパラレルの区間を外して `t.tokens` を書き換え、`pasta/shiori/act.lua` が出し直しのために表を取っておき（`_play_tokens`）、割り込みの差し替えと選択肢の読み出し（`choice_tokens`）にも使う。選択肢には Lua の値の表（`var`）が付く。まとめを Rust へ移しても、返すのは同じ形の Lua の表にする。
+  - 殻が残す名前は `BUILDER.build` だけでない。`BUILDER.speaks`・`BUILDER.last_choice_timeout`（`shiori/act.lua` が呼ぶ）と、Lua のテスト 4 本（`sakura_builder_test`・`cue_builder_test`・`line_end_wait_test`・`line_newlines_test`）が使う `BUILDER._internal` の 9 つの関数も残すか、テストを Rust へ移すかを要件で決める。
+  - 申し送りの `\p` の行き来は、`novel_checkpoint_e2e_test.rs` の 238・296・340 行の期待に出る。まとめると出力が変わり、1 バイトも変えない合否と両立しない。移し終えてから別の段で直すのを推奨する。
+  - 「Current State」の `tests/sakura_script/*.rs` は `crates/pasta_lua/tests/sakura_script/*.rs` のこと。
