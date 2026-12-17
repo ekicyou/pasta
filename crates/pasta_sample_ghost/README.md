@@ -1,6 +1,6 @@
 # pasta_sample_ghost
 
-Pasta サンプルゴースト「hello-pasta」の実装クレート。
+Pasta サンプルゴースト「hello-pasta」と見本のノベル「hello-novel」の実装クレート。
 
 ## 概要
 
@@ -39,10 +39,11 @@ crates/pasta_sample_ghost/
 │   ├── lib.rs              # クレートの説明と mod scripts; だけ
 │   └── scripts.rs          # ghosts/hello-pasta の辞書(.pasta)を読む検証テスト
 ├── ghosts/                 # サンプルゴースト本体（SSOT・配布物）
-│   └── hello-pasta/        # ゴーストID
-│       ├── install.txt
-│       ├── ghost/master/   # descript.txt, pasta.toml, dic/*.pasta, calendar.csv（手書きSSOT）＋ pasta.dll, THIRD_PARTY_LICENSES.txt, scripts/（生成物・コミットしない）
-│       └── shell/master/   # descript.txt, surfaces.txt（手書きSSOT）＋ surface*.png（コミットした素材）
+│   ├── hello-pasta/        # ゴーストID
+│   │   ├── install.txt
+│   │   ├── ghost/master/   # descript.txt, pasta.toml, dic/*.pasta, calendar.csv（手書きSSOT）＋ pasta.dll, THIRD_PARTY_LICENSES.txt, scripts/（生成物・コミットしない）
+│   │   └── shell/master/   # descript.txt, surfaces.txt（手書きSSOT）＋ surface*.png（コミットした素材）
+│   └── hello-novel/        # 見本のノベル（配布物ではない）
 ├── release.ps1             # ビルド＋セットアップ＋pasta_check.zip・.nar・pasta.dll.zip・pasta-skills.zip 作成（動作確認用）
 └── tests/
     ├── common/mod.rs                 # テストヘルパー

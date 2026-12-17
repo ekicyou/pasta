@@ -83,7 +83,7 @@
   - SSP 2.9.34 以降で見本を起動する
   - 確かめる 5 つ: 3 つ目の窓のボタンが起動から出るか・ボタンの押下が `OnMouseClick` の Reference3 `2`・Reference4 `Menu` で届くか・Escape の Reference0 の値（記録だけ。条件は Reference1 の `27`）・`＆曲：sound/day.ogg` が鳴るか・閉じる時に挨拶の後に `\_w[1500]\-` で閉じるか、ゴーストの切り替えで挨拶の後に切り替わるか
   - 仮定と違えば見本の中で直す（ボタンが出なければ、物語の頭とタイトルでパラレルの印の単語 `\p[2]\s[20]` を出す形にする・音のパスが読めなければ「」で囲む、など）。直した辞書に `pasta_check validate` を当てる。エンジンの物は持ち主の spec へ送り、取り決めに足りない物は取り決めの章の「版の表と取り決めを変える手順」で直して areka のセッションへ知らせる
-  - `.kiro/specs/hello-novel-sample/manual-verification.md` を、確かめの項目表（早い段・最後の通し・配布）の形で新設し、早い段の手順と結果を書く
+  - `.kiro/specs/completed/hello-novel-sample/manual-verification.md` を、確かめの項目表（早い段・最後の通し・配布）の形で新設し、早い段の手順と結果を書く
   - 完了の状態: `manual-verification.md` に早い段の 5 つの結果（Escape の Reference0 の値を含む）があり、違った所は、直した所か送り先が書かれている
   - _Depends: 1.3, 1.4, 2.2, 2.3_
   - _Dispatch: standard — 実機の結果で見本の仮定を確かめ、違えば直す_

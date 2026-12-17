@@ -34,6 +34,7 @@ Memories of pasta twine together—now and then a knot, yet always a delight.
 | ------ | ---- |
 | [ダウンロード](https://ekicyou.github.io/pasta/download.html) | やりたいことから取るファイルを選んで、最新版を落とす |
 | [入門ガイド](https://ekicyou.github.io/pasta/getting-started/index.html) | 辞書を 1 枚ずつ足しながら、14 段でゴーストを育てて配布するまで |
+| [ノベルゲームの作り方](https://ekicyou.github.io/pasta/novel/index.html) | 見本のノベル hello-novel を写して、1 行ずつ進む物語・選択肢・セーブとロードを書く |
 | [Pasta DSL 文法](https://ekicyou.github.io/pasta/grammar/index.html) | マーカー・シーン・アクション行・変数・単語・アクター辞書 |
 | [Lua API / コーディング](https://ekicyou.github.io/pasta/lua/index.html) | 公開モジュール・SHIORI イベント・`scripts/` の書き方 |
 | [編集ツールとデバッグ](https://ekicyou.github.io/pasta/debug/index.html) | pasta-recipe か VS Code で書いて、動いているゴーストでその場で鳴らす・保存変数を見る・SSP を起動せずに辞書を検査する |
@@ -69,7 +70,7 @@ pasta 本体（パーサ・トランスパイラ・ランタイム・SHIORI）�
 | [pasta_shiori](crates/pasta_shiori/README.md) | SHIORI DLL（`pasta.dll`）としての FFI 境界 |
 | [pasta_lsp](crates/pasta_lsp/README.md) | VSCode 拡張に埋め込む WASM の解析器（色・構文の診断・ゴースト全体の検査。公開しないクレート） |
 | [pasta_check](crates/pasta_check/README.md) | 辞書の検査（`validate`）と、ゴーストの配布物を作る CLI（更新ファイル・NAR） |
-| [pasta_sample_ghost](crates/pasta_sample_ghost/README.md) | サンプルゴースト hello-pasta（入門ガイドの題材。公開しないクレート） |
+| [pasta_sample_ghost](crates/pasta_sample_ghost/README.md) | サンプルゴースト hello-pasta（入門ガイドの題材）と見本のノベル hello-novel（ノベルの部の題材）。公開しないクレート |
 
 データの流れ（詳しくは [内部設計の概要](https://ekicyou.github.io/pasta/internals/index.html)）:
 

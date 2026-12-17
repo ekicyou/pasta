@@ -203,7 +203,7 @@ pasta/                        # Cargo ワークスペースルート（Pure Virt
 │   │       ├── update_files.rs  # 更新ファイル（updates.txt）生成
 │   │       ├── nar.rs           # NAR（ZIP）アーカイブ作成
 │   │       └── copy.rs          # ファイルコピーユーティリティ
-│   └── pasta_sample_ghost/  # サンプルゴースト「hello-pasta」（publish=false）
+│   └── pasta_sample_ghost/  # サンプルゴースト「hello-pasta」と見本のノベル「hello-novel」（publish=false）
 │       ├── Cargo.toml       # テスト用の依存だけ（絵を描くプログラムは持たない）
 │       ├── README.md        # クレート概要
 │       ├── RELEASE.md       # リリース手順
@@ -216,7 +216,8 @@ pasta/                        # Cargo ワークスペースルート（Pure Virt
 │       │   └── scripts.rs          # ghosts/hello-pasta 辞書(.pasta)の検証テスト
 │       ├── ghosts/           # サンプルゴースト本体（SSOT・配布物一式）
 │       │   └── hello-pasta/  # 手書きSSOT(descript/pasta.toml/dic/NN-*.pasta 13 段/calendar.csv/install/shell/master の立ち絵 18 枚・surfaces.txt)＋生成物(dll/ライセンス表示/scripts は .gitignore 済み)
-│       └── tests/            # 統合テスト・配布ファイル構成検証・全段階の検証（tutorial_stages_test.rs）・立ち絵と当たり判定の検証（shell_assets_test.rs）
+│       │   └── hello-novel/  # 見本のノベル（女の子・男の子・メニューの 3 アクター。dic・shell。配布物ではない。dll は .gitignore 済み）
+│       └── tests/            # 統合テスト・配布ファイル構成検証・全段階の検証（tutorial_stages_test.rs）・立ち絵と当たり判定の検証（shell_assets_test.rs）・見本のノベルの検証（novel_*_test.rs）
 ├── editors/                  # エディタ拡張
 │   ├── shared/              # 拡張とアプリの共有の実行の流れ（vscode・Node・Tauri を読み込まない・"type": "module"）。ghostIO（入出力の面の型）・mcpClient・ghostFiles・reloadShiori・runSceneAtCursor・dumpVariables・debugToggle（SHIORI デバッグの有効・無効の流れ）・devSession（相手の覚えと選び・重なりの止め・見出し・保存の手順）と、偽の入出力 fakeGhostIO による *.test.ts（アプリの npm test が拾う）
 │   ├── recipe/              # pasta-recipe（VS Code を使わずに書く Windows（x64・arm64）のアプリ・Tauri 2 ＋ Vite ＋ Monaco。別の Cargo ワークスペース）
@@ -247,12 +248,12 @@ pasta/                        # Cargo ワークスペースルート（Pure Virt
 │   ├── AUTHORING.md         # マニュアルの執筆規約（第 8 節は入門ガイドの章の決まり・画像の行）
 │   ├── SCREENSHOTS.md       # 入門ガイドの絵の撮影の手順の記録（撮る環境・16 枚の一覧・後片付け・撮り直す決まり。手作業で撮る）
 │   ├── package.json         # book ツールの npm 依存（vscode-textmate/oniguruma/jsdom・lockfile コミット・node_modules 非コミット）
-│   ├── src/                 # 章ソース（入口の introduction・download・hello-pasta と getting-started/grammar/lua/debug/reference/internals/notes）
+│   ├── src/                 # 章ソース（入口の introduction・download・hello-pasta と getting-started/novel/grammar/lua/debug/reference/internals/notes）
 │   │   ├── img/claudia/     # 台詞部品の顔アイコン 16 枚＋LICENSE.txt（ponapalt/claudia・Unlicense）
 │   │   ├── img/getting-started/ # 入門ガイドの絵 16 枚（実機の SSP で写した PNG。撮り方は SCREENSHOTS.md）
 │   │   └── internals/       # 内部設計パート（コントリビュータ向け・末尾パート）
 │   ├── theme/               # head.hbs（日本語 bigram 検索 tokenizer ＋ pasta ハイライト中和の override ＋ Web フォント ＋ 中間の幅で目次を描く前に開き直す claudiaSidebarEarly）・claudia.css（Claudia テーマ: light/navy の配色・部品・台詞・扉・狭幅・印刷）・claudia.js（テーマメニューを Auto/Light/Navy に絞る・中間の幅で目次の開閉を次のページへ持ち越す）
-│   ├── tools/               # build-time Node（スキル references 生成 gen-skill-refs・リンク検証 link-check・bigram 索引再生成・pasta 構文ハイライト・台詞部品 talk/（話し手と表情の登録簿 talk.mjs・ビルド後の吹き出し変換 talk-html.mjs）・検証 verify-*・テーマの対比テスト theme-test・hello-pasta の更新の置き場所の組み立てと実 URL の見比べ ghost-site/ 等）
+│   ├── tools/               # build-time Node（スキル references 生成 gen-skill-refs・リンク検証 link-check・bigram 索引再生成・pasta 構文ハイライト・台詞部品 talk/（話し手と表情の登録簿 talk.mjs・ビルド後の吹き出し変換 talk-html.mjs）・検証 verify-*・ノベルの部の作例を hello-novel の辞書と照らす novel-check・テーマの対比テスト theme-test・hello-pasta の更新の置き場所の組み立てと実 URL の見比べ ghost-site/ 等）
 │   └── book/                # mdbook build 生成物（.gitignore 済み・CI で再生成）
 ├── doc/                      # 開発者向けの文書（利用者向けはマニュアル book/）
 │   ├── SOUL.md              # プロジェクトの憲法（ビジョン・コアバリュー）
@@ -295,7 +296,7 @@ pasta/                        # Cargo ワークスペースルート（Pure Virt
 - ルートクレート (`src/`) は削除済み。すべての実装コードは `crates/*/src/` 配下に配置。
 - ルートレベルの `tests/` と `examples/` も削除済み（Pure Virtual Workspace移行完了）
 - 各クレートは独自の `tests/` ディレクトリを持つことができる（例: pasta_dsl, pasta_core, pasta_lua, pasta_lsp, pasta_sample_ghost, pasta_shiori）
-- pasta_sample_ghost のサンプルゴースト hello-pasta は `ghosts/hello-pasta/` に完全な一式として直接配置（SSOT）。テキスト系（descript/pasta.toml/dic/install）とシェルの画像は追跡する正本、DLL・ライセンス表示・`scripts/` は生成物。`release.ps1` は生成物の配置と `pasta_check.zip`・`.nar`・`pasta.dll.zip`・`pasta-skills.zip` のパッケージングを担う（旧 dist-src/robocopy 方式は廃止）。生成物のうち DLL・ライセンス表示・`scripts/` と `release/` はコミットしない。配布物の公開はリリースタグの push で `release.yml` が行う
+- pasta_sample_ghost のサンプルゴースト hello-pasta は `ghosts/hello-pasta/` に完全な一式として直接配置（SSOT）。テキスト系（descript/pasta.toml/dic/install）とシェルの画像は追跡する正本、DLL・ライセンス表示・`scripts/` は生成物。`release.ps1` は生成物の配置と `pasta_check.zip`・`.nar`・`pasta.dll.zip`・`pasta-skills.zip` のパッケージングを担う（旧 dist-src/robocopy 方式は廃止）。生成物のうち DLL・ライセンス表示・`scripts/` と `release/` はコミットしない。配布物の公開はリリースタグの push で `release.yml` が行う。見本のノベル hello-novel も `ghosts/hello-novel/` に同じ形で置く（リリースの配布物ではない）
 - `CLAUDE.md` が AI 開発支援の指示（プロジェクト指示・Kiro 仕様駆動ワークフロー・コマンド一覧）を担う
 
 ## ファイル命名規則
