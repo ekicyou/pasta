@@ -212,3 +212,45 @@ Lua への渡し方の小さな分かれ道:
 8. スロット変数（A5）: 既定値を書けるようにするか。書けるなら、`＞スロット消去`（はじめから）と `＞スロット読込` の後に値なしになることを受け入れるか、そこでも既定値を入れるか。
 9. 用語: 「グローバル変数」「保存変数」「セーブ変数」のどれをこの機能の名前に使うか。既定値の呼び方を用語表に足すか。
 10. 検査の誤りの種類: 新しい code の名前（例 `config-save-default`）と、飛び先・条件の検査を省く理由にしないこと（`ConfigLineEndWait` と同じ）。
+
+## 10. 設計フェーズの調べ物と決定（2026-12-18）
+
+- 調べ方: light discovery（今の部品を広げる機能）。外部の新しい依存は無い。
+- 使ったスキル: `japanese-writing`（design.md と この節の文章）。DSL の文法は変えないので `pasta-ghost-authoring` の文法は使っていない。
+
+### 10.1 調べた事実
+
+| 問い | 調べ方 | 結果 | 設計への影響 |
+| ---- | ------ | ---- | ------------ |
+| `toml 1.2.1` は引用符なしの日本語キーを受けるか | スクラッチの crate で `toml = "=1.2.1"` を `--offline` でビルドし、`[save.default]` の下の `好感度 = 0` を `toml::Table` と `DeTable::parse` で読んだ | **受けない**。`invalid unquoted key, expected letters, numbers, '-', '_'`（2 行 1 列）。`"好感度" = 0` は通り、`Integer(0)` になる | マニュアルの例は引用符つきで書く。requirements.md の「Introduction」の例（`好感度 = 0`）はそのままでは読み込みエラーになる（OPEN QUESTION 1） |
+| 引用符なしで書いたときの扱い | 同上 | TOML の構文エラー（今の `config-syntax`、pasta.dll は読み込みエラー） | 新しい扱いは足さない。行と列は今の構文エラーが示す |
+| スロット読込の 2 つの道 | `slot.lua:120-145`・`checkpoint.lua:296-345` | 控えの無いスロット（`here == nil`）は `SLOT_VARS.restore(entry.slot)` で終わる。控えの在るスロットは `SLOT_VARS.writable(entry, …)` の写し `cp` を `CHECKPOINT.restore` に渡し、頭出しの前（329 行）と `settle`（297 行）で `cp.slot` を 2 回戻す。成功すると yield して戻らない。`CHECKPOINT.restore` を呼ぶのは `slot.lua` だけ | 控えの在る道は、`cp.slot`（写し）に既定値を足してから渡す。2 回の戻しの両方に既定値が入り、保存したスロットは変わらない（要件 2.11）。失敗の時は前の値に戻るので、既定値も残らない |
+| `SLOT_VARS.restore` に既定値を入れる案 | 呼び出し元 | `checkpoint.lua` の失敗の戻し（332 行）も通る | 採らない。読込・消去の 2 か所で入れる |
+| 新しい Lua モジュールの登録 | `pasta_scripts` の読み方 | `pasta_scripts` は探索パスから読む。モジュールの一覧を持つ Rust のファイルは無い | `pasta/save_default.lua` を足しても `module_registry.rs` は触らない |
+| 再読込のとき | `pasta_shiori/src/shiori.rs:58` | 前のランタイムを放してから読み込む。前のランタイムは `Drop` で今の値を保存する | 新しい読み込みが既定値の誤りで止まっても、書くのは前のランタイムの終了の保存だけ（今の振る舞い）。止まった読み込みは何も書かない（要件 3.7） |
+| 予約の名前の置き場 | `pasta_lua/src/debug/config.rs:8`（`SAVE_SWITCH_NAMES`）・`slot_vars.lua:30`（`pasta_`） | `デバッグ`・`debug` は pasta_lua の中、`pasta_` は Lua の中にある。pasta_core には無い | 規則は pasta_core に新しく置く（名前の写しは 1 つ増える。今の 2 か所は変えない） |
+| `ENGINE_SAVE_VARS` | `pasta_check/src/validate/builtins.rs:101-109` | pasta_check だけにある。一致テスト（`validate_parity_test.rs:1097`）が `save.lua` とのずれを見張る | pasta_core へ移し、pasta_check は `pub use` で同じ道に出す。既定値の検査が使う |
+
+### 10.2 設計の決定（申し送りの 7 項目）
+
+| 項目 | 決定 | 理由 |
+| ---- | ---- | ---- |
+| Lua への渡し方 | A-1。新しい `pasta/save_default.lua` が `@pasta_config` の `save.default` を読み、pasta の 5 つの既定値に重ねる。`save.lua` と `slot.lua` がこれを呼ぶ | `module_registry.rs`・`persistence.rs` を触らない（同じウェーブの約束）。`@pasta_persistence.load()` の意味を変えない。`[persistence]` の「型の誤りでセクションごと既定」の決まりに巻き込まれない |
+| 規則の置き場 | `crates/pasta_core/src/save_default.rs`。型・名前・予約の名前・毎回 `切` の変数・Lua の予約語・`ENGINE_SAVE_VARS` を持つ | `cue_alias.rs` と同じ形で、pasta.dll と検査が同じ関数を呼ぶ（要件 5.5）。名前の判定は呼び出し側の `pasta_dsl::parser::is_id` を渡す（pasta_core は pasta_dsl に頼らない） |
+| Lua の予約語の一覧 | `save_default.rs` の中の非公開の定数（LuaJIT 2.1 の 22 語。`goto` を含む） | 使うのは既定値の名前の検査だけ。DSL の `＄＊end` の検査は範囲の外 |
+| 引用符なしの日本語キー | マニュアルの例は引用符つき。引用符なしは今の構文エラーのまま | 10.1 の結果 |
+| 検査の code | `config-save-default`（`FindingKind::ConfigSaveDefault`、誤り）。飛び先・条件の検査を省く理由にしない | `config-line-end-wait` と同じ。既定値の誤りはシーンの集まりを変えない |
+| `conditions::check` へ渡す口 | `GhostConfig` に `save_defaults: BTreeSet<String>`（`[save.default]` に書いたキー全部）を足し、`conditions::check` の引数に渡す | 誤りのあるキーも数える（仮定。OPEN QUESTION 3）。誤りは `config-save-default` が別に示すので、同じキーに注意を重ねない |
+| 2^53 を超える整数 | 手当てしない | `@pasta_config` の変換（`[ghost]` と同じ）。範囲の外 |
+
+### 10.3 まとめの 3 つの見方（design-synthesis）
+
+- **一般化**: 「起動の読み込み」「スロット消去」「スロット読込」の 3 つは、どれも「値の無い変数にだけ既定値を入れる」同じ操作である。`SAVE_DEFAULT.fill(target, pred)` を 1 つ作り、入れ先（`pasta.save` の表か、スロットの写し `cp.slot`）と、対象の名前の絞り（全部か、スロット変数だけか）を引数にする。pasta の 5 つの既定値は、この表の最初から在る行にする（D3）。
+- **作るか使うか**: TOML の読み・行の取り出しは今の `toml`（`DeTable` の span）を使う。Lua へは今の `@pasta_config` を使う。共有の規則は `cue_alias.rs` の形を写す。新しい crate・新しい Rust 製モジュールは足さない。
+- **減らしたもの**: `PersistenceConfig` に欄を足す案（A-2）、Rust から Lua へ既定値を渡す新しいモジュール、`SLOT_VARS.restore` の中での手当て、検査の文言を pasta_check で作り直すこと（pasta_core のエラーの文言をそのまま使う）。
+
+### 10.4 危うさ
+
+- `@pasta_config` は書き換えられる表なので、`scripts/main.lua` が `save.default` を先に書き換えると効く。害は小さく、手当てしない。
+- `pasta_core/src/lib.rs` の `pub mod`・`pub use` に行を足す。`appearance-in-rust` が同じ所に行を足すと、小さな衝突が起きうる（後に入る方が直す）。
+- references の作り直しは `.claude/skills/` の下へ書く。分類器が拒むことがある（メモリ「.claude/skills 編集は分類器が拒否」）。拒まれたら、開発者の許可を得てから書く。
