@@ -146,7 +146,7 @@ crates/
 - `crates/pasta_check/src/validate/conditions.rs` — `check`・`unassigned` が既定値の名前を受け、代入済みに数える。
 - `crates/pasta_check/src/validate/mod.rs` — `conditions::check(&scenes, &parsed, &config.save_defaults)`。
 - テスト: `crates/pasta_lua/tests/loader/config_test.rs`、`crates/pasta_lua/tests/lua_specs/slot_event_test.lua`、`crates/pasta_check/tests/validate_parity_test.rs`、`crates/pasta_check/tests/validate_config_test.rs`、`crates/pasta_check/tests/validate_conditions_test.rs`。
-- マニュアル: `book/src/grammar/variables.md`、`book/src/reference/pasta-toml.md`、`book/src/debug/validate.md`、`book/src/internals/loader.md`、`book/src/internals/internal-modules.md`（SAVE モジュールの内部）、`book/src/internals/shiori.md`（スロットの保存と読込）、`book/src/grammar/call-jump.md`（`＞スロット消去` の 1 文）。
+- マニュアル: `book/src/grammar/variables.md`、`book/src/reference/pasta-toml.md`、`book/src/debug/validate.md`、`book/src/internals/loader.md`、`book/src/internals/internal-modules.md`（SAVE モジュールの内部）、`book/src/internals/shiori.md`（スロットの保存と読込）、`book/src/grammar/call-jump.md`（`＞スロット消去` の 1 文）、`book/src/internals/execution-model.md`（初回の `require` の流れ）、`book/src/lua/script-api.md`（`## SAVE` に既定値の 1 文）。
 - スキルの生成ファイル: `.claude/skills/pasta-ghost-authoring/references/variables.md`・`pasta-toml.md`・`call-jump.md`、`.claude/skills/pasta-lua-coding/references/internal-modules.md`（`book/tools/gen-skill-refs.mjs` で作り直す）。
 
 ## System Flows
@@ -280,7 +280,7 @@ flowchart TB
 **Responsibilities & Constraints**
 
 - 判定はこの関数だけが持つ。pasta.dll と `pasta_check` は toml の値をここの入力の形に写して呼ぶ。
-- 1 つのキーには最初に当たった誤りを 1 つだけ返す。順番は、書けない名前 → `既読スキップモード` → 予約の名前 → 型。キーの間では、渡された順に全部の誤りを返す。
+- 1 つのキーには最初に当たった誤りを 1 つだけ返す。順番は、書けない名前 → `既読スキップモード` → 予約の名前 → 型。キーの間では、キーの名前順（`toml::Table` の順。`preserve_order` は付けていない）に全部の誤りを返す。pasta.dll と検査は同じ `toml::Table` から渡すので、誤りの並びも同じになる。
 - 値の中身（範囲・選べる文字列）は見ない（要件 4.5）。
 
 **Contracts**: Service [x]
@@ -304,7 +304,7 @@ pub enum SaveDefaultValue {
 pub enum WrittenSaveDefaults<'a> {
     Absent,                                  // [save] が無い・表でない・default が無い
     NotTable(&'static str),                  // default が表でない（type_str）
-    Table(Vec<(&'a str, SaveDefaultValue)>), // 書いた順
+    Table(Vec<(&'a str, SaveDefaultValue)>), // キーの名前順（toml::Table の順）
 }
 
 #[derive(thiserror::Error, Debug, Clone, PartialEq, Eq)]
@@ -332,7 +332,7 @@ pub fn check_save_defaults(
 
 - 名前の判定: `is_id(name)` が真で、LuaJIT 2.1 の予約語 22 語（`and break do else elseif end false for function goto if in local nil not or repeat return then true until while`）のどれでもない。空の名前は `is_id` が偽になる。
 - 予約の名前: `pasta_` で始まる名前、`デバッグ`、`debug`。ただし `ENGINE_SAVE_VARS` に在る名前（`pasta_volume_*` の 3 つ）は誤りにしない。
-- 文言は日本語で、キーの名前と誤りの中身を入れる（仮定。OPEN QUESTION 2）。型の名前は `文字列`・`真偽値`・`配列`・`表`・`日時` で示す（`line_end_wait.rs` の `type_label` と同じ言い方）。例: `[save.default] の 好感度 は数値か文字列で書きます: 真偽値が書かれています`。
+- 文言は日本語で、キーの名前と誤りの中身を入れる（下の「閉じたこと」2）。型の名前は `文字列`・`真偽値`・`配列`・`表`・`日時` で示す（`line_end_wait.rs` の `type_label` と同じ言い方）。例: `[save.default] の 好感度 は数値か文字列で書きます: 真偽値が書かれています`。
 - 単体テストはこのファイルの `#[cfg(test)]` に置く（型ごと・予約の名前・音量の 3 つの例外・`既読スキップモード`・`end`・`goto`・空の表・`Absent`）。
 
 ### pasta_lua（Rust）
@@ -351,8 +351,8 @@ pub fn check_save_defaults(
 pub(super) fn check(content: &str, custom_fields: &toml::Table) -> Result<(), toml::de::Error>;
 ```
 
-- `custom_fields["save"]` が表で、その `default` が在るときだけ読む。`[save]` のほかのキーは見ない（要件 3.9）。`save` が表でない（`save = 1`）ときは `Absent` として扱う（仮定。OPEN QUESTION 4）。
-- 表の行は `DeTable::parse(content)` の順（書いた順）で `check_save_defaults` に渡す。`DeTable` は誤りがあるときだけ読む（`line_end_wait.rs` と同じ）。
+- `custom_fields["save"]` が表で、その `default` が在るときだけ読む。`[save]` のほかのキーは見ない（要件 3.9）。`save` が表でない（`save = 1`）ときは `Absent` として扱う（下の「閉じたこと」4）。
+- 表の行は `custom_fields` の `toml::Table` の順（キーの名前順）で `check_save_defaults` に渡す。誤りがあるときだけ `DeTable::parse(content)` を読み、各誤りのキーの行を取る（`line_end_wait.rs` と同じ）。
 - 行は値の span から取る（`super::actor_font::entry` で `save` → `default` → キーと辿る）。複数の誤りは `, ` でつないで 1 つの `toml::de::Error` にする。`LoaderError::config` が `pasta.toml` のパスを付ける。
 - Phase 1 で返すので、ランタイムも `pasta.save` も作られず、保存ファイルは開かれない（要件 3.7）。`[persistence]` の `try_into().ok()` の道とは別なので、黙って既定に戻らない（要件 3.8）。
 
@@ -448,6 +448,8 @@ pub(crate) fn check(
 | `book/src/internals/loader.md` | `PastaConfig::parse` の手順に `save_default::check` を足し、部品の表と「設定読込を失敗させる」一覧に既定値の誤りを足す（要件 6.6） |
 | `book/src/internals/internal-modules.md` | 「SAVE モジュールの内部」を `pasta.save_default` を使う形に直す |
 | `book/src/internals/shiori.md`・`book/src/grammar/call-jump.md` | `＞スロット消去`・`＞スロット読込` の後に既定値が入ることを 1 文ずつ |
+| `book/src/internals/execution-model.md` | 「初回の require」の流れ（458-462 行）を、`既読スキップモード` を `切` にした後に `pasta.save_default.fill` が pasta の 5 つと作者の表を重ねた表で入れる形に直す |
+| `book/src/lua/script-api.md` | `## SAVE` に、`[save.default]` の既定値が最初の `require` の前に入っていることを 1 文足し、`pasta-toml.md` の節へリンクする |
 | references | `node book/tools/gen-skill-refs.mjs` で作り直し、鮮度の照合を通す（要件 6.5） |
 
 ## Data Models
@@ -476,7 +478,7 @@ pub(crate) fn check(
 | 引用符なしの日本語キー | TOML の構文エラー（今の扱い） | `config-syntax`（今の扱い） |
 
 - 1 つの読み込みで見つかった誤りは全部 1 つのエラーにまとめる（`line_end_wait` と同じ）。
-- 止まった読み込みは何も書かない。再読込のときに前のランタイムが終了で保存するのは今の振る舞いで、この spec は変えない。
+- 止まった読み込みは何も書かない。辞書の再読込では、前のランタイムが放されるときに自分の値を保存する。これは止まった読み込みが書くのではなく、前のランタイムの今の振る舞いなので、要件 3.7 に当たらず、この spec は変えない。
 - 監視: 新しいログは足さない。エラーは今のローダのエラーの道（SHIORI の読み込み失敗の報告）に出る。
 
 ## Testing Strategy
@@ -508,9 +510,10 @@ pub(crate) fn check(
 - `validate_conditions_test.rs`: 代入の無い `＆＄＊好感度≧１０` が、既定値を書くと注意にならず、書かなければ今どおり `cond-var-unassigned` になること（要件 5.1・5.2）。
 - `validate_parity_test.rs`: `stops_loading` に `ConfigSaveDefault` を足し、`load_failure_matches_errors` に正しい表・各誤り・`[save]` のほかのキーの見本を足す（要件 5.5、7.6）。読み込みの後に `[save.default]` のキーが値を持ち、検査がそのキーに注意を出さないことを 1 つのテストで確かめる。`engine_save_vars_have_values_after_load` は `pasta_core::ENGINE_SAVE_VARS` のまま通ること（要件 5.6）。
 
-## Open Questions（設計の議論に回す）
+## 設計の議論で閉じたこと（2026-12-18、前例と事実で決まるので自明な修正として閉じた）
 
-1. requirements.md の「Introduction」と D6 の例 `好感度 = 0` は、toml 1.2.1 では構文エラーになる（research.md 10.1）。仮定: 設計とマニュアルは `"好感度" = 0` と書き、requirements.md の例も引用符つきに直す。引用符なしで書いた作者に、専用の案内は出さない（TOML の構文エラーが行と列を示す）。
-2. 誤りの文言の言語。仮定: 日本語（`line_end_wait` と同じ）。`[cue.alias]` の英語の文言とはそろえない。
-3. 誤りのある既定値のキーを `cond-var-unassigned` の代入済みに数えるか。仮定: 数える（同じキーに誤りと注意を重ねない）。
-4. `save` が表でない（`save = 1`）とき。仮定: 既定値が無いものとして通す（要件 3.9 の「`[save]` のほかの書き方を壊さない」に寄せる）。Lua も `save` が表でなければ読まない。
+1. 日本語のキーは引用符で囲む（`"好感度" = 0`）。toml 1.2.1 は引用符なしの日本語キーを構文エラーにする（research.md 10.1）。requirements.md の例も直した。引用符なしで書いた作者に専用の案内は出さない（TOML の構文エラーが行と列を示し、マニュアルにも引用符で囲む決まりがある）。
+2. 誤りの文言は日本語にする（いちばん近い前例の `line_end_wait` と同じ）。
+3. 誤りのある既定値のキーも `cond-var-unassigned` の代入済みに数える（同じキーに誤りと注意を重ねない。読み込みは止まるので、どちらでも起動はしない）。
+4. `save` が表でない（`save = 1`）ときは、既定値が無いものとして通す（要件 3.9）。Lua も `save` が表でなければ読まない。
+5. 誤りの並びはキーの名前順にする（`toml` に `preserve_order` は無く、書いた順は `DeTable` を読まないと分からない）。pasta.dll と検査は同じ `toml::Table` から渡すので並びがそろう。
