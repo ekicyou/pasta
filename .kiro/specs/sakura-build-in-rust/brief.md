@@ -65,3 +65,7 @@
 - `BUILDER.build` の名前と引数は変えない。組み立ての後に Lua が読む記録の表（`STORE.actor_spots`・`STORE.appearance`）の形も変えない。
 - x86 でもテストを省かない。
 - 規模の上限は 30 タスク。
+
+## 申し送り（`novel-checkpoint-rollback` より、2026-12-18 の棚卸で補った）
+
+- 戻る時の 1 本目と演劇再開の 1 本に、字の無い `\p` の行き来（`\p[1]\![set,scaling,100]\p[0]\p[1]\![set,alpha,100]\p[0]`）が出る。`CUE.push_actor_state` の並びと、`sakura_builder.lua` のグループの組み方による。出力は正しい。組み立てで `\p` の連続をまとめるなら、同じ変更で `crates/pasta_lua/tests/novel_checkpoint_e2e_test.rs` の期待（と演劇再開の期待）を直す。出力を 1 バイトも変えない合否とは別の変更なので、まとめるかは要件定義で決める。

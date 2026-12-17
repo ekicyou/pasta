@@ -85,3 +85,7 @@ pasta の側の直しは、この spec で持つ物と、`novel-areka-output` �
 9. SSP で、前の人が付けたパーツを交代で外すか（要件 3.5 を変えるか）。外せるのは pasta が知っているパーツだけで、初期状態や `multiple` は分からない（勧め: 変えない。areka では `enter` で解ける）。
 
 areka の側へ確かめること: 舞台とデスクトップのしまい先を分けること、`enter` の入れ替えで `OnDressupChanged` などを送らないこと、シェルの切り替えでしまった物の扱い、SHIORI だけの読み直しでしまった物を残すこと、パラレルの中の `actor` を読み捨てること、引数の `"…"` と `--shell` でゴーストを省いた形の探し方。
+
+## 申し送り（2026-12-18 の棚卸より）
+
+- 取り決めの章 `book/src/reference/baseware-contract.md` の終わりの「SSP の実機で確かめていない物」に、音のタグが残っている。音のタグは `hello-novel-sample` の実機の確かめ（`\![sound,loop|play|stop,…]` が鳴る）と `novel-checkpoint-rollback` の research（同じ曲の `loop` は頭から鳴り直す）で確かめた。版 2 に上げるときに、この行から外す。

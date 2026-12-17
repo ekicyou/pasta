@@ -33,7 +33,7 @@
 - 見本のゴースト一式 `crates/pasta_sample_ghost/ghosts/hello-novel/`（辞書 4 枚・`pasta.toml`・`descript.txt`・`install.txt`・シェル・音）。
 - 素材の記録 `crates/pasta_sample_ghost/art/hello-novel/README.md`。
 - 見本のテスト `crates/pasta_sample_ghost/tests/novel_*.rs` と、その手助け `tests/novel_common/mod.rs`。`pasta_check` の側の validate のテスト 1 本。
-- 実機の確かめと配布の確かめの記録 `.kiro/specs/hello-novel-sample/manual-verification.md`。
+- 実機の確かめと配布の確かめの記録 `.kiro/specs/completed/hello-novel-sample/manual-verification.md`。
 - マニュアルの部 `book/src/novel/`（12 章）と、目次の部の見出し。
 - 照合の道具 `book/tools/novel-check.mjs` とその自己テスト。外す印 `<!-- novel-check: 説明用 -->` の決まり。
 - 生成の表に足す 8 章と、`gen-skill-refs-test.mjs` の数の決め打ちの直し。生成した references 8 枚と、`pasta-ghost-authoring` の `SKILL.md` の表の行。
@@ -184,7 +184,7 @@ book/tools/
 ├── novel-check.mjs       部の作例 → 見本の辞書の片方向の照合
 └── novel-check-test.mjs  自己テスト（manual.yml が拾う）
 
-.kiro/specs/hello-novel-sample/manual-verification.md   実機と配布の確かめの手順と結果
+.kiro/specs/completed/hello-novel-sample/manual-verification.md   実機と配布の確かめの手順と結果
 .kiro/specs/novel-state-reads/brief.md                 DSL の穴の起票（回りくどい 1・3。2・4・5 はこの spec で直した）
 .kiro/specs/save-variable-defaults/brief.md            セーブ変数の既定値の口の起票（別の件）
 ```
@@ -567,7 +567,7 @@ pub struct SceneEntry { pub file: String, pub global: String, pub local: Option<
 
 ### 記録と起票の層
 
-#### ManualVerification（`.kiro/specs/hello-novel-sample/manual-verification.md`）
+#### ManualVerification（`.kiro/specs/completed/hello-novel-sample/manual-verification.md`）
 
 **確かめの項目表**（開発者の Windows の機械で、SSP 2.9.34 以降を使って手で行う）
 
