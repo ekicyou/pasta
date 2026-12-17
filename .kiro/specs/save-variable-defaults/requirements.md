@@ -145,6 +145,7 @@
 3. The マニュアル shall 検査の頁（`book/src/debug/validate.md`）の `cond-var-unassigned` の説明に、既定値を書いた変数を対象にしないことを載せる。
 4. The マニュアル shall 「起動のシーンで代入すると保存した値を上書きする」「`＊OnFirstBoot` は版を上げて足した変数に届かない」ことを、既定値を使う理由として 1 か所に書く。
 5. When マニュアルを変える, the 開発者 shall スキルの `references/` の生成ファイルを作り直し、鮮度の照合を通す。
+6. The マニュアル shall ローダの内部の頁（`book/src/internals/loader.md`）の、`pasta.toml` を読む手順と検査の一覧に、既定値の検査を加える。
 
 ### Requirement 7: 自動テスト
 
