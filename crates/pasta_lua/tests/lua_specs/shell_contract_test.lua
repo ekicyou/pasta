@@ -314,6 +314,21 @@ describe("殻の組み立てと cue の描画 - 作者の描画の関数", funct
             expect(tostring(err):find("yield", 1, true) ~= nil):toBe(true)
         end)
     end)
+    test("_formats を持たない古い pasta.cue でも format_of の形を使う", function()
+        local token = cue_groups()[1].tokens[2]
+        local real = package.loaded["pasta.cue"]
+        package.loaded["pasta.cue"] = {
+            format_of = function(name)
+                if name == "待つ" then return function(c) return "[" .. c.default() .. "]" end end
+            end,
+        }
+        local ok, err = pcall(function()
+            expect(CUE_RENDER.render(CUE_RENDER.new(), token, { A = 0 }, 0)):toBe("[\\_w[300]]")
+            expect(BUILDER.build(cue_groups(), {})):toBe("\\p[0][\\_w[300]]\\e")
+        end)
+        package.loaded["pasta.cue"] = real
+        if not ok then error(err, 0) end
+    end)
     test("殻の戻り値は 1 つ", function()
         expect(select("#", BUILDER.build(cue_groups(), {}))):toBe(1)
         expect(select("#", CUE_RENDER.render(CUE_RENDER.new(), cue_groups()[1].tokens[2], { A = 0 }, 0))):toBe(1)
