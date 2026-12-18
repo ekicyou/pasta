@@ -57,7 +57,6 @@ pub(crate) fn tag_at(s: &[u8], i: usize) -> TagUnit<'_> {
 }
 
 /// 位置 from 以降で、名前のある次の単位（囲みを含む）を返す。
-#[allow(dead_code)]
 pub(crate) fn next_named_tag(s: &[u8], mut from: usize) -> Option<TagUnit<'_>> {
     while let Some(off) = s.get(from..)?.iter().position(|&b| b == b'\\') {
         let unit = tag_at(s, from + off);
@@ -107,7 +106,7 @@ pub(crate) fn concat_piece(lua: &Lua, v: &Value) -> mlua::Result<Vec<u8>> {
     }
 }
 
-fn type_error(what: &str, v: &Value) -> mlua::Error {
+pub(super) fn type_error(what: &str, v: &Value) -> mlua::Error {
     mlua::Error::RuntimeError(format!("attempt to {what} a {} value", v.type_name()))
 }
 

@@ -92,7 +92,7 @@
   - _Requirements: 6.2, 6.6, 2.1, 2.4, 2.6_
 
 - [ ] 5. 見た目の記録と復旧を Rust に移す
-- [ ] 5.1 タグの分類と記録（observe）を Rust で作る
+- [x] 5.1 タグの分類と記録（observe）を Rust で作る
   - 新しい Rust のファイル（`appearance.rs`）をモジュールとして宣言し、名前のある次の単位を探す補助に残った一時的な `#[allow(dead_code)]` を外す
   - Lua を使わない層として、サーフェス・スコープの切り替え・bind の分類と、bind の値の読み取りを作る
   - 表を触る層として、空の記録の表と、記録（`observe`）を `appearance.lua` の局所関数と 1 対 1 に写す。表は生で読み書きし、作り直す所と残す所、`false` と値なしの区別、数のキーを Lua と同じにする。`text` に `\` が無ければ表を見ずに戻る
@@ -101,7 +101,7 @@
   - _Dispatch: standard, effort high — 615 行の局所関数を表の同一性を保って写す_
   - _Requirements: 3.1, 3.2, 3.4, 4.1, 4.2, 7.3_
 
-- [ ] 5.2 復旧（restore）と全部書き（write_all）を Rust で作る
+- [x] 5.2 復旧（restore）と全部書き（write_all）を Rust で作る
   - 復旧は最初に `detached` を消して `owners` を更新し、先頭のトークンの明示の指定を優先して、サーフェスと着せ替えのタグを Lua と同じ順で組む。全部書きは表を読むだけで書かない。並べ替えはバイト列の昇順で行う
   - 等しさは Lua の生の等しさで比べ、保存ファイルから読み戻した整数の値を Lua で作った値と同じ数として扱う
   - 単体テストで、同じアクターが続くときに復旧しないこと、先頭のタグ列の明示の指定を優先すること、`write_all` が表を変えないこと、1.3 で固定した控えから同じタグ列を書くこと、スポットの番号 `2^33` が x86・x64 で同じキーとして読み書きされること（期待を分ける）、トークンと記録の表に付けた数える `__index` が 0 回のままであること、`restore` の `state` に文字列でエラーになることを確かめる
@@ -109,7 +109,7 @@
   - _Dispatch: standard, effort high — 復旧の順と控えの数の比べ方の分岐が多い_
   - _Requirements: 1.2, 1.4, 3.1, 3.2, 3.5, 3.6, 4.1, 4.3, 7.2, 7.3, 10.2_
 
-- [ ] 5.3 `pasta.shiori.appearance` を殻にする
+- [x] 5.3 `pasta.shiori.appearance` を殻にする
   - `appearance_new`・`observe`・`restore`・`write_all` を `_internal` に登録する関数を作り、`sakura_script/mod.rs` の登録から呼ぶ
   - 殻は `new`・`tag_at` をそのまま入れ、`observe`・`restore`・`write_all` は Lua の早い戻りを残したうえでアクターの欄を読んで Rust へ渡す
   - 5.1〜5.3 は 1 回のコミットにまとめる
@@ -157,3 +157,4 @@
 ## Implementation Notes
 - 2.3 の Rust と Lua の写しの照合は、結合テストから Rust の読み取りが見えないため `sakura_script/tag.rs` の単体テスト `tag_at_agrees_with_live_lua_copy` に置いた。4.2 では `conformance_test.rs` の読み手の差し替えに加え、この単体テストを消す。
 - 殻は読み込みの時に `@pasta_sakura_script` を `require` する。Rust のテストで `PastaLuaRuntime::new` に自前の探し場所を足して pasta のスクリプトを読む所（`tests/common/e2e_helpers.rs` の 2 つ）には本物の `register` の表を置いた。本番の経路は `PastaLoader` が先に登録する。
+- 5.1・5.2 の照合の相手として、殻にする前の `appearance.lua`（`tag_at` は `_internal`）を `tests/fixtures/legacy_shell/appearance.lua` に凍らせた。`appearance.rs` の照合のテストはこの置き物を読む（5.3 で殻にした後も Rust と Rust を比べない）。5.1 の一時的な `#[allow(dead_code)]`（`new_state`・`lua_observe`）は 5.3 で外す。

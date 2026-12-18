@@ -376,7 +376,7 @@ pub(crate) fn parse_bind(arg: &[u8]) -> Option<BindSpec<'_>>;
 pub(crate) fn new_state(lua: &Lua) -> mlua::Result<Table>;
 pub(crate) fn observe(lua: &Lua, state: &Table, has_actor: bool, name: &Value, spot: &Value, text: &[u8]) -> mlua::Result<()>;
 pub(crate) fn restore(lua: &Lua, state: &Table, actor: &ActorLook, spot: &Value, tokens: &Table) -> mlua::Result<Vec<u8>>;
-pub(crate) fn write_all(lua: &Lua, state: &Table, actor: &ActorLook, spot: &Value, look: Option<&Table>) -> mlua::Result<Vec<u8>>;
+pub(crate) fn write_all(lua: &Lua, state: &Table, actor: &ActorLook, spot: &Value, look: &Value) -> mlua::Result<Vec<u8>>; // look の false と nil を分ける
 
 /// 殻がアクターの表から読んで渡す欄
 pub(crate) struct ActorLook { pub name: Value, pub surface: Value, pub dressup: Value }
