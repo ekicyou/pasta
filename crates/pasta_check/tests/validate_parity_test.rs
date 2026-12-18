@@ -790,6 +790,14 @@ script_wait_normal_eol = \"1200\"
             true,
         ),
         (
+            "[save.default] の pasta が値を入れる音量",
+            &[
+                ("pasta.toml", "[save.default]\npasta_volume_music = 50\n".as_bytes()),
+                ("dic/a.pasta", talk),
+            ],
+            false,
+        ),
+        (
             "[save.default] の書けない名前",
             &[
                 ("pasta.toml", "[save.default]\nend = 1\n".as_bytes()),
