@@ -300,7 +300,7 @@
   - _Dispatch: standard — Lua の局所関数を写し、テストを移す_
   - _Requirements: 6.2, 15.1, 15.2, 17.1, 17.2_
 
-- [ ] 13.2 台詞とト書きのつなぎ・行末の判定・行の改行を Rust で作る
+- [x] 13.2 台詞とト書きのつなぎ・行末の判定・行の改行を Rust で作る
   - 台詞・ト書き・台詞の並びを置き場を挟んだ 1 つの台詞につなぐ計算、トークンごとの行末を求める計算、行の改行を差し込んで行末の位置を写す計算を 1 対 1 に写す
   - `BUILDER._internal` の `join_cue_talks`・`find_line_ends`・`join_lines` を呼んでいた Lua のテストを、同じ入力と同じ期待で Rust の単体テストに写す
   - 完了の状態: 写した単体テストが x86 と x64 で通る
@@ -474,4 +474,5 @@
 - 10.1 の写し（`Tab`）を 10.2・10.3 で使うときの注意: 順の並びへの追加は必ず `seq_push` を通す（整数キーへ直に `set` すると覚えた長さがずれる）。`get`・`child`・`table`・`pairs` は `&mut self` なので、2 つの下の表を同時に借りられない（順に触るか、小さく集めてから使う）。Lua の `cur and cur.surface` のように表でない値で nil になる所は、`child` でなく `get` で値を見る（`child` は表でない真の値でエラーにする）。文字列キーの見分けは LuaJIT がすべての文字列を 1 つにまとめる性質に頼る。
 - 11 の素通しの印（`convert` の `passthrough_marker`）は、殻が印を渡すまでどこからも `true` で呼ばれない。殻が `env.passthrough` を渡す段（15.x）で、印を立てて `convert` を呼び、文字が変わらず列の表も触られないことを確かめる単体テストを足す。
 - 13.1 で写さなかった Lua のテスト 2 本は 15.4 で Rust に写す（S25 で `_internal` を消す前に）: `line_newlines_test.lua`「分類が talk_to_script の列の動きと一致する」、`sakura_builder_test.lua`「決定 7: next_column・first_column と talk_to_script(\n・\c) の書き換えが同じ」。Lua の VM は要らず、単位をトークンに切って `line_breaker::advance_column` で比べられる。`builder_text` を呼ぶ側の約束: `text_parts`・`emits_text` の台詞以外を外す判定と、`timeout_ms` の「数でなければ 0」は builder.rs が受け持つ。design.md の `format_d` は無いので、14.1 で足したら `newline_tag` もそれを使う。
+- 13.2 の `join_lines` は変わらないとき None を返し、`out` を元に戻す。呼ぶ側（15.2）は None なら元のテキストと元の行末を使う。ratio が NaN のとき Lua の `%d` はエラーになるが、Rust の `line_newline_tag` は `\n[0]` を出す。15.2 で呼ぶ側をつなぐときに揃える。
 

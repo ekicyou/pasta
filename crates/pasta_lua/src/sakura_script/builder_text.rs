@@ -229,6 +229,331 @@ impl Out {
     }
 }
 
+/// まとまりの内側トークンの種別（行末の判定と台詞のつなぎが見分ける物だけ）
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TokenKind {
+    Talk,
+    SakuraScript,
+    Choice,
+    Cue,
+    Other,
+}
+
+/// 行末の判定と台詞のつなぎに渡すトークン。text は tostring した値、seams は 1 始まり
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct LineToken<'a> {
+    pub kind: TokenKind,
+    pub text: Option<&'a [u8]>,
+    pub seams: Option<&'a [usize]>,
+}
+
+/// 台詞のつなぎの入力（行末の判定と同じ形）
+pub(crate) type JoinInput<'a> = LineToken<'a>;
+
+impl LineToken<'_> {
+    fn piece(&self) -> TextPiece<'_> {
+        TextPiece {
+            is_talk: self.kind == TokenKind::Talk,
+            text: self.text,
+            seams: self.seams.unwrap_or(&[]),
+        }
+    }
+}
+
+/// 台詞のつなぎの結果の 1 つ
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Joined {
+    /// 入力の添字のトークンそのまま
+    Token(usize),
+    /// つないだ台詞の写し。first はアクターを持つ最初の台詞、cues はト書きの入力の添字（置き場の順）
+    Talk {
+        first: usize,
+        text: Vec<u8>,
+        seams: Option<Vec<usize>>,
+        cues: Vec<usize>,
+    },
+}
+
+const CUE_SLOT_HEAD: &[u8] = b"\\![\x1fcue,";
+
+fn cue_slot(n: usize) -> Vec<u8> {
+    let mut s = CUE_SLOT_HEAD.to_vec();
+    s.extend_from_slice(format!("{n}]").as_bytes());
+    s
+}
+
+/// 台詞 last・ト書き held・台詞 inner を、置き場を挟んだ 1 つの台詞の写しにする
+fn join_talk(tokens: &[JoinInput], last: Joined, held: &[usize], inner: &JoinInput) -> Joined {
+    let (first, mut text, last_seams, mut cues) = match last {
+        Joined::Token(i) => (
+            i,
+            tokens[i].text.unwrap_or_default().to_vec(),
+            tokens[i].seams.map(<[usize]>::to_vec),
+            Vec::new(),
+        ),
+        Joined::Talk {
+            first,
+            text,
+            seams,
+            cues,
+        } => (first, text, seams, cues),
+    };
+    let keep_seams = last_seams.is_some() || inner.seams.is_some();
+    let mut seams = last_seams.unwrap_or_default();
+    for &c in held {
+        cues.push(c);
+        text.extend_from_slice(&cue_slot(cues.len()));
+    }
+    seams.extend(inner.seams.unwrap_or(&[]).iter().map(|p| p + text.len()));
+    text.extend_from_slice(inner.text.unwrap_or_default());
+    Joined::Talk {
+        first,
+        text,
+        seams: keep_seams.then_some(seams),
+        cues,
+    }
+}
+
+/// ト書きを挟んでつなげる台詞か（空や単独の `\` で終わる台詞は、置き場のタグが化けるのでつながない）
+fn joinable_talk(tokens: &[JoinInput], token: Option<&Joined>) -> bool {
+    let text = match token {
+        Some(Joined::Talk { text, .. }) => text.as_slice(),
+        Some(&Joined::Token(i)) if tokens[i].kind == TokenKind::Talk => {
+            tokens[i].text.unwrap_or_default()
+        }
+        _ => return false,
+    };
+    !text.is_empty() && !ends_with_lone_backslash(text)
+}
+
+/// 台詞・ト書き…・台詞の並びを、ト書きの置き場を挟んだ 1 つの台詞につなぐ
+pub(crate) fn join_cue_talks(tokens: &[JoinInput]) -> Vec<Joined> {
+    let mut out: Vec<Joined> = Vec::new();
+    let mut held: Vec<usize> = Vec::new();
+    for (i, inner) in tokens.iter().enumerate() {
+        if inner.kind == TokenKind::Cue && joinable_talk(tokens, out.last()) {
+            held.push(i);
+        } else if inner.kind == TokenKind::Talk && !held.is_empty() {
+            let last = out.pop().expect("held cues follow a talk");
+            out.push(join_talk(tokens, last, &held, inner));
+            held.clear();
+        } else {
+            out.extend(held.drain(..).map(Joined::Token));
+            out.push(Joined::Token(i));
+        }
+    }
+    out.extend(held.into_iter().map(Joined::Token));
+    out
+}
+
+/// 行末。pos は元のテキストの行末の字の最後のバイト（1 始まり）
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct LineEndMark {
+    pub pos: usize,
+    pub author_wait: bool,
+}
+
+fn has_seam(seams: &[usize], pos: usize) -> bool {
+    seams.contains(&pos)
+}
+
+/// 位置 pos の単位が引数のある `\_w[…]` か
+fn author_wait_at(text: &[u8], pos: usize) -> bool {
+    if text.get(pos - 1) != Some(&b'\\') {
+        return false;
+    }
+    let unit = tag_at(text, pos - 1);
+    unit.name == Some(b"_w") && unit.arg.is_some()
+}
+
+/// 位置 pos から続くト書きの置き場を飛ばした位置
+fn skip_cue_slots(text: &[u8], mut pos: usize) -> usize {
+    loop {
+        let Some(rest) = text
+            .get(pos - 1..)
+            .and_then(|r| r.strip_prefix(CUE_SLOT_HEAD))
+        else {
+            return pos;
+        };
+        let digits = rest.iter().take_while(|b| b.is_ascii_digit()).count();
+        if digits == 0 || rest.get(digits) != Some(&b']') {
+            return pos;
+        }
+        pos += CUE_SLOT_HEAD.len() + digits + 1;
+    }
+}
+
+/// 行末の単位（トークン k の pos で終わる）のすぐ後ろに作者の `\_w[…]` が続くか（ト書きは飛ばして見る）。
+/// テキストの終わりなら、次のトークンが継ぎ目の無い sakura_script のときだけその頭を見る
+fn author_wait_after(tokens: &[LineToken], k: usize, pos: usize) -> bool {
+    let inner = tokens[k].piece();
+    let text = inner.text.unwrap_or_default();
+    let after = skip_cue_slots(text, pos + 1);
+    if has_seam(inner.seams, pos + 1) || has_seam(inner.seams, after) {
+        return false;
+    }
+    if after <= text.len() {
+        return author_wait_at(text, after);
+    }
+    tokens[k + 1..]
+        .iter()
+        .find(|t| t.kind != TokenKind::Cue)
+        .is_some_and(|nxt| {
+            nxt.kind == TokenKind::SakuraScript
+                && nxt
+                    .text
+                    .is_some_and(|t| !has_seam(nxt.seams.unwrap_or(&[]), 1) && author_wait_at(t, 1))
+        })
+}
+
+/// 行を閉じる。最後の見える単位 last があれば、その終わりを行末として ends に記録する
+fn close_line(
+    ends: &mut [Vec<LineEndMark>],
+    tokens: &[LineToken],
+    last: Option<(usize, usize)>,
+) -> Option<(usize, usize)> {
+    if let Some((k, pos)) = last {
+        ends[k].push(LineEndMark {
+            pos,
+            author_wait: author_wait_after(tokens, k, pos),
+        });
+    }
+    None
+}
+
+/// トークン k のテキストを単位ごとに読み、継ぎ目で行を閉じる（継ぎ目の扱いは join_lines と同じ）
+fn walk_text(
+    ends: &mut [Vec<LineEndMark>],
+    tokens: &[LineToken],
+    k: usize,
+    mut last: Option<(usize, usize)>,
+) -> Option<(usize, usize)> {
+    let piece = tokens[k].piece();
+    let text = piece.text.unwrap_or_default();
+    let seams = piece.seams;
+    let (mut s, mut pos) = (0, 1);
+    while pos <= text.len() {
+        while seams.get(s).is_some_and(|&p| p <= pos) {
+            last = close_line(ends, tokens, last);
+            s += 1;
+        }
+        let stop = seams.get(s).copied().unwrap_or(text.len() + 1);
+        let (next, visible, _) = read_unit(text, pos, stop, piece.is_talk);
+        if visible {
+            last = Some((k, next - 1));
+        }
+        pos = next;
+    }
+    if s < seams.len() {
+        last = close_line(ends, tokens, last);
+    }
+    last
+}
+
+/// まとまりの内側トークン列から、トークンごとの行末を求める（添字はトークンの添字）
+pub(crate) fn find_line_ends(tokens: &[LineToken]) -> Vec<Vec<LineEndMark>> {
+    let mut ends = vec![Vec::new(); tokens.len()];
+    let mut last = None;
+    for (k, inner) in tokens.iter().enumerate() {
+        match inner.kind {
+            TokenKind::Talk | TokenKind::SakuraScript if inner.text.is_some() => {
+                last = walk_text(&mut ends, tokens, k, last);
+            }
+            TokenKind::Choice => last = close_line(&mut ends, tokens, last),
+            _ => {}
+        }
+    }
+    close_line(&mut ends, tokens, last);
+    ends
+}
+
+/// 継ぎ目に達したときの行の状態。保留のまま来たらその位置に改行を出す。出したら真
+fn reach_seam(column: &mut ColumnState, out: &mut Vec<u8>, tag: &[u8]) -> bool {
+    if column.line_pending {
+        out.extend_from_slice(tag);
+        true
+    } else {
+        column.line_pending = column.joinable;
+        false
+    }
+}
+
+/// 読んだ単位で行の状態を動かす。保留のまま見える字に来たら、その字の直前に改行を出す。出したら真
+fn step_unit(
+    column: &mut ColumnState,
+    out: &mut Vec<u8>,
+    tag: &[u8],
+    visible: bool,
+    moves: bool,
+) -> bool {
+    let mut put = false;
+    if visible {
+        if column.line_pending {
+            out.extend_from_slice(tag);
+            column.line_pending = false;
+            put = true;
+        }
+        column.joinable = true;
+    } else if moves {
+        column.line_pending = false;
+        column.joinable = false;
+    }
+    put
+}
+
+/// 行末の位置を、差し込んだ片（元の位置 pieces の字の前に len バイト）の分だけずらす
+fn shift_ends(ends: &[LineEndMark], pieces: &[usize], len: usize) -> Vec<LineEndMark> {
+    ends.iter()
+        .map(|e| LineEndMark {
+            pos: e.pos + len * pieces.iter().filter(|&&p| p <= e.pos).count(),
+            author_wait: e.author_wait,
+        })
+        .collect()
+}
+
+/// 台詞に行の改行を差し込んで out に足し、行末の位置を差し込んだ後の位置に写す。
+/// 差し込まない（ratio が無いか 0・テキストが無い・変わらない）なら out を変えず None
+pub(crate) fn join_lines(
+    piece: &TextPiece,
+    column: &mut ColumnState,
+    ratio: Option<f64>,
+    ends: &[LineEndMark],
+    out: &mut Vec<u8>,
+) -> Option<Vec<LineEndMark>> {
+    let ratio = ratio.filter(|&r| r != 0.0)?;
+    let text = piece.text?;
+    let tag = line_newline_tag(ratio);
+    let tag = tag.as_bytes();
+    let seams = piece.seams;
+    let start = out.len();
+    let mut pieces = Vec::new();
+    let (mut k, mut pos) = (0, 1);
+    while pos <= text.len() {
+        // 単位の途中に落ちた継ぎ目は、その単位の後で達したとみなす
+        while seams.get(k).is_some_and(|&p| p <= pos) {
+            if reach_seam(column, out, tag) {
+                pieces.push(pos);
+            }
+            k += 1;
+        }
+        let stop = seams.get(k).copied().unwrap_or(text.len() + 1);
+        let (next, visible, moves) = read_unit(text, pos, stop, piece.is_talk);
+        if step_unit(column, out, tag, visible, moves) {
+            pieces.push(pos);
+        }
+        out.extend_from_slice(&text[pos - 1..next - 1]);
+        pos = next;
+    }
+    for _ in k..seams.len() {
+        reach_seam(column, out, tag);
+    }
+    if &out[start..] == text {
+        out.truncate(start);
+        return None;
+    }
+    Some(shift_ends(ends, &pieces, tag.len()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -425,5 +750,439 @@ mod tests {
         assert!(ends_with_lone_backslash(br"a\\\"));
         assert!(!ends_with_lone_backslash(br"\_?\_?"));
         assert!(!ends_with_lone_backslash(b"abc"));
+    }
+
+    const L: bool = true;
+    const N: bool = false;
+
+    /// テスト用のトークン。name は render が型の無いトークンに出す名前
+    struct Tok {
+        kind: TokenKind,
+        name: &'static str,
+        text: Option<String>,
+        seams: Option<Vec<usize>>,
+    }
+
+    /// 続いた台詞をつないだ 1 つの台詞。真の片は行の頭（継ぎ目）
+    fn talk(parts: &[(bool, &str)]) -> Tok {
+        let mut text = String::new();
+        let mut seams = None::<Vec<usize>>;
+        for &(line, part) in parts {
+            if line {
+                seams.get_or_insert_with(Vec::new).push(text.len() + 1);
+            }
+            text.push_str(part);
+        }
+        Tok {
+            kind: TokenKind::Talk,
+            name: "talk",
+            text: Some(text),
+            seams,
+        }
+    }
+
+    fn ss(line: bool, text: &str) -> Tok {
+        Tok {
+            kind: TokenKind::SakuraScript,
+            name: "sakura_script",
+            text: Some(text.to_string()),
+            seams: line.then(|| vec![1]),
+        }
+    }
+
+    fn other(name: &'static str) -> Tok {
+        let kind = match name {
+            "choice" => TokenKind::Choice,
+            "cue" => TokenKind::Cue,
+            _ => TokenKind::Other,
+        };
+        Tok {
+            kind,
+            name,
+            text: None,
+            seams: None,
+        }
+    }
+
+    fn line_tokens(toks: &[Tok]) -> Vec<LineToken<'_>> {
+        toks.iter()
+            .map(|t| LineToken {
+                kind: t.kind,
+                text: t.text.as_deref().map(str::as_bytes),
+                seams: t.seams.as_deref(),
+            })
+            .collect()
+    }
+
+    /// 台詞・タグのテキストに行末の印を差し込んで並べる（作者の待ちが続けば [EW]、続かなければ [E]）
+    fn render(toks: &[Tok], ends: &[Vec<LineEndMark>]) -> String {
+        let parts: Vec<String> = toks
+            .iter()
+            .zip(ends)
+            .map(|(t, ends)| match (&t.text, t.kind) {
+                (Some(text), TokenKind::Talk | TokenKind::SakuraScript) => {
+                    let text = text.as_bytes();
+                    let mut out = Vec::new();
+                    let mut from = 0;
+                    for e in ends {
+                        out.extend_from_slice(&text[from..e.pos]);
+                        out.extend_from_slice(if e.author_wait { b"[EW]" } else { b"[E]" });
+                        from = e.pos;
+                    }
+                    out.extend_from_slice(&text[from..]);
+                    String::from_utf8(out).unwrap()
+                }
+                _ => format!("<{}>", t.name),
+            })
+            .collect();
+        parts.join(" ")
+    }
+
+    fn lines(groups: &[Vec<Tok>]) -> Vec<String> {
+        groups
+            .iter()
+            .map(|g| render(g, &find_line_ends(&line_tokens(g))))
+            .collect()
+    }
+
+    fn ends_of(marks: &[(usize, bool)]) -> Vec<LineEndMark> {
+        marks
+            .iter()
+            .map(|&(pos, author_wait)| LineEndMark { pos, author_wait })
+            .collect()
+    }
+
+    #[test]
+    fn find_line_ends_shape() {
+        let toks = [
+            Tok {
+                seams: Some(vec![1, 13]),
+                ..talk(&[(N, "一行目。二行目")])
+            },
+            ss(N, r"\_w[500]"),
+        ];
+        assert_eq!(
+            find_line_ends(&line_tokens(&toks)),
+            vec![ends_of(&[(12, false), (21, true)]), vec![]]
+        );
+        assert!(find_line_ends(&[]).is_empty());
+    }
+
+    #[test]
+    fn find_line_ends_line_ends() {
+        assert_eq!(
+            lines(&[vec![talk(&[(L, "一行目。"), (L, "二行目")])]]),
+            ["一行目。[E]二行目[E]"]
+        );
+        assert_eq!(
+            lines(&[
+                vec![talk(&[(L, "A。"), (L, "B")])],
+                vec![talk(&[(L, "C？")])],
+                vec![talk(&[(L, "D")])],
+            ]),
+            ["A。[E]B[E]", "C？[E]", "D[E]"]
+        );
+        assert_eq!(
+            lines(&[vec![talk(&[(N, "ab。"), (N, "cd")])]]),
+            ["ab。cd[E]"]
+        );
+        assert_eq!(
+            lines(&[vec![
+                talk(&[
+                    (L, "なら。"),
+                    (N, r"\s[5]"),
+                    (L, r"\_l[-283,0]"),
+                    (N, "続き")
+                ]),
+                ss(N, r"\_w[500]"),
+            ]]),
+            [r"なら。[E]\s[5]\_l[-283,0]続き[EW] \_w[500]"]
+        );
+    }
+
+    #[test]
+    fn find_line_ends_skips_units_without_text() {
+        assert_eq!(
+            lines(&[vec![
+                talk(&[(L, "行ってきます。"), (N, r"\s[5]"), (L, "次")]),
+                ss(N, r"\s[5]\n"),
+            ]]),
+            [r"行ってきます。[E]\s[5]次[E] \s[5]\n"]
+        );
+        assert_eq!(
+            lines(&[vec![talk(&[
+                (L, "じゃあね。"),
+                (L, r"\_l[-283,0]"),
+                (N, "続き")
+            ])]]),
+            [r"じゃあね。[E]\_l[-283,0]続き[E]"]
+        );
+        assert_eq!(
+            lines(&[vec![talk(&[(L, "A。"), (L, r"\s[5]"), (L, "B")])]]),
+            [r"A。[E]\s[5]B[E]"]
+        );
+        assert_eq!(
+            lines(&[vec![talk(&[(L, "A。")]), ss(L, r"\s[5]")]]),
+            [r"A。[E] \s[5]"]
+        );
+        assert_eq!(
+            lines(&[vec![talk(&[(L, "雨"), (N, "だよ？")])]]),
+            ["雨だよ？[E]"]
+        );
+        assert_eq!(
+            lines(&[vec![
+                talk(&[(L, "A")]),
+                ss(N, r"\_u[0x3042]"),
+                talk(&[(L, "B")]),
+                ss(N, r"\_?x\_?\s[5]"),
+            ]]),
+            [r"A \_u[0x3042][E] B \_?x\_?[E]\s[5]"]
+        );
+        assert_eq!(
+            lines(&[vec![
+                talk(&[(L, "A。")]),
+                other("surface"),
+                other("wait"),
+                Tok {
+                    text: Some("字".to_string()),
+                    ..other("raw_script")
+                },
+                other("newline"),
+                other("clear"),
+                other("choice_timeout"),
+            ]]),
+            ["A。[E] <surface> <wait> <raw_script> <newline> <clear> <choice_timeout>"]
+        );
+    }
+
+    #[test]
+    fn find_line_ends_call_and_choice() {
+        assert_eq!(
+            lines(&[vec![talk(&[
+                (L, "窓の下の公園、"),
+                (L, "春"),
+                (L, "戻った")
+            ])]]),
+            ["窓の下の公園、[E]春[E]戻った[E]"]
+        );
+        assert_eq!(
+            lines(&[vec![talk(&[(L, "窓の下の公園、"), (N, "春だね")])]]),
+            ["窓の下の公園、春だね[E]"]
+        );
+        assert_eq!(
+            lines(&[vec![
+                talk(&[(L, "どうする？")]),
+                other("choice"),
+                talk(&[(N, "B")]),
+                other("choice"),
+            ]]),
+            ["どうする？[E] <choice> B[E] <choice>"]
+        );
+    }
+
+    #[test]
+    fn find_line_ends_author_wait() {
+        assert_eq!(
+            lines(&[vec![talk(&[(L, "雨？")]), ss(N, r"\_w[500]")]]),
+            [r"雨？[EW] \_w[500]"]
+        );
+        assert_eq!(
+            lines(&[vec![talk(&[(L, "雨？"), (N, r"\_w[500]")])]]),
+            [r"雨？[EW]\_w[500]"]
+        );
+        assert_eq!(
+            lines(&[vec![
+                talk(&[(L, "雨？")]),
+                ss(N, r"\_w[500]\_w[300]"),
+                talk(&[(L, "晴れ？"), (N, r"\_w[500]"), (N, r"\_w[500]")]),
+            ]]),
+            [r"雨？[EW] \_w[500]\_w[300] 晴れ？[EW]\_w[500]\_w[500]"]
+        );
+        assert_eq!(
+            lines(&[vec![
+                talk(&[(L, "雨？")]),
+                ss(L, r"\_w[500]"),
+                talk(&[(N, "次")])
+            ]]),
+            [r"雨？[E] \_w[500] 次[E]"]
+        );
+        assert_eq!(
+            lines(&[vec![talk(&[(L, "雨？"), (L, r"\_w[500]"), (N, "次")])]]),
+            [r"雨？[E]\_w[500]次[E]"]
+        );
+        assert_eq!(
+            lines(&[vec![
+                talk(&[(L, "A？")]),
+                ss(N, r"\w5"),
+                talk(&[(L, "B？")]),
+                ss(N, r"\__w[500]"),
+                talk(&[(L, "C？")]),
+                other("wait"),
+                talk(&[(L, "D？")]),
+                Tok {
+                    text: Some(r"\_w[500]".to_string()),
+                    ..other("raw_script")
+                },
+                talk(&[(L, r"E？\w5\_w[500]")]),
+            ]]),
+            [r"A？[E] \w5 B？[E] \__w[500] C？[E] <wait> D？[E] <raw_script> E？[E]\w5\_w[500]"]
+        );
+        assert_eq!(
+            lines(&[vec![
+                talk(&[(L, "雨？")]),
+                ss(N, r"\s[5]\_w[500]"),
+                talk(&[(L, "晴れ？"), (N, r"\s[5]"), (N, r"\_w[500]")]),
+            ]]),
+            [r"雨？[E] \s[5]\_w[500] 晴れ？[E]\s[5]\_w[500]"]
+        );
+        assert_eq!(
+            lines(&[vec![talk(&[(L, "雨？")]), ss(N, r"\_w")]]),
+            [r"雨？[E] \_w"]
+        );
+    }
+
+    /// 行末を求め、1 つの列の状態で join_lines を順に通し、写した位置の字を確かめて並べる
+    fn joined(group: Vec<Tok>, ratio: f64) -> String {
+        let tokens = line_tokens(&group);
+        let src = find_line_ends(&tokens);
+        let mut column = ColumnState::default();
+        let mut out_toks = Vec::new();
+        let mut out_ends = Vec::new();
+        for ((tok, token), src_ends) in group.iter().zip(&tokens).zip(&src) {
+            let piece = token.piece();
+            let orig = piece.text.unwrap_or_default();
+            let mut buf = Vec::new();
+            let (text, mapped) =
+                match join_lines(&piece, &mut column, Some(ratio), src_ends, &mut buf) {
+                    Some(mapped) => (buf, mapped),
+                    None => (orig.to_vec(), src_ends.clone()),
+                };
+            for (e, s) in mapped.iter().zip(src_ends) {
+                let mut a = s.pos;
+                while (0x80..0xC0).contains(&orig[a - 1]) {
+                    a -= 1;
+                }
+                let ch = &orig[a - 1..s.pos];
+                assert_eq!(&text[e.pos - ch.len()..e.pos], ch);
+                assert_eq!(e.author_wait, s.author_wait);
+            }
+            out_toks.push(Tok {
+                kind: tok.kind,
+                name: tok.name,
+                text: tok.text.as_ref().map(|_| String::from_utf8(text).unwrap()),
+                seams: None,
+            });
+            out_ends.push(mapped);
+        }
+        render(&out_toks, &out_ends)
+    }
+
+    #[test]
+    fn join_lines_maps_line_ends() {
+        assert_eq!(
+            joined(
+                vec![talk(&[(L, "一行目。"), (L, "二行目。"), (L, "三行目")])],
+                1.8
+            ),
+            r"一行目。[E]\n[180]二行目。[E]\n[180]三行目[E]"
+        );
+        assert_eq!(
+            joined(
+                vec![
+                    talk(&[
+                        (L, "なら。"),
+                        (N, r"\s[5]"),
+                        (L, r"\_l[-283,0]"),
+                        (N, "続き")
+                    ]),
+                    ss(N, r"\_w[500]"),
+                    talk(&[(L, "雨？"), (N, r"\_w[500]")]),
+                ],
+                1.8
+            ),
+            r"なら。[E]\s[5]\_l[-283,0]続き[EW] \_w[500] \n[180]雨？[EW]\_w[500]"
+        );
+        assert_eq!(
+            joined(vec![talk(&[(N, "ab。"), (N, "cd")])], 1.8),
+            "ab。cd[E]"
+        );
+    }
+
+    #[test]
+    fn join_lines_without_ratio_returns_input() {
+        let piece = TextPiece {
+            is_talk: true,
+            text: Some("一行目。二行目".as_bytes()),
+            seams: &[1, 13],
+        };
+        let ends = ends_of(&[(12, false)]);
+        for ratio in [None, Some(0.0)] {
+            let mut out = b"x".to_vec();
+            let mut column = ColumnState::default();
+            assert_eq!(
+                join_lines(&piece, &mut column, ratio, &ends, &mut out),
+                None
+            );
+            assert_eq!(out, b"x");
+        }
+    }
+
+    #[test]
+    fn join_lines_inserts_and_shifts() {
+        let piece = TextPiece {
+            is_talk: true,
+            text: Some("一行目。二行目".as_bytes()),
+            seams: &[1, 13],
+        };
+        let ends = ends_of(&[(12, false), (21, true)]);
+        let mut column = ColumnState {
+            joinable: true,
+            ..ColumnState::default()
+        };
+        let mut out = Vec::new();
+        let mapped = join_lines(&piece, &mut column, Some(1.8), &ends, &mut out);
+        assert_eq!(out, r"\n[180]一行目。\n[180]二行目".as_bytes());
+        assert_eq!(ends, ends_of(&[(12, false), (21, true)]));
+        assert_eq!(mapped, Some(ends_of(&[(19, false), (35, true)])));
+    }
+
+    #[test]
+    fn join_cue_talks_joins_with_slots() {
+        let toks = [
+            Tok {
+                seams: Some(vec![1]),
+                ..talk(&[(N, "あ")])
+            },
+            other("cue"),
+            other("cue"),
+            Tok {
+                seams: Some(vec![1]),
+                ..talk(&[(N, "い")])
+            },
+        ];
+        let out = join_cue_talks(&line_tokens(&toks));
+        let slots = "\\![\x1fcue,1]\\![\x1fcue,2]";
+        assert_eq!(
+            out,
+            [Joined::Talk {
+                first: 0,
+                text: format!("あ{slots}い").into_bytes(),
+                seams: Some(vec![1, 4 + slots.len()]),
+                cues: vec![1, 2],
+            }]
+        );
+    }
+
+    #[test]
+    fn join_cue_talks_leaves_unjoinable() {
+        for toks in [
+            [talk(&[(N, "")]), other("cue"), talk(&[(N, "い")])],
+            [talk(&[(N, "あ\\")]), other("cue"), talk(&[(N, "い")])],
+            [talk(&[(N, "あ")]), other("cue"), other("wait")],
+        ] {
+            let out = join_cue_talks(&line_tokens(&toks));
+            assert_eq!(out.len(), 3);
+            assert_eq!(out[1], Joined::Token(1));
+        }
     }
 }
