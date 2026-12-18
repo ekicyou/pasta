@@ -435,7 +435,7 @@
   - _Dispatch: standard — 手当てを入れる判断が要る_
   - _Requirements: 9.5, 9.6, 9.7, 9.8, 9.9, 9.10, 18.6_
 
-- [ ] 18. マニュアルと references を書き直す
+- [x] 18. マニュアルと references を書き直す
 - [x] 18.1 マニュアルの内部設計の章と `@pasta_sakura_script` の頁を書き直す
   - 内部設計の章（`talk-output.md`・`internal-modules.md`・`execution-model.md`・`shiori.md`・`index.md`）で、5 つの Lua のモジュールを殻と書き、組み立て本体・話者のまとめ・cue の描画・見た目・装い・タグの計算の置き場を書く。`tag_at` が写しという記述と「定義は 4 か所」を直す
   - 列の計算と字の判定を Lua と Rust の約束で揃えているという記述を消し、Rust の 1 か所と書く。組み立ての中で Rust が呼ぶ Lua の関数は作者が定義した描画の関数だけで、その中で yield できないと書く。値を集める内部用の Lua の部品を 1 行書く
@@ -446,7 +446,7 @@
   - _Dispatch: mechanical — 書き直す箇所と中身を設計が与えている_
   - _Requirements: 8.3, 11.1, 11.2, 11.3, 11.5, 11.6, 11.7_
 
-- [ ] 18.2 references を作り直し、手で書いた頁と `pasta_check` のコメントを直す
+- [x] 18.2 references を作り直し、手で書いた頁と `pasta_check` のコメントを直す
   - マニュアルから references を作り直す。手で書いた `testing-lint.md` に、既定の替え玉の `talk_to_script` は素通しで、組み立てを通すテストで変換を止めるには既定の替え玉を使うと書く。`.claude/skills/` の下への書き込みが拒まれたら回避策を探さず開発者に許可を求める
   - `pasta_check` の参照の検査のコメント 1 行（組み立ての Lua を指している）を、Rust の置き場を指すように直す。コードは触らない
   - 完了の状態: references の作り直しの検査が差分なしで通り、コメントが Rust の置き場を指している

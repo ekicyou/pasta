@@ -20,8 +20,8 @@ local STORE = require("pasta.store")
 | フィールド | 型 | 内容 | 書き手と読み手 |
 | ---------- | -- | ---- | -------------- |
 | `actors` | `table<string, Actor>` | アクター名 → アクターオブジェクト | 初期値は `@pasta_config` の `actor`。`pasta.actor` の `get_or_create` が追加する。ACT の生成時に `act.actors` として渡る |
-| `actor_spots` | `table<string, integer>` | アクター名 → スポット番号 | 初期値は `@pasta_config` の `actor.*.spot`。`pasta.shiori.act` の `build` が `sakura_builder` に渡し、組立が `spot`・`clear_spot` のトークンで書き換える |
-| `appearance` | `table` | 外見の状態 `{ actors, spots, owners, last_spots }`（アクターの既知状態・スポットの表示中状態・スポットの直前の発話アクター・アクターの前回の発話スポット）。セッション中だけ保持し、永続化しない | `pasta.shiori.act` の `build` が `sakura_builder` に渡す（[アピアランスの観測と復旧](https://ekicyou.github.io/pasta/internals/talk-output.html#アピアランスの観測と復旧)） |
+| `actor_spots` | `table<string, integer>` | アクター名 → スポット番号 | 初期値は `@pasta_config` の `actor.*.spot`。`pasta.shiori.act` の `build` が組立（`BUILDER.build`）に渡し、組立が `spot`・`clear_spot` のトークンで書き換える |
+| `appearance` | `table` | 外見の状態 `{ actors, spots, owners, last_spots }`（アクターの既知状態・スポットの表示中状態・スポットの直前の発話アクター・アクターの前回の発話スポット）。セッション中だけ保持し、永続化しない | `pasta.shiori.act` の `build` が組立（`BUILDER.build`）に渡す（[アピアランスの観測と復旧](https://ekicyou.github.io/pasta/internals/talk-output.html#アピアランスの観測と復旧)） |
 | `scenes` | `table<string, SceneTable>` | グローバルシーン名 → シーンテーブル | `pasta.scene` が作り、`get_all_scenes` が返す |
 | `counters` | `table<string, number>` | シーンの基本名 → 最後に振った番号 | `pasta.scene` の `get_or_increment_counter` |
 | `scene_attrs` | `table<string, table>` | グローバルシーン名 → { ローカル名（グローバル自身は `__start__`）→ 属性の項目の配列 }。属性のあるシーンだけが入る。`scenes` とは別の表なので、シーンの集め方は変わらない | 生成コードの `PASTA.set_scene_attrs`（`pasta.scene` の `set_attrs`）だけが書く。`SCENE.attrs` と辞書確定の `collect_scene_attrs` が読む（[辞書確定](https://ekicyou.github.io/pasta/internals/registry-search.html#辞書確定)）。`STORE.reset` が空にする |
@@ -240,10 +240,10 @@ ACT の `word`・`expr_fn`・`expr_fn_var`・`find_scene`・`call`・`call_resto
 - `FAILURE.is_name(v)` は空でない文字列かを、`FAILURE.quoted(v)` はログの警告に出す引数の値（`nil` は `nil`、それ以外は `'値'`）を返す。`FAILURE.bad_reference0(act, event, value)` は `Reference0` が名前にならないときの失敗（種類は名前にならない値、対象は `イベント名 Reference0`）を `reply` で返す。SHIORI のイベントの言い回し（`Reference0`）が入るのは、名前の検査と失敗の表記を 1 か所にするためである。
 - `FAILURE.fn_succeeded(act, ...)` は、関数の参照が成功して呼んだ関数が戻った後に「報告済み」の印を偽にし、残りの引数をそのまま返す（`pasta.act`・`pasta.actor` の関数の呼び出しが使う）。act はメソッドを呼ぶだけで、`require` はしない。
 - `FAILURE.raise(record)` は、記録の表にメタ表を付けて `error` で投げる（戻らない）。止まるエラーのうち「条件に合うシーンが無い」（`FAILURE.LABEL.SCENE_UNMET`）がこれを使う（`act:call` と `CHOICE_ROUTE.route`）。`FAILURE.is_raised(v)` はその値かを見分け、`STOP.response` は記録の種類と対象を表記に、止まった場所を説明に使う。`tostring` は表記の中身（`種類：対象`）になる。
-- `act:cue` の失敗は、種類 `FAILURE.LABEL.BAD_CUE_ARGS`（ト書きの引数が合わない）を `pasta.cue` が、`FAILURE.LABEL.CUE_NO_SPOT`（対象のアクターが割り当てに無い）を `pasta.shiori.cue_render` が報告する。
+- `act:cue` の失敗は、種類 `FAILURE.LABEL.BAD_CUE_ARGS`（ト書きの引数が合わない）を `pasta.cue` が、`FAILURE.LABEL.CUE_NO_SPOT`（対象のアクターが割り当てに無い）を Rust の `cue_render.rs` が報告する（ラベルは `pasta.shiori.build_env` が渡す）。
 - 組み込みの呼び出しの使い方の誤り（`FAILURE.LABEL.MISUSE`）は、`pasta.shiori.event.play` の `GLOBAL.stage_resume`・`GLOBAL.click_wait_mode`・`GLOBAL.read_skip_mode` が報告する。
-- `FAILURE.enabled()` は報告のたびに `pasta.config` の `get("logging", "balloon_warning", true)` を読み、真偽値でなければ `true` を返す。`@pasta_log` と `pasta.config` は報告の時点で `require` するため、`pasta.failure` は読み込みの時点では他のモジュールを `require` しない。そのため `pasta.act`・`pasta.actor`・`pasta.word`・`pasta.shiori.sakura_builder` のどれから `require` しても循環は生じない。
-- 状態は弱参照の表 3 つで持ち、永続化しない。`RUNNING`（スレッド → 実行中の act。`init_scene` が `FAILURE.bind` で書き、`ACT.num`・`ACT.str` が `FAILURE.running_act` で引く）、`FN_FAILED`（act → 直前の関数の参照が報告済みか。`set_fn_failed`・`take_fn_failed`）、`UNREGISTERED`（アクターの表 → 未登録の印。`mark_unregistered_actor`・`is_unregistered_actor`。`sakura_builder` の `emit_actor_switch` が、印のあるアクターでは立ち位置の警告を出さないために読む）である。
+- `FAILURE.enabled()` は報告のたびに `pasta.config` の `get("logging", "balloon_warning", true)` を読み、真偽値でなければ `true` を返す。`@pasta_log` と `pasta.config` は報告の時点で `require` するため、`pasta.failure` は読み込みの時点では他のモジュールを `require` しない。そのため `pasta.act`・`pasta.actor`・`pasta.word`・`pasta.shiori.build_env` のどれから `require` しても循環は生じない。
+- 状態は弱参照の表 3 つで持ち、永続化しない。`RUNNING`（スレッド → 実行中の act。`init_scene` が `FAILURE.bind` で書き、`ACT.num`・`ACT.str` が `FAILURE.running_act` で引く）、`FN_FAILED`（act → 直前の関数の参照が報告済みか。`set_fn_failed`・`take_fn_failed`）、`UNREGISTERED`（アクターの表 → 未登録の印。`mark_unregistered_actor`・`is_unregistered_actor`。組み立て（Rust の `builder.rs`）が `pasta.shiori.build_env` を通して読み、印のあるアクターでは立ち位置の警告を出さない）である。
 
 ## PROXY パターン
 
