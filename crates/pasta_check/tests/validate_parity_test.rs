@@ -714,6 +714,89 @@ script_wait_normal_eol = \"1200\"
             ],
             true,
         ),
+        // [save.default]
+        (
+            "正しい [save.default]",
+            &[
+                (
+                    "pasta.toml",
+                    "[save.default]\n\"好感度\" = 0\n\"呼び名\" = \"あなた\"\n\"機嫌\" = 1.5\n"
+                        .as_bytes(),
+                ),
+                ("dic/a.pasta", talk),
+            ],
+            false,
+        ),
+        (
+            "[save] に他のキーだけ",
+            &[
+                ("pasta.toml", "[save]\nother = 1\n".as_bytes()),
+                ("dic/a.pasta", talk),
+            ],
+            false,
+        ),
+        (
+            "[save.default] の値の型",
+            &[
+                ("pasta.toml", "[save.default]\n\"好感度\" = true\n".as_bytes()),
+                ("dic/a.pasta", talk),
+            ],
+            true,
+        ),
+        (
+            "[save.default] が表でない",
+            &[
+                ("pasta.toml", "[save]\ndefault = 3\n".as_bytes()),
+                ("dic/a.pasta", talk),
+            ],
+            true,
+        ),
+        (
+            "[save.default] の既読スキップモード",
+            &[
+                (
+                    "pasta.toml",
+                    "[save.default]\n\"既読スキップモード\" = \"入\"\n".as_bytes(),
+                ),
+                ("dic/a.pasta", talk),
+            ],
+            true,
+        ),
+        (
+            "[save.default] の予約の名前 pasta_slots",
+            &[
+                ("pasta.toml", "[save.default]\npasta_slots = 1\n".as_bytes()),
+                ("dic/a.pasta", talk),
+            ],
+            true,
+        ),
+        (
+            "[save.default] の予約の名前 デバッグ",
+            &[
+                (
+                    "pasta.toml",
+                    "[save.default]\n\"デバッグ\" = 1\n".as_bytes(),
+                ),
+                ("dic/a.pasta", talk),
+            ],
+            true,
+        ),
+        (
+            "[save.default] の予約の名前 debug",
+            &[
+                ("pasta.toml", "[save.default]\ndebug = 1\n".as_bytes()),
+                ("dic/a.pasta", talk),
+            ],
+            true,
+        ),
+        (
+            "[save.default] の書けない名前",
+            &[
+                ("pasta.toml", "[save.default]\nend = 1\n".as_bytes()),
+                ("dic/a.pasta", talk),
+            ],
+            true,
+        ),
         (
             "トランスパイルで失敗する",
             &[
@@ -1109,6 +1192,30 @@ fn engine_save_vars_have_values_after_load() {
             .unwrap();
         assert!(has, "読み込みの後に ＄＊{name} の値が無い");
     }
+}
+
+#[test]
+fn save_default_key_has_value_after_load_and_is_not_warned() {
+    let toml = format!("{TOML}[save.default]\n\"好感度\" = 3\n");
+    let dic = "＊雑談＆＄＊好感度≧１０\n  さくら：はい。\n";
+    let temp = ghost(&[
+        ("pasta.toml", toml.as_bytes()),
+        ("dic/a.pasta", dic.as_bytes()),
+    ]);
+    let runtime = PastaLoader::load(temp.path()).unwrap();
+    let value: i64 = runtime
+        .lua()
+        .load("return require('pasta.save')['好感度']")
+        .eval()
+        .unwrap();
+    assert_eq!(value, 3);
+    assert!(
+        !check(temp.path())
+            .findings
+            .iter()
+            .any(|f| f.code == FindingKind::CondVarUnassigned),
+        "既定値のある変数に注意が出た"
+    );
 }
 
 // ---- (f) 静的な Call の検索 ----
