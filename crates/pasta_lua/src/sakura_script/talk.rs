@@ -3,7 +3,7 @@
 use super::{SakuraScriptState, line_breaker, table_to_widths, tokenizer, wait_inserter};
 use mlua::{Result as LuaResult, Table, Value};
 use pasta_core::LINE_END_WAIT_KEYS;
-use tokenizer::Token;
+use tokenizer::TokenRef;
 use wait_inserter::{LineEnd, LineEndWaits, WaitValues};
 
 /// 台詞 1 つをウェイトと budoux の改行つきの文字列にする。
@@ -27,7 +27,8 @@ pub(super) fn convert(
         None => false,
     };
 
-    let tokens = state.tokenizer.tokenize(&talk);
+    let mut tokens = Vec::new();
+    state.tokenizer.tokenize_into(&talk, &mut tokens);
 
     let mut line_ends = match &line_ends {
         Value::Nil => default_line_ends(&tokens),
@@ -41,7 +42,8 @@ pub(super) fn convert(
         line_ends.clear();
     }
 
-    let result = wait_inserter::insert_waits(&tokens, &wait_values, &line_ends);
+    let mut result = String::with_capacity(talk.len() * 2);
+    wait_inserter::insert_waits_into(&mut result, &tokens, &wait_values, &line_ends);
 
     // budoux の改行（列の状態を受け取ったら、budoux が無くても状態は進める）
     let ab = read_actor_break(&actor)?;
@@ -193,8 +195,8 @@ fn read_line_ends(t: &Table, text_len: usize) -> LuaResult<Vec<LineEnd>> {
 }
 
 /// `line_ends` を省いたときの行末: 最後の見える字。直後が `\_w[…]` なら作者の待ち。
-fn default_line_ends(tokens: &[Token]) -> Vec<LineEnd> {
-    let Some(k) = tokens.iter().rposition(Token::shows_text) else {
+fn default_line_ends(tokens: &[TokenRef]) -> Vec<LineEnd> {
+    let Some(k) = tokens.iter().rposition(TokenRef::shows_text) else {
         return Vec::new();
     };
     let end = tokens[..=k].iter().map(|t| t.text.len()).sum();

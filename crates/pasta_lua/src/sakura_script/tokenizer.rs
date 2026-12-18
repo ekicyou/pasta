@@ -48,18 +48,28 @@ impl Token {
 
     /// 見える字を出すトークンか（Lua の `unit_shows_text` の写し）。
     pub fn shows_text(&self) -> bool {
-        if self.kind != TokenKind::SakuraScript {
-            return self.kind != TokenKind::CueSlot;
-        }
-        let t = self.text.as_str();
-        if t.starts_with(r"\\") || t.starts_with(r"\%") {
-            return true;
-        }
-        if t.starts_with(r"\_?") || t.starts_with(r"\_!") {
-            return t.len() > 6 && t.ends_with(&t[..3]);
-        }
-        t.starts_with(r"\_u") || t.starts_with(r"\_m") || t.starts_with(r"\&")
+        shows_text(&self.kind, &self.text)
     }
+}
+
+impl TokenRef<'_> {
+    /// 見える字を出すトークンか（`Token::shows_text` と同じ）。
+    pub fn shows_text(&self) -> bool {
+        shows_text(&self.kind, self.text)
+    }
+}
+
+fn shows_text(kind: &TokenKind, t: &str) -> bool {
+    if *kind != TokenKind::SakuraScript {
+        return *kind != TokenKind::CueSlot;
+    }
+    if t.starts_with(r"\\") || t.starts_with(r"\%") {
+        return true;
+    }
+    if t.starts_with(r"\_?") || t.starts_with(r"\_!") {
+        return t.len() > 6 && t.ends_with(&t[..3]);
+    }
+    t.starts_with(r"\_u") || t.starts_with(r"\_m") || t.starts_with(r"\&")
 }
 
 /// テキストを借りたトークン。
