@@ -96,7 +96,7 @@ pub fn register(lua: &Lua, config: Option<&TalkConfig>) -> LuaResult<Table> {
     let talk_to_script = lua.create_function(
         move |_lua, args: (Value, Option<String>, Option<Table>, Value, Option<Table>)| {
             let (actor, talk, column, line_ends, opts) = args;
-            talk::convert(&state_clone, actor, talk, column, line_ends, opts)
+            talk::convert(&state_clone, actor, talk, column, line_ends, opts, false)
         },
     )?;
 
@@ -114,6 +114,7 @@ pub fn register(lua: &Lua, config: Option<&TalkConfig>) -> LuaResult<Table> {
     tag::register_internal(lua, &internal)?;
     appearance::register_internal(lua, &internal)?;
     actor_style::register_internal(lua, &internal)?;
+    talk::register_internal(lua, &internal)?;
     module.set("_internal", internal)?;
 
     Ok(module)
@@ -173,6 +174,21 @@ fn break_lines_lua_impl(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_talk_passthrough_returns_text_as_is() {
+        let lua = Lua::new();
+        let module = register(&lua, None).unwrap();
+        lua.globals().set("M", module).unwrap();
+        let out: (mlua::LuaString, mlua::LuaString, mlua::LuaString, mlua::LuaString) = lua
+            .load(r#"local p = M._internal.talk_passthrough; return p(nil, "あ。"), p(nil, nil), p(nil, 12), p(nil, "\xff\\h")"#)
+            .eval()
+            .unwrap();
+        assert_eq!(out.0.as_bytes().as_ref(), "あ。".as_bytes());
+        assert_eq!(out.1.as_bytes().as_ref(), b"");
+        assert_eq!(out.2.as_bytes().as_ref(), b"12");
+        assert_eq!(out.3.as_bytes().as_ref(), b"\xff\\h");
+    }
 
     #[test]
     fn test_register_creates_module_table() {

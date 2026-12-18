@@ -47,17 +47,7 @@ fn test_no_entry_attempts_scene_fallback() {
 
     // Mock @pasta_sakura_script module (required by pasta.shiori.sakura_builder)
     let sakura = pasta_lua::sakura_script::register(runtime.lua(), None).unwrap();
-    sakura
-        .set(
-            "talk_to_script",
-            runtime
-                .lua()
-                .create_function(|_, (_actor, text): (mlua::Value, Option<String>)| {
-                    Ok(text.unwrap_or_default())
-                })
-                .unwrap(),
-        )
-        .unwrap();
+    common::use_talk_passthrough(&sakura);
     runtime
         .register_module("@pasta_sakura_script", sakura)
         .expect("Failed to mock @pasta_sakura_script");
@@ -158,17 +148,7 @@ fn test_scene_fallback_catches_errors() {
 
     // Mock @pasta_sakura_script module (required by pasta.shiori.sakura_builder)
     let sakura = pasta_lua::sakura_script::register(runtime.lua(), None).unwrap();
-    sakura
-        .set(
-            "talk_to_script",
-            runtime
-                .lua()
-                .create_function(|_, (_actor, text): (mlua::Value, Option<String>)| {
-                    Ok(text.unwrap_or_default())
-                })
-                .unwrap(),
-        )
-        .unwrap();
+    common::use_talk_passthrough(&sakura);
     runtime
         .register_module("@pasta_sakura_script", sakura)
         .expect("Failed to mock @pasta_sakura_script");

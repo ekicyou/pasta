@@ -41,7 +41,8 @@ end
 
 function M.make_sakura_script()
     return {
-        talk_to_script = function(_actor, text) return text or "" end,
+        talk_to_script = (real_internal and real_internal.talk_passthrough)
+            or function(_actor, text) return text or "" end,
         break_lines = function(text, ...) return text or "" end,
         _internal = real_internal,
     }

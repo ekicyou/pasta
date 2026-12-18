@@ -6,7 +6,20 @@ use pasta_core::LINE_END_WAIT_KEYS;
 use tokenizer::TokenRef;
 use wait_inserter::{LineEnd, LineEndWaits, WaitValues};
 
-/// 台詞 1 つをウェイトと budoux の改行つきの文字列にする。
+/// 素通しの変換 `_internal.talk_passthrough` を `_internal` の表に登録する。
+pub(super) fn register_internal(lua: &mlua::Lua, internal: &Table) -> LuaResult<()> {
+    internal.set(
+        "talk_passthrough",
+        lua.create_function(
+            |lua, (_actor, text): (Value, Option<mlua::LuaString>)| match text {
+                Some(s) => Ok(s),
+                None => lua.create_string(""),
+            },
+        )?,
+    )
+}
+
+/// 台詞 1 つをウェイトと budoux の改行つきの文字列にする。`passthrough` が真なら変換せず、列の状態も変えない。
 pub(super) fn convert(
     state: &SakuraScriptState,
     actor: Value,
@@ -14,7 +27,11 @@ pub(super) fn convert(
     column: Option<Table>,
     line_ends: Value,
     opts: Option<Table>,
+    passthrough_marker: bool,
 ) -> LuaResult<String> {
+    if passthrough_marker {
+        return Ok(talk.unwrap_or_default());
+    }
     // Return empty string for nil or empty input
     let talk = match talk {
         Some(s) if !s.is_empty() => s,
