@@ -55,7 +55,7 @@ pasta ランタイムは、ゴーストの `.pasta` 辞書を Lua コードへ�
 - [Lua ランタイム内部モジュール](internal-modules.md) — `pasta.*` 内部モジュールのモジュール単位のリファレンス（STORE・ACT・PROXY・SCENE・SAVE・`finalize_scene`）
 - [ローダ自己展開とモジュール解決](loader.md) — 起動の段階構成、設定読込、自己展開と版比較、ファイル検出とモジュール名、searcher
 - [SHIORI 層](shiori.md) — FFI 境界、アクターランタイム、イベント配送、非同期トーク、仮想イベントディスパッチャ（OnTalk・OnHour）、DLL のビルド構成
-- [トーク出力とアピアランス](talk-output.md) — トークンからさくらスクリプトへの組立、ウェイト挿入と budoux 改行、サーフェスと着せ替えの復旧
+- [トーク出力とアピアランス](talk-output.md) — トークンからさくらスクリプトへの組立（本体は Rust）、ウェイト挿入と budoux 改行、サーフェスと着せ替えの復旧
 - [開発用のイベントとシーンマップ](debug.md) — デバッグの有効化、開発用のイベントの門、`@pasta_debug`、シーンマップ、保存変数の書き出し、止まるエラーの場所
 - [ロギングとエンコーディング](logging-encoding.md) — ログの初期化と出力、`@pasta_log`、`@enc` と OS 別の文字コード変換
 
@@ -87,7 +87,7 @@ pasta ランタイムは、ゴーストの `.pasta` 辞書を Lua コードへ�
 | [Lua ランタイム内部モジュール](internal-modules.md) | `crates/pasta_lua/pasta_scripts/pasta/store.lua`、`crates/pasta_lua/pasta_scripts/pasta/act.lua`、`crates/pasta_lua/pasta_scripts/pasta/shiori/act.lua`、`crates/pasta_lua/pasta_scripts/pasta/actor.lua`、`crates/pasta_lua/pasta_scripts/pasta/scene.lua`、`crates/pasta_lua/pasta_scripts/pasta/save.lua`、`crates/pasta_lua/pasta_scripts/pasta/init.lua`、`crates/pasta_lua/pasta_scripts/pasta/word.lua`、`crates/pasta_lua/pasta_scripts/pasta/failure.lua` |
 | [ローダ自己展開とモジュール解決](loader.md) | `crates/pasta_lua/src/loader/`、`crates/pasta_lua/build.rs`、`crates/pasta_lua/build_zip.rs`、`crates/pasta_lua/src/runtime/searcher.rs`、`crates/pasta_lua/src/runtime/module_registry.rs`、`crates/pasta_lua/src/runtime/runtime_config.rs`、`crates/pasta_lua/pasta_scripts/main.lua`、`crates/pasta_lua/pasta_scripts/pasta/config.lua` |
 | [SHIORI 層](shiori.md) | `crates/pasta_shiori/src/`、`crates/pasta_shiori/build.rs`、`crates/pasta_shiori/Cargo.toml`、`crates/pasta_lua/pasta_scripts/pasta/shiori/`、`.cargo/config.toml` |
-| [トーク出力とアピアランス](talk-output.md) | `crates/pasta_lua/src/sakura_script/`、`crates/pasta_lua/pasta_scripts/pasta/shiori/sakura_builder.lua`、`crates/pasta_lua/pasta_scripts/pasta/shiori/appearance.lua`、`crates/pasta_lua/pasta_scripts/pasta/shiori/actor_style.lua`、`crates/pasta_lua/pasta_scripts/pasta/shiori/act.lua` |
+| [トーク出力とアピアランス](talk-output.md) | `crates/pasta_lua/src/sakura_script/`、`crates/pasta_lua/pasta_scripts/pasta/shiori/`（殻の `sakura_builder.lua`・`appearance.lua`・`actor_style.lua`・`tag.lua`・`cue_render.lua`、`build_env.lua`、`act.lua`） |
 | [開発用のイベントとシーンマップ](debug.md) | `crates/pasta_lua/src/debug/`、`crates/pasta_lua/src/loader/source_map_build.rs`、`crates/pasta_lua/src/code_gen/source_map.rs`、`crates/pasta_lua/pasta_scripts/pasta/shiori/event/scene_play.lua`、`crates/pasta_lua/pasta_scripts/pasta/shiori/stop.lua` |
 | [ロギングとエンコーディング](logging-encoding.md) | `crates/pasta_lua/src/logging/`、`crates/pasta_lua/src/encoding/`、`crates/pasta_lua/src/runtime/log.rs`、`crates/pasta_lua/src/runtime/enc.rs` |
 

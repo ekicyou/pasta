@@ -16,11 +16,11 @@
 
 この章が責務を持つのは次の事項である。
 
-- ACT の `build` が行う前処理: トークンをアクターの切り替わりで束ねるグループ化と、連続する発言の結合
-- `pasta.shiori.sakura_builder` による組立: トークンの種類ごとの出力、スポットの解決と `\p[N]` の出力、段落区切りの改行、選択肢の前後の行の区切り、終端の `\e`
+- ACT の `build` が行う前処理: トークンをアクターの切り替わりで束ねるグループ化と、連続する発言の結合（Rust）
+- 組立（Rust の `builder.rs`）: トークンの種類ごとの出力、スポットの解決と `\p[N]` の出力、段落区切りの改行、選択肢の前後の行の区切り、終端の `\e`。Lua の `pasta.shiori.sakura_builder` はこれを呼ぶ殻である
 - `@pasta_sakura_script` の後処理（Rust）: さくらスクリプトの単位（タグ・エスケープ・囲み）と文字を分けるトークナイザ、ウェイトの挿入、budoux による改行
-- アピアランス: 出力した文字列からサーフェス変更・着せ替え・スコープ切替を観測して記録し、アクターの切り替え時に外見を復旧するタグを出力する仕組み
-- 装いの出し入れ: `pasta.toml` の `[actor."名前"]` の `font`（装い）のタグ列を、話者の切り替えと `\c`・`\x` の後に出力し、`\f[default]` で既定の表示へ戻す仕組み
+- アピアランス（Rust の `appearance.rs`）: 出力した文字列からサーフェス変更・着せ替え・スコープ切替を観測して記録し、アクターの切り替え時に外見を復旧するタグを出力する仕組み
+- 装いの出し入れ（Rust の `actor_style.rs`）: `pasta.toml` の `[actor."名前"]` の `font`（装い）のタグ列を、話者の切り替えと `\c`・`\x` の後に出力し、`\f[default]` で既定の表示へ戻す仕組み
 
 次の事項は他の章が権威を持ち、この章では再記述しない。
 
@@ -51,47 +51,60 @@
     ▼
 pasta.shiori.act  SHIORI_ACT_IMPL.build
     │  ACT_IMPL.build（pasta.act）
-    │    group_by_actor          … アクターの切り替わりで type = "actor" のグループに束ねる
-    │    merge_consecutive_talks … グループ内の連続する talk を 1 つに結合する
+    │    _internal.group（Rust・grouping.rs） … アクターの切り替わりで type = "actor" のグループに束ね、グループ内の連続する talk を 1 つに結合する
     │  グループ化トークンの列
     ▼
-pasta.shiori.sakura_builder  BUILDER.build(グループ化トークン, { spot_newlines, choice_newlines, after_choice_newlines, line_newlines }, STORE.actor_spots, STORE.appearance)
-    │  アクターの切り替え: \p[spot] → APPEARANCE.restore（復旧タグ） → STYLE.switch（装いの出し入れ）
-    │  グループごとに、内側のトークンの行末を求める（find_line_ends）
-    │  talk / sakura_script: 継ぎ目に行の改行を差し込んで行末を写し（join_lines）、@pasta_sakura_script.talk_to_script(アクター, テキスト, スポットの行の状態, 行末)
-    │                          └ Rust: トークナイザ → ウェイト挿入（行末の待ちを含む） → budoux 改行（行の状態を読み書きする）
-    │  その他のトークン: 種類ごとのタグ
-    │  内側の各片を STYLE.through に通し（\c・\x の後の装いの出し直し）、APPEARANCE.observe に観測させる
+pasta.shiori.sakura_builder（殻）  BUILDER.build(グループ化トークン, { spot_newlines, choice_newlines, after_choice_newlines, line_newlines }, STORE.actor_spots, STORE.appearance)
+    │  pasta.shiori.build_env が値を集め、_internal.build を 1 回呼ぶ
     ▼
-さくらスクリプト文字列（末尾は \e）
+Rust（builder.rs）
+    │  アクターの切り替え: \p[spot] → 外見の復旧タグ（appearance.rs） → 装いの出し入れ（actor_style.rs）
+    │  グループごとに、内側のトークンの行末を求める（find_line_ends）
+    │  talk / sakura_script: 継ぎ目に行の改行を差し込んで行末を写し（join_lines）、台詞の変換（talk.rs）にアクター・テキスト・スポットの行の状態・行末を渡す
+    │                          └ トークナイザ → ウェイト挿入（行末の待ちを含む） → budoux 改行（行の状態を読み書きする）
+    │  cue: タグの文字列にする（cue_render.rs）
+    │  その他のトークン: 種類ごとのタグ
+    │  内側の各片を装いの出し直し（\c・\x の後）に通し、見た目の観測に渡す
+    ▼
+さくらスクリプト文字列（末尾は \e）。警告とエラーは殻がログと例外にする
 ```
 
-### Lua 側
+### Lua 側（殻と前処理）
 
 | モジュール（ファイル） | 役割 |
 | ---------------------- | ---- |
-| `pasta.act`（`crates/pasta_lua/pasta_scripts/pasta/act.lua`） | トークンの蓄積（`talk`・`sakura_script`・`raw_script`・`surface`・`wait`・`newline`・`clear`・`choice`・`choice_timeout`・`set_spot`・`clear_spot`・`cue`）と、`build` の前処理（局所関数 `group_by_actor`・`merge_consecutive_talks`） |
+| `pasta.act`（`crates/pasta_lua/pasta_scripts/pasta/act.lua`） | トークンの蓄積（`talk`・`sakura_script`・`raw_script`・`surface`・`wait`・`newline`・`clear`・`choice`・`choice_timeout`・`set_spot`・`clear_spot`・`cue`）と、`build` の前処理（グループ化は `_internal.group`） |
 | `pasta.actor`（`crates/pasta_lua/pasta_scripts/pasta/actor.lua`） | アクタープロキシ。`act:actor_proxy("アクター")` などで得たプロキシの `:talk(…)`・`:sakura_script(…)` を、アクターを添えた ACT の `talk`・`sakura_script` に委ねる |
 | `pasta.shiori.act`（`crates/pasta_lua/pasta_scripts/pasta/shiori/act.lua`） | `pasta.act` を継承し、`build` を「`ACT_IMPL.build` でグループ化トークンを得て `BUILDER.build` に渡す」処理に差し替える。`spot_newlines`・`choice_newlines`・`after_choice_newlines`・`line_newlines` は `[ghost]` から読む。渡す前に `BUILDER.speaks` で台詞の有無を見て act の欄 `_spoke` を立て、チェイントークの割り込みでは中断のシーンのグループ化トークンと差し替える（[ランタイム実行モデル](execution-model.md#台詞の印と中断のシーン)） |
-| `pasta.shiori.sakura_builder`（`crates/pasta_lua/pasta_scripts/pasta/shiori/sakura_builder.lua`） | グループ化トークンをさくらスクリプト文字列にする `BUILDER.build` と、字のある `talk` か `choice` があるかを答える `BUILDER.speaks`（`talk` の字の判定は下の `has_text`） |
-| `pasta.shiori.appearance`（`crates/pasta_lua/pasta_scripts/pasta/shiori/appearance.lua`） | 外見状態の生成（`APPEARANCE.new`）・観測（`APPEARANCE.observe`）・復旧（`APPEARANCE.restore`）と、さくらスクリプトの単位の読み取り（`APPEARANCE.tag_at`。ビルダーが字の判定と `\c` の読み取りに使う）。状態を持たず、渡された状態の表をその場で更新する。`STORE` や `@pasta_*` を `require` しない |
-| `pasta.shiori.actor_style`（`crates/pasta_lua/pasta_scripts/pasta/shiori/actor_style.lua`） | 装いの状態の生成（`STYLE.new`）、話者の切り替えで出す戻すタグと装いのタグ（`STYLE.switch`）、内側のトークンの `\c`・`\x` の後の出し直し（`STYLE.through`）。状態を持たず、渡された状態の表をその場で更新する。タグの読み取りは `APPEARANCE.tag_at` だけを使い、`STORE` や `@pasta_*` を `require` しない |
-| `string.buffer` | 組立に使う文字列バッファ。LuaJIT の String Buffer Library を代わりの実装なしで直接使う（`crates/pasta_lua/tests/string_buffer_availability_test.rs` が在ることを確かめる） |
+| `pasta.shiori.sakura_builder`（`crates/pasta_lua/pasta_scripts/pasta/shiori/sakura_builder.lua`） | 組立の殻。`BUILDER.build` は `pasta.shiori.build_env` で値を集めて `_internal.build` を 1 回呼び、`BUILDER.speaks`（字のある `talk` か `choice` があるか）と `BUILDER.last_choice_timeout` は `_internal` の関数をそのまま持つ。計算は持たない |
+| `pasta.shiori.appearance`（`crates/pasta_lua/pasta_scripts/pasta/shiori/appearance.lua`） | 外見状態の殻。`APPEARANCE.new`・`observe`・`restore`・`write_all`・`tag_at` を `_internal` に渡す。状態を持たず、`STORE` を `require` しない |
+| `pasta.shiori.actor_style`（`crates/pasta_lua/pasta_scripts/pasta/shiori/actor_style.lua`） | 装いの殻。`STYLE.new`・`switch`・`through` を `_internal` に渡す。状態を持たず、`STORE` を `require` しない |
+| `pasta.shiori.tag`（`crates/pasta_lua/pasta_scripts/pasta/shiori/tag.lua`） | タグの殻。`TAG.arg`・`TAG.num`・`TAG.bang` を `_internal` に渡す |
+| `pasta.shiori.cue_render`（`crates/pasta_lua/pasta_scripts/pasta/shiori/cue_render.lua`） | cue の描画の殻。`CUE_RENDER.new`・`render` を `_internal` に渡す |
+| `pasta.shiori.build_env`（`crates/pasta_lua/pasta_scripts/pasta/shiori/build_env.lua`） | 組立の前に、cue の状態・保存の値・ベースウェアの判定・失敗表記の設定と未登録アクターの印・cue の書式の関数・`talk_to_script` が入れ替えられているかを 1 つの表に集めて Rust に渡す。組立の後に、Rust が返した警告をログに出し、作者の関数が投げた値を投げ直す |
 | `pasta.pillar`（`crates/pasta_lua/pasta_scripts/pasta/pillar.lua`） | 着いたシーンの柱を仮置きし、アクション行の在る 1 本へ差し込み、要求の出口で確定か取り消しにする。柱の登録・着いた時の知らせ・読込の 3 つの口を持つ（[柱](#柱)） |
 | `pasta.play`（`crates/pasta_lua/pasta_scripts/pasta/play.lua`） | 走り方を柱から受け取り、演劇と設定の act をアクション行ごとに区切る。仮置きした 1 本を要求の出口で確定し、再生の状態（`STORE.play`）と既読を書く（[区切りと枠](#区切りと枠)） |
 | `pasta.play_frame`（`crates/pasta_lua/pasta_scripts/pasta/play_frame.lua`） | 1 本の枠（頭と末尾の字・形の差し替えの口・パラレルの印）を組む。出し直しと戻る時の 1 本も組む |
 | `pasta.checkpoint`（`crates/pasta_lua/pasta_scripts/pasta/checkpoint.lua`） | 演劇の 1 本ごとの控えを取り、いちばん新しい控えを答え、控えへ戻る（[控えと戻り方](#控えと戻り方)） |
-| `pasta.failure`（`crates/pasta_lua/pasta_scripts/pasta/failure.lua`） | 失敗表記の `raw_script` トークンを積む報告の出口。`sakura_builder` は未登録の印を読む（[失敗の報告（pasta.failure）](internal-modules.md#失敗の報告pastafailure)） |
+| `pasta.failure`（`crates/pasta_lua/pasta_scripts/pasta/failure.lua`） | 失敗表記の `raw_script` トークンを積む報告の出口。組立は未登録の印を読む（[失敗の報告（pasta.failure）](internal-modules.md#失敗の報告pastafailure)） |
 | `pasta.store`（`crates/pasta_lua/pasta_scripts/pasta/store.lua`） | ビルドをまたいで保持する `STORE.actor_spots`（アクター名 → スポット）と `STORE.appearance`（外見状態）を持つ |
 
 ### Rust 側（`crates/pasta_lua/src/sakura_script/`）
 
 | ファイル | 役割 |
 | -------- | ---- |
-| `crates/pasta_lua/src/sakura_script/mod.rs` | `@pasta_sakura_script` のモジュール表を作る `register`。`talk_to_script` と `break_lines` の実装、アクター表からのウェイト値と改行の規則（`budoux`・`budoux_newlines`・`budoux_jump`）の読み取り、`talk_to_script` の 3 つ目の引数（行の状態の表）の読み書きと 4 つ目の引数（行末の表）の読み取り、行末の値の決定（`resolve_wait_values`） |
+| `crates/pasta_lua/src/sakura_script/mod.rs` | `@pasta_sakura_script` のモジュール表を作る `register`。`talk_to_script` と `break_lines` を登録し、殻が使う内部用の表（`_internal`）に各ファイルの関数を足す |
+| `crates/pasta_lua/src/sakura_script/talk.rs` | 台詞 1 つをウェイトと改行つきの文字列にする `convert`（`talk_to_script` と組立が共有する）。アクター表からのウェイト値と改行の規則（`budoux`・`budoux_newlines`・`budoux_jump`）の読み取り、行の状態の表・行末の表の読み書き |
+| `crates/pasta_lua/src/sakura_script/builder.rs` | 組立の本体 `build`、`BUILDER.speaks` と `BUILDER.last_choice_timeout` に当たる関数。入力の表（トークン・設定・集めた値）を読み、スポットの表と見た目の記録を書き換える |
+| `crates/pasta_lua/src/sakura_script/builder_text.rs` | 組立の計算のうち Lua の表を触らないもの。字の判定（`emits_text`・`text_parts`）、行の状態（`ColumnState`・`next_column`・`first_column`）、行の改行の差し込み（`join_lines`）と行末の算出（`find_line_ends`）、cue の台詞のつなぎ（`join_cue_talks`）、出力の番人（`Out` の `put`・`put_raw`） |
+| `crates/pasta_lua/src/sakura_script/grouping.rs` | 話者のまとめ `group`（アクターの切り替わりでグループに束ね、続いた台詞をつなぐ） |
+| `crates/pasta_lua/src/sakura_script/tag.rs` | さくらスクリプトの単位の読み取り `tag_at`（`SAKURA_TAG_PATTERN` から作った 1 つの正規表現）、字を表示するかの判定 `shows_of`、列を動かすかの判定 `column_move_of`、タグの引数と数の書き方（`TAG.arg`・`TAG.num`・`TAG.bang` の実体） |
+| `crates/pasta_lua/src/sakura_script/appearance.rs` | 外見状態の観測 `observe`・復旧 `restore`・全部書き `write_all` |
+| `crates/pasta_lua/src/sakura_script/actor_style.rs` | 装いの切り替え `switch` と、`\c`・`\x` の後の出し直し `through_bytes` |
+| `crates/pasta_lua/src/sakura_script/cue_render.rs` | cue のトークンをタグの文字列にし、cue の文脈の仮の値を更新する `render`。作者の書式の関数を呼ぶ |
 | `crates/pasta_lua/src/sakura_script/tokenizer.rs` | `Tokenizer`（さくらスクリプトの単位（タグ・エスケープ・囲み）の正規表現 `SAKURA_TAG_PATTERN` と文字の集合 `CharSets`）と、文字の種類 `TokenKind`、クラスタを切り出す `next_cluster` |
 | `crates/pasta_lua/src/sakura_script/wait_inserter.rs` | ウェイト値 `WaitValues`（行末の値 `LineEndWaits` を含む）と、トークン列に `\_w[ms]` を挿入する `insert_waits`。行末 `LineEnd` を受け取り、効く行末ごとの計画を `plan_line_ends` で決める |
-| `crates/pasta_lua/src/sakura_script/line_breaker.rs` | budoux の分かち書きで改行を挿入する `break_lines_impl`。行の状態 `Column`、改行の規則 `BreakRule`、行を動かす単位の見分け（局所の `column_move` と動き `ColumnMove`） |
+| `crates/pasta_lua/src/sakura_script/line_breaker.rs` | budoux の分かち書きで改行を挿入する `break_lines_impl`。行の状態 `Column`、改行の規則 `BreakRule`、行を動かす単位の見分けは `tag.rs` の `column_move_of` と `ColumnMove` を使う |
 
 文字の集合とウェイトの既定値は `TalkConfig`（`crates/pasta_lua/src/loader/config/sections.rs`）が持つ。`[talk]` セクションを `TalkConfig` にする仕組みは [ローダ自己展開とモジュール解決](loader.md#設定読込) で扱う。budoux の分かち書きは依存クレート `budouy` の既定の日本語モデルを使う。
 
@@ -123,21 +136,21 @@ ACT のメソッドは、さくらスクリプトに依存しない表を `act.t
 
 ### グループ化トークン
 
-`ACT_IMPL.build` は、はじめに条件で外した選択肢の飛び先の並び（`act._choice_unmet`）を取り出して消す。並びがあり、`act.token` に `choice` が 1 つも無ければ、条件漏れの失敗表記 `【条件に合うシーンが無い：＠？飛び先・飛び先（＊止まったシーン）】` で止める（[選択肢の条件](../grammar/block-structure.md#選択肢の条件)）。続けて `act.token` を取り出して空にし、0 件のとき、またはすべてが `text` の空の `raw_script` のとき（失敗表記を出さない設定で残った目印だけの場合など） `nil` を返す。1 件以上なら次の 2 段で列を作り直す。
+`ACT_IMPL.build` は、はじめに条件で外した選択肢の飛び先の並び（`act._choice_unmet`）を取り出して消す。並びがあり、`act.token` に `choice` が 1 つも無ければ、条件漏れの失敗表記 `【条件に合うシーンが無い：＠？飛び先・飛び先（＊止まったシーン）】` で止める（[選択肢の条件](../grammar/block-structure.md#選択肢の条件)）。続けて `act.token` を取り出して空にし、0 件のとき、またはすべてが `text` の空の `raw_script` のとき（失敗表記を出さない設定で残った目印だけの場合など） `nil` を返す。1 件以上なら、`_internal.group`（`grouping.rs`）が次の 2 段で列を作り直す。
 
-1. `group_by_actor` は列を先頭から走査する。
+1. **話者のまとめ**は列を先頭から走査する。
    - `spot` は、そのまま結果に置く。グループは閉じない。同じアクターの発言が `spot` をまたいで 1 つのグループになっても、出力は変わらない。`spot` が記録した立ち位置は、次に発言者が切り替わるときに初めて使われるためである。
    - `clear_spot` は、そのまま結果に置き、現在のグループを閉じる。後の発言と表示制御などは新しいグループに入る。
    - 話者のトークン（`talk`・`sakura_script`・`actor` 付きの `raw_script`）は、グループがまだ無いか、トークンの `actor` が現在のグループのアクターと別の表であれば、新しいグループ `{ type = "actor", actor = …, tokens = {} }` を結果に追加してから、そのグループの `tokens` に入れる。同じアクターなら現在のグループに入れる。
    - `actor` の無い `raw_script` は、グループがあればその `tokens` に、無ければ結果に直接置く。
    - それ以外（`surface`・`wait`・`newline`・`clear`・`choice`・`choice_timeout`・`cue`）は、グループがあればその `tokens` に入れ、無ければアクター `nil` のグループ `{ type = "actor", actor = nil, tokens = {} }` を結果に追加してから、そのグループの `tokens` に入れる。グループが無いのは、出力の先頭か `clear_spot` の後で、まだ発言を積んでいないときである。
-2. `merge_consecutive_talks` は、各グループの `tokens` の中で隣り合う `talk` のテキストを連結して 1 つの `talk` にする。後の `talk` の `seams` は、結合前のテキストの長さだけずらして結合後の `seams` に加える（局所関数 `add_seams`）。`sakura_script` など `talk` 以外のトークンが間にあれば結合は切れる。前の `talk` にパラレルの印 `\![parallel,1]` が開いたまま残っていれば、連結の前に、その末尾（単語の終わり）へ閉じる印 `\![parallel,0]` を足す。区間を縮める時（[区切りと枠](#区切りと枠)）に、続く台詞を区間に巻き込まないためである。
+2. **発言の結合**は、各グループの `tokens` の中で隣り合う `talk` のテキストを連結して 1 つの `talk` にする。後の `talk` の `seams` は、結合前のテキストの長さだけずらして結合後の `seams` に加える。`sakura_script` など `talk` 以外のトークンが間にあれば結合は切れる。前の `talk` にパラレルの印 `\![parallel,1]` が開いたまま残っていれば、連結の前に、その末尾（単語の終わり）へ閉じる印 `\![parallel,0]` を足す。区間を縮める時（[区切りと枠](#区切りと枠)）に、続く台詞を区間に巻き込まないためである。
 
 結果は、`type = "actor"` のグループと、`spot`・`clear_spot`・グループの外の `raw_script` が並ぶ列になる。アクター `nil` のグループは、発言より前に積んだ表示制御などを積んだ順に持つ。組立はこのグループでスコープ切替タグを出さず、内側の出力はアクター未指定（`nil`）として観測される（[さくらスクリプトの組立](#さくらスクリプトの組立)）。失敗表記（未登録アクターの目印を除く）は `actor` の無い `raw_script` のため、直前に話したアクターのグループの内側か、グループが無ければ最上位に置かれる。どちらもスコープ切替タグを出さず、グループも区切らないため、後に同じアクターが話しても切り替えの出力は増えない。
 
 ### トークンの種類と出力
 
-`BUILDER.build` は、グループ化トークンの列の最上位とグループの内側で、種類ごとに次の出力をする。
+組立は、グループ化トークンの列の最上位とグループの内側で、種類ごとに次の出力をする。
 
 | 位置 | `type` | 出力 |
 | ---- | ------ | ---- |
@@ -145,7 +158,7 @@ ACT のメソッドは、さくらスクリプトに依存しない表を `act.t
 | 最上位 | `clear_spot` | 出力しない。`actor_spots` の全エントリを消し、組立の状態（直前の発言者・スポット・段落区切りの判定・最後に表示したもの・行の状態）をリセットする |
 | 最上位 | `actor` | アクターが直前の発言者と別なら切り替えの出力（次節）。続けて内側のトークンを順に出力する |
 | 最上位 | `raw_script` | `text` をそのまま |
-| 内側 | `talk`・`sakura_script` | `SAKURA_SCRIPT.talk_to_script(グループのアクター, text, 行の状態)` の戻り値（後処理済みの文字列） |
+| 内側 | `talk`・`sakura_script` | 台詞の変換（`talk_to_script` と同じ処理。引数はグループのアクター・`text`・行の状態・行末）の結果（後処理済みの文字列） |
 | 内側 | `surface` | `\s[id]` |
 | 内側 | `wait` | `\_w[ms]` |
 | 内側 | `newline` | `\n` を `n` 回（行の状態を `n` 行進める） |
@@ -153,14 +166,14 @@ ACT のメソッドは、さくらスクリプトに依存しない表を `act.t
 | 内側 | `raw_script` | `text` をそのまま |
 | 内側 | `choice` | `scope` が文字列で、`target` が `On`・`script:` で始まらなければ `\![*]\q[display,target,scope]`、それ以外は `\![*]\q[display,target]`（`display`・`target`・`scope` の `\`・`]`・`,` を `\` でエスケープする）。`scope` は選択時に OnChoiceSelectEx の Reference2 として戻る（[既定ハンドラ](shiori.md#lua-側の-shiori-エントリとイベント配送)） |
 | 内側 | `choice_timeout` | `\![set,choicetimeout,ミリ秒]`（`ms` を 0 へ向けて切り捨てた整数。`ms` が数でなければ 0）。`target`・`scope` は出力しない |
-| 内側 | `cue` | `CUE_RENDER.render` が返すタグ（[ト書きの出力](#ト書きの出力)） |
+| 内側 | `cue` | `cue_render.rs` の `render` が返すタグ（[ト書きの出力](#ト書きの出力)） |
 | 内側 | 上記以外 | 空文字列 |
 
-`talk_to_script` を通るのは `talk` と `sakura_script` だけである。`surface`・`wait` などのタグ、`raw_script`、`choice` の出力は後処理を通らず、ウェイトも budoux の改行も入らない。`choice` と字を出すトークンの直前には、組立が行の区切り（`\n[N]` または `\n`）を出すことがある（[さくらスクリプトの組立](#さくらスクリプトの組立)）。
+台詞の変換（ウェイトと budoux 改行）を通るのは `talk` と `sakura_script` だけである。`surface`・`wait` などのタグ、`raw_script`、`choice` の出力は後処理を通らず、ウェイトも budoux の改行も入らない。`choice` と字を出すトークンの直前には、組立が行の区切り（`\n[N]` または `\n`）を出すことがある（[さくらスクリプトの組立](#さくらスクリプトの組立)）。
 
 ### さくらスクリプトの組立
 
-`BUILDER.build(グループ化トークン, config, actor_spots, appearance)` は、`config.spot_newlines`（既定 1.5）・`config.choice_newlines`（既定 1.5）・`config.after_choice_newlines`（既定 1.0）・`config.line_newlines`（`nil` なら行の改行を入れない）を使う。SHIORI 用の ACT は `actor_spots` に `STORE.actor_spots` を、`appearance` に `STORE.appearance` を渡し、`BUILDER.build` はどちらもその場で書き換える。`nil` を渡された場合は、そのビルドの中だけの空の表を使う。
+`BUILDER.build(グループ化トークン, config, actor_spots, appearance)` は、`build_env` が集めた値と一緒に `_internal.build` を 1 回呼ぶ。`_internal.build` は、`config.spot_newlines`（既定 1.5）・`config.choice_newlines`（既定 1.5）・`config.after_choice_newlines`（既定 1.0）・`config.line_newlines`（`nil` なら行の改行を入れない）を使う。SHIORI 用の ACT は `actor_spots` に `STORE.actor_spots` を、`appearance` に `STORE.appearance` を渡し、組立はどちらもその場で書き換える。`nil` を渡された場合は、そのビルドの中だけの空の表を使う。
 
 2 人が別々のスポットで話す例を示す。
 
@@ -189,14 +202,14 @@ actor_spots   さくら = 0、うにゅう = 1        config.spot_newlines = 1.5
 | `spot_has_text` | スポットごとに、このビルドで字を出すトークン（字のある `talk`、字を表示する `sakura_script`）を出力したか |
 | `pending_break` | 現在のスポットで、次の字を出すトークンの前に段落区切りの改行を出すか |
 | `spot_tail` | スポットごとに、このビルドでそのスポットのバルーンに最後に表示したもの（`"text"` か `"choice"`。値が無ければ、まだ何も表示していない）。`last_spot` が `nil` の間は、スポット 0 として読み書きする |
-| `columns` | スポットごとに、budoux の行の状態の表（`{ line, width, jump }`。[行の状態の表](../lua/modules/pasta-sakura-script.md#行の状態の表)）。局所関数 `column_at` が、無ければ `{ line = 1, width = 0, jump = false }` を作る。Lua だけの欄 `joinable`・`line_pending` も持つ（[同じ話し手の行の改行](#同じ話し手の行の改行)）。添え字は `spot_tail` と同じ（`last_spot` が `nil` の間は 0）。グループの頭で話し手のスポットの表を 1 度取り、グループの内側のトークンに渡す |
+| `columns` | スポットごとに、budoux の行の状態の表（`{ line, width, jump }`。[行の状態の表](../lua/modules/pasta-sakura-script.md#行の状態の表)）。無ければ `{ line = 1, width = 0, jump = false }` を作る。`joinable`・`line_pending` も持つ（[同じ話し手の行の改行](#同じ話し手の行の改行)）。添え字は `spot_tail` と同じ（`last_spot` が `nil` の間は 0）。グループの頭で話し手のスポットの表を 1 度取り、グループの内側のトークンに渡す |
 
-グループのアクターが `last_actor` と別の表であれば、アクターの切り替えとして次を行う（`emit_actor_switch`）。
+グループのアクターが `last_actor` と別の表であれば、アクターの切り替えとして次を行う。
 
-1. スポットを `actor_spots[アクター名]` から引く。無ければ 0 とし、アクターに名前があれば警告をログに出す。`act:actor_proxy` が作るその場限りのアクター（未登録の名前）は `actor_spots` に無いため、ここで 0 になる。このアクターには未登録の印（`FAILURE.is_unregistered_actor`）があるため、警告は出さない（未登録アクターの警告が既に出ている）。
+1. スポットを `actor_spots[アクター名]` から引く。無ければ 0 とし、アクターに名前があれば警告をログに出す。`act:actor_proxy` が作るその場限りのアクター（未登録の名前）は `actor_spots` に無いため、ここで 0 になる。このアクターには未登録の印があるため、警告は出さない（未登録アクターの警告が既に出ている）。
 2. `\p[スポット]` を出力する。
-3. 続けて `APPEARANCE.restore(appearance, アクター, スポット, グループの内側のトークン)` が返す復旧タグを出力する（[アピアランスの観測と復旧](#アピアランスの観測と復旧)）。
-4. 続けて `STYLE.switch(style, アクター, スポット)` が返す戻すタグと装いのタグを出力する（[装いの出し入れ](#装いの出し入れ)）。
+3. 続けて外見の復旧（`restore`。外見状態・アクター・スポット・グループの内側のトークンを読む）が返す復旧タグを出力する（[アピアランスの観測と復旧](#アピアランスの観測と復旧)）。
+4. 続けて装い（`switch`）が返す戻すタグと装いのタグを出力する（[装いの出し入れ](#装いの出し入れ)）。
 5. `pending_break` を `spot_has_text[スポット]` で決め直し、`last_spot`・`last_actor` を更新する。
 
 `last_actor` は各ビルドの初めに `nil` なので、アクターを持つ最初のグループでは必ず `\p[N]` が出る。グループのアクターが `nil` のときは切り替えの出力をせず、現在のスコープのまま内側を出力する。
@@ -214,21 +227,21 @@ actor_spots   さくら = 0、うにゅう = 1        config.spot_newlines = 1.5
 | `clear` | — | 出さない | `\c` を出力したうえで `pending_break` を偽、`spot_has_text[last_spot]` を偽にし、`spot_tail` の値を消す |
 | 上記以外 | — | 出さない | 変えない |
 
-幅つきの改行のタグは、`spot_newlines` と `choice_newlines` のどちらも局所関数 `newline_tag` が作る。`after_choice_newlines` の区切りは局所関数 `plain_newline_tag` が作り、`newline_tag` の結果が `\n[100]` なら `\n` を返す。`choice` の前の区切りは局所関数 `choice_break` が決める。
+幅つきの改行のタグは、`spot_newlines` と `choice_newlines` のどちらも `newline_tag` が作る。`after_choice_newlines` の区切りは `plain_newline_tag` が作り、`newline_tag` の結果が `\n[100]` なら `\n` を返す。
 
-区切りを出す所は、局所関数 `put_break` の 1 か所である。`put_break` は、区切りのタグが空文字列でなければ、それを出して話し手のスポットの行の状態を 1 行進める（局所関数 `next_column`。字数は 0 にする）。
+区切りを出す所は、`put_break` の 1 か所である。`put_break` は、区切りのタグが空文字列でなければ、それを出して話し手のスポットの行の状態を 1 行進める（`next_column`。字数は 0 にする）。
 
-出力バッファへ片を足す関数は 2 つある。バッファは、最後に出した片が単位にならない `\` で終わるかを覚えている（局所関数 `tracking_buffer`）。
+出力バッファへ片を足す関数は 2 つある。バッファは、最後に出した片が単位にならない `\` で終わるかを覚えている。
 
 | 関数 | 足す片 | 単独の `\` の守り |
 | ---- | ------ | ----------------- |
 | `put` | pasta が出す片。区切り、`newline` の `\n`、`clear` の `\c`、`talk_to_script` が台詞の頭に入れた改行（変換の結果が `\` で始まり、頭の 2 バイトがテキストの頭と違うとき）、話し手の切り替えの `\p[…]`、外見の復旧のタグ、表情・ウェイト・`choice_timeout`・`choice` のタグ、終わりの `\e` | 片が `\` で始まり、前の出力が単独の `\` で終わるとき、`\` を 1 つ足して `\\` にしてから片を足す。片の頭の `\` が前の `\` とつながって `\\` に読まれるのを防ぐ。足した後の末尾はエスケープなので、続けて足さない |
-| `put_raw` | 作者が書いた片。変換の結果の頭がテキストの頭と同じ台詞（作者が台詞の頭に書いたタグ）と `raw_script`（見分けは局所関数 `head_written_by_author`） | 守らない |
+| `put_raw` | 作者が書いた片。変換の結果の頭がテキストの頭と同じ台詞（作者が台詞の頭に書いたタグ）と `raw_script` | 守らない |
 
 - `spot_tail` の添え字は `last_spot`（`nil` の間は 0）である。`last_spot` が `nil` の間は `spot_has_text` を書かない。
 - `choice` は `pending_break` を変えない。保留中の段落区切りの改行は、`choice` の後の字を出すトークンの直前に出る。
 
-`talk`・`sakura_script` のテキストに引数の無い `\c` があるトークンは、テキストを切らずにそのまま出力し、状態だけを次のように扱う（局所関数 `text_parts`）。`\c` の位置は、変換前のテキストを `APPEARANCE.tag_at` で読んで探す（局所関数 `clear_span`）。エスケープと囲みの中はタグとして読まない。
+`talk`・`sakura_script` のテキストに引数の無い `\c` があるトークンは、テキストを切らずにそのまま出力し、状態だけを次のように扱う（`text_parts`）。`\c` の位置は、変換前のテキストを単位ごとに読んで探す（`clear_span`）。エスケープと囲みの中はタグとして読まない。
 
 1. 表の「字を出すトークン」に当たるかは、最初の `\c` より前の部分だけで判定する（`talk` は `has_text`、`sakura_script` は `script_shows_text`）。字があれば表のとおりに区切りと状態の更新をし、無ければ表の「上記以外」として出力する。
 2. 出力の後、`pending_break` を偽にする。
@@ -258,20 +271,20 @@ actor_spots   さくら = 0、うにゅう = 1        config.spot_newlines = 1.5
 1. **設定**: SHIORI 用の ACT は `CONFIG.get("ghost", "line_newlines", 0.0)` を act の欄 `_line_newlines` に持ち、`BUILDER.build` の `config.line_newlines` に渡す。`[actor."名前"]` の値は読まない。
 2. **印**: `ACT_IMPL.line` は、`_line_newlines` によらず欄 `_seam_next` を立てる。継ぎ目は行末の判定にも使うため、トークンにはいつも `seams` が付く。
 3. **継ぎ目**: 次に積む `talk`・`sakura_script` が `_seam_next` を取って消し、`seams = { 1 }`（テキストの頭）を持つ（局所関数 `take_seam`）。`raw_script` と、`text` が `nil` で積まない `talk` は取らないため、印は次の台詞まで持ち越す。結合した `talk` は継ぎ目を結合後のバイト位置で持つ。
-4. **差し込み**: 組立は `talk`・`sakura_script` を `talk_to_script` に渡す前に、局所関数 `join_lines` で継ぎ目の位置に改行を差し込む。`config.line_newlines` が `nil` か `0` なら台詞を読まない。改行のタグは局所関数 `line_newline_tag` が作り、値を 100 倍して切り捨てた `N` が 0 以下なら空文字列、それ以外は `plain_newline_tag` と同じ（`N` が 100 なら `\n`、それ以外は `\n[N]`）である。
+4. **差し込み**: 組立は `talk`・`sakura_script` を台詞の変換に渡す前に、`join_lines` で継ぎ目の位置に改行を差し込む。`config.line_newlines` が `nil` か `0` なら台詞を読まない。改行のタグは `line_newline_tag` が作り、値を 100 倍して切り捨てた `N` が 0 以下なら空文字列、それ以外は `plain_newline_tag` と同じ（`N` が 100 なら `\n`、それ以外は `\n[N]`）である。
 
-行の状態は、スポットの列の状態（`columns`）の Lua だけの欄 2 つである。
+行の状態は、スポットの列の状態（`columns`）が持つ欄 2 つである。
 
 | 欄 | 意味 |
 | -- | ---- |
 | `joinable` | その吹き出しに最後に出したのが見える字で、その後に区切りも列を動かす単位も無い |
 | `line_pending` | 継ぎ目に達し、次の見える字の直前に改行を出す保留 |
 
-`join_lines` はテキストを頭から単位ごとに読み（局所関数 `read_unit`。読み方は `has_text`・`script_shows_text` と同じ）、次のように状態を動かす。
+`join_lines` はテキストを頭から単位ごとに読み（`read_unit`。読み方は `has_text`・`script_shows_text` と同じ）、次のように状態を動かす。
 
-- 継ぎ目に達したとき（局所関数 `reach_seam`）: `line_pending` が偽なら、`joinable` を写して `line_pending` にする。`line_pending` が真のまま来たら（前の行に見える字が無かった）、その位置に改行を出し、保留は立てたままにする。テキストの終わりの継ぎ目も同じに扱う。
-- 見える字を読んだとき（局所関数 `step_unit`）: `line_pending` が真なら、その字の直前に改行を出して保留を消す。続けて `joinable` を真にする。
-- 列を動かす単位（`\n`・`\n[…]`・引数の無い `\c`・`\_l[…]`）を読んだとき: `line_pending` と `joinable` を消す。列を動かすかの見分けは局所関数 `column_move` で、Rust の `line_breaker.rs` の `column_move` の写しである。
+- 継ぎ目に達したとき（`reach_seam`）: `line_pending` が偽なら、`joinable` を写して `line_pending` にする。`line_pending` が真のまま来たら（前の行に見える字が無かった）、その位置に改行を出し、保留は立てたままにする。テキストの終わりの継ぎ目も同じに扱う。
+- 見える字を読んだとき（`step_unit`）: `line_pending` が真なら、その字の直前に改行を出して保留を消す。続けて `joinable` を真にする。
+- 列を動かす単位（`\n`・`\n[…]`・引数の無い `\c`・`\_l[…]`）を読んだとき: `line_pending` と `joinable` を消す。列を動かすかの見分けは `tag.rs` の `column_move_of` で、budoux 改行の列の動きと同じ 1 つの関数を使う。
 - それ以外の単位（表情・ウェイトなど）は状態を変えない。
 
 台詞の外では、次のものが `joinable`・`line_pending` を消す。
@@ -281,22 +294,22 @@ actor_spots   さくら = 0、うにゅう = 1        config.spot_newlines = 1.5
 | 組立が出す区切り | `put_break` の中の `next_column` |
 | `newline` のトークン | `next_column` |
 | `clear` のトークン | `first_column` |
-| 話し手の切り替え | 切り替え先のスポットの欄を消す（局所関数 `break_line`。列は動かさない） |
+| 話し手の切り替え | 切り替え先のスポットの欄を消す（列は動かさない） |
 | `clear_spot` | `columns` ごと捨てる |
 
 - そのため、話し手の切り替えの改行・選択肢の前後の区切りを出した後は、この改行は出ない。1 つの字の前に出る区切りは、`spot_newlines`・`choice_newlines`・`after_choice_newlines`・この改行のうち 1 つだけになる。
 - `raw_script`・`surface`・`wait`・`choice_timeout` は台詞を読まず、状態を変えない。状態はビルドをまたがない。
-- 差し込んだ改行は `talk_to_script` の中で列を動かす単位として数える。budoux はその後の字を、次の行の字数 0 から数える。
+- 差し込んだ改行は台詞の変換の中で列を動かす単位として数える。budoux はその後の字を、次の行の字数 0 から数える。
 
 #### 行末の待ち
 
-[行末の待ち](../reference/pasta-toml.md#行末の待ち) の行末は、組立が継ぎ目から求めて `talk_to_script` に渡し、Rust のウェイト挿入が値と位置を決める。作者から見た規則は [行末の待ち](../reference/pasta-toml.md#行末の待ち) が正である。
+[行末の待ち](../reference/pasta-toml.md#行末の待ち) の行末は、組立が継ぎ目から求めて台詞の変換に渡し、ウェイト挿入が値と位置を決める。作者から見た規則は [行末の待ち](../reference/pasta-toml.md#行末の待ち) が正である。
 
-1. **行末を求める**: `BUILDER.build` は、グループごとに内側のトークンを先に 1 回読み（局所関数 `find_line_ends`）、トークンの添字ごとに、そのテキストの中の行末の並び `{ pos, author_wait }` を作る。`pos` は元のテキストでの、行末の字の最後のバイトの位置である。
-2. **写す**: `join_lines` は、差し込んだ改行の片の元の位置と長さを控え、各行末の `pos` に、元の位置が `pos` 以下の片の長さを足す（局所関数 `shift_ends`）。片は単位の頭にしか入らないので、行末の字の中には入らない。
-3. **渡す**: `inner_token_to_string` は、写した行末を `talk_to_script` の 4 つ目の引数に渡す。行末の無いトークンには共有の空の表（`NO_LINE_ENDS`）を渡す。`nil` を渡すと、`talk_to_script` は最後の見える字を行末とみなすためである。
+1. **行末を求める**: 組立は、グループごとに内側のトークンを先に 1 回読み（`find_line_ends`）、トークンの添字ごとに、そのテキストの中の行末の並び `{ pos, author_wait }` を作る。`pos` は元のテキストでの、行末の字の最後のバイトの位置である。
+2. **写す**: `join_lines` は、差し込んだ改行の片の元の位置と長さを控え、各行末の `pos` に、元の位置が `pos` 以下の片の長さを足す（`shift_ends`）。片は単位の頭にしか入らないので、行末の字の中には入らない。
+3. **渡す**: 写した行末を台詞の変換に渡す。行末の無いトークンには空の並びを渡す。行末を省くと、変換は最後の見える字を行末とみなすためである。
 
-`find_line_ends` は、`talk`・`sakura_script` のテキストを `join_lines` と同じ `read_unit` で単位ごとに読み、最後の見える単位を覚えて、次の所で行を閉じる（局所関数 `close_line`）。閉じるとき、覚えた単位があればその終わりを行末として記録する。見える単位が無い行は行末を持たない。
+`find_line_ends` は、`talk`・`sakura_script` のテキストを `join_lines` と同じ `read_unit` で単位ごとに読み、最後の見える単位を覚えて、次の所で行を閉じる（`close_line`）。閉じるとき、覚えた単位があればその終わりを行末として記録する。見える単位が無い行は行末を持たない。
 
 | 行を閉じる所 | 例 |
 | ------------ | -- |
@@ -306,7 +319,7 @@ actor_spots   さくら = 0、うにゅう = 1        config.spot_newlines = 1.5
 
 - 見える単位は、`talk` では見える単位のすべて、`sakura_script` では字を表示するタグと中身のある囲みだけである（[字の定義](#字の定義)）。空白も見える字である。
 - `surface`・`wait`・`newline`・`clear`・`raw_script`・`choice_timeout`・`cue` は読み飛ばし、行を閉じない。
-- `author_wait` は、行末の単位の直後の単位が、引数のある `\_w[…]` のとき真である（局所関数 `author_wait_after`）。その位置に継ぎ目があれば次の行の頭なので偽である。直後がテキストの終わりなら、次のトークンが継ぎ目の無い `sakura_script` で、その頭の単位が `\_w[…]` のときだけ真である。
+- `author_wait` は、行末の単位の直後の単位が、引数のある `\_w[…]` のとき真である（`author_wait_after`）。その位置に継ぎ目があれば次の行の頭なので偽である。直後がテキストの終わりなら、次のトークンが継ぎ目の無い `sakura_script` で、その頭の単位が `\_w[…]` のときだけ真である。
 - `find_line_ends` は、組立の出力の順と状態（`pending_break`・`spot_has_text`・`spot_tail`・`columns`）を変えない。
 
 `insert_waits` は、トークンを出す前に `plan_line_ends` で効く行末ごとの計画（並びの頭の添字・行末のトークンの添字・入れる値）を決め、出力のループでは添字を比べるだけにする。
@@ -319,9 +332,9 @@ actor_spots   さくら = 0、うにゅう = 1        config.spot_newlines = 1.5
 
 #### 字の定義
 
-字を出すかの判定（局所関数 `emits_text`）は、`talk_to_script` に渡す前のトークンのテキスト（ウェイトや budoux の改行を加える前の、トークンに書かれたテキスト）に対して行う。`text` が `nil` のトークンは字を出さない。文字列でない値は `tostring` した文字列で判定する。テキストを単位（タグ・エスケープ・囲み）に分ける読み方は `APPEARANCE.tag_at` を使う（[アピアランスの観測と復旧](#アピアランスの観測と復旧)）。
+字を出すかの判定（`emits_text`）は、台詞の変換に渡す前のトークンのテキスト（ウェイトや budoux の改行を加える前の、トークンに書かれたテキスト）に対して行う。`text` が `nil` のトークンは字を出さない。文字列でない値は `tostring` した文字列で判定する。テキストを単位（タグ・エスケープ・囲み）に分ける読み方は `tag.rs` の `tag_at` で、字を表示するかの判定は同じファイルの `shows_of` の 1 か所にある（[アピアランスの観測と復旧](#アピアランスの観測と復旧)）。
 
-`talk` は、テキストを左から読み、次のどれかが 1 つでもあれば字を出す（局所関数 `has_text`）。
+`talk` は、テキストを左から読み、次のどれかが 1 つでもあれば字を出す（`has_text`）。
 
 - `\` 以外の文字。空白（半角空白・全角空白・タブ）も特別扱いせず、字として数える。タグの名前の直後に続く文字（`\nHello` の `Hello`、`\w9OK` の `OK`）もこれに当たる。
 - エスケープ `\\`・`\%`。
@@ -337,21 +350,21 @@ actor_spots   さくら = 0、うにゅう = 1        config.spot_newlines = 1.5
 
 テキストが空でなくても、これらの単位だけからなる `talk` は字の無い `talk` である。単語参照の値は `talk` のトークンになるため、タグだけを返す単語の行（`＠通常` の値が `\s[1000]` だけ、など）は字を出さない。ただし同じアクターの `talk` が続けば `merge_consecutive_talks` で 1 つの `talk` に結合され、結合後のテキスト全体で判定する。
 
-`sakura_script` は、テキストの中の `\` の位置から読んだ単位のうち、文字を表示するタグか中身が空でない囲みが 1 つでもあれば字を出す（局所関数 `script_shows_text`）。タグ以外の文字・エスケープ・単位にならない `\` は数えない。`\s[5]` だけの `sakura_script` は字を出さない。
+`sakura_script` は、テキストの中の `\` の位置から読んだ単位のうち、文字を表示するタグか中身が空でない囲みが 1 つでもあれば字を出す（`script_shows_text`）。タグ以外の文字・エスケープ・単位にならない `\` は数えない。`\s[5]` だけの `sakura_script` は字を出さない。
 
 `talk`・`sakura_script` 以外の種類のトークン（`surface`・`wait`・`newline`・`choice`・`choice_timeout`・`raw_script`・`cue`）は字を出さない。
 
-内側のトークンは、種類ごとの出力の文字列を `STYLE.through(style, アクター, last_spot, 文字列)` に通してから出力し（[装いの出し入れ](#装いの出し入れ)）、出力した文字列を `APPEARANCE.observe(appearance, アクター, last_spot, 文字列)` に渡す。内側の `raw_script` と最上位の `raw_script` は、アクター未指定（`nil`）として観測させる。
+内側のトークンは、種類ごとの出力の文字列を装いの出し直し（`through`。[装いの出し入れ](#装いの出し入れ)）に通してから出力し、出力した文字列を見た目の観測（`observe`）に渡す。内側の `raw_script` と最上位の `raw_script` は、アクター未指定（`nil`）として観測させる。
 
 列の終わりでは、出していない段落区切りの改行を捨て、`\e` を付けてバッファを 1 本の文字列にする。
 
 ### ト書きの出力
 
-内側の `cue` は、`CUE_RENDER.render(文脈, トークン, actor_spots, last_spot)`（`pasta.shiori.cue_render`）がタグの文字列にし、`put` で足す。作者から見た規則は [キューコマンド行](../grammar/block-structure.md#キューコマンド行) が正である。
+内側の `cue` は、`cue_render.rs` の `render`（文脈・トークン・`actor_spots`・`last_spot` を読む）がタグの文字列にし、`put` で足す。`pasta.shiori.cue_render` は `CUE_RENDER.new`・`render` を `_internal` に渡す殻である。作者から見た規則は [キューコマンド行](../grammar/block-structure.md#キューコマンド行) が正である。
 
-- ト書きの出力は、台詞にも選択肢にも数えない。`talk_to_script` を通らず、区切り・`spot_has_text`・`pending_break`・`spot_tail`・`columns` を変えない。`BUILDER.speaks` も数えない。
-- `STYLE.through` と `APPEARANCE.observe` に渡さない。装いの出し直しと外見の記録に入らない。
-- 同じグループの中で `talk`・`cue`…・`talk` と並ぶと、局所関数 `join_cue_talks` が 2 つの台詞を 1 つにつなぎ、間にト書きの置き場（`\![` と 0x1F と `cue,番号]`）を挟む。台詞を分けると budoux の語と行の状態が変わるためである。置き場は、Rust のウェイト挿入で字にも句読点の並びにも行末にも数えない単位（`TokenKind::CueSlot`）として読まれ、変換の後で `render` の出力に置き換わる。外見の観測には、置き場を除いた文字列を渡す。空の台詞と単独の `\` で終わる台詞にはつながない。
+- ト書きの出力は、台詞にも選択肢にも数えない。台詞の変換を通らず、区切り・`spot_has_text`・`pending_break`・`spot_tail`・`columns` を変えない。`BUILDER.speaks` も数えない。
+- 装いの出し直しと見た目の観測に渡さない。装いの出し直しと外見の記録に入らない。
+- 同じグループの中で `talk`・`cue`…・`talk` と並ぶと、`join_cue_talks` が 2 つの台詞を 1 つにつなぎ、間にト書きの置き場（`\![` と 0x1F と `cue,番号]`）を挟む。台詞を分けると budoux の語と行の状態が変わるためである。置き場は、Rust のウェイト挿入で字にも句読点の並びにも行末にも数えない単位（`TokenKind::CueSlot`）として読まれ、変換の後で `render` の出力に置き換わる。外見の観測には、置き場を除いた文字列を渡す。空の台詞と単独の `\` で終わる台詞にはつながない。
 
 文脈（`CUE_RENDER.new`）は、1 回のビルドの次の欄を持つ。
 
@@ -366,6 +379,7 @@ actor_spots   さくら = 0、うにゅう = 1        config.spot_newlines = 1.5
 - 残る命令は、`pending` の値か、無ければ確定した値（`STORE.cue_state`）と比べ、同じ値なら何も出さない。`環境音` は並びの順を見ずに比べる。`force` の付いたトークンは比べずに出す。
 - 比べて出す残る命令は、`pending` の値を書き換える。対象のアクターが割り当てに無いト書きは、失敗の表記を出し、`pending` を変えない。`force` の付いたトークンなら表記も出さない。
 - 頭が `play`・`parallel` のタグは、`pasta.baseware` の `is_areka()` が偽なら出さない。
+- 組立の中で Rust が呼ぶ Lua の関数は、作者が `CUE.define_format` で定義した書式の関数だけである。作者の関数が無い名前では Lua を呼ばない。作者の関数は `pcall` の下で呼ばれ、中で `coroutine.yield` するとエラーになる。作者の関数が投げた値は、組立の呼び出しから同じ値で投げ直される。
 
 `SHIORI_ACT_IMPL.build` は、組み立ての後に次のことをする。
 
@@ -663,7 +677,7 @@ CHECKPOINT.restore(act, cp)
 
 ### アピアランスの観測と復旧
 
-外見状態は `actors`・`spots`・`owners`・`last_spots` を持つ表である。SHIORI 用の ACT では `crates/pasta_lua/pasta_scripts/pasta/store.lua` が同じ形の表を `STORE.appearance` として作り（初期化時と reset 時）、ビルドをまたいで保持する（永続化の対象ではない）。`APPEARANCE.new` は `BUILDER.build` に `nil` が渡されたときのビルド内の状態を作る。
+外見状態は `actors`・`spots`・`owners`・`last_spots` を持つ表である。SHIORI 用の ACT では `crates/pasta_lua/pasta_scripts/pasta/store.lua` が同じ形の表を `STORE.appearance` として作り（初期化時と reset 時）、ビルドをまたいで保持する（永続化の対象ではない）。`BUILDER.build` に `nil` が渡されたときは、そのビルドの中だけの空の状態を使う。
 
 | フィールド | 中身 |
 | ---------- | ---- |
@@ -675,7 +689,7 @@ CHECKPOINT.restore(act, cp)
 
 `APPEARANCE.observe(state, actor, spot, text)` は、後処理済みの出力文字列を読むだけで書き換えない。`text` を左から走査して単位を読み、タグを拾う。
 
-単位の読み取りは局所関数 `tag_at` が行い、`APPEARANCE.tag_at` として公開している（ビルダーの字の判定・`\c` の読み取りと適合テストが使う）。`tag_at(s, i)` は位置 `i` の `\` から始まる単位を読み、名前（`\` を除く。数字付きの形は `s3` のように数字を含み、囲みは `_?`・`_!`）、引数（角括弧の中身。無ければ `nil`）、単位の直後の位置、囲みの中身（囲みのときだけ）を返す。エスケープと単位にならない `\` は名前を `nil` で返し、直後の位置はそれぞれ 2 文字後と 1 文字後になる。読み方は Rust の `SAKURA_TAG_PATTERN` と同じ規則の写しで（[さくらスクリプトの後処理](#さくらスクリプトの後処理)）、左から 1 回読むだけで後戻りしない。モジュールが `@pasta_*` を `require` しない方針のため、Rust の正規表現を呼ばずに Lua で同じ規則を持つ。
+単位の読み取りは `tag.rs` の `tag_at` が行い、`APPEARANCE.tag_at` として Lua の殻にも出している。字の判定・`\c` の読み取り・見た目の観測・装いの出し直しは、どれもこの 1 つの読み取りを使う。`tag_at(s, i)` は位置 `i` の `\` から始まる単位を読み、名前（`\` を除く。数字付きの形は `s3` のように数字を含み、囲みは `_?`・`_!`）、引数（角括弧の中身。無ければ `nil`）、単位の直後の位置、囲みの中身（囲みのときだけ）を返す。エスケープと単位にならない `\` は名前を `nil` で返し、直後の位置はそれぞれ 2 文字後と 1 文字後になる。読み方は `SAKURA_TAG_PATTERN`（[さくらスクリプトの後処理](#さくらスクリプトの後処理)）から作った正規表現 1 つで決まり、左から 1 回読むだけで後戻りしない。
 
 観測は名前を持たない単位を読み飛ばすため、エスケープはタグとして読まれず、エスケープの後ろの文字もタグの一部にならない（`\\s[5]`・`\%s[5]` はサーフェス変更ではない）。囲みは名前 `_?`・`_!` の 1 つの単位として読み飛ばし、中のタグを観測しない。拾ったタグは、読み取った名前との正確な一致で次の 3 種類に分類し、それ以外は無視する。
 
@@ -691,9 +705,9 @@ CHECKPOINT.restore(act, cp)
 | それ以外 | サーフェス変更は、アクターとスポットの両方の `surface` に出現順で上書きする。着せ替えは、アクターとスポットの `binds` に記録する。スコープ切替に当たった時点で `spots` を空にして `detached` を真にし、残りを読まない |
 
 - DSL ではタグごとに別のトークンになるため、`detached` は同じビルドの後続の観測も止める。
-- 着せ替えの値のうちトグル・カテゴリ単位の指定・`0`・`1` 以外の値をどう記録するか（不明とするか）は、[記録できない指定](../grammar/actor-dictionary.md#記録できない指定) の規則をこのモジュールの局所関数（`bind_value`・`record_bind`・`reset_category`・`spot_after_wear`）が実装している。
+- 着せ替えの値のうちトグル・カテゴリ単位の指定・`0`・`1` 以外の値をどう記録するか（不明とするか）は、[記録できない指定](../grammar/actor-dictionary.md#記録できない指定) の規則を `appearance.rs` の関数（`bind_value`・`record_bind`・`reset_category`・`spot_after_wear`）が実装している。
 
-`APPEARANCE.restore(state, actor, spot, tokens)` は、アクターの切り替えのたびに `\p[spot]` の直後へ出力するタグ列を返す。
+`restore(state, actor, spot, tokens)`（`APPEARANCE.restore` と同じ）は、アクターの切り替えのたびに `\p[spot]` の直後へ出力するタグ列を返す。
 
 1. `detached` を解除する（`\p[spot]` の出力でスコープ切替の影響は終わる）。
 2. `owners[spot]` が自分で、かつ `last_spots[自分]` が `spot` なら、同じアクターの継続として空文字列を返す。いずれにせよ `owners[spot]` を自分にする。アクターに名前が無いときも空文字列を返す。
@@ -724,9 +738,9 @@ CHECKPOINT.restore(act, cp)
 
 ### 装いの出し入れ
 
-アクターの装いは、そのアクターの表の `font` が空でない文字列のときだけ有効である。`font` は pasta.dll の読み込みで、`pasta.toml` に書いた表から検査済みのタグ列（`font = { color = "90,110,140", bold = true }` なら `\f[color,90,110,140]\f[bold,1]`）に置き換えてある（[ローダ自己展開とモジュール解決](loader.md#設定読込)）。`font` の無いアクター、空の表を書いたアクター（タグ列が空文字列になる）、`act:actor_proxy` が作るその場限りのアクターは、装いの無いアクターである。`pasta.shiori.actor_style` は 12 個の属性も値の変換も知らず、出来上がったタグ列をいつ出すかだけを決める。
+アクターの装いは、そのアクターの表の `font` が空でない文字列のときだけ有効である。`font` は pasta.dll の読み込みで、`pasta.toml` に書いた表から検査済みのタグ列（`font = { color = "90,110,140", bold = true }` なら `\f[color,90,110,140]\f[bold,1]`）に置き換えてある（[ローダ自己展開とモジュール解決](loader.md#設定読込)）。`font` の無いアクター、空の表を書いたアクター（タグ列が空文字列になる）、`act:actor_proxy` が作るその場限りのアクターは、装いの無いアクターである。`actor_style.rs` は 12 個の属性も値の変換も知らず、出来上がったタグ列をいつ出すかだけを決める。
 
-`BUILDER.build` は呼び出しのたびに `STYLE.new()` で装いの状態を作り、ビルドの終わりで捨てる。`STORE` には置かない。SSP 2.9.18 は次のスクリプトで装いを既定の表示に戻すため、装いはビルドをまたがない。
+組立は呼び出しのたびに装いの状態（`STYLE.new` と同じ形の表）を作り、ビルドの終わりで捨てる。`STORE` には置かない。SSP 2.9.18 は次のスクリプトで装いを既定の表示に戻すため、装いはビルドをまたがない。
 
 | フィールド | 中身 |
 | ---------- | ---- |
@@ -747,7 +761,7 @@ CHECKPOINT.restore(act, cp)
 `STYLE.through(state, actor, spot, s)` は、内側のトークンの種類ごとの出力の文字列（`talk`・`sakura_script` なら後処理済みの文字列）を受け取り、次のように返す。最上位の `raw_script` は通さない。
 
 - `any` が偽か、グループのアクターが `nil` なら `s` をそのまま返す。
-- `s` を `APPEARANCE.tag_at` で左から読み、引数の無い `\c` と `\x` を探す。エスケープと囲みの中はタグとして読まない。引数のある `\c[…]`・`\x[noclear]` などは数えない。
+- `s` を単位ごとに左から読み、引数の無い `\c` と `\x` を探す。エスケープと囲みの中はタグとして読まない。引数のある `\c[…]`・`\x[noclear]` などは数えない。
 - 装いのあるアクターなら、見つけた `\c`・`\x` の直後に装いのタグを差し込む。状態は Styled のままにする。`\x` を見つけたときは、その後の字がスコープ 0 に出ることがあるため、`used[0]`・`styled[0]` も真にする。
 - 装いの無いアクターなら、文字列は変えず、`\c` を見つけたときにそのスポットの `used`・`styled` を偽にする（Fresh に戻す）。`\x` では状態を変えない。
 - 返す文字列は、`s` の文字を消さず並べ替えず、タグを差し込んだだけのものである。
@@ -759,7 +773,7 @@ SSP 2.9.18 は、引数の無い `\c` の後の字を既定の表示で出す（
 - 切り替えの出力は `\p[スポット]` → 立ち絵の復旧タグ → 戻すタグと装いのタグの順に並ぶ。段落区切りの改行（`\n[N]`）は、その後の字を出すトークンの直前に出るので、必ず装いのタグより後になる。
 - 字の判定（`emits_text`・`text_parts`）と `\c` の読み取りは、`STYLE.through` に通す前の変換前のテキストに対して済んでいる。差し込んだ装いのタグは字に数えず、段落区切りと選択肢の前後の行の区切りの判定を変えない。
 - 復旧タグは `APPEARANCE.restore` が先に返し、装いのタグはその後に `STYLE.switch` が返す。復旧の判定（先頭のタグ列）はグループの内側のトークンを読むので、装いのタグの影響を受けない。
-- 片を `put` と `put_raw` のどちらで足すか（`head_written_by_author`）は、`STYLE.through` に通す前の文字列で決める。話者の切り替えの装いのタグは `put` を通るので、前の出力の単独の `\` に食われない。
+- 片を `put` と `put_raw` のどちらで足すかは、`STYLE.through` に通す前の文字列で決める。話者の切り替えの装いのタグは `put` を通るので、前の出力の単独の `\` に食われない。
 - `STYLE.through` で差し込んだタグは、`APPEARANCE.observe` にもそのまま渡る。`\f` は観測の分類に当たらないため、外見の記録は変わらない。
 
 ## 境界の受け渡し
@@ -769,13 +783,14 @@ SSP 2.9.18 は、引数の無い `\c` の後の字を既定の表示で出す（
 | シーン関数 → ACT | ACT のメソッド | トークンの表 | `act.token` が所有し、`build` で取り出して空にする |
 | `pasta.act` → `pasta.shiori.act` | `ACT_IMPL.build` の戻り値 | グループ化トークンの列（0 件なら `nil`） | 呼び出し側が受け取り、`BUILDER.build` に渡す |
 | `pasta.shiori.act` → `sakura_builder` | `BUILDER.build` の引数 | グループ化トークン、`{ spot_newlines, choice_newlines, after_choice_newlines, line_newlines }`、`STORE.actor_spots`、`STORE.appearance` | `actor_spots` と `appearance` は `STORE` が所有し、ビルダーがその場で書き換える |
-| `sakura_builder` → Rust | `@pasta_sakura_script` の `talk_to_script` | アクターの表（またはそれ以外の値）、テキスト、スポットの行の状態の表、行末の表（`{ pos, author_wait }` の並び。`pos` は `join_lines` の後のテキストでの位置） → 後処理済みの文字列 | Rust はアクターの表を呼び出しのたびに読むだけで、保持も変更もしない。行の状態の表は組立が所有し、Rust は変換が成功した後にだけ `line`・`width`・`jump` を書き換える。行末の表は組立が呼び出しごとに作り、Rust は読むだけ |
+| `sakura_builder` → Rust | `_internal.build` | グループ化トークン、設定、`STORE.actor_spots`、`STORE.appearance`、`build_env` が集めた値の表 → 文字列、警告の並び、作者の関数が投げた値 | `actor_spots` と `appearance` は `STORE` が所有し、Rust がその場で書き換える。集めた値の表は殻が所有し、Rust は読むだけ。警告とエラーは Rust が返し、殻がログと投げ直しにする |
+| Lua → Rust | `@pasta_sakura_script` の `talk_to_script` | アクターの表（またはそれ以外の値）、テキスト、行の状態の表、行末の表（`{ pos, author_wait }` の並び） → 後処理済みの文字列 | Rust はアクターの表を呼び出しのたびに読むだけで、保持も変更もしない。行の状態の表は呼び出し側が所有し、Rust は変換が成功した後にだけ `line`・`width`・`jump` を書き換える。行末の表は呼び出し側が作り、Rust は読むだけ |
+| 組立 → 作者の関数 | `CUE.define_format` で定義した書式の関数（`pcall` の下で呼ぶ） | cue のトークンと文脈 → 文字列 | 作者の関数がある cue だけ。組立の中で Rust が呼ぶ Lua の関数はこれだけで、中で `coroutine.yield` するとエラーになる |
 | Rust の内部 | `register` が作るクロージャ | `SakuraScriptState`（トークナイザ・既定のウェイト値・budoux のパーサ） | `Arc` でクロージャが所有する。VM を作るたびに `register` が `TalkConfig` から作り直す |
-| `sakura_builder` → `appearance` | `APPEARANCE.observe`・`APPEARANCE.restore` | 外見状態の表、アクター、スポット、出力した文字列またはグループの内側のトークン | 状態の表は呼び出し側の所有で、`appearance` はその場で書き換える。文字列とトークンは読むだけ |
-| ローダ → `sakura_builder` | アクターの表の `font`（`@pasta_config` の `actor."名前".font`） | 検査済みのタグ列（文字列） | 読み込みで作られ、ビルダーと `actor_style` は読むだけ |
-| `sakura_builder` → `actor_style` | `STYLE.new`・`STYLE.switch`・`STYLE.through` | 装いの状態の表、アクター、スポット、変換後の文字列 → 戻すタグと装いのタグ、または出し直しを差し込んだ文字列 | 状態の表は `BUILDER.build` が呼び出しごとに作って所有し、`actor_style` はその場で書き換える。文字列は読むだけで、新しい文字列を返す |
-| `actor_style` → `appearance` | `APPEARANCE.tag_at` | 変換後の文字列と位置 → 単位の名前・引数・直後の位置 | 状態を持たない読み取りで、文字列は読むだけ |
-| `sakura_builder` → `appearance` | `APPEARANCE.tag_at` | 変換前のトークンのテキストと位置 → 単位の名前・引数・直後の位置・囲みの中身 | 状態を持たない読み取りで、テキストは読むだけ |
+| 組立 → `appearance.rs` | `observe`・`restore` | 外見状態の表、アクター、スポット、出力した文字列またはグループの内側のトークン | 状態の表は `STORE` の所有で、`appearance.rs` がその場で書き換える。文字列とトークンは読むだけ |
+| ローダ → 組立 | アクターの表の `font`（`@pasta_config` の `actor."名前".font`） | 検査済みのタグ列（文字列） | 読み込みで作られ、組立と `actor_style.rs` は読むだけ |
+| 組立 → `actor_style.rs` | `switch`・`through_bytes` | 装いの状態の表、アクター、スポット、変換後の文字列 → 戻すタグと装いのタグ、または出し直しを差し込んだ文字列 | 状態の表は組立が呼び出しごとに作って所有し、`actor_style.rs` はその場で書き換える。文字列は読むだけで、新しい文字列を返す |
+| 組立・`actor_style.rs`・`appearance.rs` → `tag.rs` | `tag_at` | 文字列（変換前のテキストまたは変換後の出力）と位置 → 単位の名前・引数・直後の位置・囲みの中身 | 状態を持たない読み取りで、文字列は読むだけ |
 | `pasta.shiori.act` → 呼び出し側 | `build` の戻り値 | さくらスクリプト文字列 | `act:yield()` などが `coroutine.yield` で渡す（[ランタイム実行モデル](execution-model.md#イベントからシーンへ)） |
 
 ## 不変条件と制約
@@ -784,13 +799,13 @@ SSP 2.9.18 は、引数の無い `\c` の後の字を既定の表示で出す（
 - 後処理は入力の文字とタグを並べ替えず、`\_w[…]` と改行（`\n` または `\n[N]`）を挿入するだけである。タグの文字列はそのまま残る。
 - 行末のキーが 1 つも効かないアクターでは、`plan_line_ends` が空の計画を返し、`insert_waits` は行末を見ずに行末の無いときと同じ経路を通る。行末のキーを書かないゴーストの出力は、行末を渡しても変わらない。
 - 行末の待ちは、行の途中の待ちの位置と値、`line_newlines`・budoux・話し手の切り替え・選択肢の前後の改行を変えない。`find_line_ends` は読むだけで、組立の状態を変えない。
-- 見える字の判定は 2 か所にある。Lua の `read_unit`（`sakura_builder.lua`）が正で、`talk_to_script` の 4 つ目の引数を省いたときの既定に使う Rust の `Token::shows_text`（`tokenizer.rs`）がその写しである。同じ単位の並びで一致することは `conformance_test.rs` で確かめる。
+- 見える字の判定は `tag.rs` の `shows_of` の 1 か所にある。組立の `read_unit` も、`talk_to_script` の 4 つ目の引数を省いたときの既定に使う `Token::shows_text`（`tokenizer.rs`）も、これを使う。
 - 後処理の設定は 2 か所から来る。文字の集合とウェイトの既定値は `register` の時点の `TalkConfig` で固定され、トークナイザの正規表現も登録時に 1 度だけコンパイルされる。アクター別のウェイト値と改行の規則（`budoux`・`budoux_newlines`・`budoux_jump`）は `talk_to_script` の呼び出しのたびにアクターの表から読む。
 - budoux の行の状態（`columns`）を動かすのは、次のものだけである。表情・ウェイト・`choice_timeout`・`raw_script`・`choice`・`cue` は動かさない（`raw_script` のテキストの中の `\c` と、選択肢の表示の文字は数えない）。そのため、`sakura_script` や表情で区切られた `talk` も、同じスポットでは前の `talk` の終わりの行と字数を引き継ぐ。
   - `talk_to_script` に渡したテキストの中の、行を動かす単位（`\n`・`\n[…]`・引数の無い `\c`・`\_l[…]`）。作者が書いたタグも、単語や関数が返して `talk` に結合されたタグも、`sakura_script` のテキストの中のタグも同じに読む。
   - 組立が出す区切り（`put_break`。1 行）、`newline`（`n` 行）、`clear`（最初の行に戻す）、`clear_spot`（全スポットの状態を捨てる）。
 - `budoux` の無いアクターの `talk`・`sakura_script` も、行の状態を進める（改行は入れない）。同じスポットで相手役が `\n`・`\c` を書いたときに、行の番号がずれないためである。
-- 組立の 2 つの動き（`next_column`・`first_column`）は、Rust の `ColumnMove::Next`・`ColumnMove::First` の写しである。片方だけを直さない。同じ動きになることは `sakura_builder_test.lua` で確かめる。行の改行の判定に使う `column_move`（`sakura_builder.lua`）も、Rust の `line_breaker.rs` の `column_move` の写しで、同じ分類になることは `line_newlines_test.lua` で確かめる。
+- 列を動かす単位の判定は `tag.rs` の `column_move_of` の 1 か所にある。組立の `next_column`・`first_column` も、行の改行の差し込みも、budoux 改行（`line_breaker.rs`）も、これで分けた動き（`ColumnMove::Next`・`ColumnMove::First`・`ColumnMove::Jump`）を使う。
 - SSP が自分で折り返した分（1 語で上限を超えた行、`budoux` の無いアクターの台詞）は行の状態に入らないため、実際の行とずれうる。
 - 単位（タグ・エスケープ・囲み）はどれも budoux 改行の幅に数えない。エスケープと中身のある囲みはバルーンに字を表示するが、ほかのタグと同じく幅 0 として扱われる。そのため囲みが長いと、その行は幅の上限を超えることがある。
 - `budoux` の配列に整数にできない要素があると `talk_to_script` は Lua のエラーになる。`budoux` が空でない配列のときは、数値にできない `budoux_newlines` と、整数にできない要素のある `budoux_jump` も同じくエラーになる。ウェイトのキーは読めなければ既定値になる。
@@ -798,22 +813,19 @@ SSP 2.9.18 は、引数の無い `\c` の後の字を既定の表示で出す（
 - ビルドをまたいで残るのは、`STORE` が持つ `actor_spots` と外見状態だけである。組立の状態（`last_actor`・`spot_has_text`・`pending_break`・`spot_tail`・`columns`）と装いの状態は、ビルドごとに作り直す。そのため、段落区切り・選択肢の前後の区切り・budoux の行の状態・装いは 1 回の出力の中だけで判定され、外見の復旧はトークをまたいで判定される。
 - `clear_spot` は `actor_spots` を表ごと差し替えず、エントリを 1 つずつ消す。`STORE.actor_spots` と同じ表を指し続けるためである。外見状態は `clear_spot` では消さない。
 - アピアランスは pasta 自身が出力した文字列だけを観測する。ベースウェア側だけで起きた外見の変化は状態に入らない。
-- さくらスクリプトの単位の読み方の定義は 4 か所にある。Rust の `Tokenizer::SAKURA_TAG_PATTERN`（`crates/pasta_lua/src/sakura_script/tokenizer.rs`）が正で、Lua の `tag_at`（`crates/pasta_lua/pasta_scripts/pasta/shiori/appearance.lua`）、DSL の文法の `sakura_script`・`sakura_escape` の規則（`crates/pasta_dsl/src/parser/grammar.pest`）、VS Code 拡張の文法定義の `inline-sakura-script`（`editors/vscode/syntaxes/pasta.tmLanguage.json`）がその写しである。拡張の `inline-escape` は、DSL の `sakura_escape`（`\\`・`\%`）と `at_escape`・`dollar_escape`（`＠＠`・`＄＄`）の写しである。正の正規表現は、後戻りの有無で一致が変わらない形にしてあるため、左から 1 回読むだけの写し（Lua・pest）と結果が一致する。
-- Rust・Lua・DSL の 3 つの読み取りは、適合テスト `crates/pasta_lua/tests/sakura_script/conformance_test.rs` の 1 つの事例の表（入力と期待する単位の並び）で、同じ位置で単位を切り出すことを確かめる。DSL だけが異なるのは、単位にならない `\` をパースエラーにすることである。また DSL は引数・引用・囲みを 1 行の中だけで読む。VS Code 拡張の文法定義は色分けだけに使われ、適合テストの対象ではない（`editors/vscode/src/test/tmGrammar.test.ts` で確かめる）。読み方を変えるときは 4 か所を同じ変更でそろえる。
+- さくらスクリプトの単位の読み方の定義は 3 か所にある。Rust の `Tokenizer::SAKURA_TAG_PATTERN`（`crates/pasta_lua/src/sakura_script/tokenizer.rs`）が正で、DSL の文法の `sakura_script`・`sakura_escape` の規則（`crates/pasta_dsl/src/parser/grammar.pest`）、VS Code 拡張の文法定義の `inline-sakura-script`（`editors/vscode/syntaxes/pasta.tmLanguage.json`）がその写しである。Rust 側の `tag_at`（`tag.rs`）は `SAKURA_TAG_PATTERN` から作った正規表現を使うので、定義は増えない。拡張の `inline-escape` は、DSL の `sakura_escape`（`\\`・`\%`）と `at_escape`・`dollar_escape`（`＠＠`・`＄＄`）の写しである。正の正規表現は、後戻りの有無で一致が変わらない形にしてあるため、左から 1 回読むだけの写し（pest）と結果が一致する。
+- Rust のトークナイザ・`_internal` の `tag_at`・DSL の 3 つの読み取りは、適合テスト `crates/pasta_lua/tests/sakura_script/conformance_test.rs` の 1 つの事例の表（入力と期待する単位の並び）で、同じ位置で単位を切り出すことを確かめる。DSL だけが異なるのは、単位にならない `\` をパースエラーにすることである。また DSL は引数・引用・囲みを 1 行の中だけで読む。VS Code 拡張の文法定義は色分けだけに使われ、適合テストの対象ではない（`editors/vscode/src/test/tmGrammar.test.ts` で確かめる）。読み方を変えるときは 3 か所を同じ変更でそろえる。
 - 囲みはトークンをまたがない。後処理・字の判定・外見の観測は、どれもトークン（観測は出力した文字列）ごとに読む。開きと閉じを別々のトークンで積むと、それぞれが閉じの無い `\_?`（`\_!`）として、ただのタグに読まれる。トークンをまたいで持ち越すのは budoux の行の状態だけである。
 - 字の判定と `\c` の読み取りは変換前のテキストに対して行い、外見の観測は後処理済みの出力文字列に対して行う。後処理が挿入する `\_w[…]`・改行は字の判定に入らない。
-- 装いのあるアクターが切り替えに現れないビルドでは、`STYLE.switch` は空文字列を、`STYLE.through` は入力をそのまま返す。出力は装いの仕組みが無いときと 1 文字も変わらない。
+- 装いのあるアクターが切り替えに現れないビルドでは、装いの切り替え（`switch`）は空文字列を、出し直し（`through`）は入力をそのまま返す。出力は装いの仕組みが無いときと 1 文字も変わらない。
 - 装いの出し入れが追うのは、組立が出す `\p[N]` と、グループの内側の引数の無い `\c`・`\x` だけである。台詞の中に書いたスコープの切り替え（`\p[1]`・`\1` など）と、最上位の `raw_script` の中の `\f`・`\c` は追わない。最上位の `raw_script` の直後には必ず話者の切り替えが起きるため、装いのあるアクターの表示は切り替えで決まる。
 
 ## ソースの所在
 
-- `crates/pasta_lua/src/sakura_script/`
-- `crates/pasta_lua/pasta_scripts/pasta/shiori/sakura_builder.lua`
-- `crates/pasta_lua/pasta_scripts/pasta/shiori/appearance.lua`
-- `crates/pasta_lua/pasta_scripts/pasta/shiori/actor_style.lua`
-- `crates/pasta_lua/pasta_scripts/pasta/shiori/act.lua`
+- `crates/pasta_lua/src/sakura_script/`（組立・まとめ・タグの読み取り・外見・装い・cue の描画・台詞の変換の本体）
+- `crates/pasta_lua/pasta_scripts/pasta/shiori/`（殻の `sakura_builder.lua`・`appearance.lua`・`actor_style.lua`・`tag.lua`・`cue_render.lua`、値を集める `build_env.lua`、`act.lua`）
 
-本文で参照したその他のファイルは次のとおりである。トークンの蓄積とグループ化は `crates/pasta_lua/pasta_scripts/pasta/act.lua`、アクタープロキシは `crates/pasta_lua/pasta_scripts/pasta/actor.lua`、`STORE.actor_spots`・`STORE.appearance` は `crates/pasta_lua/pasta_scripts/pasta/store.lua`、`TalkConfig` は `crates/pasta_lua/src/loader/config/sections.rs` にある。振る舞いのテストは `crates/pasta_lua/tests/lua_specs/sakura_builder_test.lua`（組立と字の判定）と `crates/pasta_lua/tests/lua_specs/appearance_test.lua`（外見の観測と復旧）、`crates/pasta_lua/tests/lua_specs/actor_style_test.lua`（装いの状態表と `\c`・`\x` の後の出し直し）にある。単位の読み方の写しは `crates/pasta_dsl/src/parser/grammar.pest` と `editors/vscode/syntaxes/pasta.tmLanguage.json` にあり、3 つの読み取りの適合テストは `crates/pasta_lua/tests/sakura_script/conformance_test.rs` にある。控えと戻り方は `crates/pasta_lua/pasta_scripts/pasta/checkpoint.lua` にあり、テストは `crates/pasta_lua/tests/lua_specs/checkpoint_test.lua` と `crates/pasta_lua/tests/novel_checkpoint_e2e_test.rs` にある。
+本文で参照したその他のファイルは次のとおりである。トークンの蓄積は `crates/pasta_lua/pasta_scripts/pasta/act.lua`、アクタープロキシは `crates/pasta_lua/pasta_scripts/pasta/actor.lua`、`STORE.actor_spots`・`STORE.appearance` は `crates/pasta_lua/pasta_scripts/pasta/store.lua`、`TalkConfig` は `crates/pasta_lua/src/loader/config/sections.rs` にある。計算の単体テストは各 `.rs` の中にあり、Lua から通して確かめるテストは `crates/pasta_lua/tests/lua_specs/sakura_builder_test.lua`（組立）と `crates/pasta_lua/tests/lua_specs/appearance_test.lua`（外見の観測と復旧）、`crates/pasta_lua/tests/lua_specs/actor_style_test.lua`（装いの状態表と `\c`・`\x` の後の出し直し）にある。単位の読み方の写しは `crates/pasta_dsl/src/parser/grammar.pest` と `editors/vscode/syntaxes/pasta.tmLanguage.json` にあり、3 つの読み取りの適合テストは `crates/pasta_lua/tests/sakura_script/conformance_test.rs` にある。控えと戻り方は `crates/pasta_lua/pasta_scripts/pasta/checkpoint.lua` にあり、テストは `crates/pasta_lua/tests/lua_specs/checkpoint_test.lua` と `crates/pasta_lua/tests/novel_checkpoint_e2e_test.rs` にある。
 
 ## 経緯
 
