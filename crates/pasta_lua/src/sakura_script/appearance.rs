@@ -86,26 +86,6 @@ fn index(v: &Value, key: impl IntoLua) -> mlua::Result<Value> {
     }
 }
 
-fn table_field(t: &Table, key: impl IntoLua) -> mlua::Result<Table> {
-    match t.raw_get::<Value>(key)? {
-        Value::Table(x) => Ok(x),
-        v => Err(type_error("index", &v)),
-    }
-}
-
-/// `t[key] or {}` の表。偽なら None。
-fn opt_table_field(t: &Table, key: impl IntoLua) -> mlua::Result<Option<Table>> {
-    match t.raw_get::<Value>(key)? {
-        Value::Table(x) => Ok(Some(x)),
-        v if !truthy(&v) => Ok(None),
-        v => Err(type_error("index", &v)),
-    }
-}
-
-fn table_field_or_new(lua: &Lua, t: &Table, key: impl IntoLua) -> mlua::Result<Table> {
-    opt_table_field(t, key)?.map_or_else(|| lua.create_table(), Ok)
-}
-
 /// 空の記録の表（`pasta/store.lua` と同じ形）を作る。
 pub(crate) fn new_state(lua: &Lua) -> mlua::Result<Table> {
     let t = lua.create_table()?;
@@ -113,113 +93,6 @@ pub(crate) fn new_state(lua: &Lua) -> mlua::Result<Table> {
         t.raw_set(key, lua.create_table()?)?;
     }
     Ok(t)
-}
-
-fn entry(lua: &Lua, t: &Table, key: &Value) -> mlua::Result<Table> {
-    match t.raw_get::<Value>(key)? {
-        Value::Table(e) => Ok(e),
-        v if !truthy(&v) => {
-            let e = lua.create_table()?;
-            e.raw_set("binds", lua.create_table()?)?;
-            t.raw_set(key, &e)?;
-            Ok(e)
-        }
-        v => Err(type_error("index", &v)),
-    }
-}
-
-fn spot_effective(t: &Value, part: &Value) -> mlua::Result<Value> {
-    if !truthy(t) {
-        return Ok(Value::Nil);
-    }
-    Ok(match index(t, part)? {
-        Value::Nil => index(t, "")?,
-        Value::Boolean(false) => Value::Nil,
-        v => v,
-    })
-}
-
-fn spot_after_wear(lua: &Lua, t: &Table) -> mlua::Result<Table> {
-    let out = lua.create_table()?;
-    let whole: Value = t.raw_get("")?;
-    out.raw_set("", &whole)?;
-    if !whole.is_nil() {
-        t.for_each(|q: Value, v: Value| {
-            if !is_empty_string(&q) && v != Value::Integer(0) {
-                out.raw_set(q, false)?;
-            }
-            Ok(())
-        })?;
-    }
-    Ok(out)
-}
-
-fn record_bind(
-    lua: &Lua,
-    sp: Option<&Table>,
-    ac: Option<&Table>,
-    cat: &LuaString,
-    part: &Value,
-    v: &Value,
-) -> mlua::Result<()> {
-    if let Some(sp) = sp {
-        let binds = table_field(sp, "binds")?;
-        let mut t = table_field_or_new(lua, &binds, cat)?;
-        if *v == Value::Integer(1) {
-            t = spot_after_wear(lua, &t)?;
-        }
-        t.raw_set(part, v)?;
-        binds.raw_set(cat, t)?;
-    }
-    if let Some(ac) = ac {
-        let binds = table_field(ac, "binds")?;
-        let t = table_field_or_new(lua, &binds, cat)?;
-        t.raw_set(part, v)?;
-        binds.raw_set(cat, t)?;
-        let orders = table_field(ac, "order")?;
-        let order = table_field_or_new(lua, &orders, cat)?;
-        for i in (1..=order.raw_len()).rev() {
-            if order.raw_get::<Value>(i)? == *part {
-                order.raw_remove(i)?;
-            }
-        }
-        order.raw_set(order.raw_len() + 1, part)?;
-        orders.raw_set(cat, order)?;
-    }
-    Ok(())
-}
-
-fn reset_category(
-    lua: &Lua,
-    sp: Option<&Table>,
-    ac: Option<&Table>,
-    cat: &LuaString,
-    strip: bool,
-) -> mlua::Result<()> {
-    let stripped = || -> mlua::Result<Value> {
-        let t = lua.create_table()?;
-        t.raw_set("", 0)?;
-        Ok(Value::Table(t))
-    };
-    if let Some(sp) = sp {
-        let v = if strip { stripped()? } else { Value::Nil };
-        table_field(sp, "binds")?.raw_set(cat, v)?;
-    }
-    if let Some(ac) = ac {
-        let v = if strip {
-            stripped()?
-        } else {
-            Value::Boolean(false)
-        };
-        table_field(ac, "binds")?.raw_set(cat, v)?;
-        let order = if strip {
-            Value::Table(lua.create_table()?)
-        } else {
-            Value::Nil
-        };
-        table_field(ac, "order")?.raw_set(cat, order)?;
-    }
-    Ok(())
 }
 
 /// 出力した文字列を読んで記録の表をその場で更新する。text は変えない。
@@ -271,48 +144,85 @@ enum Leading {
 }
 
 /// アクターの既知の着せ替え（記録の `actors[name]` か控え）。Lua の `ac` にあたる。
-enum Ac {
+enum Ac<'t> {
     /// `ac` が nil か false（`ac and …` はこの値になる）
     Falsy(Value),
     Known {
-        /// None は控えの `binds` が無い（空の表として読む）
-        binds: Option<Value>,
-        order: Value,
+        t: &'t mut Tab,
+        /// 控えは `binds` が無ければ空の表として読む（`look.binds or {}`）
+        binds_or_empty: bool,
     },
 }
 
-impl Ac {
-    /// `ac and ac.binds or {}`（空は Nil）
-    fn binds_or_empty(&self) -> Value {
+impl Ac<'_> {
+    /// `ac and ac.binds or {}`（空は None）
+    fn binds(&mut self, k: &LookKeys) -> mlua::Result<Option<&mut Tab>> {
         match self {
-            Ac::Known { binds: Some(b), .. } => b.clone(),
-            _ => Value::Nil,
+            Ac::Falsy(_) => Ok(None),
+            Ac::Known { t, .. } => t.child(&k.binds),
         }
     }
 
     /// `ac and ac.binds[cat]`
-    fn cat(&self, cat: &LuaString) -> mlua::Result<Value> {
-        match self {
-            Ac::Falsy(v) => Ok(v.clone()),
-            Ac::Known { binds: None, .. } => Ok(Value::Nil),
-            Ac::Known { binds: Some(b), .. } => index(b, cat),
+    fn rec(&mut self, k: &LookKeys, cat: &Key) -> mlua::Result<Rec<'_>> {
+        let binds = match self {
+            Ac::Falsy(v) => return Ok(Rec::Falsy(v.clone())),
+            Ac::Known {
+                t,
+                binds_or_empty: true,
+            } => match t.child(&k.binds)? {
+                Some(b) => b,
+                None => return Ok(Rec::Falsy(Value::Nil)),
+            },
+            Ac::Known { t, .. } => t.table(&k.binds)?,
+        };
+        let node = binds.get(cat)?;
+        if !node.truthy() {
+            return Ok(Rec::Falsy(node.plain()));
         }
+        binds.table(cat).map(Rec::Tab)
     }
 
-    /// `ac and ac.order and ac.order[cat]`
-    fn order(&self, cat: &LuaString) -> mlua::Result<Value> {
-        match self {
-            Ac::Known { order, .. } if truthy(order) => index(order, cat),
-            _ => Ok(Value::Nil),
+    /// `ac and ac.order and ac.order[cat] or {}` のパーツ
+    fn order(&mut self, k: &LookKeys, cat: &Key) -> mlua::Result<Vec<Value>> {
+        let Ac::Known { t, .. } = self else {
+            return Ok(Vec::new());
+        };
+        let Some(order) = t.child(&k.order)? else {
+            return Ok(Vec::new());
+        };
+        let Some(order) = order.child(cat)? else {
+            return Ok(Vec::new());
+        };
+        let mut parts = Vec::new();
+        for i in 1.. {
+            let part = order.get(&Key::int(i))?.plain();
+            if part.is_nil() {
+                break;
+            }
+            parts.push(part);
         }
+        Ok(parts)
     }
 }
 
-fn rec_get(rec: &Value, key: impl IntoLua) -> mlua::Result<Value> {
-    if rec.is_nil() {
-        Ok(Value::Nil)
-    } else {
-        index(rec, key)
+/// アクターのカテゴリ 1 つの記録（`ac and ac.binds[cat]`）
+enum Rec<'t> {
+    Falsy(Value),
+    Tab(&'t mut Tab),
+}
+
+impl Rec<'_> {
+    /// `(rec or {})[part]`
+    fn get(&mut self, part: &Key) -> mlua::Result<Value> {
+        match self {
+            Rec::Falsy(_) => Ok(Value::Nil),
+            Rec::Tab(t) => Ok(t.get(part)?.plain()),
+        }
+    }
+
+    fn is_false(&self) -> bool {
+        matches!(self, Rec::Falsy(Value::Boolean(false)))
     }
 }
 
@@ -401,45 +311,11 @@ fn push_tag(lua: &Lua, out: &mut Vec<u8>, head: &[u8], pieces: &[&Value]) -> mlu
 fn push_bind(
     lua: &Lua,
     out: &mut Vec<u8>,
-    cat: &LuaString,
+    cat: &Key,
     part: &Value,
     value: &Value,
 ) -> mlua::Result<()> {
-    let cat = Value::String(cat.clone());
-    push_tag(lua, out, br"\![bind-noevent,", &[&cat, part, value])
-}
-
-fn restore_surface(
-    lua: &Lua,
-    state: &Table,
-    actor: &ActorLook,
-    spot: &Value,
-    leading: &[Leading],
-) -> mlua::Result<Vec<u8>> {
-    let rec: Value = table_field(state, "actors")?.raw_get(&actor.name)?;
-    let mut known = if truthy(&rec) {
-        index(&rec, "surface")?
-    } else {
-        Value::Nil
-    };
-    if !truthy(&known) {
-        known = default_surface(lua, actor)?;
-    }
-    if known.is_nil() {
-        return Ok(Vec::new());
-    }
-    let spots = table_field(state, "spots")?;
-    let cur: Value = spots.raw_get(spot)?;
-    if truthy(&cur) && index(&cur, "surface")? == known {
-        return Ok(Vec::new());
-    }
-    if leading.iter().any(|t| matches!(t, Leading::Surface)) {
-        return Ok(Vec::new());
-    }
-    entry(lua, &spots, spot)?.raw_set("surface", &known)?;
-    let mut out = Vec::new();
-    push_tag(lua, &mut out, br"\s[", &[&known])?;
-    Ok(out)
+    push_tag(lua, out, br"\![bind-noevent,", &[cat.value(), part, value])
 }
 
 /// 先頭のタグ列で値まで明示した bind の（カテゴリ, パーツ）
@@ -455,12 +331,12 @@ fn leading_explicit_binds(leading: &[Leading]) -> Vec<(Vec<u8>, Vec<u8>)> {
         .collect()
 }
 
-fn default_parts(dressup: &Value, cat: &LuaString) -> mlua::Result<Vec<(LuaString, Value)>> {
+fn default_parts(dressup: &Value, cat: &Key) -> mlua::Result<Vec<(LuaString, Value)>> {
     let mut out = Vec::new();
     let Value::Table(dressup) = dressup else {
         return Ok(out);
     };
-    let Value::Table(d) = dressup.raw_get::<Value>(cat)? else {
+    let Value::Table(d) = dressup.raw_get::<Value>(cat.value())? else {
         return Ok(out);
     };
     d.for_each(|part: Value, v: Value| {
@@ -480,220 +356,143 @@ fn default_parts(dressup: &Value, cat: &LuaString) -> mlua::Result<Vec<(LuaStrin
 
 fn dressup_categories(
     dressup: &Value,
-    ac_binds: &Value,
-    spot_binds: &Value,
-) -> mlua::Result<Vec<LuaString>> {
+    ac: &mut Ac,
+    k: &LookKeys,
+    spot_binds: Option<&mut Tab>,
+) -> mlua::Result<Vec<Key>> {
     let mut cats: Vec<LuaString> = Vec::new();
-    let mut add = |cat: Value| {
+    let mut add = |cat: &Value| {
         if let Value::String(cat) = cat
             && !cat.as_bytes().is_empty()
             && !cats.iter().any(|c| c.as_bytes() == cat.as_bytes())
         {
-            cats.push(cat);
+            cats.push(cat.clone());
         }
-        Ok(())
     };
     if let Value::Table(d) = dressup {
-        d.for_each(|cat: Value, _: Value| add(cat))?;
+        d.for_each(|cat: Value, _: Value| {
+            add(&cat);
+            Ok(())
+        })?;
     }
-    for binds in [ac_binds, spot_binds] {
-        match binds {
-            Value::Table(t) => t.for_each(|cat: Value, _: Value| add(cat))?,
-            v if !truthy(v) => {}
-            v => return Err(type_error("iterate over", v)),
-        }
+    if let Some(b) = ac.binds(k)? {
+        b.pairs()?.for_each(|(cat, _)| add(cat));
+    }
+    if let Some(b) = spot_binds {
+        b.pairs()?.for_each(|(cat, _)| add(cat));
     }
     cats.sort_by_key(|a| a.as_bytes());
-    Ok(cats)
+    Ok(cats
+        .into_iter()
+        .map(|c| Key::new(Value::String(c)))
+        .collect())
 }
 
 /// カテゴリの既知の着せ替えを出力の順に並べる（全部脱ぐ → 既定のパーツ → 記録の順のパーツ）。
 fn known_dressup(
-    lua: &Lua,
     dressup: &Value,
-    ac: &Ac,
-    cat: &LuaString,
+    ac: &mut Ac,
+    k: &LookKeys,
+    cat: &Key,
 ) -> mlua::Result<Vec<(Value, Value)>> {
-    let rec = ac.cat(cat)?;
-    if rec == Value::Boolean(false) {
+    let mut rec = ac.rec(k, cat)?;
+    if rec.is_false() {
         return Ok(Vec::new());
     }
     let mut list = Vec::new();
-    if rec_get(&rec, "")? == Value::Integer(0) {
-        list.push((Value::String(lua.create_string("")?), Value::Integer(0)));
+    if rec.get(&k.empty)? == Value::Integer(0) {
+        list.push((k.empty.value().clone(), Value::Integer(0)));
     } else {
         let mut names = Vec::new();
         for (part, v) in default_parts(dressup, cat)? {
-            if rec_get(&rec, &part)?.is_nil() {
+            if rec.get(&Key::new(Value::String(part.clone())))?.is_nil() {
                 names.push((part, v));
             }
         }
         names.sort_by_key(|a| a.0.as_bytes());
         list.extend(names.into_iter().map(|(p, v)| (Value::String(p), v)));
     }
-    match ac.order(cat)? {
-        Value::Table(order) => {
-            for i in 1.. {
-                let part: Value = order.raw_get(i)?;
-                if part.is_nil() {
-                    break;
-                }
-                let v = rec_get(&rec, &part)?;
-                list.push((part, v));
-            }
-        }
-        v if !truthy(&v) => {}
-        v => return Err(type_error("iterate over", &v)),
+    let parts = ac.order(k, cat)?;
+    let mut rec = ac.rec(k, cat)?;
+    for part in parts {
+        let v = rec.get(&Key::new(part.clone()))?;
+        list.push((part, v));
     }
     Ok(list)
 }
 
-fn dressup_differs(spot_cat: &Value, list: &[(Value, Value)]) -> mlua::Result<bool> {
+/// 既知の着せ替えのどれかがスポットの実効値と違うか（spot_cat が None はスポットの記録が無い）
+fn dressup_differs(
+    spot_cat: Option<&mut Tab>,
+    list: &[(Value, Value)],
+    empty: &Key,
+) -> mlua::Result<bool> {
+    let Some(t) = spot_cat else {
+        return Ok(list.iter().any(|(_, v)| !v.is_nil()));
+    };
     for (part, value) in list {
-        if spot_effective(spot_cat, part)? != *value {
+        if t.spot_effective(&Key::new(part.clone()), empty)? != *value {
             return Ok(true);
         }
     }
     Ok(false)
+}
+
+/// スポットの `""` 以外のパーツと、その実効値
+fn spot_parts(spot_cat: &mut Tab, empty: &Key) -> mlua::Result<Vec<(Key, Value)>> {
+    let parts: Vec<Key> = spot_cat
+        .pairs()?
+        .filter(|(q, _)| !is_empty_string(q))
+        .map(|(q, _)| Key::new(q.clone()))
+        .collect();
+    parts
+        .into_iter()
+        .map(|q| {
+            let v = spot_cat.spot_effective(&q, empty)?;
+            Ok((q, v))
+        })
+        .collect()
 }
 
 /// 全部脱いだアクターでは、スポットのほかのパーツもアクターの実効値と比べる。
-fn stripped_differs(rec: &Value, spot_cat: &Value) -> mlua::Result<bool> {
-    if !truthy(rec) || index(rec, "")? != Value::Integer(0) || !truthy(spot_cat) {
-        return Ok(false);
-    }
-    let Value::Table(t) = spot_cat else {
-        return Err(type_error("iterate over", spot_cat));
-    };
-    for pair in t.pairs::<Value, Value>() {
-        let (q, _) = pair?;
-        if is_empty_string(&q) {
-            continue;
-        }
-        let mut want = index(rec, &q)?;
+fn stripped_differs(rec: &mut Rec, others: &[(Key, Value)], empty: &Key) -> mlua::Result<bool> {
+    let whole = rec.get(empty)?;
+    for (q, effective) in others {
+        let mut want = rec.get(q)?;
         if !truthy(&want) {
-            want = index(rec, "")?;
+            want = whole.clone();
         }
-        if spot_effective(spot_cat, &q)? != want {
+        if *effective != want {
             return Ok(true);
         }
     }
     Ok(false)
-}
-
-/// カテゴリを丸ごと bind-noevent で書き、スポットの記録を observe と同じ規則で更新する。
-fn emit_dressup(
-    lua: &Lua,
-    sp: &Table,
-    cat: &LuaString,
-    list: &[(Value, Value)],
-    skip: &[(Vec<u8>, Vec<u8>)],
-) -> mlua::Result<Vec<u8>> {
-    let mut out = Vec::new();
-    for (part, value) in list {
-        let whole = is_empty_string(part);
-        let skipped = matches!(part, Value::String(p)
-            if skip.iter().any(|(c, q)| cat.as_bytes() == c && p.as_bytes() == q));
-        if !whole && skipped {
-            continue;
-        }
-        push_bind(lua, &mut out, cat, part, value)?;
-        if whole {
-            reset_category(lua, Some(sp), None, cat, true)?;
-        } else {
-            record_bind(lua, Some(sp), None, cat, part, value)?;
-        }
-    }
-    Ok(out)
-}
-
-fn restore_dressup(
-    lua: &Lua,
-    state: &Table,
-    actor: &ActorLook,
-    spot: &Value,
-    leading: &[Leading],
-) -> mlua::Result<Vec<u8>> {
-    let ac: Value = table_field(state, "actors")?.raw_get(&actor.name)?;
-    let ac = if truthy(&ac) {
-        Ac::Known {
-            binds: Some(index(&ac, "binds")?),
-            order: index(&ac, "order")?,
-        }
-    } else {
-        Ac::Falsy(ac)
-    };
-    let skip = leading_explicit_binds(leading);
-    let spots = table_field(state, "spots")?;
-    let mut out = Vec::new();
-    for cat in dressup_categories(&actor.dressup, &ac.binds_or_empty(), &Value::Nil)? {
-        let list = known_dressup(lua, &actor.dressup, &ac, &cat)?;
-        let cur: Value = spots.raw_get(spot)?;
-        let spot_cat = if truthy(&cur) {
-            index(&index(&cur, "binds")?, &cat)?
-        } else {
-            Value::Nil
-        };
-        let differs =
-            dressup_differs(&spot_cat, &list)? || stripped_differs(&ac.cat(&cat)?, &spot_cat)?;
-        if differs {
-            out.extend(emit_dressup(
-                lua,
-                &entry(lua, &spots, spot)?,
-                &cat,
-                &list,
-                &skip,
-            )?);
-        }
-    }
-    Ok(out)
-}
-
-/// アクターが替わったときの復旧のタグ列を返し、スポットの記録を更新する。
-pub(crate) fn restore(
-    lua: &Lua,
-    state: &Table,
-    actor: &ActorLook,
-    spot: &Value,
-    tokens: &Table,
-) -> mlua::Result<Vec<u8>> {
-    state.raw_set("detached", Value::Nil)?;
-    let name = &actor.name;
-    let owners = table_field(state, "owners")?;
-    let continuing = !name.is_nil()
-        && owners.raw_get::<Value>(spot)? == *name
-        && table_field(state, "last_spots")?.raw_get::<Value>(name)? == *spot;
-    owners.raw_set(spot, name)?;
-    if name.is_nil() || continuing {
-        return Ok(Vec::new());
-    }
-    table_field(state, "last_spots")?.raw_set(name, spot)?;
-    let leading = leading_tags(lua, tokens)?;
-    let mut out = restore_surface(lua, state, actor, spot, &leading)?;
-    out.extend(restore_dressup(lua, state, actor, spot, &leading)?);
-    Ok(out)
 }
 
 /// 戻り先の並びに無く、スポットで付いているパーツ（昇順）
 fn worn_only_now(
-    spot_cat: &Value,
-    rec: &Value,
+    spot_binds: Option<&mut Tab>,
+    cat: &Key,
+    rec_false: bool,
     list: &[(Value, Value)],
+    empty: &Key,
 ) -> mlua::Result<Vec<Value>> {
     let stripped = list.first().is_some_and(|(p, _)| is_empty_string(p));
-    if !truthy(spot_cat) || *rec == Value::Boolean(false) || stripped {
+    let Some(binds) = spot_binds else {
+        return Ok(Vec::new());
+    };
+    if !binds.get(cat)?.truthy() || rec_false || stripped {
         return Ok(Vec::new());
     }
-    let Value::Table(t) = spot_cat else {
-        return Err(type_error("iterate over", spot_cat));
-    };
+    let t = binds.table(cat)?;
+    let unlisted: Vec<Value> = t
+        .pairs()?
+        .map(|(q, _)| q.clone())
+        .filter(|q| !is_empty_string(q) && !list.iter().any(|(p, _)| p == q))
+        .collect();
     let mut parts = Vec::new();
-    for pair in t.pairs::<Value, Value>() {
-        let (q, _) = pair?;
-        if !is_empty_string(&q)
-            && !list.iter().any(|(p, _)| *p == q)
-            && spot_effective(spot_cat, &q)? == Value::Integer(1)
-        {
+    for q in unlisted {
+        if t.spot_effective(&Key::new(q.clone()), empty)? == Value::Integer(1) {
             parts.push(q);
         }
     }
@@ -726,9 +525,22 @@ fn sort_like_lua(v: &mut [Value]) -> mlua::Result<()> {
     }
 }
 
+/// アクターが替わったときの復旧のタグ列を返し、スポットの記録を更新する。
+pub(crate) fn restore(
+    lua: &Lua,
+    state: &Table,
+    actor: &ActorLook,
+    spot: &Value,
+    tokens: &Table,
+) -> mlua::Result<Vec<u8>> {
+    let mut m = LookMirror::open(state, &look_keys(lua)?);
+    let r = m.restore(lua, actor, spot, tokens);
+    // Lua の版はエラーの前に書いた分を表に残す
+    let flushed = m.flush(lua);
+    r.and_then(|out| flushed.map(|()| out))
+}
+
 /// アクター 1 人の表情と着せ替えを全部書くタグ列を返す。記録の表は変えない。
-///
-/// look は控えの表か nil。false は nil と違い、既定の着せ替えも書かない（Lua の版と同じ）。
 pub(crate) fn write_all(
     lua: &Lua,
     state: &Table,
@@ -736,48 +548,7 @@ pub(crate) fn write_all(
     spot: &Value,
     look: &Value,
 ) -> mlua::Result<Vec<u8>> {
-    let ac = if truthy(look) {
-        let binds = index(look, "binds")?;
-        Ac::Known {
-            binds: truthy(&binds).then_some(binds),
-            order: index(look, "order")?,
-        }
-    } else {
-        Ac::Falsy(look.clone())
-    };
-    let mut out = Vec::new();
-    let mut surface = if truthy(look) {
-        index(look, "surface")?
-    } else {
-        Value::Nil
-    };
-    if !truthy(&surface) {
-        surface = default_surface(lua, actor)?;
-    }
-    if truthy(&surface) {
-        push_tag(lua, &mut out, br"\s[", &[&surface])?;
-    }
-    let cur: Value = table_field(state, "spots")?.raw_get(spot)?;
-    let spot_binds = if truthy(&cur) {
-        index(&cur, "binds")?
-    } else {
-        Value::Nil
-    };
-    for cat in dressup_categories(&actor.dressup, &ac.binds_or_empty(), &spot_binds)? {
-        let list = known_dressup(lua, &actor.dressup, &ac, &cat)?;
-        for (part, value) in &list {
-            push_bind(lua, &mut out, &cat, part, value)?;
-        }
-        let spot_cat = if truthy(&spot_binds) {
-            index(&spot_binds, &cat)?
-        } else {
-            Value::Nil
-        };
-        for part in worn_only_now(&spot_cat, &ac.cat(&cat)?, &list)? {
-            push_bind(lua, &mut out, &cat, &part, &Value::Integer(0))?;
-        }
-    }
-    Ok(out)
+    LookMirror::open(state, &look_keys(lua)?).write_all(lua, actor, spot, look)
 }
 
 /// 殻から呼ぶ `restore`。state と tokens が表でなければエラーにする。
@@ -882,10 +653,7 @@ impl Key {
 pub(crate) struct LookKeys {
     pub actors: Key,
     pub spots: Key,
-    // 復旧を写しに載せ替えるまで使わない
-    #[allow(dead_code)]
     pub owners: Key,
-    #[allow(dead_code)]
     pub last_spots: Key,
     pub detached: Key,
     pub surface: Key,
@@ -1252,6 +1020,204 @@ impl LookMirror {
     fn actor_entry(&mut self, name: &Key) -> mlua::Result<&mut Tab> {
         let LookMirror { keys, root } = self;
         root.table(&keys.actors)?.entry(name, &keys.binds)
+    }
+
+    /// `state.actors[name]`
+    fn ac(&mut self, name: &Key) -> mlua::Result<Ac<'_>> {
+        let LookMirror { keys, root } = self;
+        let actors = root.table(&keys.actors)?;
+        let node = actors.get(name)?;
+        if !node.truthy() {
+            return Ok(Ac::Falsy(node.plain()));
+        }
+        Ok(Ac::Known {
+            t: actors.table(name)?,
+            binds_or_empty: false,
+        })
+    }
+
+    /// アクターが替わったときの復旧のタグ列を返し、写しのスポットの記録を更新する。
+    pub(crate) fn restore(
+        &mut self,
+        lua: &Lua,
+        actor: &ActorLook,
+        spot: &Value,
+        tokens: &Table,
+    ) -> mlua::Result<Vec<u8>> {
+        let k = Rc::clone(&self.keys);
+        self.root.set(&k.detached, Value::Nil)?;
+        let name = Key::new(actor.name.clone());
+        let spot = Key::new(spot.clone());
+        let continuing = !actor.name.is_nil()
+            && self.root.table(&k.owners)?.get(&spot)?.plain() == actor.name
+            && self.root.table(&k.last_spots)?.get(&name)?.plain() == *spot.value();
+        self.root.table(&k.owners)?.set(&spot, actor.name.clone())?;
+        if actor.name.is_nil() || continuing {
+            return Ok(Vec::new());
+        }
+        self.root
+            .table(&k.last_spots)?
+            .set(&name, spot.value().clone())?;
+        let leading = leading_tags(lua, tokens)?;
+        let mut out = self.restore_surface(lua, actor, &name, &spot, &leading)?;
+        out.extend(self.restore_dressup(lua, actor, &name, &spot, &leading)?);
+        Ok(out)
+    }
+
+    fn restore_surface(
+        &mut self,
+        lua: &Lua,
+        actor: &ActorLook,
+        name: &Key,
+        spot: &Key,
+        leading: &[Leading],
+    ) -> mlua::Result<Vec<u8>> {
+        let k = Rc::clone(&self.keys);
+        let mut known = match self.ac(name)? {
+            Ac::Known { t, .. } => t.get(&k.surface)?.plain(),
+            Ac::Falsy(_) => Value::Nil,
+        };
+        if !truthy(&known) {
+            known = default_surface(lua, actor)?;
+        }
+        if known.is_nil() {
+            return Ok(Vec::new());
+        }
+        let shown = match self.root.table(&k.spots)?.child(spot)? {
+            Some(cur) => cur.get(&k.surface)?.plain() == known,
+            None => false,
+        };
+        if shown || leading.iter().any(|t| matches!(t, Leading::Surface)) {
+            return Ok(Vec::new());
+        }
+        self.spot_entry(spot)?.set(&k.surface, known.clone())?;
+        let mut out = Vec::new();
+        push_tag(lua, &mut out, br"\s[", &[&known])?;
+        Ok(out)
+    }
+
+    fn restore_dressup(
+        &mut self,
+        lua: &Lua,
+        actor: &ActorLook,
+        name: &Key,
+        spot: &Key,
+        leading: &[Leading],
+    ) -> mlua::Result<Vec<u8>> {
+        let k = Rc::clone(&self.keys);
+        let skip = leading_explicit_binds(leading);
+        let cats = dressup_categories(&actor.dressup, &mut self.ac(name)?, &k, None)?;
+        let mut out = Vec::new();
+        for cat in &cats {
+            let mut ac = self.ac(name)?;
+            let list = known_dressup(&actor.dressup, &mut ac, &k, cat)?;
+            let stripped = ac.rec(&k, cat)?.get(&k.empty)? == Value::Integer(0);
+            let mut others = Vec::new();
+            let mut differs = match self.root.table(&k.spots)?.child(spot)? {
+                None => dressup_differs(None, &list, &k.empty)?,
+                Some(cur) => {
+                    let binds = cur.table(&k.binds)?;
+                    // 並びが空なら Lua の版はスポットのカテゴリの中を読まず、表でない値でもエラーにしない
+                    let mut spot_cat = if list.is_empty() {
+                        None
+                    } else {
+                        binds.child(cat)?
+                    };
+                    let d = dressup_differs(spot_cat.as_deref_mut(), &list, &k.empty)?;
+                    if let (false, true, Some(sc)) = (d, stripped, spot_cat) {
+                        others = spot_parts(sc, &k.empty)?;
+                    }
+                    d
+                }
+            };
+            if !differs && !others.is_empty() {
+                differs = stripped_differs(&mut self.ac(name)?.rec(&k, cat)?, &others, &k.empty)?;
+            }
+            if differs {
+                out.extend(self.emit_dressup(lua, spot, cat, &list, &skip)?);
+            }
+        }
+        Ok(out)
+    }
+
+    /// カテゴリを丸ごと bind-noevent で書き、スポットの記録を observe と同じ規則で更新する。
+    fn emit_dressup(
+        &mut self,
+        lua: &Lua,
+        spot: &Key,
+        cat: &Key,
+        list: &[(Value, Value)],
+        skip: &[(Vec<u8>, Vec<u8>)],
+    ) -> mlua::Result<Vec<u8>> {
+        self.spot_entry(spot)?;
+        let mut out = Vec::new();
+        for (part, value) in list {
+            if skip
+                .iter()
+                .any(|(c, q)| is_str(cat.value(), c) && is_str(part, q))
+            {
+                continue;
+            }
+            push_bind(lua, &mut out, cat, part, value)?;
+            if is_empty_string(part) {
+                self.reset_category(Some(spot), None, cat, true)?;
+            } else {
+                self.record_bind(Some(spot), None, cat, &Key::new(part.clone()), value)?;
+            }
+        }
+        Ok(out)
+    }
+
+    /// アクター 1 人の表情と着せ替えを全部書くタグ列を返す。写しは読むだけで変えない。
+    ///
+    /// look は控えの表か nil。false は nil と違い、既定の着せ替えも書かない（Lua の版と同じ）。
+    pub(crate) fn write_all(
+        &mut self,
+        lua: &Lua,
+        actor: &ActorLook,
+        spot: &Value,
+        look: &Value,
+    ) -> mlua::Result<Vec<u8>> {
+        let k = Rc::clone(&self.keys);
+        let mut look_tab = match look {
+            Value::Table(t) => Some(Tab::of(t.clone())),
+            v if !truthy(v) => None,
+            v => return Err(type_error("index", v)),
+        };
+        let mut ac = match &mut look_tab {
+            Some(t) => Ac::Known {
+                t,
+                binds_or_empty: true,
+            },
+            None => Ac::Falsy(look.clone()),
+        };
+        let mut surface = match &mut ac {
+            Ac::Known { t, .. } => t.get(&k.surface)?.plain(),
+            Ac::Falsy(_) => Value::Nil,
+        };
+        if !truthy(&surface) {
+            surface = default_surface(lua, actor)?;
+        }
+        let mut out = Vec::new();
+        if truthy(&surface) {
+            push_tag(lua, &mut out, br"\s[", &[&surface])?;
+        }
+        let mut spot_binds = match self.root.table(&k.spots)?.child(&Key::new(spot.clone()))? {
+            Some(cur) => cur.child(&k.binds)?,
+            None => None,
+        };
+        for cat in dressup_categories(&actor.dressup, &mut ac, &k, spot_binds.as_deref_mut())? {
+            let list = known_dressup(&actor.dressup, &mut ac, &k, &cat)?;
+            for (part, value) in &list {
+                push_bind(lua, &mut out, &cat, part, value)?;
+            }
+            let rec_false = ac.rec(&k, &cat)?.is_false();
+            let worn = worn_only_now(spot_binds.as_deref_mut(), &cat, rec_false, &list, &k.empty)?;
+            for part in worn {
+                push_bind(lua, &mut out, &cat, &part, &Value::Integer(0))?;
+            }
+        }
+        Ok(out)
     }
 
     /// 出力した文字列を読んで写しを更新する。
