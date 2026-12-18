@@ -501,6 +501,106 @@ fn line_end_wait_error_does_not_skip_references() {
     assert!(report.stats.skip_reasons.is_empty(), "{:?}", report.lines());
 }
 
+/// 既定値の誤りは種類ごとに値の行で 1 件ずつ。文言は pasta.dll と同じ
+#[test]
+fn save_default_errors_reported_per_value_line() {
+    let found = toml_findings(concat!(
+        "[save]\n",
+        "slots = 3\n",
+        "[save.default]\n",
+        "\"好感度\" = 10\n",
+        "\"呼び名\" = \"きみ\"\n",
+        "\"フラグ\" = true\n",
+        "\"既読スキップモード\" = \"切\"\n",
+        "pasta_x = 1\n",
+        "\"1abc\" = 1\n",
+        "\"クリック待ち時間\" = 2.5\n",
+    ));
+    let mut got: Vec<_> = found
+        .iter()
+        .map(|f| (f.code, f.line, f.message.as_str()))
+        .collect();
+    got.sort_by_key(|(_, line, _)| *line);
+    assert_eq!(
+        got,
+        vec![
+            (
+                FindingKind::ConfigSaveDefault,
+                Some(6),
+                "[save.default] の フラグ は数値か文字列で書きます: 真偽値が書かれています"
+            ),
+            (
+                FindingKind::ConfigSaveDefault,
+                Some(7),
+                "[save.default] の 既読スキップモード は起動のたびに 切 になる変数なので、既定値を書けません"
+            ),
+            (
+                FindingKind::ConfigSaveDefault,
+                Some(8),
+                "[save.default] の pasta_x は pasta の予約の名前なので、既定値を書けません"
+            ),
+            (
+                FindingKind::ConfigSaveDefault,
+                Some(9),
+                "[save.default] の \"1abc\" は ＄＊ の変数の名前に書けません"
+            ),
+        ]
+    );
+    assert!(
+        found
+            .iter()
+            .all(|f| f.severity == pasta_check::validate::Severity::Error)
+    );
+
+    let found = toml_findings("[save]\nslots = 3\ndefault = 1\n");
+    assert_eq!(
+        codes_lines(&found),
+        vec![(FindingKind::ConfigSaveDefault, Some(3))]
+    );
+    assert_eq!(
+        found[0].message,
+        "[save] の default は表で書きます: 整数が書かれています"
+    );
+
+    // ほかの [save] のキー・表でない [save]・空の表は報告しない
+    for ok in [
+        "[save]\nslots = true\nname = [1]\n",
+        "save = 1\n",
+        "[save.default]\n",
+    ] {
+        assert!(
+            toml_findings(ok).is_empty(),
+            "{ok}: {:?}",
+            toml_findings(ok)
+        );
+    }
+}
+
+/// 既定値の誤りがあっても飛び先と条件の検査は止めない
+#[test]
+fn save_default_error_does_not_skip_references_or_conditions() {
+    let (mut input, mut files) = ghost();
+    input.pasta_toml = TomlSource::Text {
+        text: format!("{TOML}[save.default]\n\"フラグ\" = true\n"),
+    };
+    files.insert(
+        "dic/talk.pasta".into(),
+        FileText::Text {
+            text: "＊挨拶＆＄＊未定\n  ＞無い場所\n".into(),
+        },
+    );
+    let report = validate_ghost(&input, &files);
+    assert!(report.stats.skip_reasons.is_empty(), "{:?}", report.lines());
+    let codes: Vec<FindingKind> = report.findings.iter().map(|f| f.code).collect();
+    for kind in [
+        FindingKind::ConfigSaveDefault,
+        FindingKind::CallTargetMissing,
+        FindingKind::CondVarUnassigned,
+    ] {
+        assert!(codes.contains(&kind), "{kind:?}: {:?}", report.lines());
+    }
+}
+
 #[test]
 fn missing_toml_is_config_missing_error() {
     let found = config_findings(TomlSource::Missing);

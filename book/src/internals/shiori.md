@@ -544,12 +544,13 @@ SHIORI はベースウェアが問い合わせるだけの通信であり、シ�
 | 関数 | 動作 |
 | ---- | ---- |
 | `GLOBAL.slot_save(act, slot)` | `PLAY.flush(act)` で前の 1 本を先に返してから、`CHECKPOINT.latest(act)` の写し（無ければ `{ slot = スロット変数の写し }`）に日時 `saved` を足してスロットに置き、`@pasta_persistence.save` を 1 回呼ぶ。書けなければ `SLOT`（保存ファイルを書けない）を報告し、スロットは残す |
-| `GLOBAL.slot_load(act, slot)` | スロットが無いか形が崩れていれば `SLOT` を報告する。`here` が無ければ、スロット変数を戻して `CHECKPOINT.discard(act, "clear")` を呼ぶ。在れば、スロットの写しを控えにして `CHECKPOINT.restore` を呼ぶ。戻ってきたら失敗で、理由を報告する |
-| `GLOBAL.slot_clear(act)` | スロット変数を全部消し、`CHECKPOINT.discard(act, "clear")` を呼ぶ |
+| `GLOBAL.slot_load(act, slot)` | スロットが無いか形が崩れていれば `SLOT` を報告する。`here` が無ければ、スロット変数を戻し、値の無いスロット変数に既定値を入れて `CHECKPOINT.discard(act, "clear")` を呼ぶ。在れば、スロットの写しを控えにし、写しの `slot` の値の無いスロット変数に既定値を入れて `CHECKPOINT.restore` を呼ぶ。戻ってきたら失敗で、理由を報告する |
+| `GLOBAL.slot_clear(act)` | スロット変数を全部消し、スロット変数の既定値を入れて `CHECKPOINT.discard(act, "clear")` を呼ぶ |
 | `GLOBAL.slot_info(act, slot)` | 表題と日時の新しい表を返す。スロットが無いか形が崩れていれば `nil` |
 
 - スロットは `pasta.save` の `pasta_slots[名前]` に置く。名前は、数なら `tostring` した文字列、空でない文字列ならそのままである。ほかの値は名前にならない値を報告して何もしない。
 - `pasta_slots` が表でなければ、読む時は空と見て、書く時は作り直す。どちらも警告を出す。
+- 既定値は `pasta.save_default` の `fill(入れ先, SLOT_VARS.is_slot)` で入れる（[SAVE モジュールの内部](internal-modules.md#save-モジュールの内部)）。`pasta_slots` の中のスロットは書き換えない。
 - 2 つ目より後の引数は読まない。
 - `slot_save`・`slot_load`・`slot_clear` は、頭出しの間は何もせずに戻る。`slot_info` は頭出しの間も答える。
 - スロットの写しと控えは `SLOT_VARS.writable` で取る。`slot_load` が写しを渡すのは、着いた時の控えへ戻ると、1 行目で控えの `actors` を取り直して書き換えるためである。

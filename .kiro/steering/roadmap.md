@@ -419,6 +419,7 @@ Wave 2（見込み）リリース（0.7.0 の spec は 0 本）
 - `v0.6.6` の後: `choice-condition-timeout`（PR #320）は互換の無い変更。見どころの「動きが変わる点」に、`！select` の時間が秒からミリ秒に変わったことを前後の例で載せる（`！select（１０）` → `！select（１００００）`、`act:choice_timeout(10)` → `act:choice_timeout(10000)`）。見どころの候補は、選択肢の行の条件（`＠？手を振る「手を振ってみる」　＆＄＊数≧３`）と時間切れの飛び先（`！select（１００００、時間切れ）`）。
 - `v0.6.6` の後: `hello-novel-sample` で変わった点を見どころの「動きが変わる点」に載せる。選択肢の表示の字の中の `＠`・`＄` は参照になる（字として出すなら `＠＠`・`＄＄`）。ローカル変数と引数が、選択肢をまたいで枝と時間切れの飛び先へ引き継がれる。組み込みの命令は呼び出し元の引数を受け取らない（生成キャッシュは 1 回作り直される）。`＄＊既読スキップモード` は読み込みで `切` になり、クリック待ちモード・クリック待ち時間・音量は値が無ければ既定値を持つ。既読スキップは選択肢で切れない。見どころの候補は、見本ゴースト `hello-novel` とマニュアルのノベルの部。
 - `v0.6.6` の後: ログのローテートを見どころの「動きが変わる点」に載せる。`pasta.log` は日付が変わると `pasta.log.1`・`pasta.log.2`… と番号が付き、`[logging] rotation_days`（既定 7、動かした日で数える）からあふれた古いログは自動で消える。前の版までに育った大きな `pasta.log` も、7 日分からあふれたときに消える。公開 API の `LoggingConfig` に `rotation_days` が増えた。
+- `v0.6.6` の後: `save-variable-defaults` を見どころに載せる。`pasta.toml` の `[save.default]` に `＄＊` の変数の既定値を書くと、読み込みで値の無い変数にだけ入り、版を上げて足した変数にも届く（`[save.default]` の次の行に `"好感度" = 0`）。スロットの消去と読込の後にも入る。数値と文字列のほかの値、`既読スキップモード`、`pasta_` で始まる名前などは読み込みを止める（`pasta_check validate` の `config-save-default`）。既定値を書いた変数は `cond-var-unassigned` の注意にならない。
 
 ## Specs (dependency order)
 
@@ -430,7 +431,7 @@ Wave 2（見込み）リリース（0.7.0 の spec は 0 本）
 - [ ] novel-areka-output -- areka にしか無い出力（舞台・並び・転換・ウインドウモードの位置と重ね順・スポットの座標・続きの在る 1 本 `next`・高速再生の入切 `fastmode`・並走で返す早送り `fastforward`）。フェーズ 3（areka の実装を待つ）。版は未定（2026-11-20 の棚卸で `cue-command-runtime`・`novel-talk-flow` から分けた）。Dependencies: appearance-in-rust, actor-enter-contract（`scene-stage-attributes`・`novel-areka-contract`・`novel-talk-flow` は入った）
 - [ ] novel-backlog-rollback -- さくらスクリプトに目印を埋め、控えの輪を持ち、ベースウェアが知らせた目印の時点へ戻す（後の控えを捨てる・バックログを消す合図・戻れない行）。フェーズ 2（SSP の対応待ち）。版は未定（2026-11-20 の棚卸で `novel-checkpoint-rollback` から分けた）。Dependencies: appearance-in-rust（`novel-checkpoint-rollback`・`novel-areka-contract` は入った）
 - [ ] novel-state-reads -- 場面から、どれかのスロットに保存があるかと、演劇を取っておいているかを DSL で読めるようにする。見本の辞書とノベルの部の作例を同じ変更で直す。Dependencies: none（`hello-novel-sample` は 2026-12-11 に入った）
-- [ ] save-variable-defaults -- セーブ変数の既定値を 1 か所に書き、load で値の無い物にだけ入れる。validate は値の在る変数として扱う。Dependencies: none（`hello-novel-sample` は 2026-12-11 に入った）
+- [x] save-variable-defaults -- セーブ変数の既定値を 1 か所に書き、load で値の無い物にだけ入れる。validate は値の在る変数として扱う。Dependencies: none（`hello-novel-sample` は 2026-12-11 に入った）
 
 ## Existing Spec Updates
 

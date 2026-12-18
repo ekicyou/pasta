@@ -440,10 +440,17 @@ end
 
 ## SAVE モジュールの内部
 
-`pasta.save` は、`@pasta_persistence` の `load()` の結果を返すモジュールである。返す前に、作者が `＄＊名前` で読む予約の値に必ず値を入れる。
+`pasta.save` は、`@pasta_persistence` の `load()` の結果を返すモジュールである。返す前に、次の順で値を入れる。
 
-- `既読スキップモード` は、読み込みのたびに `切` にする。
-- `クリック待ちモード`・`クリック待ち時間`・`pasta_volume_music`・`pasta_volume_effect`・`pasta_volume_voice` は、値が無いときだけ `クリック`・`3000`・`100` を入れる。
+1. `既読スキップモード` を `切` にする。読み込みのたびに行う。
+2. `pasta.save_default` の `fill(save)` が、値が `nil` のキーにだけ既定値を入れる。
+
+`pasta.save_default` は既定値の表を持つモジュールである。表は最初に `require` されたときに 1 回だけ作る。
+
+- pasta の 5 行（`クリック待ちモード` は `クリック`、`クリック待ち時間` は `3000`、`pasta_volume_music`・`pasta_volume_effect`・`pasta_volume_voice` は `100`）に、`@pasta_config` の `save.default`（`pasta.toml` の `[save.default]`）をキーごとに重ねる。
+- `fill(target, pred)` は、`target` の値が `nil` で、`pred(key)` が真のキーにだけ既定値を入れる。`pred` が `nil` なら全部のキーを見る。
+- `pasta.save` を `require` しない。入れ先は引数で受ける。
+- `[save.default]` の誤りはローダが起動の前に止めるので、このモジュールは値を確かめない（[設定ファイル（pasta.toml）](loader.md#設定読込)）。
 
 - `load()` が呼ばれるのは、`pasta.save` が最初に `require` されたときの 1 回だけである。
 - `ACT.new` が ACT ごとに `require("pasta.save")` を `act.save` に入れるため、全 ACT と `init_scene` の戻り値 `save` は同じ表を指す。

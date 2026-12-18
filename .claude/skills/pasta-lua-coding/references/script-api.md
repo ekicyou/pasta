@@ -704,6 +704,7 @@ end
 - セーブキーの命名規約（`pasta_` で始まるキーはエンジンの予約領域）は [@pasta_persistence](pasta-persistence.md#セーブキーの命名規約) を参照する。
 - テーブルの読み込みと終了時の自動保存、入れてよい値は [自動で保存される save テーブルとの関係](pasta-persistence.md#自動で保存される-save-テーブルとの関係) を参照する。
 - DSL のグローバル変数 `＄＊名前` は `save.名前` になる（[グローバル変数の保存先](https://ekicyou.github.io/pasta/grammar/variables.html#グローバル変数の保存先)）。
+- `pasta.toml` の `[save.default]` に書いた既定値は最初の `require` が返る前に、値の無いキーへ入っている（[[save.default]](https://ekicyou.github.io/pasta/reference/pasta-toml.html#savedefaultグローバル変数の既定値)）。
 
 ### ACT 経由のアクセス
 

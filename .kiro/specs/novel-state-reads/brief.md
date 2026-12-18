@@ -60,3 +60,10 @@
 - 見本で Lua を使わない。作者が書く口は DSL で（pasta.toml の表ではなく）。
 - 既定の前方一致の場面選びと、見本の `match = "exact"` の両方で動くこと。
 - x86 と x64 の両方でテストを走らせる。
+
+## 申し送り（save-variable-defaults より）
+
+- pasta が値を入れる変数の一覧は `pasta_core::ENGINE_SAVE_VARS`（`crates/pasta_core/src/save_default.rs`）に移った。pasta_check はこれを `pub use` している。
+- pasta が既定値を入れる変数は、Lua の `pasta/save_default.lua` の表にある（`pasta/save.lua` は保存を読む → `既読スキップモード`＝切 → 既定値を入れる、の順）。
+- 変数を足すときは、この 2 か所の両方に足す。片方だけだと一致テスト `engine_save_vars_have_values_after_load` が落ちる。`pasta_` で始まる名前は `[save.default]` で予約の名前になり、`ENGINE_SAVE_VARS` に載せたものだけが作者の既定値で書き換えられる。
+- 参照: `.kiro/specs/completed/save-variable-defaults/design.md` の Revalidation Triggers。

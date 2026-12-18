@@ -112,6 +112,33 @@ fn engine_save_vars_in_conditions_are_not_warned() {
     );
 }
 
+fn validate_with_toml(toml: &str, dic: &str) -> Report {
+    let input = GhostInput {
+        pasta_toml: TomlSource::Text { text: toml.into() },
+        entries: vec!["dic/a.pasta".into()],
+        dirs: vec![],
+    };
+    let files = BTreeMap::from([("dic/a.pasta".to_string(), text(dic))]);
+    validate_ghost(&input, &files)
+}
+
+#[test]
+fn save_default_keys_count_as_assigned() {
+    let dic = "＊雑談＆＄＊好感度≧１０＆＄＊無い\n　Alice：やあ\n";
+    let with = format!("{TOML}[save.default]\n\"好感度\" = 0\n");
+    assert_eq!(
+        condition_findings(&validate_with_toml(&with, dic)),
+        vec![unassigned("dic/a.pasta", 1, "無い")]
+    );
+    assert_eq!(
+        condition_findings(&validate_with_toml(TOML, dic)),
+        vec![
+            unassigned("dic/a.pasta", 1, "好感度"),
+            unassigned("dic/a.pasta", 1, "無い"),
+        ]
+    );
+}
+
 #[test]
 fn unassigned_warning_column_points_at_the_condition() {
     let report = validate(&[("dic/a.pasta", text("＊雑談＆＄＊無い\n　Alice：やあ\n"))]);

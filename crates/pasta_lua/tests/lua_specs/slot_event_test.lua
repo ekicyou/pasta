@@ -77,6 +77,21 @@ local function case(name, fn)
     end)
 end
 
+-- [save.default] を defaults にした pasta.save_default へ差し替えて body を走らせる
+local function with_defaults(defaults, body)
+    local saved_mod, saved_cfg = package.loaded["pasta.save_default"], package.loaded["@pasta_config"]
+    package.loaded["pasta.save_default"] = nil
+    package.loaded["@pasta_config"] = { save = { default = defaults } }
+    require("pasta.save_default")
+    package.loaded["@pasta_config"] = saved_cfg
+    local ok, err = pcall(body)
+    package.loaded["pasta.save_default"] = saved_mod
+    SAVE.slot_mood = nil
+    if not ok then error(err, 0) end
+end
+
+local DEFAULTS = { [LIKE] = 10, slot_mood = "普通", [SHARED] = 1 }
+
 local function res(script)
     return "SHIORI/3.0 200 OK\r\nCharset: UTF-8\r\nValue: " .. script .. "\r\n\r\n"
 end
@@ -297,6 +312,25 @@ describe("pasta.shiori.event.slot - 消去", function()
         expect(ctx.writes):toBe(0)
         expect(#act.token):toBe(0)
     end)
+
+    case("消した後、スロット変数にだけ既定値が入る", function()
+        with_defaults(DEFAULTS, function()
+            SAVE[LIKE], SAVE.slot_mood = 3, "怒り"
+            GLOBAL["スロット消去"](talk_act())
+            expect(SAVE[LIKE]):toBe(10)
+            expect(SAVE.slot_mood):toBe("普通")
+            expect(SAVE[SHARED]):toBeNil()
+        end)
+    end)
+
+    case("スロット変数を戻す部品そのものは既定値を入れない", function()
+        with_defaults(DEFAULTS, function()
+            SAVE[LIKE] = 3
+            require("pasta.slot_vars").restore({})
+            expect(SAVE[LIKE]):toBeNil()
+            expect(SAVE.slot_mood):toBeNil()
+        end)
+    end)
 end)
 
 describe("pasta.shiori.event.slot - 頭出しの間", function()
@@ -492,6 +526,44 @@ describe("pasta.shiori.event.slot - 読込", function()
         SAVE.slot_tbl[1] = 2
         expect(entry.slot.slot_tbl):toEqual({ 1 })
         expect(#ctx.warns):toBe(0)
+    end)
+
+    case("続きの場所の無いスロットを戻した後、無いスロット変数に既定値が入り、スロットは変わらない", function()
+        with_defaults(DEFAULTS, function()
+            SAVE[LIKE] = 3
+            local entry = { slot = { slot_mood = "怒り" }, saved = SAVED }
+            SAVE.pasta_slots = { ["1"] = entry }
+            load_in(1)
+            expect(SAVE[LIKE]):toBe(10)
+            expect(SAVE.slot_mood):toBe("怒り")
+            expect(SAVE[SHARED]):toBeNil()
+            expect(entry.slot):toEqual({ slot_mood = "怒り" })
+        end)
+    end)
+
+    case("続きの場所の在るスロットは、戻しに渡す写しに既定値を足し、保存したスロットは変えない", function(ctx)
+        with_defaults(DEFAULTS, function()
+            three("slt52_既_1")
+            local entry = entry_of("slt52_既_1", 2, { slot_mood = "怒り" })
+            SAVE.pasta_slots = { ["1"] = entry }
+            local passed
+            local restore = CHECKPOINT.restore
+            CHECKPOINT.restore = function(act, cp)
+                passed = cp
+                return restore(act, cp)
+            end
+            local ok, err = pcall(load_in, 1)
+            CHECKPOINT.restore = restore
+            if not ok then error(err, 0) end
+            expect(passed.slot):toEqual({ [LIKE] = 10, slot_mood = "怒り" })
+            expect(passed.slot == entry.slot):toBe(false)
+            expect(SAVE.pasta_slots["1"]):toBe(entry)
+            expect(entry.slot):toEqual({ slot_mood = "怒り" })
+            expect(SAVE[LIKE]):toBe(10)
+            expect(SAVE.slot_mood):toBe("怒り")
+            expect(SAVE[SHARED]):toBeNil()
+            expect(#ctx.warns):toBe(0)
+        end)
     end)
 
     case("シーンが無いスロットは「シーンが見つからない」で変数を変えずに先へ続く", function(ctx)
