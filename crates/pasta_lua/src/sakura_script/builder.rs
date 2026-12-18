@@ -1885,6 +1885,7 @@ mod tests {
             r#"{ { type = "actor", actor = { name = "a" }, tokens = { { type = "talk", text = {} } } } }"#,
             r#"{ { type = "actor", actor = { name = "a" } } }"#,
             r#"{ { type = "actor", actor = true, tokens = {} } }"#,
+            r#"{ { type = "spot", actor = { name = "a" }, spot = true }, { type = "actor", actor = { name = "a" }, tokens = {} } }"#,
         ] {
             both_fail(
                 &lua,
@@ -2306,5 +2307,299 @@ mod tests {
             .unwrap();
         let k = build_keys(&lua).unwrap();
         assert_eq!(actor_field(&actor, &k.name, &k.index).unwrap(), Value::Nil);
+    }
+
+    #[test]
+    fn empty_groups_give_only_e_like_legacy() {
+        let lua = lua();
+        let out = same_as_legacy(&lua, "return function() return {}, nil, {}, NEW_LOOK() end");
+        assert_eq!(out, r"\e");
+    }
+
+    #[test]
+    fn line_end_waits_and_column_handoff_with_real_talk_match_legacy() {
+        let lua = lua();
+        lua.load("USE_REAL_TALK()").exec().unwrap();
+        let out = same_as_legacy(
+            &lua,
+            r#"return function()
+                local s = { name = "さくら", budoux = { 8 } }
+                local k = { name = "うにゅう", budoux = { 8 } }
+                return {
+                    { type = "spot", actor = s, spot = 0 },
+                    { type = "spot", actor = k, spot = 1 },
+                    { type = "actor", actor = s, tokens = {
+                        { type = "talk", text = "一行目。", seams = { 1 } },
+                        { type = "talk", text = "二行目です、", seams = { 1 } },
+                        { type = "sakura_script", text = "\\_w[100]" },
+                        { type = "talk", text = "三。", seams = { 1 } },
+                    } },
+                    { type = "actor", actor = k, tokens = { { type = "talk", text = "やあ。", seams = { 1 } } } },
+                    { type = "actor", actor = s, tokens = {
+                        { type = "talk", text = "戻った。", seams = { 1 } }, { type = "newline", n = 1 },
+                        { type = "talk", text = "長い長い台詞ですね。", seams = { 1 } },
+                    } },
+                }, { line_newlines = 1.8, spot_newlines = 1.5 }, {}, NEW_LOOK()
+            end"#,
+        );
+        assert!(out.starts_with(r"\p[0]一行目。"), "{out}");
+        assert!(out.contains(r"\n[180]"), "{out}");
+        assert!(out.contains(r"\p[1]やあ。"), "{out}");
+        assert!(out.contains(r"\p[0]\n[150]"), "{out}");
+        assert!(out.contains(r"一行目。\_w[950]\n[180]"), "{out}");
+        assert!(out.ends_with(r"\e"), "{out}");
+    }
+
+    /// Lua の版の `talk_to_script` を `text:gsub("%.", ".\\_w[950]")` に差し替えたのと同じ変換
+    fn wait_after_dots(_: &Lua, t: TalkIn<'_>, out: &mut Vec<u8>) -> mlua::Result<bool> {
+        for &b in t.text.unwrap_or_default() {
+            out.push(b);
+            if b == b'.' {
+                out.extend_from_slice(br"\_w[950]");
+            }
+        }
+        Ok(false)
+    }
+
+    fn build_with(lua: &Lua, src: &str, convert: &mut Convert) -> Vec<u8> {
+        let (groups, config, spots, look): (Table, Table, Table, Table) =
+            lua.load(src).eval().unwrap();
+        let env = BuildEnv::from_table(&lua.load("return ENV()").eval().unwrap()).unwrap();
+        let mut b = Build::new(
+            lua,
+            Some(&config),
+            spots,
+            &look,
+            &env,
+            &mut BuildBufs::default(),
+        )
+        .unwrap();
+        let r = b.run(&groups, convert);
+        assert!(b.finish(r).unwrap().is_none());
+        b.out.buf.clone()
+    }
+
+    #[test]
+    fn failure_notation_does_not_go_through_talk_conversion() {
+        let lua = lua();
+        const NOTE: &str = "Call失敗：var.未代入 が nil";
+        lua.globals().set("NOTE", NOTE).unwrap();
+        let head = r#"
+            local I = require("@pasta_sakura_script")._internal
+            local note = { type = "raw_script", text = require("pasta.failure").format(NOTE) }
+            local s = { name = "さくら" }
+        "#;
+        let out = build_with(
+            &lua,
+            &format!(
+                r#"{head}
+                return I.group({{ {{ type = "talk", actor = s, text = "あ." }}, note,
+                    {{ type = "talk", actor = s, text = "い" }} }}), {{}}, {{ ["さくら"] = 0 }}, NEW_LOOK()"#
+            ),
+            &mut wait_after_dots,
+        );
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            format!(r"\p[0]あ.\_w[950]【{NOTE}】い\e")
+        );
+        let out = build_with(
+            &lua,
+            &format!("{head}\nreturn I.group({{ note }}), {{}}, {{}}, NEW_LOOK()"),
+            &mut wait_after_dots,
+        );
+        assert_eq!(String::from_utf8(out).unwrap(), format!(r"【{NOTE}】\e"));
+    }
+
+    fn talk_column(
+        lua: &Lua,
+        real: &mut RealTalk,
+        actor: &Value,
+        unit: &str,
+        start: ColumnState,
+    ) -> ColumnState {
+        let mut column = start;
+        real.convert(
+            lua,
+            TalkIn {
+                actor,
+                text: Some(unit.as_bytes()),
+                column: &mut column,
+                line_ends: &[],
+                no_wait: false,
+                passthrough: false,
+                concerns: &mut Vec::new(),
+                forget_actors: false,
+            },
+            &mut Vec::new(),
+        )
+        .unwrap();
+        column
+    }
+
+    #[test]
+    fn column_move_classification_agrees_with_talk_conversion() {
+        use crate::sakura_script::tag::{ColumnMove, column_move_of};
+        let lua = lua();
+        let st = state();
+        let mut real = RealTalk::new(&lua, &st, &mut BuildBufs::default()).unwrap();
+        let actor: Value = lua
+            .load("return { budoux = { 40 }, budoux_jump = { 6 } }")
+            .eval()
+            .unwrap();
+        let units = [
+            r"\n",
+            r"\n[180]",
+            r"\n[half]",
+            r"\c",
+            r"\_l[-295,0]",
+            r"\c[line,1]",
+            r"\x",
+            r"\x[noclear]",
+            r"\_q",
+            r"\_w[50]",
+            r"\s[1]",
+            r"\0",
+            r"\p[1]",
+            r"\b[2]",
+            r"\\",
+            r"\%",
+            r"\_?\n\_?",
+            r"\_!\c\_!",
+        ];
+        for start_jump in [false, true] {
+            for unit in units {
+                let u = unit.as_bytes();
+                let m = column_move_of(&u[..tag_at(u, 0).next]);
+                let start = ColumnState {
+                    line: 3.0,
+                    jump: start_jump,
+                    ..ColumnState::default()
+                };
+                let c = talk_column(&lua, &mut real, &actor, unit, start);
+                let (line, jump) = match m {
+                    Some(ColumnMove::Next) => (4.0, start_jump),
+                    Some(ColumnMove::First) => (1.0, false),
+                    Some(ColumnMove::Jump) => (1.0, true),
+                    None => (3.0, start_jump),
+                };
+                assert_eq!((c.line, c.jump), (line, jump), "{unit} jump={start_jump}");
+            }
+        }
+    }
+
+    #[test]
+    fn next_and_first_column_agree_with_talk_conversion() {
+        let lua = lua();
+        let st = state();
+        let mut real = RealTalk::new(&lua, &st, &mut BuildBufs::default()).unwrap();
+        let actors: Vec<Value> = [
+            "nil",
+            "{ budoux = { 4 } }",
+            "{ budoux = { 4, 8 }, budoux_jump = { 6 } }",
+        ]
+        .iter()
+        .map(|a| lua.load(format!("return {a}")).eval().unwrap())
+        .collect();
+        let starts = [(1, 0, false), (2, 7, true), (5, 13, false), (3, 0, true)];
+        // None は first_column、数は next_column の n
+        let cases = [
+            (r"\n", Some(1.0)),
+            (r"\n[180]", Some(1.0)),
+            (r"\n\n", Some(2.0)),
+            (r"\c", None),
+        ];
+        for actor in &actors {
+            for (line, width, jump) in starts {
+                let start = ColumnState {
+                    line: line as f64,
+                    width,
+                    jump,
+                    ..ColumnState::default()
+                };
+                for (unit, n) in cases {
+                    let mut by_builder = start;
+                    match n {
+                        Some(n) => bt::next_column(&mut by_builder, n),
+                        None => bt::first_column(&mut by_builder),
+                    }
+                    let by_talk = talk_column(&lua, &mut real, actor, unit, start);
+                    assert_eq!(
+                        (by_talk.line, by_talk.width, by_talk.jump),
+                        (by_builder.line, by_builder.width, by_builder.jump),
+                        "{unit} {start:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    const IDENT: &str = r#"
+        -- 呼ぶ前と後で、スポットの表・記録の表・記録の spots・spots[0]・spots[0].binds・cue の pending が同じ表か
+        function IDENT(which, make)
+            local groups, config, spots, look = make()
+            require("pasta.shiori.appearance").observe(look, { name = "さくら" }, 0, "\\s[5]\\![bind,服,上着,1]")
+            local function refs()
+                local sp = look.spots
+                local s0 = sp and sp[0]
+                return { spots, look, sp or false, s0 or false, s0 and s0.binds or false, config.cue.pending }
+            end
+            local before = refs()
+            local ok = pcall(function()
+                if which == "legacy" then return LEGACY.build(groups, config, spots, look) end
+                return require("pasta.shiori.build_env").finish(
+                    SAKURA_INTERNAL.build(groups, config, spots, look, ENV()))
+            end)
+            assert(ok)
+            local after = refs()
+            local out = {}
+            for i = 1, #before do
+                out[i] = (not after[i] and "gone") or (before[i] == after[i] and "same") or "new"
+            end
+            return table.concat(out, ",")
+        end
+        SAKURA_INTERNAL = require("@pasta_sakura_script")._internal
+    "#;
+
+    #[test]
+    fn tables_stay_the_same_or_are_new_like_legacy() {
+        let lua = lua();
+        lua.load(CUE).exec().unwrap();
+        lua.load(IDENT).exec().unwrap();
+        let ident: Function = lua.globals().get("IDENT").unwrap();
+        for (tokens, want) in [
+            (
+                r#"{ type = "actor", actor = s, tokens = {
+                    { type = "talk", text = "\\s[6]\\![bind,服,上着,0]え" }, CUE("曲", "曲", { "a" }, true),
+                    { type = "talk", text = "\\![bind,服,下着,1]" } } }, { type = "clear_spot" }"#,
+                "same,same,same,same,same,same",
+            ),
+            (
+                r#"{ type = "actor", actor = s, tokens = { { type = "talk", text = "\\![bind,服,\"x\"]" } } }"#,
+                "same,same,same,same,new,same",
+            ),
+            (
+                r#"{ type = "actor", actor = s, tokens = { { type = "talk", text = "あ\\1い" } } }"#,
+                "same,same,new,gone,gone,same",
+            ),
+            (
+                r#"{ type = "raw_script", text = "\\s[1]" }"#,
+                "same,same,new,gone,gone,same",
+            ),
+        ] {
+            let make: Function = lua
+                .load(format!(
+                    r#"return function()
+                        local s = {{ name = "さくら" }}
+                        return {{ {{ type = "spot", actor = s, spot = 0 }}, {tokens} }},
+                            {{ cue = require('pasta.shiori.cue_render').new() }}, {{}}, NEW_LOOK()
+                    end"#
+                ))
+                .eval()
+                .unwrap();
+            let legacy: String = ident.call(("legacy", &make)).unwrap();
+            let rust: String = ident.call(("rust", &make)).unwrap();
+            assert_eq!(rust, legacy, "{tokens}");
+            assert_eq!(rust, want, "{tokens}");
+        }
     }
 }
