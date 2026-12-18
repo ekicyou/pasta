@@ -401,9 +401,10 @@ fn flush_pending(
     if !pending_text.is_empty() {
         result.push_str(pending_text);
 
+        // A cluster that ends in `\` is a lone `\`; a wait right after it would form `\\`.
         if let Some(max_wait) = pending_max_wait.take() {
             let effective_wait = max_wait - 50;
-            if effective_wait > 0 {
+            if effective_wait > 0 && !pending_text.ends_with('\\') {
                 let _ = write!(result, r"\_w[{effective_wait}]");
             }
         }
@@ -612,6 +613,18 @@ mod tests {
         // A wait right after a lone `\` would form `\\`; it goes after the next cluster
         let tokens = vec![
             make_token(TokenKind::General, "\\"),
+            make_token(TokenKind::General, "あ"),
+        ];
+
+        let result = insert_waits(&tokens, &default_wait_values(), &[]);
+
+        assert_eq!(result, "\\あ\\_w[50]");
+    }
+
+    #[test]
+    fn test_lone_backslash_punctuation_no_wait() {
+        let tokens = vec![
+            make_token(TokenKind::Period, "\\"),
             make_token(TokenKind::General, "あ"),
         ];
 
