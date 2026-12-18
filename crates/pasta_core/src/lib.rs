@@ -22,6 +22,7 @@ pub mod calendar;
 pub mod error;
 pub mod line_end_wait;
 pub mod registry;
+pub mod save_default;
 
 // Convenience re-exports
 pub use actor_font::{ActorFont, FONT_ATTRIBUTES, FontInput, FontValue};
@@ -39,4 +40,8 @@ pub use registry::{
     CmpOp, DefaultRandomSelector, MockRandomSelector, RandomSelector, SceneAliasTable, SceneAttr,
     SceneAttrValue, SceneEntry, SceneId, SceneInfo, SceneMatch, SceneMatchError, SceneMatchMode,
     SceneRegistry, SceneScope, SceneTable, WordDefRegistry, WordEntry, WordTable,
+};
+pub use save_default::{
+    ENGINE_SAVE_VARS, EVERY_BOOT_SAVE_VAR, SaveDefaultError, SaveDefaultValue, WrittenSaveDefaults,
+    check_save_defaults,
 };

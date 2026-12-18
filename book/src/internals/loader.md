@@ -41,6 +41,7 @@
 | `PastaConfig`・`LoaderConfig` | `crates/pasta_lua/src/loader/config/mod.rs` | `pasta.toml` の読込と解析。`[loader]` を型付きの `LoaderConfig` に、それ以外を `custom_fields`（TOML の表）に分ける。SHIORI 用の既定値を補完する |
 | 装いの読み込み | `crates/pasta_lua/src/loader/config/actor_font.rs` | `[actor."名前"]` の `font` を `pasta_core` の `ActorFont` で検査し、検査済みのタグ列（文字列）に置き換える |
 | 行末のキーの検査 | `crates/pasta_lua/src/loader/config/line_end_wait.rs` | `[talk]` と `[actor."名前"]` の行末のキー（`pasta_core` の `LINE_END_WAIT_KEYS`）が整数かを確かめる |
+| 既定値の検査 | `crates/pasta_lua/src/loader/config/save_default.rs` | `[save.default]` のキーと値を `pasta_core` の `check_save_defaults` で確かめる |
 | 型付きの設定セクション | `crates/pasta_lua/src/loader/config/sections.rs` | `LoggingConfig`・`PersistenceConfig`・`TalkConfig`・`GhostConfig`・`DebugFileConfig` と各既定値の関数 |
 | ビルドスクリプト | `crates/pasta_lua/build.rs` | `crates/pasta_lua/pasta_scripts/` を zip に固めて `OUT_DIR` に書き出し、その MD5 を環境変数 `PASTA_SCRIPTS_MD5` としてコンパイルに渡す |
 | 決定論的 zip パッカー | `crates/pasta_lua/build_zip.rs` | ソースツリーから毎回バイト単位で同じ zip を作る純粋な関数。ビルドスクリプトとビルド決定論テスト（`crates/pasta_lua/tests/build_determinism_test.rs`）が共有する |
@@ -109,7 +110,8 @@ load_with_config(base_dir, runtime_config)
 5. 残りの表をすべて `custom_fields` とする。`[scene]`・`[cue]` も書いたとおりに残り、既定の別名表は書き足さない。`[loader]` 以外のセクションはこの段階では型付きの値にしない。
 6. `[actor."名前"]` の `font` を、`actor_font::apply` が `pasta_core` の `ActorFont` で検査し、`custom_fields` の中で検査済みのタグ列の文字列に置き換える（`font = { color = "90,110,140", bold = true }` は `\f[color,90,110,140]\f[bold,1]`、空の表は空文字列）。属性の書いた順は、同じ内容を `toml::de::DeTable` で読み直して値の位置から取る。不正な `font` は解析エラーになり、起動を止める（不正の種類は [不変条件と制約](#不変条件と制約)）。同じ規則で `pasta_check validate` も `config-actor-font` を報告する（利用者向けの説明は [装い（font）](../reference/pasta-toml.md#装いfont)、出し入れは [トーク出力とアピアランス](talk-output.md#装いの出し入れ)）。
 7. `line_end_wait::check` が、`[talk]` と各 `[actor."名前"]` の行末のキーが整数かを確かめる。誤りは `[talk]` → アクター（名前順）→ キーの順に 1 つの解析エラーにまとめ、起動を止める。同じ規則で `pasta_check validate` も `config-line-end-wait` を報告する（利用者向けの説明は [行末の待ち](../reference/pasta-toml.md#行末の待ち)）。
-8. `apply_shiori_defaults` で SHIORI 用の既定値を補完する。
+8. `save_default::check` が、`[save]` の `default` を `pasta_core` の `check_save_defaults` で確かめる。誤りはキーの名前順に、行番号を入れた 1 つの解析エラーにまとめ、起動を止める。表は書いたとおりに `custom_fields` に残り、`@pasta_config` で Lua へ渡る（読むのは `pasta.save_default`）。`[save]` が無い・表でない・`default` が無いときは何もしない。同じ規則で `pasta_check validate` も `config-save-default` を報告する（利用者向けの説明は [[save.default]](../reference/pasta-toml.md#savedefaultグローバル変数の既定値)）。
+9. `apply_shiori_defaults` で SHIORI 用の既定値を補完する。
 
 `apply_shiori_defaults` は `custom_fields` の `[ghost]` に、書かれていないキー（`talk_interval_min`・`talk_interval_max`・`hour_margin`・`spot_newlines`・`choice_newlines`・`after_choice_newlines`・`line_newlines`）だけを `GhostConfig::default()` の値で書き足す。`[ghost]` が無ければ表を作って 7 キーとも入れる。書かれている値は上書きしないため、2 回適用しても結果は変わらない。あわせて `[actor]` が表として存在しなければ警告を 1 行出す（起動は止めない）。補完をここ 1 か所でだけ行うので、Rust 側の消費者と Lua 側（`@pasta_config`）は同じ補完後の値を見る。
 
@@ -359,7 +361,7 @@ ffi.load(name, ...)                                  … ラッパ（Lua）
 - 自己展開先は `profile/pasta/pasta_scripts` に固定されており、`lua_search_paths` からは独立している。検索パスからこのディレクトリを外すと、展開は行われてもフレームワークスクリプトは解決されない。
 - キャッシュの出力先（`transpiled_output_dir`）と検索パスも独立している。`pasta.scene.*` と `pasta.scene_dic` は検索パスを通して解決されるため、出力先を変えるときは検索パスにもそれを含める必要がある。また、検索パスで先に来るディレクトリに同じ相対パスのファイルがあれば、そちらが解決される。
 - ファイル検出は `profile/` 配下を常に除く。キャッシュや自己展開先が検出の対象になることはない。
-- 設定読込を失敗させるのは、`[loader]` の型の誤りと、不正な `[scene]`／`[scene.alias]` と、不正な `[cue.alias]` と、不正な `[actor."名前"]` の `font` だけである。`[scene]`／`[scene.alias]` の不正とは、`"prefix"`・`"exact"` 以外の `match`・型の合わない値（`scene`・`alias` が表でない、別名が文字列の配列でないなど）・空の名前・別名の重複・置き換え先を別名にも書いた表（連鎖）・既定の別名とのぶつかり・既定の別名を置き換え先に書いた表である。`[cue.alias]` の不正とは、配列でも表でもない値・文字列の配列でない頭の並び・空の頭の並び・空文字列の頭・空の名前・真偽値でない `remain`・`tag` の無い表・予約の名前・`！` 行の名前として書けない名前・表でない `cue`／`alias` である。`font` の不正とは、知らない属性・型の合わない値・空の文字列・`]` か `\` を含む値・表でない `font` である。エラーの文言にはアクター名・属性名と、取れるときは行番号が入る。ほかのセクションの型の誤りは、使う時点でそのセクションが既定値になるだけで、エラーにも警告にもならない。
+- 設定読込を失敗させるのは、`[loader]` の型の誤りと、不正な `[scene]`／`[scene.alias]` と、不正な `[cue.alias]` と、不正な `[actor."名前"]` の `font` と、整数でない行末のキーと、不正な `[save.default]` だけである。`[scene]`／`[scene.alias]` の不正とは、`"prefix"`・`"exact"` 以外の `match`・型の合わない値（`scene`・`alias` が表でない、別名が文字列の配列でないなど）・空の名前・別名の重複・置き換え先を別名にも書いた表（連鎖）・既定の別名とのぶつかり・既定の別名を置き換え先に書いた表である。`[cue.alias]` の不正とは、配列でも表でもない値・文字列の配列でない頭の並び・空の頭の並び・空文字列の頭・空の名前・真偽値でない `remain`・`tag` の無い表・予約の名前・`！` 行の名前として書けない名前・表でない `cue`／`alias` である。`font` の不正とは、知らない属性・型の合わない値・空の文字列・`]` か `\` を含む値・表でない `font` である。`[save.default]` の不正とは、数値でも文字列でもない値・`既読スキップモード` のキー・予約の名前のキー（`pasta_` で始まる名前と `デバッグ`・`debug`。`pasta_volume_music`・`pasta_volume_effect`・`pasta_volume_voice` を除く）・`＄＊` の変数の名前にならないキー（`pasta_dsl` の `is_id` を通らない名前と Lua の予約語）・表でない `default` である。エラーの文言には誤りのある名前と、取れるときは行番号が入る。ほかのセクションの型の誤りは、使う時点でそのセクションが既定値になるだけで、エラーにも警告にもならない。
 - ランタイムの構築は `std` のワイド文字 API でモジュールを開くため、`require` の解決は設置パスの長さと文字種に依存しない。ゴースト作者のコードが直接呼ぶ `io.open` などは対象外である（[既知の制限](../reference/startup.md#3-既知の制限)）。
 - `ffi.load` の置き換えは `ffi` の表の `load` の 1 つだけを書き換え、LuaJIT のソースには手を入れない。元の `ffi.load` に渡すファイル名は ANSI で表せるものに限られ、表せなければ読む前に失敗させる。
 

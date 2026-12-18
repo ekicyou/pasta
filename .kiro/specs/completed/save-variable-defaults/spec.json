@@ -1,0 +1,26 @@
+{
+  "feature_name": "save-variable-defaults",
+  "created_at": "2026-12-18T08:18:38+09:00",
+  "updated_at": "2026-12-18T02:17:59Z",
+  "language": "ja",
+  "phase": "completed",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    },
+    "implementation": {
+      "completed": true,
+      "completed_at": "2026-12-18T02:17:59Z"
+    }
+  },
+  "ready_for_implementation": true
+}
