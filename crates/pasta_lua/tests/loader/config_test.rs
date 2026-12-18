@@ -614,3 +614,66 @@ fn actor_font_reaches_pasta_config_and_errors_fail_load() {
     assert!(err.contains("おじさん") && err.contains("colour"), "{err}");
     assert!(err.contains("(line 5)"), "{err}");
 }
+
+fn save_default_error(toml_str: &str) -> String {
+    PastaConfig::from_str(toml_str)
+        .expect_err("invalid [save.default] must fail to load")
+        .to_string()
+}
+
+#[test]
+fn save_default_numbers_and_text_load() {
+    let config = PastaConfig::from_str(
+        "[save.default]\n\"好感度\" = 0\n\"所持金\" = 1.5\n\"呼び名\" = \"きみ\"\n\"クリック待ち時間\" = 3000\n",
+    )
+    .unwrap();
+    let default = config.custom_fields["save"]["default"].as_table().unwrap();
+    assert_eq!(default.len(), 4);
+}
+
+#[test]
+fn save_default_each_error_kind_fails_with_key_and_line() {
+    let cases = [
+        ("\"好感度\" = true", "好感度", "真偽値"),
+        ("\"好感度\" = [1]", "好感度", "配列"),
+        (
+            "\"既読スキップモード\" = \"入\"",
+            "既読スキップモード",
+            "起動のたびに",
+        ),
+        ("pasta_slots = 1", "pasta_slots", "予約の名前"),
+        ("debug = 1", "debug", "予約の名前"),
+        ("end = 1", "end", "＄＊ の変数の名前に書けません"),
+    ];
+    for (row, key, problem) in cases {
+        let msg = save_default_error(&format!("[save]\nfoo = 1\n\n[save.default]\n{row}\n"));
+        assert!(msg.contains(problem), "{row}: {msg}");
+        assert!(
+            msg.contains(&format!("; at [save.default] {key} (line 5)")),
+            "{row}: {msg}"
+        );
+    }
+}
+
+#[test]
+fn save_default_not_table_fails_with_line() {
+    let msg = save_default_error("[save]\nfoo = 1\ndefault = 3\n");
+    assert!(msg.contains("[save] の default は表で書きます"), "{msg}");
+    assert!(msg.contains("; at [save] default (line 3)"), "{msg}");
+}
+
+#[test]
+fn save_default_errors_are_joined_in_key_order() {
+    let msg = save_default_error("[save.default]\n\"呼び名\" = false\n\"好感度\" = 0\ndebug = 1\n");
+    let debug = msg.find("at [save.default] debug (line 4)").expect(&msg);
+    let name = msg.find("at [save.default] 呼び名 (line 2)").expect(&msg);
+    assert!(debug < name, "{msg}");
+    assert!(msg.contains(", "), "{msg}");
+}
+
+#[test]
+fn save_other_keys_and_non_table_save_pass() {
+    let config = PastaConfig::from_str("[save]\nfoo = 1\n").unwrap();
+    assert_eq!(config.custom_fields["save"]["foo"].as_integer(), Some(1));
+    PastaConfig::from_str("save = 1\n").unwrap();
+}

@@ -44,7 +44,7 @@ pub(super) fn check(content: &str, custom_fields: &toml::Table) -> Result<(), to
     }
 }
 
-fn value_line(content: &str, doc: &DeTable<'_>, path: &[&str], key: &str) -> usize {
+pub(super) fn value_line(content: &str, doc: &DeTable<'_>, path: &[&str], key: &str) -> usize {
     let mut table = doc;
     for segment in path {
         match super::actor_font::entry(table, segment).and_then(|v| v.get_ref().as_table()) {
