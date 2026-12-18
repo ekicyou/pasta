@@ -323,7 +323,11 @@
 | 最初の列 | 名前が `c` で引数なし | 単位が `\c` ちょうど | 同じ |
 | 飛ぶ | 名前が `_l` で引数あり | 単位が `\_l[` で始まる | 同じ |
 
-S17 で `conformance_test.rs` の `CASES` と作った入力で突き合わせ、違いが見つかればここに足す。
+S17 で `tag.rs` の `shows_of`・`column_move_of` を、今の `sakura_builder.lua` と凍らせた旧版の `read_unit`・`column_move` に突き合わせた（`tag.rs` の `judgements_match_lua_builder`）。入力は `conformance_test.rs` の `CASES` の入力を全部含む `tag.rs` の `CASES` に、`\n[180]`・`\c[char,1]`・`\x`・`\_l[1,2]`・`\_l`・`\_u[…]`・`\_m[…]`・`\_![x]`・`\_?[abc]` を足した物で、台詞（talk）とそれ以外の両方を比べた。単位の位置・次の位置・字を表示するか・列の動きのどれにも違いは無かった。
+
+- 単位にならない `\` は、Lua では名前が無いので `\\`・`\%` と同じく「台詞の中でだけ字」になる。`shows_of` も 1 バイトの `\` を `Shows::Escape` とした。トークナイザはこの `\` をタグにしないので、トークナイザの答えは変わらない。
+- 見た目か装いに関わるかの判定（`concern_of`）は、装いの出し直しの判定（引数の無い `\c`・`\x`）をそこへ移した。見た目の記録（`appearance.rs`）は名前と引数で分ける `classify` をそのまま使い、`concern_of` の `Look` も `classify` で決める。
+
 
 ### 10.4 mlua 0.12.2 で確かめたこと
 

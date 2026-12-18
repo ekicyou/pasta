@@ -1,6 +1,6 @@
 //! アクターの装い（`actor.font`）の切り替えと、`\c`・`\x` の後の出し直し。
 
-use super::tag::{tag_at, type_error};
+use super::tag::{Concern, concern_of, tag_at, type_error};
 use mlua::{Lua, LuaString, Table, Value};
 
 const RESET: &[u8] = br"\f[default]";
@@ -77,7 +77,7 @@ pub(crate) fn through(
     let (mut last, mut pos) = (0, 0);
     while let Some(off) = s[pos..].iter().position(|&b| b == b'\\') {
         let unit = tag_at(&s, pos + off);
-        if matches!(unit.name, Some(b"c" | b"x")) && unit.arg.is_none() {
+        if concern_of(&s[pos + off..unit.next]) == Concern::Clear {
             if let Some(font) = font {
                 out.extend_from_slice(&s[last..unit.next]);
                 out.extend_from_slice(font);

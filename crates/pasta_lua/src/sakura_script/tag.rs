@@ -1,5 +1,6 @@
-//! 位置を固定したタグの読み取りと、タグの値の書き方。
+//! 位置を固定したタグの読み取り、タグの値の書き方、単位の判定。
 
+use super::appearance::classify;
 use super::tokenizer::Tokenizer;
 use mlua::{IntoLua, Lua, MultiValue, Table, Value};
 use regex::bytes::Regex;
@@ -26,17 +27,39 @@ pub(crate) struct TagUnit<'a> {
 
 /// 位置 i の `\` から始まる単位（タグ・エスケープ・囲み）を読む。
 pub(crate) fn tag_at(s: &[u8], i: usize) -> TagUnit<'_> {
+    let r = &s[i..];
+    split_unit(s, i, wait_tag_len(r).or_else(|| regex_len(r)))
+}
+
+fn regex_len(r: &[u8]) -> Option<usize> {
+    TAG_REGEX.find(r).map(|m| m.end())
+}
+
+/// `\_w[` ＋ 数字 ＋ `]` か `\w` ＋ 1〜9 で始まれば、正規表現と同じ一致の長さ。
+fn wait_tag_len(r: &[u8]) -> Option<usize> {
+    match r {
+        [b'\\', b'w', b'1'..=b'9', ..] => Some(3),
+        [b'\\', b'_', b'w', b'[', rest @ ..] => {
+            let d = rest.iter().take_while(|b| b.is_ascii_digit()).count();
+            (d > 0 && rest.get(d) == Some(&b']')).then_some(d + 5)
+        }
+        _ => None,
+    }
+}
+
+/// 位置 i から長さ len の一致を 4 つの値に分ける。len が None なら単位にならない `\`。
+fn split_unit(s: &[u8], i: usize, len: Option<usize>) -> TagUnit<'_> {
     let mut unit = TagUnit {
         name: None,
         arg: None,
         next: i + 1,
         literal: None,
     };
-    let Some(m) = TAG_REGEX.find(&s[i..]) else {
+    let Some(len) = len else {
         return unit;
     };
-    let u = m.as_bytes();
-    unit.next = i + u.len();
+    let u = &s[i..i + len];
+    unit.next = i + len;
     if u.len() == 2 && matches!(u[1], b'\\' | b'%') {
         return unit;
     }
@@ -54,6 +77,75 @@ pub(crate) fn tag_at(s: &[u8], i: usize) -> TagUnit<'_> {
         None => unit.name = Some(body),
     }
     unit
+}
+
+/// 単位（`SAKURA_TAG_PATTERN` の一致 1 つ）が字を表示するか
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Shows {
+    /// `\_u`・`\_m`・`\&` と、中身のある囲み
+    Text,
+    /// `\\`・`\%` と単位にならない `\`。台詞（talk）の中でだけ字に数える
+    Escape,
+    Nothing,
+}
+
+/// 単位のバイト列から、字を表示するかを決める。
+pub(crate) fn shows_of(unit: &[u8]) -> Shows {
+    match unit {
+        [b'\\'] | [b'\\', b'\\' | b'%'] => Shows::Escape,
+        [b'\\', b'_', b'?' | b'!', ..] if unit.len() > 6 && unit.ends_with(&unit[..3]) => {
+            Shows::Text
+        }
+        [b'\\', b'_', b'?' | b'!', ..] => Shows::Nothing,
+        [b'\\', b'_', b'u' | b'm', ..] | [b'\\', b'&', ..] => Shows::Text,
+        _ => Shows::Nothing,
+    }
+}
+
+/// 列の動き（単位 1 つが列をどう動かすか）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ColumnMove {
+    /// `\n` ちょうど・`\n[` で始まる単位。次の列へ。
+    Next,
+    /// `\c` ちょうどの単位。最初の列へ。
+    First,
+    /// `\_l[` で始まる単位。飛ぶ。
+    Jump,
+}
+
+/// 単位のバイト列から列の動きを決める。列を動かさない単位は None。
+pub(crate) fn column_move_of(unit: &[u8]) -> Option<ColumnMove> {
+    if unit == br"\n" || unit.starts_with(br"\n[") {
+        Some(ColumnMove::Next)
+    } else if unit == br"\c" {
+        Some(ColumnMove::First)
+    } else if unit.starts_with(br"\_l[") {
+        Some(ColumnMove::Jump)
+    } else {
+        None
+    }
+}
+
+/// 単位が見た目の記録か装いに関わるか
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Concern {
+    /// `appearance::classify` が Some を返すタグ
+    Look,
+    /// 引数の無い `\c`・`\x`（装いを出し直す所）
+    Clear,
+    Nothing,
+}
+
+/// 単位のバイト列から、見た目か装いに関わるかを決める。
+pub(crate) fn concern_of(unit: &[u8]) -> Concern {
+    if unit == br"\c" || unit == br"\x" {
+        return Concern::Clear;
+    }
+    let u = split_unit(unit, 0, (unit.len() > 1).then_some(unit.len()));
+    match u.name {
+        Some(n) if classify(n, u.arg).is_some() => Concern::Look,
+        _ => Concern::Nothing,
+    }
 }
 
 /// 位置 from 以降で、名前のある次の単位（囲みを含む）を返す。
@@ -289,6 +381,222 @@ mod tests {
             }
         }
         assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn wait_fast_path_matches_regex() {
+        let fast: &[&[u8]] = &[
+            br"\w1",
+            br"\w9OK",
+            br"\w5[x]",
+            br"\w8\e",
+            br"\_w[0]",
+            br"\_w[500]",
+            br"\_w[0123]x",
+            br"\_w[12]]",
+        ];
+        let slow: &[&[u8]] = &[
+            br"\w0",
+            br"\w",
+            br"\wa",
+            br"\_w",
+            br"\_w[]",
+            br"\_w[12",
+            br"\_w[1a]",
+            br"\_w[-1]",
+            br"\_w[1,2]",
+            br"\__w[1]",
+            br"\_w12]",
+        ];
+        for (inputs, taken) in [(fast, true), (slow, false)] {
+            for &s in inputs {
+                let name = String::from_utf8_lossy(s);
+                assert_eq!(wait_tag_len(s).is_some(), taken, "{name}");
+                assert_eq!(tag_at(s, 0), split_unit(s, 0, regex_len(s)), "{name}");
+            }
+        }
+    }
+
+    #[test]
+    fn column_move_of_classifies_units() {
+        let moving: &[(&[u8], ColumnMove)] = &[
+            (br"\n", ColumnMove::Next),
+            (br"\n[180]", ColumnMove::Next),
+            (br"\n[half]", ColumnMove::Next),
+            (br"\c", ColumnMove::First),
+            (br"\_l[-295,0]", ColumnMove::Jump),
+        ];
+        for &(unit, want) in moving {
+            assert_eq!(column_move_of(unit), Some(want), "{unit:?}");
+        }
+        let still: &[&[u8]] = &[
+            br"\c[line,1]",
+            br"\x",
+            br"\x[noclear]",
+            br"\_q",
+            br"\_w[50]",
+            br"\s[1]",
+            br"\0",
+            br"\p[1]",
+            br"\b[2]",
+            br"\\",
+            br"\%",
+            br"\_?\n\_?",
+            br"\_!\c\_!",
+        ];
+        for &unit in still {
+            assert_eq!(column_move_of(unit), None, "{unit:?}");
+        }
+    }
+
+    #[test]
+    fn concern_of_classifies_units() {
+        for unit in [
+            &br"\s[5]"[..],
+            br"\s3",
+            br"\0",
+            br"\h",
+            br"\p[2]",
+            br"\![bind,a,b,1]",
+        ] {
+            assert_eq!(concern_of(unit), Concern::Look, "{unit:?}");
+        }
+        for unit in [&br"\c"[..], br"\x"] {
+            assert_eq!(concern_of(unit), Concern::Clear, "{unit:?}");
+        }
+        for unit in [
+            &br"\c[char,1]"[..],
+            br"\x[noclear]",
+            br"\n",
+            br"\_w[5]",
+            br"\\",
+            br"\",
+            br"\_?\s[1]\_?",
+            br"\![raise,X]",
+        ] {
+            assert_eq!(concern_of(unit), Concern::Nothing, "{unit:?}");
+        }
+    }
+
+    /// 単位の判定を、移す前と今の `sakura_builder.lua` の `read_unit`・`column_move` と比べる。
+    #[test]
+    fn judgements_match_lua_builder() {
+        let lua = Lua::new();
+        let module = crate::sakura_script::register(&lua, None).unwrap();
+        let package: Table = lua.globals().get("package").unwrap();
+        let loaded: Table = package.get("loaded").unwrap();
+        loaded.set("@pasta_sakura_script", module).unwrap();
+        loaded
+            .set("@pasta_log", lua.create_table().unwrap())
+            .unwrap();
+        let dir = env!("CARGO_MANIFEST_DIR");
+        package
+            .set(
+                "path",
+                format!("{dir}/pasta_scripts/?.lua;{dir}/pasta_scripts/?/init.lua"),
+            )
+            .unwrap();
+        let extra: &[&[u8]] = &[
+            br"\n[180]",
+            br"\c",
+            br"\c[char,1]",
+            br"\x",
+            br"\_l[1,2]",
+            br"\_l",
+            br"\_u[0x01]",
+            br"\_m[0x01]",
+            br"\_![x]",
+            br"\_?[abc]",
+            br"\_!a\_!",
+        ];
+        let inputs: Vec<&[u8]> = CASES
+            .iter()
+            .map(|c| c.0)
+            .chain(extra.iter().copied())
+            .collect();
+        let builders = [
+            format!("{dir}/pasta_scripts/pasta/shiori/sakura_builder.lua"),
+            format!("{dir}/tests/fixtures/legacy_shell/sakura_builder.lua"),
+        ];
+        for path in builders {
+            let units: mlua::Function = lua
+                .load(
+                    r#"
+                    local B = dofile(...)
+                    local read_unit, column_move = B._internal.read_unit, B._internal.column_move
+                    local tag_at = require("@pasta_sakura_script")._internal.tag_at
+                    return function(s, is_talk)
+                        local out, i = {}, 1
+                        while true do
+                            i = s:find("\\", i, true)
+                            if not i then return out end
+                            local next_pos, visible = read_unit(s, i, #s + 1, is_talk)
+                            local name, arg = tag_at(s, i)
+                            out[#out + 1] = { i, next_pos, visible, column_move(name, arg) or false }
+                            i = next_pos
+                        end
+                    end
+                    "#,
+                )
+                .call(path.as_str())
+                .unwrap();
+            for &s in &inputs {
+                for is_talk in [true, false] {
+                    let got: Vec<(usize, usize, bool, Value)> = units
+                        .call::<Vec<Table>>((lua.create_string(s).unwrap(), is_talk))
+                        .unwrap()
+                        .into_iter()
+                        .map(|t| {
+                            (
+                                t.get(1).unwrap(),
+                                t.get(2).unwrap(),
+                                t.get(3).unwrap(),
+                                t.get(4).unwrap(),
+                            )
+                        })
+                        .collect();
+                    let mut want = Vec::new();
+                    let mut pos = 0;
+                    while let Some(off) = s[pos..].iter().position(|&b| b == b'\\') {
+                        let i = pos + off;
+                        let unit = &s[i..tag_at(s, i).next];
+                        let visible = match shows_of(unit) {
+                            Shows::Text => true,
+                            Shows::Escape => is_talk,
+                            Shows::Nothing => false,
+                        };
+                        let column = match column_move_of(unit) {
+                            Some(ColumnMove::Next) => "next",
+                            Some(ColumnMove::First) => "first",
+                            Some(ColumnMove::Jump) => "jump",
+                            None => "",
+                        };
+                        want.push((i + 1, i + unit.len() + 1, visible, column));
+                        pos = i + unit.len();
+                    }
+                    let got: Vec<_> = got
+                        .iter()
+                        .map(|(i, n, v, c)| {
+                            let c = c
+                                .as_string()
+                                .map(|c| c.to_string_lossy())
+                                .unwrap_or_default();
+                            (*i, *n, *v, c)
+                        })
+                        .collect();
+                    let want: Vec<_> = want
+                        .into_iter()
+                        .map(|(i, n, v, c)| (i, n, v, c.to_string()))
+                        .collect();
+                    assert_eq!(
+                        got,
+                        want,
+                        "{path} {:?} talk={is_talk}",
+                        String::from_utf8_lossy(s)
+                    );
+                }
+            }
+        }
     }
 
     #[test]

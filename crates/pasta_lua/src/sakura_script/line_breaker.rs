@@ -3,6 +3,7 @@
 //! Inserts sakura script line break tags (`\n`) at natural Japanese word
 //! boundaries while transparently preserving sakura script tags.
 
+use super::tag::{ColumnMove, column_move_of};
 use super::tokenizer::{TokenKind, TokenRef, next_cluster};
 use regex::Regex;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
@@ -37,33 +38,6 @@ pub struct BreakRule<'a> {
     pub jump_widths: &'a [usize],
     /// budoux が入れる改行の文字列（`\n` または `\n[N]`）。
     pub newline: &'a str,
-}
-
-/// 列の動き（単位 1 つが列をどう動かすか）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ColumnMove {
-    /// `\n` ちょうど・`\n[` で始まる単位。次の列へ。
-    Next,
-    /// `\c` ちょうどの単位。最初の列へ。
-    First,
-    /// `\_l[` で始まる単位。飛ぶ。
-    Jump,
-}
-
-/// 単位の文字列から列の動きを決める。列を動かさない単位は None。
-///
-/// 単位は `SAKURA_TAG_PATTERN` の一致 1 つ。囲み（`\_?…\_?`・`\_!…\_!`）と
-/// エスケープ（`\\`）は先頭が違うので、中に `\n` などがあっても動かない。
-fn column_move(unit: &str) -> Option<ColumnMove> {
-    if unit == r"\n" || unit.starts_with(r"\n[") {
-        Some(ColumnMove::Next)
-    } else if unit == r"\c" {
-        Some(ColumnMove::First)
-    } else if unit.starts_with(r"\_l[") {
-        Some(ColumnMove::Jump)
-    } else {
-        None
-    }
 }
 
 impl Column {
@@ -143,7 +117,9 @@ fn tokenize_plain_chars<'a>(input: &'a str, tag_regex: &Regex) -> Tokens<'a> {
 
     while pos < input.len() {
         if tag_idx < tag_ranges.len() && pos == tag_ranges[tag_idx].0 {
-            leading_moves.extend(column_move(&input[pos..tag_ranges[tag_idx].1]));
+            leading_moves.extend(column_move_of(
+                &input.as_bytes()[pos..tag_ranges[tag_idx].1],
+            ));
             pos = tag_ranges[tag_idx].1;
             tag_idx += 1;
             continue;
@@ -163,7 +139,9 @@ fn tokenize_plain_chars<'a>(input: &'a str, tag_regex: &Regex) -> Tokens<'a> {
             let mut moves = Vec::new();
             loop {
                 if tag_idx < tag_ranges.len() && trailing_end == tag_ranges[tag_idx].0 {
-                    moves.extend(column_move(&input[trailing_end..tag_ranges[tag_idx].1]));
+                    moves.extend(column_move_of(
+                        &input.as_bytes()[trailing_end..tag_ranges[tag_idx].1],
+                    ));
                     trailing_end = tag_ranges[tag_idx].1;
                     tag_idx += 1;
                 } else {
@@ -203,7 +181,7 @@ pub fn advance_column(tokens: &[TokenRef], rule: &BreakRule, column: &mut Column
     for t in tokens {
         match t.kind {
             TokenKind::SakuraScript | TokenKind::CueSlot => {
-                if let Some(m) = column_move(t.text) {
+                if let Some(m) = column_move_of(t.text.as_bytes()) {
                     column.apply(m, rule);
                 }
             }
@@ -1049,40 +1027,6 @@ mod tests {
                     widths
                 );
             }
-        }
-    }
-
-    // --- 列を動かす単位の見分け ---
-
-    #[test]
-    fn test_column_move_classification() {
-        let moving = [
-            (r"\n", ColumnMove::Next),
-            (r"\n[180]", ColumnMove::Next),
-            (r"\n[half]", ColumnMove::Next),
-            (r"\c", ColumnMove::First),
-            (r"\_l[-295,0]", ColumnMove::Jump),
-        ];
-        for (unit, want) in moving {
-            assert_eq!(column_move(unit), Some(want), "unit={}", unit);
-        }
-        let still = [
-            r"\c[line,1]",
-            r"\x",
-            r"\x[noclear]",
-            r"\_q",
-            r"\_w[50]",
-            r"\s[1]",
-            r"\0",
-            r"\p[1]",
-            r"\b[2]",
-            r"\\",
-            r"\%",
-            r"\_?\n\_?",
-            r"\_!\c\_!",
-        ];
-        for unit in still {
-            assert_eq!(column_move(unit), None, "unit={}", unit);
         }
     }
 

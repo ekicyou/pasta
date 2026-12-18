@@ -2,6 +2,7 @@
 //!
 //! Breaks input text into units and grapheme clusters, classified by character type for wait insertion.
 
+use super::tag::{Shows, shows_of};
 use crate::loader::TalkConfig;
 use regex::Regex;
 use std::collections::{HashMap, HashSet};
@@ -63,13 +64,7 @@ fn shows_text(kind: &TokenKind, t: &str) -> bool {
     if *kind != TokenKind::SakuraScript {
         return *kind != TokenKind::CueSlot;
     }
-    if t.starts_with(r"\\") || t.starts_with(r"\%") {
-        return true;
-    }
-    if t.starts_with(r"\_?") || t.starts_with(r"\_!") {
-        return t.len() > 6 && t.ends_with(&t[..3]);
-    }
-    t.starts_with(r"\_u") || t.starts_with(r"\_m") || t.starts_with(r"\&")
+    shows_of(t.as_bytes()) != Shows::Nothing
 }
 
 /// テキストを借りたトークン。
