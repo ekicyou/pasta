@@ -39,6 +39,7 @@
 
 mod actor_style;
 mod appearance;
+mod grouping;
 pub mod line_breaker;
 mod tag;
 mod talk;
@@ -114,6 +115,7 @@ pub fn register(lua: &Lua, config: Option<&TalkConfig>) -> LuaResult<Table> {
     tag::register_internal(lua, &internal)?;
     appearance::register_internal(lua, &internal)?;
     actor_style::register_internal(lua, &internal)?;
+    grouping::register_internal(lua, &internal)?;
     talk::register_internal(lua, &internal)?;
     module.set("_internal", internal)?;
 
