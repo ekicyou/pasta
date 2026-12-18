@@ -533,7 +533,7 @@ mod tests {
         }
     }
 
-    /// 単位の判定を、移す前と今の `sakura_builder.lua` の `read_unit`・`column_move` と比べる。
+    /// 単位の判定を、移す前の `sakura_builder.lua` の `read_unit`・`column_move` と比べる。
     #[test]
     fn judgements_match_lua_builder() {
         let lua = Lua::new();
@@ -569,87 +569,82 @@ mod tests {
             .map(|c| c.0)
             .chain(extra.iter().copied())
             .collect();
-        let builders = [
-            format!("{dir}/pasta_scripts/pasta/shiori/sakura_builder.lua"),
-            format!("{dir}/tests/fixtures/legacy_shell/sakura_builder.lua"),
-        ];
-        for path in builders {
-            let units: mlua::Function = lua
-                .load(
-                    r#"
-                    local B = dofile(...)
-                    local read_unit, column_move = B._internal.read_unit, B._internal.column_move
-                    local tag_at = require("@pasta_sakura_script")._internal.tag_at
-                    return function(s, is_talk)
-                        local out, i = {}, 1
-                        while true do
-                            i = s:find("\\", i, true)
-                            if not i then return out end
-                            local next_pos, visible = read_unit(s, i, #s + 1, is_talk)
-                            local name, arg = tag_at(s, i)
-                            out[#out + 1] = { i, next_pos, visible, column_move(name, arg) or false }
-                            i = next_pos
-                        end
+        let path = format!("{dir}/tests/fixtures/legacy_shell/sakura_builder.lua");
+        let units: mlua::Function = lua
+            .load(
+                r#"
+                local B = dofile(...)
+                local read_unit, column_move = B._internal.read_unit, B._internal.column_move
+                local tag_at = require("@pasta_sakura_script")._internal.tag_at
+                return function(s, is_talk)
+                    local out, i = {}, 1
+                    while true do
+                        i = s:find("\\", i, true)
+                        if not i then return out end
+                        local next_pos, visible = read_unit(s, i, #s + 1, is_talk)
+                        local name, arg = tag_at(s, i)
+                        out[#out + 1] = { i, next_pos, visible, column_move(name, arg) or false }
+                        i = next_pos
                     end
-                    "#,
-                )
-                .call(path.as_str())
-                .unwrap();
-            for &s in &inputs {
-                for is_talk in [true, false] {
-                    let got: Vec<(usize, usize, bool, Value)> = units
-                        .call::<Vec<Table>>((lua.create_string(s).unwrap(), is_talk))
-                        .unwrap()
-                        .into_iter()
-                        .map(|t| {
-                            (
-                                t.get(1).unwrap(),
-                                t.get(2).unwrap(),
-                                t.get(3).unwrap(),
-                                t.get(4).unwrap(),
-                            )
-                        })
-                        .collect();
-                    let mut want = Vec::new();
-                    let mut pos = 0;
-                    while let Some(off) = s[pos..].iter().position(|&b| b == b'\\') {
-                        let i = pos + off;
-                        let unit = &s[i..tag_at(s, i).next];
-                        let visible = match shows_of(unit) {
-                            Shows::Text => true,
-                            Shows::Escape => is_talk,
-                            Shows::Nothing => false,
-                        };
-                        let column = match column_move_of(unit) {
-                            Some(ColumnMove::Next) => "next",
-                            Some(ColumnMove::First) => "first",
-                            Some(ColumnMove::Jump) => "jump",
-                            None => "",
-                        };
-                        want.push((i + 1, i + unit.len() + 1, visible, column));
-                        pos = i + unit.len();
-                    }
-                    let got: Vec<_> = got
-                        .iter()
-                        .map(|(i, n, v, c)| {
-                            let c = c
-                                .as_string()
-                                .map(|c| c.to_string_lossy())
-                                .unwrap_or_default();
-                            (*i, *n, *v, c)
-                        })
-                        .collect();
-                    let want: Vec<_> = want
-                        .into_iter()
-                        .map(|(i, n, v, c)| (i, n, v, c.to_string()))
-                        .collect();
-                    assert_eq!(
-                        got,
-                        want,
-                        "{path} {:?} talk={is_talk}",
-                        String::from_utf8_lossy(s)
-                    );
+                end
+                "#,
+            )
+            .call(path.as_str())
+            .unwrap();
+        for &s in &inputs {
+            for is_talk in [true, false] {
+                let got: Vec<(usize, usize, bool, Value)> = units
+                    .call::<Vec<Table>>((lua.create_string(s).unwrap(), is_talk))
+                    .unwrap()
+                    .into_iter()
+                    .map(|t| {
+                        (
+                            t.get(1).unwrap(),
+                            t.get(2).unwrap(),
+                            t.get(3).unwrap(),
+                            t.get(4).unwrap(),
+                        )
+                    })
+                    .collect();
+                let mut want = Vec::new();
+                let mut pos = 0;
+                while let Some(off) = s[pos..].iter().position(|&b| b == b'\\') {
+                    let i = pos + off;
+                    let unit = &s[i..tag_at(s, i).next];
+                    let visible = match shows_of(unit) {
+                        Shows::Text => true,
+                        Shows::Escape => is_talk,
+                        Shows::Nothing => false,
+                    };
+                    let column = match column_move_of(unit) {
+                        Some(ColumnMove::Next) => "next",
+                        Some(ColumnMove::First) => "first",
+                        Some(ColumnMove::Jump) => "jump",
+                        None => "",
+                    };
+                    want.push((i + 1, i + unit.len() + 1, visible, column));
+                    pos = i + unit.len();
                 }
+                let got: Vec<_> = got
+                    .iter()
+                    .map(|(i, n, v, c)| {
+                        let c = c
+                            .as_string()
+                            .map(|c| c.to_string_lossy())
+                            .unwrap_or_default();
+                        (*i, *n, *v, c)
+                    })
+                    .collect();
+                let want: Vec<_> = want
+                    .into_iter()
+                    .map(|(i, n, v, c)| (i, n, v, c.to_string()))
+                    .collect();
+                assert_eq!(
+                    got,
+                    want,
+                    "{path} {:?} talk={is_talk}",
+                    String::from_utf8_lossy(s)
+                );
             }
         }
     }

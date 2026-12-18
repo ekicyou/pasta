@@ -196,37 +196,6 @@ describe("cue の組み立て - 台詞の出力が変わらない（特性化）
     end)
 end)
 
-describe("cue の組み立て - 台詞をト書きの置き場でつなぐ", function()
-    local join = BUILDER._internal.join_cue_talks
-    local c1, c2 = { type = "cue" }, { type = "cue" }
-
-    test("台詞・ト書き・台詞は置き場を挟んだ 1 つの台詞になり、継ぎ目は置き場の分ずれる", function()
-        local out = join({
-            { type = "talk", text = "あ", seams = { 1 } },
-            c1, c2,
-            { type = "talk", text = "い", seams = { 1 } },
-        })
-        expect(#out):toBe(1)
-        local slots = "\\![\31cue,1]\\![\31cue,2]"
-        expect(out[1].text):toBe("あ" .. slots .. "い")
-        expect(out[1].seams):toEqual({ 1, 4 + #slots })
-        expect(out[1].cues[1]):toBe(c1)
-        expect(out[1].cues[2]):toBe(c2)
-    end)
-
-    test("空の台詞・単独の \\ で終わる台詞・台詞でない後ろはつながない", function()
-        for _, tokens in ipairs({
-            { { type = "talk", text = "" }, c1, { type = "talk", text = "い" } },
-            { { type = "talk", text = "あ\\" }, c1, { type = "talk", text = "い" } },
-            { { type = "talk", text = "あ" }, c1, { type = "wait", ms = 1 } },
-        }) do
-            local out = join(tokens)
-            expect(#out):toBe(3)
-            expect(out[2]):toBe(c1)
-        end
-    end)
-end)
-
 describe("cue の組み立て - 出し方", function()
     test("組み立ての文脈が無ければ瞬間の命令を出す", function()
         local act = new_act()

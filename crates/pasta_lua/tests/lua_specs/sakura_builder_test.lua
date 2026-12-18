@@ -2219,7 +2219,7 @@ describe("SAKURA_BUILDER - actor-surface-restore: 着せ替え復旧の統合（
         expect((with_bind:gsub("\\!%[bind[^%]]*%]", ""))):toBe(without_bind)
     end)
 
-    test("5.1: 明示専用スポット・既定未設定で bind を含む会話は復旧タグを出さず、フックなしの出力と一致する（3ビルド）", function()
+    test("5.1: 明示専用スポット・既定未設定で bind を含む会話は復旧タグを出さない（3ビルド）", function()
         local BUILDER, actors = setup()
         local a, b = actors.sakura, actors.kero
         local APPEARANCE = require("pasta.shiori.appearance")
@@ -2249,21 +2249,6 @@ describe("SAKURA_BUILDER - actor-surface-restore: 着せ替え復旧の統合（
         expect(hooked[1]):toBe("\\p[0]\\![bind,帽子,麦わら,1]A1\\p[1]\\![bind,服,制服,1]B1\\p[0]\\n[150]A2\\e")
         expect(hooked[2]):toBe("\\p[0]\\1\\![bind,帽子,リボン,1]A3\\0\\![bind,帽子,,0]\\p[1]B2\\p[0]\\n[150]A4\\e")
         expect(hooked[3]):toBe("\\p[1]B3\\p[0]\\![bind,帽子,麦わら]A5\\e")
-
-        -- フックなし（restore が常に空文字列）の出力とバイト等価
-        local real_restore = APPEARANCE.restore
-        local stub_calls = 0
-        APPEARANCE.restore = function()
-            stub_calls = stub_calls + 1
-            return ""
-        end
-        local ok, unhooked = pcall(run, APPEARANCE.new())
-        APPEARANCE.restore = real_restore
-        assert(ok, unhooked)
-        expect(stub_calls > 0):toBe(true) -- スタブがビルダーから実際に呼ばれたこと
-        for i = 1, 3 do
-            expect(hooked[i]):toBe(unhooked[i])
-        end
     end)
 end)
 
@@ -3137,15 +3122,6 @@ describe("SAKURA_BUILDER - vertical-balloon-lines: 列の持ち越し", function
         expect(out):toBe("\\p[0]あい\\_w[100]\\n[180]う\\n[150]\\![*]\\q[甲,甲先]\\n\\![*]\\q[乙,乙先]"
             .. "\\p[1]か\\p[0]\\n[150]え\\e")
     end)
-
-    test("_internal: 次の列・最初の列の動き", function()
-        local BUILDER = setup()
-        local col = { line = 2, width = 7, jump = true }
-        BUILDER._internal.next_column(col, 2)
-        expect_column(col, 4, 0, true)
-        BUILDER._internal.first_column(col)
-        expect_column(col, 1, 0, false)
-    end)
 end)
 
 -- ============================================================================
@@ -3216,17 +3192,6 @@ describe("SAKURA_BUILDER - vertical-balloon-lines: 単独の \\ の後の区切�
             group(a, { talk(a, "天気\\"), { type = "newline", n = 1 }, { type = "clear" } }),
         }, {}, spots())
         expect(out):toBe("\\p[0]天気\\\\\\n\\c\\e")
-        -- エスケープした後の末尾は単独の \ ではない（続けて守っても足さない）
-        local b = BUILDER._internal.tracking_buffer(require("string.buffer").new())
-        b:put("天気\\")
-        b:put("\\n")
-        b:put("\\c")
-        expect(b:tostring()):toBe("天気\\\\\\n\\c")
-        -- 作者が書いた片（put_raw）は守らない
-        local r = BUILDER._internal.tracking_buffer(require("string.buffer").new())
-        r:put("天気\\")
-        r:put_raw("\\s[1]")
-        expect(r:tostring()):toBe("天気\\\\s[1]")
     end)
 
     test("単独の \\ で始まる台詞の頭に持ち越しの改行が入るときも、前の単独の \\ を守る", function()
@@ -3295,9 +3260,6 @@ describe("SAKURA_BUILDER - vertical-balloon-lines: 作例・同値・不変条�
     local function spots()
         return { ["さくら"] = 0, ["うにゅう"] = 1, ["ぱすた"] = 0 }
     end
-    local function copy(col)
-        return { line = col.line, width = col.width, jump = col.jump }
-    end
     local function strip_waits(s)
         return (s:gsub("\\_w%[%d+%]", ""))
     end
@@ -3312,41 +3274,6 @@ describe("SAKURA_BUILDER - vertical-balloon-lines: 作例・同値・不変条�
         local out = BUILDER.build({ group(pasta, { talk(pasta, text) }) }, { spot_newlines = 1.8 }, spots())
         expect(strip_waits(out)):toBe("\\p[0]長い長い、記憶の糸。生まれてから、\\n[180]続いてる一本の長い記憶。"
             .. "\\_l[-295,0]そう、きっと、一本道。いつか来る終わりの\\n[180]日まで。\\e")
-    end)
-
-    test("決定 7: next_column・first_column と talk_to_script(\\n・\\c) の書き換えが同じ", function()
-        local BUILDER = setup()
-        local SAKURA_SCRIPT = require("@pasta_sakura_script")
-        local actors = {
-            false, -- nil の代わり（表の中に nil を置けないため）
-            { budoux = { 4 } },
-            { budoux = { 4, 8 }, budoux_jump = { 6 } },
-        }
-        local starts = {
-            { line = 1, width = 0, jump = false },
-            { line = 2, width = 7, jump = true },
-            { line = 5, width = 13, jump = false },
-            { line = 3, width = 0, jump = true },
-        }
-        for _, a in ipairs(actors) do
-            local actor = a or nil
-            for _, start in ipairs(starts) do
-                local cases = {
-                    { "\\n", function(c) BUILDER._internal.next_column(c, 1) end },
-                    { "\\n[180]", function(c) BUILDER._internal.next_column(c, 1) end },
-                    { "\\n\\n", function(c) BUILDER._internal.next_column(c, 2) end },
-                    { "\\c", function(c) BUILDER._internal.first_column(c) end },
-                }
-                for _, case in ipairs(cases) do
-                    local by_lua, by_rust = copy(start), copy(start)
-                    case[2](by_lua)
-                    SAKURA_SCRIPT.talk_to_script(actor, case[1], by_rust)
-                    expect(by_rust.line):toBe(by_lua.line)
-                    expect(by_rust.width):toBe(by_lua.width)
-                    expect(by_rust.jump):toBe(by_lua.jump)
-                end
-            end
-        end
     end)
 
     -- 出力の文字列を、スポットごとに列の動きの規則で数え直す（組み立てを呼ばない独立の数え方）。

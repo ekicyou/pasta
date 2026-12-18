@@ -4,6 +4,7 @@
 //! （x86 は `--target i686-pc-windows-msvc` を足す）。
 //! 入力は `sakura_build_speed_test.rs` の `SETUP` をそのまま使う。1 回組み立てて
 //! `_internal` の `appearance_*`・`style_*` が受けた引数を録り、同じ順で呼び直す。
+//! 今の組み立ては Rust の中で完結して Lua からこれらを呼ばないので、録るのは凍らせた旧版の組み立てで行う。
 //! 時間では落とさない。ほかのテストと並んで走らないよう 1 本だけの別のファイルに置く。
 
 use mlua::prelude::*;
@@ -138,6 +139,11 @@ fn look_time_per_build() -> LuaResult<()> {
     let lua = lua_with_builtins()?;
     // 殻は読み込みの時に `_internal` の関数を掴むので、録る関数を先に差し込む
     lua.load(RECORD).exec()?;
+    lua.load(format!(
+        r#"package.loaded["pasta.shiori.sakura_builder"] = dofile("{}/tests/fixtures/legacy_shell/sakura_builder.lua")"#,
+        env!("CARGO_MANIFEST_DIR").replace('\\', "/")
+    ))
+    .exec()?;
     lua.load(build_probe_setup()).exec()?;
     let built: String = lua.globals().get::<LuaFunction>("speed_build")?.call(())?;
     assert!(!built.is_empty());
