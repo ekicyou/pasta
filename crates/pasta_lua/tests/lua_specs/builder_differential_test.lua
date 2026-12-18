@@ -1,4 +1,4 @@
--- 決まった種の乱数で作った入力で、凍らせた旧版と今の組み立て・まとめ・cue の描画を比べるテスト
+-- 決まった種の乱数で作った入力で、凍らせた旧版と内部用の組み立て（Rust）・今のまとめ・cue の描画を比べるテスト
 local describe = require("lua_test.test").describe
 local test = require("lua_test.test").test
 local expect = require("lua_test.test").expect
@@ -272,7 +272,7 @@ local function compare_input(r, cats, flat, config, spots, appearance)
     return nil
 end
 
-describe("旧版と今の組み立て - 作った入力で比べる", function()
+describe("旧版と内部用の組み立て - 作った入力で比べる", function()
     local passed, diffs = {}, {}
     local r = rng(SEED)
     local names = {}

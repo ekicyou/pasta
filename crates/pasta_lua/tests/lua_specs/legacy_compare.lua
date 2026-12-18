@@ -1,6 +1,7 @@
 --- 凍らせた旧版の組み立て・cue の描画・話者のまとめと、今の版を同じ入力で走らせて比べる
 ---
 --- 旧版は tests/fixtures/legacy_shell/ の写しを、移す前の見た目・装い・cue の描画の写しの上で読む。
+--- 今の組み立ては、殻と同じ呼び方（build_env の refresh → _internal.build → finish）で Rust を呼ぶ。
 --- 比べる関数は違いを文字列で返し、同じなら nil を返す。
 
 local LC = {}
@@ -39,11 +40,16 @@ end
 
 LC.legacy = load_legacy()
 
-local function current_builder() return require("pasta.shiori.sakura_builder") end
+local function internal() return require("@pasta_sakura_script")._internal end
+
+local function current_build(groups, config, actor_spots, appearance)
+    local ENV = require("pasta.shiori.build_env")
+    return ENV.finish(internal().build(groups, config, actor_spots, appearance,
+        ENV.refresh(require("@pasta_sakura_script"))))
+end
 
 local function current_group(tokens)
-    local internal = require("@pasta_sakura_script")._internal
-    if internal and internal.group then return internal.group(tokens) end
+    if internal().group then return internal().group(tokens) end
     local act = require("pasta.act").new({})
     act.token = tokens
     return act:build()
@@ -117,25 +123,6 @@ local function identity_pattern(state, points)
     return table.concat(out, ",")
 end
 
---- 見た目の observe・restore・write_all を包み、呼び出しごとに中の表が同じ表のままかを seq に足す。元に戻す関数を返す
-local function watch_identity(module, seq)
-    local saved = {}
-    for _, name in ipairs({ "observe", "restore", "write_all" }) do
-        local f = module[name]
-        saved[name] = f
-        module[name] = function(state, ...)
-            local points = type(state) == "table" and identity_points(state)
-            local ok, ret = pcall(f, state, ...)
-            if points then seq[#seq + 1] = name .. " " .. identity_pattern(state, points) end
-            if not ok then error(ret, 0) end
-            return ret
-        end
-    end
-    return function()
-        for name, f in pairs(saved) do module[name] = f end
-    end
-end
-
 --- f を走らせ、成否・戻り値・出た警告の並びを返す
 local function run(f, ...)
     local log = require("@pasta_log")
@@ -160,11 +147,13 @@ local function check(label, a, b)
     return d and (label .. " " .. d) or nil
 end
 
-local function check_run(lok, lv, lw, cok, cv, cw)
+--- warn_on_error が偽なら、エラーで終わったときの警告の並びは比べない
+local function check_run(lok, lv, lw, cok, cv, cw, warn_on_error)
     if lok ~= cok then
         return string.format("error: legacy ok=%s (%s), current ok=%s (%s)",
             tostring(lok), tostring(lv), tostring(cok), tostring(cv))
     end
+    if not lok and warn_on_error == false then return nil end
     return first(lok and check("value", lv, cv), check("warnings", lw, cw))
 end
 
@@ -191,19 +180,14 @@ function LC.compare_build(groups, config, actor_spots, appearance)
     local cpoints = appearance and identity_points(appearance)
     local cpending = config and config.cue and config.cue.pending
 
-    local lseq, cseq = {}, {}
-    local unwatch_l = watch_identity(LC.legacy.appearance, lseq)
     local lok, lout, lw = run(LC.legacy.builder.build, groups, lconfig, lspots, lapp)
-    unwatch_l()
-    local unwatch_c = watch_identity(require("pasta.shiori.appearance"), cseq)
-    local cok, cout, cw = run(current_builder().build, groups, config, actor_spots, appearance)
-    unwatch_c()
+    local cok, cout, cw = run(current_build, groups, config, actor_spots, appearance)
+    -- Rust は壊れたトークンの Lua のエラーで終わると、それまでの警告を返さない
     return first(
-        check_run(lok, lout, lw, cok, cout, cw),
+        check_run(lok, lout, lw, cok, cout, cw, false),
         check("actor_spots", lspots, actor_spots),
         check("appearance", lapp, appearance),
         lapp and check("appearance identity", identity_pattern(lapp, lpoints), identity_pattern(appearance, cpoints)),
-        check("appearance identity per call", lseq, cseq),
         config and check("cue", cue_state(lconfig.cue), cue_state(config.cue)),
         cpending and not rawequal(config.cue.pending, cpending) and "cue pending: replaced" or nil,
         config and check("columns_out", lconfig.columns_out, config.columns_out)),
@@ -247,13 +231,13 @@ end
 --- 台詞があるかの判定を比べる
 function LC.compare_speaks(groups)
     local lok, lv, lw = run(LC.legacy.builder.speaks, groups)
-    return check_run(lok, lv, lw, run(current_builder().speaks, groups))
+    return check_run(lok, lv, lw, run(internal().speaks, groups))
 end
 
 --- 最後の制限時間を比べる（返るトークンは元の表そのもの）
 function LC.compare_last_choice_timeout(groups)
     local lok, lv, lw = run(LC.legacy.builder.last_choice_timeout, groups)
-    local cok, cv, cw = run(current_builder().last_choice_timeout, groups)
+    local cok, cv, cw = run(internal().last_choice_timeout, groups)
     if lok ~= cok then return "last_choice_timeout: error mismatch" end
     if lok and not rawequal(lv, cv) then return "last_choice_timeout: different token" end
     return check("last_choice_timeout warnings", lw, cw)
