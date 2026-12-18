@@ -172,27 +172,33 @@ fn upgrade_keeps_saved_values_and_fills_added_variables() {
 #[test]
 fn each_error_kind_fails_load_and_leaves_save_file_untouched() {
     let cases = [
-        "[save.default]\n\"好感度\" = true\n",
-        "[save.default]\n\"好感度\" = [1]\n",
-        "[save.default]\n\"好感度\" = { a = 1 }\n",
-        "[save.default]\n\"好感度\" = 1979-05-27\n",
-        "[save]\ndefault = 3\n",
-        "[save.default]\n\"既読スキップモード\" = \"入\"\n",
-        "[save.default]\npasta_slots = 1\n",
-        "[save.default]\n\"デバッグ\" = 1\n",
-        "[save.default]\ndebug = 1\n",
-        "[save.default]\nend = 1\n",
+        ("[save.default]\n\"好感度\" = true\n", "好感度"),
+        ("[save.default]\n\"好感度\" = [1]\n", "好感度"),
+        ("[save.default]\n\"好感度\" = { a = 1 }\n", "好感度"),
+        ("[save.default]\n\"好感度\" = 1979-05-27\n", "好感度"),
+        ("[save]\ndefault = 3\n", "default"),
+        (
+            "[save.default]\n\"既読スキップモード\" = \"入\"\n",
+            "既読スキップモード",
+        ),
+        ("[save.default]\npasta_slots = 1\n", "pasta_slots"),
+        ("[save.default]\n\"デバッグ\" = 1\n", "デバッグ"),
+        ("[save.default]\ndebug = 1\n", "debug"),
+        ("[save.default]\nend = 1\n", "end"),
     ];
     let before = "\"好感度\" = 25\n\"既読スキップモード\" = \"入\"\n";
-    for case in cases {
+    for (case, key) in cases {
         let temp = tempfile::TempDir::new().unwrap();
         let base = temp.path();
         write_ghost(base, case);
         write_save(base, before);
 
-        let result = PastaLoader::load(base);
-        assert!(result.is_err(), "{case}: load must fail");
-        drop(result);
+        let err = PastaLoader::load(base).err().expect("load must fail");
+        let message = err.to_string();
+        assert!(
+            message.contains("[save") && message.contains(key),
+            "{case}: {message}"
+        );
         assert_eq!(
             std::fs::read(save_file(base)).unwrap(),
             before.as_bytes(),
