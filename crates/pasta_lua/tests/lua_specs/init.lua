@@ -93,6 +93,8 @@ local specs = {
     "table_field_test",                   -- PASTA.field 欄の辿り方と、台詞に表を出した時の失敗の表記のテスト
     "checkpoint_test",                    -- pasta.checkpoint 控えの取り方・着いた時の取り直しと取り消し・いちばん新しい控え・捨てる口のテスト
     "slot_event_test",                    -- pasta.shiori.event.slot スロットの保存・消去・情報と予約の表のテスト
+    "tag_test",                           -- pasta.shiori.tag 数の表記・引数の守り・タグ全体の現行の出力の特性化テスト
+    "shell_contract_test",                -- Rust へ移す殻の約束（不正なバイト列・巻き戻しの控え・tag_at の戻り値の数）の特性化テスト
     -- 将来のテストスイートをここに追加
     -- "code_generator_test",
     -- "context_test",
