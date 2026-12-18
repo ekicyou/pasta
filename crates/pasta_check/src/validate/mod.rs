@@ -138,7 +138,7 @@ pub fn validate_ghost(input: &GhostInput, files: &BTreeMap<String, FileText>) ->
         findings.extend(found);
         unchecked_dynamic_calls = dynamic;
         findings.extend(recommend::check(&scenes, &config.aliases, &parsed, &texts));
-        findings.extend(conditions::check(&scenes, &parsed));
+        findings.extend(conditions::check(&scenes, &parsed, &config.save_defaults));
     }
 
     Report::new(

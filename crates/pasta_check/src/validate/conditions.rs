@@ -13,14 +13,18 @@ use super::builtins::ENGINE_SAVE_VARS;
 use super::scenes::{SceneModel, scene_attrs_of};
 use super::{Finding, FindingKind, msg};
 
-pub(crate) fn check(model: &SceneModel, parsed: &[(String, PastaFile)]) -> Vec<Finding> {
-    let mut findings = unassigned(parsed);
+pub(crate) fn check(
+    model: &SceneModel,
+    parsed: &[(String, PastaFile)],
+    save_defaults: &BTreeSet<String>,
+) -> Vec<Finding> {
+    let mut findings = unassigned(parsed, save_defaults);
     findings.extend(shadowed(model, parsed));
     findings
 }
 
-/// 条件・フラグの頭とキーの変数の `＄＊名前` のうち、辞書のどこでも `＄＊名前＝…` しておらず、pasta.dll も値を入れないもの
-fn unassigned(parsed: &[(String, PastaFile)]) -> Vec<Finding> {
+/// 条件・フラグの頭とキーの変数の `＄＊名前` のうち、辞書のどこでも `＄＊名前＝…` しておらず、pasta.dll も `[save.default]` も値を入れないもの
+fn unassigned(parsed: &[(String, PastaFile)], save_defaults: &BTreeSet<String>) -> Vec<Finding> {
     let mut assigned = BTreeSet::new();
     // 属性は書いた所ごとに 1 回（ファイル属性は受け継いだシーンの数でなく、その行に 1 回）
     let mut written: Vec<(&str, &Attr)> = Vec::new();
@@ -60,7 +64,11 @@ fn unassigned(parsed: &[(String, PastaFile)]) -> Vec<Finding> {
                 .filter_map(|var| var.strip_prefix("＄＊"))
                 .map(move |name| (path, a, name))
         })
-        .filter(|(_, _, name)| !assigned.contains(name) && !ENGINE_SAVE_VARS.contains(name))
+        .filter(|(_, _, name)| {
+            !assigned.contains(name)
+                && !ENGINE_SAVE_VARS.contains(name)
+                && !save_defaults.contains(*name)
+        })
         .map(|(path, a, name)| {
             finding(
                 FindingKind::CondVarUnassigned,
