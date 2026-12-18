@@ -75,7 +75,7 @@
   - _Requirements: 1.8, 1.6_
 
 - [ ] 4. タグの殻と `tag_at` の写しの削除
-- [ ] 4.1 `pasta.shiori.tag` を殻にする
+- [x] 4.1 `pasta.shiori.tag` を殻にする
   - `arg`・`num`・`bang` を読み込みの時に掴んだ `_internal` の関数にする。`_internal` が無ければ分かる文言で読み込みをエラーにする。ファイルの頭の説明は計算の置き場を 1 行で書く
   - ト書きとアクションの呼び手は書き換えない
   - 完了の状態: 1.2 のテスト・Lua のテスト・E2E が期待を変えずに通る
@@ -156,3 +156,4 @@
 
 ## Implementation Notes
 - 2.3 の Rust と Lua の写しの照合は、結合テストから Rust の読み取りが見えないため `sakura_script/tag.rs` の単体テスト `tag_at_agrees_with_live_lua_copy` に置いた。4.2 では `conformance_test.rs` の読み手の差し替えに加え、この単体テストを消す。
+- 殻は読み込みの時に `@pasta_sakura_script` を `require` する。Rust のテストで `PastaLuaRuntime::new` に自前の探し場所を足して pasta のスクリプトを読む所（`tests/common/e2e_helpers.rs` の 2 つ）には本物の `register` の表を置いた。本番の経路は `PastaLoader` が先に登録する。

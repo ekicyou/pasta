@@ -67,3 +67,23 @@ describe("TAG.bang（タグ全体）", function()
         expect(TAG.bang({})):toBe("\\![]")
     end)
 end)
+
+describe("pasta.shiori.tag は殻", function()
+    test("arg・num・bang は @pasta_sakura_script の _internal の関数そのもの", function()
+        local internal = require("@pasta_sakura_script")._internal
+        expect(TAG.arg == internal.tag_arg):toBe(true)
+        expect(TAG.num == internal.tag_num):toBe(true)
+        expect(TAG.bang == internal.tag_bang):toBe(true)
+    end)
+    test("_internal が無ければ読み込みがエラーになる", function()
+        local real_mod = package.loaded["@pasta_sakura_script"]
+        local real_tag = package.loaded["pasta.shiori.tag"]
+        package.loaded["@pasta_sakura_script"] = {}
+        package.loaded["pasta.shiori.tag"] = nil
+        local ok, err = pcall(require, "pasta.shiori.tag")
+        package.loaded["@pasta_sakura_script"] = real_mod
+        package.loaded["pasta.shiori.tag"] = real_tag
+        expect(ok):toBe(false)
+        expect(tostring(err):find("_internal", 1, true) ~= nil):toBe(true)
+    end)
+end)
