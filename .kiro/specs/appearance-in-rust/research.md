@@ -268,5 +268,5 @@
 
 | ビルド | 機械 | 入力（計測のファイルのコミット） | 移す前 | 移した後 |
 |--------|------|------------------------------|--------|----------|
-| release x86（`i686-pc-windows-msvc`） | Intel Core Ultra 9 185H・Windows 11 Pro 10.0.26300 | `e3e014d6` に計測のファイルを足したもの | 180.3 µs | （S9 で書く） |
-| release x64（`x86_64-pc-windows-msvc`） | Intel Core Ultra 9 185H・Windows 11 Pro 10.0.26300 | `e3e014d6` に計測のファイルを足したもの | 161.7 µs | （S9 で書く） |
+| release x86（`i686-pc-windows-msvc`） | Intel Core Ultra 9 185H・Windows 11 Pro 10.0.26300 | `917099e3`（`e3e014d6` に計測のファイルを足したもの）。移した後は同じ計測のファイルで測った | 180.3 µs | 227.1 µs（`0b33565e`） |
+| release x64（`x86_64-pc-windows-msvc`） | Intel Core Ultra 9 185H・Windows 11 Pro 10.0.26300 | `917099e3`（`e3e014d6` に計測のファイルを足したもの）。移した後は同じ計測のファイルで測った | 161.7 µs | 166.8 µs（`0b33565e`） |
