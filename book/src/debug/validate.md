@@ -72,7 +72,7 @@ ghost/master/pasta.toml:6: 誤り: [scene.alias] の別名「会話」が OnBoot
 - 次のどれかが 1 つでもあると、飛び先の検査・おすすめメニューの検査・条件と優先の検査をまるごと省く。検査した辞書のシーンが、`pasta.dll` が読み込むシーンと同じとは言えないためである。
   - 構文エラー（`syntax`）
   - 読めない辞書ファイル（`file-not-utf8`・`file-unreadable`）
-  - `pasta.toml` の誤り（`config-syntax`・`config-loader-type`・`config-scene-alias`・`config-scene-match`・`config-cue-alias`・`config-pattern-invalid`、`pasta.toml` の `file-unreadable`）。`pasta.toml` が無いこと（`config-missing`）と、装いの誤り（`config-actor-font`）と、行末のキーの誤り（`config-line-end-wait`）は入らない
+  - `pasta.toml` の誤り（`config-syntax`・`config-loader-type`・`config-scene-alias`・`config-scene-match`・`config-cue-alias`・`config-pattern-invalid`、`pasta.toml` の `file-unreadable`）。`pasta.toml` が無いこと（`config-missing`）と、装いの誤り（`config-actor-font`）と、行末のキーの誤り（`config-line-end-wait`）と、既定値の誤り（`config-save-default`）は入らない
 - 省いたときは、まとめの行の前に、理由を並べた 1 行を出す（「構文エラーがあるため、飛び先の検査をしていません。」「読めない辞書ファイルと pasta.toml の誤りがあるため、飛び先の検査をしていません。」など）。このときまとめの行に最後の項は出ない。
 
 ## 誤りと注意
@@ -118,6 +118,7 @@ ghost/master/pasta.toml:6: 誤り: [scene.alias] の別名「会話」が OnBoot
 | `config-scene-match` | 誤り | `[scene]` の `match`（[match](../reference/pasta-toml.md#match)）が `"prefix"` でも `"exact"` でもない。大文字を混ぜた値（`"Exact"`）や、文字列でない値も含む。理由に書かれた値が出て、行が付く。この誤りがあるときは、飛び先の検査を省く | `"prefix"` か `"exact"` を小文字で書く |
 | `config-actor-font` | 誤り | `[actor."名前"]` の `font`（[装い](../reference/pasta-toml.md#装いfont)）が正しくない。12 個に無い属性名、値が文字列・整数・真偽値でない、空の文字列、値に `]` か `\` が含まれる、`font` が表でない、のどれか。`pasta.dll` はゴーストを読み込めない。行は属性の値の行（表でないときは `font` の値の行） | 理由に示された属性と値を直す |
 | `config-line-end-wait` | 誤り | `[talk]` か `[actor."名前"]` の行末のキー（`script_wait_*_eol`。[行末の待ち](../reference/pasta-toml.md#行末の待ち)）が整数でない。`pasta.dll` はゴーストを読み込めない。理由はキーの名前と書いた場所と書かれた型を示す（`[talk] の script_wait_strong_eol は整数（ミリ秒）で書いてください: 浮動小数点数が書かれています`）。行は値の行 | ミリ秒の整数で書く |
+| `config-save-default` | 誤り | `[save.default]`（[グローバル変数の既定値](../reference/pasta-toml.md#savedefaultグローバル変数の既定値)）が正しくない。値が数値でも文字列でもない、キーが `既読スキップモード`、キーが予約の名前、キーが `＄＊` の変数の名前にならない、`default` が表でない、のどれか。`pasta.dll` はゴーストを読み込めない。理由はキーの名前を示す（`[save.default] の 好感度 は数値か文字列で書きます: 真偽値が書かれています`）。行は値の行 | 理由に示されたキーの行を直す |
 | `calendar-invalid` | 誤り | 行事の表（`ghost/master` 直下の `calendar.csv`。[行事の表](../grammar/variables.md#行事の表calendarcsv)）が正しくない。引用符（`"`）がある、`日付,名前` の 2 欄でない、日付の形が `MMDD`・`MMDD-MMDD`・`YYYYMMDD` のどれでもない、暦にない日付、名前が空、UTF-8 として読めない、読めない、大文字・小文字だけ違う表が 2 つ以上ある、のどれか。`pasta.dll` はゴーストを読み込めない。行は誤りのある行（ファイル全体の誤りは行なし）。この誤りは辞書の検査を省く理由にならず、飛び先と条件の検査も続く | 理由に示された行を直す。表の書き方は[行事の表](../grammar/variables.md#行事の表calendarcsv) |
 | `config-pattern-invalid` | 誤り | `pasta_patterns` の要素がパターンとして読めない | パターンの書き方を直す |
 | `pattern-ignored` | 注意 | `pasta_patterns` の要素が `..`・ドライブ名・先頭の `/` を含むため使われない。`pasta.dll` もこのパターンを使わない | `ghost/master` の中を指すパターンにする |
@@ -204,7 +205,7 @@ ghost/master/pasta.toml:6: 誤り: [scene.alias] の別名「会話」が OnBoot
 
 - `cond-var-unassigned` は、選択肢行の条件とフラグにも出る。
 - `cond-var-unassigned` は、`＄＊名前＝…` の行（シーンの中とアクター辞書の中）だけを代入として数える。Lua の中の代入は見えないので、誤りでなく注意にしている。
-- ローカル変数（`＄名前`）と、エンジンが入れる変数（Reference・日時。[エンジンが値を入れる変数](../grammar/variables.md#エンジンが値を入れる変数)）は、`cond-var-unassigned` の対象にしない。読み込みで pasta が必ず値を入れるグローバル変数（`＄＊クリック待ちモード`・`＄＊クリック待ち時間`・`＄＊既読スキップモード`・`＄＊pasta_volume_music`・`＄＊pasta_volume_effect`・`＄＊pasta_volume_voice`）も対象にしない。
+- ローカル変数（`＄名前`）と、エンジンが入れる変数（Reference・日時。[エンジンが値を入れる変数](../grammar/variables.md#エンジンが値を入れる変数)）は、`cond-var-unassigned` の対象にしない。読み込みで pasta が必ず値を入れるグローバル変数（`＄＊クリック待ちモード`・`＄＊クリック待ち時間`・`＄＊既読スキップモード`・`＄＊pasta_volume_music`・`＄＊pasta_volume_effect`・`＄＊pasta_volume_voice`）と、`[save.default]` に既定値を書いたグローバル変数も対象にしない。
 - 同じ行の条件が何個の場面に受け継がれても（ファイル属性）、`cond-var-unassigned` はその行に 1 回だけ出る。
 - `scene-shadowed-by-priority` は、グローバルシーンどうし（別名を置き換えた後の照合用の名前が同じもの）と、同じグローバルシーンの中のローカルシーンどうしを比べる。
 
