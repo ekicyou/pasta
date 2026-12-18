@@ -3,7 +3,7 @@
 //! Inserts sakura script line break tags (`\n`) at natural Japanese word
 //! boundaries while transparently preserving sakura script tags.
 
-use super::tokenizer::next_cluster;
+use super::tokenizer::{TokenKind, TokenRef, next_cluster};
 use regex::Regex;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
@@ -194,6 +194,21 @@ fn tokenize_plain_chars<'a>(input: &'a str, tag_regex: &Regex) -> Tokens<'a> {
         leading,
         leading_moves,
         chars,
+    }
+}
+
+/// 改行を入れずに、トークンの並びから列の状態だけを進める（`rule.widths` が空の `break_lines_impl` と同じ状態）。
+pub fn advance_column(tokens: &[TokenRef], rule: &BreakRule, column: &mut Column) {
+    column.line = column.line.max(1);
+    for t in tokens {
+        match t.kind {
+            TokenKind::SakuraScript | TokenKind::CueSlot => {
+                if let Some(m) = column_move(t.text) {
+                    column.apply(m, rule);
+                }
+            }
+            _ => column.width += cluster_width(t.text),
+        }
     }
 }
 
@@ -1147,5 +1162,78 @@ mod tests {
         assert_eq!(at(1, true).threshold(&rule), 40);
         assert_eq!(at(5, true).threshold(&rule), 28);
         assert_eq!(at(1, true).threshold(&no_jump), 4);
+    }
+
+    #[test]
+    fn test_advance_column_matches_break_with_empty_rule() {
+        let pieces = [
+            "あ",
+            "漢",
+            "a",
+            " ",
+            "、",
+            "。",
+            "！",
+            "…",
+            "e\u{301}",
+            "👨\u{200d}👩",
+            "\r\n",
+            r"\",
+            r"\%",
+            r"\",
+            r"\h",
+            r"\s[5]",
+            r"\n",
+            r"\n[half]",
+            r"\c",
+            r"\c[line,1]",
+            r"\_l[0,0]",
+            r"\_w[500]",
+            r"\_?\n\_?",
+            r"\_?",
+            r"\_!\c\_!",
+            r"\_u[0x01]",
+            r"\s[ab",
+            "]",
+            "[",
+            "\u{1f}",
+            "\\![\u{1f}cue,3]",
+        ];
+        let tokenizer = Tokenizer::new(&crate::loader::TalkConfig::default()).unwrap();
+        let (re, p) = (tag_regex(), parser());
+        let rule = BreakRule {
+            widths: &[],
+            jump_widths: &[],
+            newline: r"\n",
+        };
+        let mut seed: u64 = 0x9e37_79b9_7f4a_7c15;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed as usize
+        };
+        for _ in 0..2000 {
+            let len = next() % 24;
+            let input: String = (0..len).map(|_| pieces[next() % pieces.len()]).collect();
+            for start in [
+                col(1, 0),
+                col(0, 0),
+                col(3, 7),
+                Column {
+                    line: 2,
+                    width: 4,
+                    jump: true,
+                },
+            ] {
+                let mut want = start;
+                break_lines_impl(&input, &rule, &mut want, &re, &p);
+                let mut tokens = Vec::new();
+                tokenizer.tokenize_into(&input, &mut tokens);
+                let mut got = start;
+                advance_column(&tokens, &rule, &mut got);
+                assert_eq!(got, want, "{input:?} from {start:?}");
+            }
+        }
     }
 }

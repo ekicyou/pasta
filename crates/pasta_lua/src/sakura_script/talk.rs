@@ -59,18 +59,33 @@ pub(super) fn convert(
         jump_widths: &ab.jump_widths,
         newline: &ab.newline,
     };
-    let result = line_breaker::break_lines_impl(
-        &result,
-        &rule,
-        &mut col,
-        state.tokenizer.tag_regex(),
-        &state.budoux_parser,
-    );
+    let result = if ab.widths.is_empty() && !waits_may_join(&tokens) {
+        line_breaker::advance_column(&tokens, &rule, &mut col);
+        result
+    } else {
+        line_breaker::break_lines_impl(
+            &result,
+            &rule,
+            &mut col,
+            state.tokenizer.tag_regex(),
+            &state.budoux_parser,
+        )
+    };
     // 成功した後にだけ書き戻す
     if let Some(t) = &column {
         write_column(t, &col)?;
     }
     Ok(result)
+}
+
+// 足したウェイトのタグは列を動かさないので、ふつうはトークンから進めても出力を読み直したのと同じ状態になる。
+// 違うのは足したタグが前とつながるときだけ: 閉じない `[` の引数を足したタグの `]` が閉じるときと、
+// 単独の `\` と足したタグの `\` が `\\` になるとき（作者が `\` を句読点の字に入れると起きる）。
+fn waits_may_join(tokens: &[TokenRef]) -> bool {
+    tokens.iter().any(|t| t.text == "\\")
+        || tokens
+            .windows(2)
+            .any(|w| w[0].kind == tokenizer::TokenKind::SakuraScript && w[1].text.starts_with('['))
 }
 
 /// アクターの表から読んだ改行の規則（`budoux`・`budoux_jump`・`budoux_newlines`）。
@@ -204,4 +219,159 @@ fn default_line_ends(tokens: &[TokenRef]) -> Vec<LineEnd> {
         t.kind == tokenizer::TokenKind::SakuraScript && t.text.starts_with(r"\_w[")
     });
     vec![LineEnd { end, author_wait }]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::loader::TalkConfig;
+    use line_breaker::{BreakRule, Column};
+    use tokenizer::Tokenizer;
+
+    fn char_sets(c: &mut TalkConfig) -> [&mut String; 6] {
+        [
+            &mut c.chars_period,
+            &mut c.chars_comma,
+            &mut c.chars_strong,
+            &mut c.chars_leader,
+            &mut c.chars_line_start_prohibited,
+            &mut c.chars_line_end_prohibited,
+        ]
+    }
+
+    #[test]
+    fn test_column_path_matches_reread_of_waited_output() {
+        let pieces = [
+            "あ",
+            "漢",
+            "a",
+            " ",
+            "、",
+            "。",
+            "！",
+            "…",
+            "・",
+            "」",
+            "「",
+            "e\u{301}",
+            "\\\u{301}",
+            "\r\n",
+            r"\",
+            r"\",
+            r"\%",
+            r"\\",
+            r"\h",
+            r"\s",
+            r"\s[5]",
+            r"\s[今",
+            r"\n",
+            r"\c",
+            r"\_w[500]",
+            r"\_?\n\_?",
+            r"\_?",
+            "[",
+            "]",
+            "_",
+            "w",
+            "0",
+            "5",
+            ",",
+            "\\![\u{1f}cue,3]",
+        ];
+        let mut configs = vec![TalkConfig::default()];
+        for i in 0..6 {
+            let mut c = TalkConfig::default();
+            char_sets(&mut c)[i].push('\\');
+            configs.push(c);
+        }
+        let mut c = TalkConfig::default();
+        for (set, extra) in char_sets(&mut c)
+            .into_iter()
+            .zip(["[w", "]_", "0\\", "5", "\\[", "]"])
+        {
+            set.push_str(extra);
+        }
+        configs.push(c);
+
+        let rule = BreakRule {
+            widths: &[],
+            jump_widths: &[],
+            newline: r"\n",
+        };
+        let parser = budouy::model::load_default_japanese_parser();
+        let starts = [
+            Column::default(),
+            Column {
+                line: 2,
+                width: 4,
+                jump: true,
+            },
+        ];
+        let mut seed: u64 = 0x2545_f491_4f6c_dd1d;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed as usize
+        };
+        let (mut fast, mut reread) = (0, 0);
+        for config in &configs {
+            let tokenizer = Tokenizer::new(config).unwrap();
+            let default_waits = WaitValues::from_config(config);
+            let heavy_waits = WaitValues {
+                normal: 120,
+                leader: 300,
+                line_end: LineEndWaits {
+                    normal: Some(800),
+                    period: Some(1500),
+                    comma: Some(900),
+                    strong: Some(1200),
+                    leader: Some(700),
+                },
+                ..default_waits.clone()
+            };
+            for waits in [&default_waits, &heavy_waits] {
+                for _ in 0..3000 {
+                    let len = next() % 16;
+                    let input: String = (0..len).map(|_| pieces[next() % pieces.len()]).collect();
+                    let mut tokens = Vec::new();
+                    tokenizer.tokenize_into(&input, &mut tokens);
+                    let mut line_ends = default_line_ends(&tokens);
+                    let mut end = 0;
+                    for t in &tokens {
+                        end += t.text.len();
+                        if next() % 4 == 0 {
+                            line_ends.push(LineEnd {
+                                end,
+                                author_wait: next() % 2 == 0,
+                            });
+                        }
+                    }
+                    line_ends.sort_by_key(|e| e.end);
+                    line_ends.dedup_by_key(|e| e.end);
+                    let mut out = String::new();
+                    wait_inserter::insert_waits_into(&mut out, &tokens, waits, &line_ends);
+                    if waits_may_join(&tokens) {
+                        reread += 1;
+                        continue;
+                    }
+                    fast += 1;
+                    for start in starts {
+                        let mut want = start;
+                        line_breaker::break_lines_impl(
+                            &out,
+                            &rule,
+                            &mut want,
+                            tokenizer.tag_regex(),
+                            &parser,
+                        );
+                        let mut got = start;
+                        line_breaker::advance_column(&tokens, &rule, &mut got);
+                        assert_eq!(got, want, "{input:?} -> {out:?} from {start:?}");
+                    }
+                }
+            }
+        }
+        assert!(fast > reread && reread > 0, "fast {fast}, reread {reread}");
+    }
 }
