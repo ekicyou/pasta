@@ -41,6 +41,7 @@ local specs = {
     "set_property_test",                 -- ACT_IMPL.set_property テスト（TAG.arg 経由のエスケープ）
     "cue_render_test",                   -- pasta.shiori.tag タグの引数の守り・数の表記、pasta.shiori.cue_render 既定の形・省略・差し替えのテスト
     "cue_builder_test",                  -- 組み立てに cue を通しても台詞の出力・外見の記録が変わらないことのテスト
+    "shell_contract_test",                -- Rust へ移す殻の約束（不正なバイト列・巻き戻しの控え・tag_at の戻り値の数・組み立てと cue の描画）の特性化テスト
     "mocks_test",                        -- lua_test.mocks install/reset/custom stub テスト
     "callback_module_test",              -- CALLBACK.try_route / sweep テスト
     "get_property_test",                 -- get_property バリデーション・タグ発行テスト
@@ -95,7 +96,6 @@ local specs = {
     "checkpoint_test",                    -- pasta.checkpoint 控えの取り方・着いた時の取り直しと取り消し・いちばん新しい控え・捨てる口のテスト
     "slot_event_test",                    -- pasta.shiori.event.slot スロットの保存・消去・情報と予約の表のテスト
     "tag_test",                           -- pasta.shiori.tag 数の表記・引数の守り・タグ全体の現行の出力の特性化テスト
-    "shell_contract_test",                -- Rust へ移す殻の約束（不正なバイト列・巻き戻しの控え・tag_at の戻り値の数）の特性化テスト
     -- 将来のテストスイートをここに追加
     -- "code_generator_test",
     -- "context_test",

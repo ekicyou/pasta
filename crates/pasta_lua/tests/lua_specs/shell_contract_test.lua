@@ -1,4 +1,4 @@
--- Rust へ移す殻の約束（不正なバイト列・巻き戻しの控え・tag_at の戻り値の数）の特性化テスト
+-- Rust へ移す殻の約束（不正なバイト列・巻き戻しの控え・tag_at の戻り値の数・組み立てと cue の描画）の特性化テスト
 local describe = require("lua_test.test").describe
 local test = require("lua_test.test").test
 local expect = require("lua_test.test").expect
@@ -53,9 +53,13 @@ describe("SAKURA_BUILDER - UTF-8 でないバイトの表情と bind を記録�
     local APPEARANCE = require("pasta.shiori.appearance")
     local A = { name = "A", surface = 0, dressup = { ["帽子"] = { ["リボン"] = 0 } } }
     local B = { name = "B", surface = 10 }
+    -- 本物の台詞の変換は文字列を UTF-8 として読むので、バイトは素通しの変換で運ぶ
+    local SAKURA = require("@pasta_sakura_script")
     local function run()
+        local saved = SAKURA.talk_to_script
+        SAKURA.talk_to_script = SAKURA._internal.talk_passthrough
         local state = APPEARANCE.new()
-        local out = BUILDER.build({
+        local ok, out = pcall(BUILDER.build, {
             {
                 type = "actor",
                 actor = A,
@@ -68,6 +72,8 @@ describe("SAKURA_BUILDER - UTF-8 でないバイトの表情と bind を記録�
             { type = "actor", actor = B, tokens = { { type = "talk", actor = B, text = "x" } } },
             { type = "actor", actor = A, tokens = { { type = "talk", actor = A, text = "y" } } },
         }, {}, { A = 0, B = 0 }, state)
+        SAKURA.talk_to_script = saved
+        if not ok then error(out, 0) end
         return out, state
     end
 
@@ -150,9 +156,12 @@ describe("lua_test.mocks - 替え玉に本物の _internal を入れる", functi
             },
         }, {})
     end
+    -- reset() は替え玉を入れた口を全部消すので、後のテストのために本物も戻す
+    local RESTORED = { "@pasta_persistence", "@pasta_search", "@pasta_config", "@pasta_log" }
+    for _, k in ipairs(KEYS) do RESTORED[#RESTORED + 1] = k end
     local function with_mocks(opts, body)
         local saved = {}
-        for _, k in ipairs(KEYS) do
+        for _, k in ipairs(RESTORED) do
             saved[k] = package.loaded[k]
         end
         local ok, err = pcall(function()
@@ -160,7 +169,7 @@ describe("lua_test.mocks - 替え玉に本物の _internal を入れる", functi
             body()
         end)
         mocks.reset()
-        for _, k in ipairs(KEYS) do
+        for _, k in ipairs(RESTORED) do
             package.loaded[k] = saved[k]
         end
         if not ok then error(err, 0) end
@@ -201,6 +210,113 @@ describe("lua_test.mocks - 替え玉に本物の _internal を入れる", functi
             mocks.reset()
             expect(type(require("lua_test.mocks").make_sakura_script()._internal.tag_at)):toBe("function")
         end)
+    end)
+
+    local function reload_shell()
+        for _, k in ipairs(KEYS) do
+            if k ~= "@pasta_sakura_script" then package.loaded[k] = nil end
+        end
+    end
+    local function build_talk()
+        local actor = { name = "さくら", spot = 0 }
+        return require("pasta.shiori.sakura_builder").build({
+            { type = "actor", actor = actor, tokens = { { type = "talk", actor = actor, text = "こんにちは。" } } },
+        }, {})
+    end
+
+    test("既定の替え玉で殻を読み直すと、台詞のあるトークン列がウェイトの無い、移す前と同じ文字列になる", function()
+        with_mocks(nil, function()
+            reload_shell()
+            expect(build_talk()):toBe("\\p[0]こんにちは。\\e")
+        end)
+    end)
+    test("作者が自分の talk_to_script を渡すと、殻はエラーを出さず、作者の関数は組み立てから呼ばれない", function()
+        local calls = 0
+        local mine = { talk_to_script = function(_, t) calls = calls + 1; return t end }
+        with_mocks({ sakura_script = mine }, function()
+            reload_shell()
+            local out
+            expect(pcall(function() out = build_talk() end)):toBe(true)
+            expect(out):toBe("\\p[0]こんにちは。\\_w[950]\\e")
+            expect(calls):toBe(0)
+        end)
+    end)
+end)
+
+describe("凍らせた旧版の組み立て - 今の殻の上で読む", function()
+    local found = package.searchpath("shell_contract_test", package.path) -- luacheck: ignore 143
+    local dir = found:match("^(.*)[/\\]lua_specs[/\\][^/\\]+$") .. "/fixtures/legacy_shell/"
+
+    local CASES = assert(loadfile(dir .. "shell_cases.lua"))()
+    test("取り置いた事例がある", function()
+        expect(#CASES >= 3):toBe(true)
+    end)
+    for _, case in ipairs(CASES) do
+        test(case.name .. " は 8.1 で取り置いた出力と同じ文字列を返す", function()
+            local OLD = assert(loadfile(dir .. "sakura_builder.lua"))()
+            expect(OLD.build(case.input())):toBe(case.expected)
+        end)
+    end
+end)
+
+describe("殻の組み立てと cue の描画 - 作者の描画の関数", function()
+    local BUILDER = require("pasta.shiori.sakura_builder")
+    local CUE = require("pasta.cue")
+    local CUE_RENDER = require("pasta.shiori.cue_render")
+    local actor = { name = "A", spot = 0 }
+
+    local function cue_groups()
+        return {
+            {
+                type = "actor",
+                actor = actor,
+                tokens = {
+                    { type = "talk", actor = actor, text = "" },
+                    { type = "cue", def = CUE.def("待つ"), args = { "300" } },
+                },
+            },
+        }
+    end
+    local function with_format(fn, body)
+        local saved = CUE._formats["待つ"]
+        CUE.define_format("待つ", fn)
+        local ok, err = pcall(body)
+        CUE._formats["待つ"] = saved
+        if not ok then error(err, 0) end
+    end
+
+    test("コルーチンの中から build・speaks・last_choice_timeout・cue の描画を呼べる", function()
+        local ok, err = coroutine.resume(coroutine.create(function()
+            local groups = cue_groups()
+            expect(type(BUILDER.build(groups, {}))):toBe("string")
+            expect(BUILDER.speaks(groups)):toBe(false)
+            expect(BUILDER.last_choice_timeout(groups)):toBe(nil)
+            expect(CUE_RENDER.render(CUE_RENDER.new(), groups[1].tokens[2], { A = 0 }, 0)):toBe("\\_w[300]")
+        end))
+        expect(err):toBe(nil)
+        expect(ok):toBe(true)
+    end)
+    test("作者の関数が投げた表は、呼び手が同じ表で受け取る", function()
+        local thrown = { code = 1 }
+        with_format(function() error(thrown) end, function()
+            local ok, err = pcall(BUILDER.build, cue_groups(), {})
+            expect(ok):toBe(false)
+            expect(rawequal(err, thrown)):toBe(true)
+            local ok2, err2 = pcall(CUE_RENDER.render, CUE_RENDER.new(), cue_groups()[1].tokens[2], { A = 0 }, 0)
+            expect(ok2):toBe(false)
+            expect(rawequal(err2, thrown)):toBe(true)
+        end)
+    end)
+    test("作者の関数の中の yield はエラーになる", function()
+        with_format(function() coroutine.yield() end, function()
+            local ok, err = coroutine.resume(coroutine.create(function() BUILDER.build(cue_groups(), {}) end))
+            expect(ok):toBe(false)
+            expect(tostring(err):find("yield", 1, true) ~= nil):toBe(true)
+        end)
+    end)
+    test("殻の戻り値は 1 つ", function()
+        expect(select("#", BUILDER.build(cue_groups(), {}))):toBe(1)
+        expect(select("#", CUE_RENDER.render(CUE_RENDER.new(), cue_groups()[1].tokens[2], { A = 0 }, 0))):toBe(1)
     end)
 end)
 
