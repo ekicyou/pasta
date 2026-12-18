@@ -1,9 +1,9 @@
 {
   "feature_name": "appearance-in-rust",
   "created_at": "2026-12-17T23:17:54Z",
-  "updated_at": "2026-12-18T00:08:59Z",
+  "updated_at": "2026-12-18T06:50:00Z",
   "language": "ja",
-  "phase": "tasks-generated",
+  "phase": "requirements-generated",
   "approvals": {
     "requirements": {
       "generated": true,
@@ -11,12 +11,12 @@
     },
     "design": {
       "generated": true,
-      "approved": true
+      "approved": false
     },
     "tasks": {
       "generated": true,
-      "approved": true
+      "approved": false
     }
   },
-  "ready_for_implementation": true
+  "ready_for_implementation": false
 }
