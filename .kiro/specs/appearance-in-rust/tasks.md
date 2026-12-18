@@ -491,3 +491,4 @@
 - 19: 凍らせた旧版の組み立て・見た目・装いと shell_cases は残した（殻の約束・appearance.rs・actor_style.rs・tag.rs のテストと見た目だけの計測が使う）。
 - 最終検証: 作り置きの鍵 `BuildKeys` を `builder.rs` から `mod.rs` へ移し、`cue_render.rs` が `builder.rs` を使う逆向きの依存をなくした。
 - 最終検証: 16.1 で `sakura_builder_test.lua` の「5.1」から、組み立ての途中で `APPEARANCE.restore` を差し替える 15 行を消した（組み立ての途中の差し替えは範囲の外）。`build_env.lua` の `KNOWN_NAMES` は 12 個で、design.md の「11 個」を含む。design.md の File Structure Plan には、19 で消した照合のファイルが残っている。
+- 完了時にその場で解決: `[talk]` の待ちの字に `\` があると単独の `\` の後ろに待ちが付く前からの不具合（84599c89・赤になるテスト付き）／古い `cue.lua` の補いのテスト（15dbcda9）／Lua のテストの永続化を実行ごとの一時フォルダへ（0a7a4e99）／`@pasta_sakura_script` の頁に作者が使うモジュールの名前（461a43a0）／作り置きの鍵の置き場（4450cfe9）。申し送り 2 件（`actor-enter-contract`・`scene-anchor-link` の brief）。起票 0 件。
