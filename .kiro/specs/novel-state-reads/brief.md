@@ -53,7 +53,7 @@
 ## Existing Spec Touchpoints
 
 - **Extends**: なし（完了済みの spec の口に読みを足す）
-- **Adjacent**: `save-variable-defaults`（同じ「load で値を入れる」決まりを使う見込み）、`sakura-build-in-rust`（組み立ては触らない）
+- **Adjacent**: `save-variable-defaults`（同じ「load で値を入れる」決まりを使う見込み）、`appearance-in-rust`（組み立てを Rust へ移す。この spec は組み立てを触らない）
 
 ## Constraints
 

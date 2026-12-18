@@ -186,7 +186,7 @@ areka へ返す形: `\![parallel,1]\p[0]\s[12]\_w[200]\s[10]\_w[200]\s[12]\![par
 
 ## 申し送り（2026-12-11 の discovery「Lua から Rust へ移す所」より）
 
-- さくらスクリプトの組み立て（`sakura_builder.lua`・`appearance.lua`・`actor_style.lua`・`tag.lua`、`act.lua` の `group_by_actor`・`merge_consecutive_talks`）は、`appearance-in-rust` → `sakura-build-in-rust` で Rust へ移る。この spec はその後に置いた（roadmap の依存）。組み立ての出力を足す・変える所は、Rust の組み立ての上で作る。
+- さくらスクリプトの組み立て（`sakura_builder.lua`・`appearance.lua`・`actor_style.lua`・`tag.lua`、`act.lua` の `group_by_actor`・`merge_consecutive_talks`）は、`appearance-in-rust` で Rust へ移る（`sakura-build-in-rust` は取り込んだ）。この spec はその後に置いた（roadmap の依存）。組み立ての出力を足す・変える所は、Rust の組み立ての上で作る。
 - 分担の方針: コルーチンに関わる所（場面の進行）は Lua、静的な計算と組み立てが主のロジックは Rust（`.kiro/steering/tech.md` の「エンジン駆動モデル」）。cue の描画関数は Lua のまま、Rust から呼び返す。
 
 ## 申し送り（hello-novel-sample より、2026-12-11）
@@ -208,4 +208,4 @@ areka へ返す形: `\![parallel,1]\p[0]\s[12]\_w[200]\s[10]\_w[200]\s[12]\![par
 - **着せ替えの復旧を止める枝**: ベースウェアが版 2 を満たす areka なら、話者の交代での着せ替えの復旧（`appearance.lua` の `restore` の着せ替えの側）を出さない。表情の復旧と、外見の記録は続ける（SSP・出し直し・保存で使う）。初登場の `dressup`、出し直しと読込の後、SHIORI を読み直した後は、着せ替えも出す。
 - **`enter` の後の `\s`**: 今の復旧は、2 人の記録が同じ文字列（`\s[smile]` など）だと交代でも `\s` を省く（`appearance.lua` 単体で確認）。`enter` を出した後は、表情を必ず出す。
 - **絵の無い話者**（`surface`・`dressup` も `\s` も無い）には `enter` を出さない。見分け方は `actor-enter-contract` の議題 4。
-- 置き場: 組み立ては `appearance-in-rust`・`sakura-build-in-rust` で Rust へ移るので、この出力も Rust の組み立ての上で作る（2026-12-11 の申し送りのとおり）。
+- 置き場: 組み立ては `appearance-in-rust` で Rust へ移るので、この出力も Rust の組み立ての上で作る（2026-12-11 の申し送りのとおり）。
