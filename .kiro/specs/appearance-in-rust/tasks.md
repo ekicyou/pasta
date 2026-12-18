@@ -181,7 +181,7 @@
   - _Requirements: 9.2, 9.3, 9.6, 9.8_
 
 - [ ] 9. 台詞の変換を 1 か所にまとめ、速くする
-- [ ] 9.1 台詞の変換を 1 つの関数に切り出す
+- [x] 9.1 台詞の変換を 1 つの関数に切り出す
   - アクターの設定の読み取り・ウェイトの挿入・改行を 1 つのファイルにまとめ、`talk_to_script` は引数を読んでその関数を呼ぶだけにする。振る舞いは変えない
   - 空の台詞ではアクターの設定を読む前に返す順と、UTF-8 でない台詞をエラーにする扱いを、今と同じに保つ
   - 完了の状態: 台詞の写しのテスト・今ある台詞の変換のテスト・Lua のテストが期待を変えずに通る
@@ -469,4 +469,5 @@
 - 5.1・5.2 の照合の相手として、殻にする前の `appearance.lua`（`tag_at` は `_internal`）を `tests/fixtures/legacy_shell/appearance.lua` に凍らせた。`appearance.rs` の照合のテストはこの置き物を読む（5.3 で殻にした後も Rust と Rust を比べない）。5.1 の一時的な `#[allow(dead_code)]`（`new_state`・`lua_observe`）は 5.3 で外す。
 - 8 から後のタスクは、設計の検証（`validation-design.md`）の指摘を取り込んだ design.md から作り直した。タスクの並びの確かめは、作り直した同じ文脈の中で行った（inline）。
 - 旧版の照合（`legacy_compare.lua`）は、旧版を本物の `@pasta_sakura_script`・`@pasta_log` のまま読み、警告は `log.warn` を呼び出しの時に差し替えて受ける。16.2 の全部の Lua のテストの照合では `legacy_compare` を `mocks.install` より前に読む（後だと旧版が替え玉を掴む）。11 で素通しを入れた後は、旧版に見せる `talk_to_script` を殻が見た物（素通しか本物か）に揃える。
+- 9.1 は振る舞いを変えない移し替えなので、`talk::convert` は今も Lua の表からアクターの設定を読む。design.md の `convert(state, &ActorTalk, …)`・`Keys`・`TalkOptions`・`concerns`・`out` の形は、組み立てを Rust から呼ぶ段（15）で入れる。
 
