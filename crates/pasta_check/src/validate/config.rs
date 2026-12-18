@@ -1,11 +1,11 @@
 //! pasta.toml の [loader] と [scene] を pasta.dll と同じ厳しさで読む段。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use pasta_core::{
     ActorFont, ActorFontError, CueAliasTable, FontInput, FontValue, FontValueProblem,
-    LINE_END_WAIT_KEYS, SceneAliasError, SceneAliasTable, SceneMatchMode, WrittenCueAlias,
-    WrittenValue,
+    LINE_END_WAIT_KEYS, SaveDefaultError, SaveDefaultValue, SceneAliasError, SceneAliasTable,
+    SceneMatchMode, WrittenCueAlias, WrittenSaveDefaults, WrittenValue, check_save_defaults,
 };
 use serde::Deserialize;
 use toml::Spanned;
@@ -22,6 +22,8 @@ pub(crate) struct GhostConfig {
     pub match_mode: SceneMatchMode,
     /// `[cue.alias]` の表。pasta.toml が読めない・表に誤りがあるときは None
     pub cue_aliases: Option<CueAliasTable>,
+    /// `[save.default]` に書いたキー（誤りのあるキーも含む）。表が無い・表でないときは空
+    pub save_defaults: BTreeSet<String>,
 }
 
 impl Default for GhostConfig {
@@ -31,6 +33,7 @@ impl Default for GhostConfig {
             aliases: SceneAliasTable::builtin_default(),
             match_mode: SceneMatchMode::default(),
             cue_aliases: None,
+            save_defaults: BTreeSet::new(),
         }
     }
 }
@@ -97,6 +100,9 @@ pub(crate) fn read_config(src: &TomlSource) -> (GhostConfig, Vec<Finding>) {
     // 装いはシーンの集まりに関わらないので GhostConfig は変えない
     findings.extend(read_actor_fonts(text));
     findings.extend(read_line_end_waits(text));
+    let (save_defaults, found) = read_save_defaults(text);
+    config.save_defaults = save_defaults;
+    findings.extend(found);
     (config, findings)
 }
 
@@ -449,23 +455,76 @@ fn read_line_end_waits(text: &str) -> Vec<Finding> {
             if value.is_integer() {
                 continue;
             }
-            let pos = path
-                .iter()
-                .try_fold(doc.get_ref(), |t, segment| {
-                    entry(t, segment).and_then(|v| v.get_ref().as_table())
-                })
-                .and_then(|t| entry(t, key))
-                .map_or(text.len(), |v| v.span().start);
             findings.push(Finding::new(
                 FindingKind::ConfigLineEndWait,
                 PATH,
-                Some(line_of(text, pos.min(text.len()))),
+                Some(value_line(text, &doc, path, key)),
                 None,
                 msg::config_line_end_wait(place, key, type_label(value.type_str())),
             ));
         }
     }
     findings
+}
+
+/// pasta.dll（loader/config/save_default.rs）と同じ取り出し方で `[save.default]` を読み、
+/// 書いたキーと誤りを 1 つずつ返す。行は値の行（表でないときは default の値の行）
+fn read_save_defaults(text: &str) -> (BTreeSet<String>, Vec<Finding>) {
+    let (Ok(table), Ok(doc)) = (toml::from_str::<toml::Table>(text), DeTable::parse(text)) else {
+        return Default::default();
+    };
+    let (written, keys) = match table.get("save").and_then(|s| s.get("default")) {
+        None => (WrittenSaveDefaults::Absent, BTreeSet::new()),
+        Some(toml::Value::Table(rows)) => (
+            WrittenSaveDefaults::Table(
+                rows.iter()
+                    .map(|(name, value)| (name.as_str(), save_default_value(value)))
+                    .collect(),
+            ),
+            rows.keys().cloned().collect(),
+        ),
+        Some(other) => (
+            WrittenSaveDefaults::NotTable(other.type_str()),
+            BTreeSet::new(),
+        ),
+    };
+    let findings = check_save_defaults(written, pasta_dsl::parser::is_id)
+        .into_iter()
+        .map(|e| {
+            let line = match &e {
+                SaveDefaultError::NotTable { .. } => value_line(text, &doc, &["save"], "default"),
+                _ => value_line(text, &doc, &["save", "default"], e.name()),
+            };
+            Finding::new(
+                FindingKind::ConfigSaveDefault,
+                PATH,
+                Some(line),
+                None,
+                e.to_string(),
+            )
+        })
+        .collect();
+    (keys, findings)
+}
+
+fn save_default_value(value: &toml::Value) -> SaveDefaultValue {
+    match value {
+        toml::Value::Integer(_) | toml::Value::Float(_) => SaveDefaultValue::Number,
+        toml::Value::String(_) => SaveDefaultValue::Text,
+        other => SaveDefaultValue::Other(other.type_str()),
+    }
+}
+
+/// `path` の表の `key` の値の行。見つからなければ最後の行
+fn value_line(text: &str, doc: &Spanned<DeTable<'_>>, path: &[&str], key: &str) -> u32 {
+    let pos = path
+        .iter()
+        .try_fold(doc.get_ref(), |t, segment| {
+            entry(t, segment).and_then(|v| v.get_ref().as_table())
+        })
+        .and_then(|t| entry(t, key))
+        .map_or(text.len(), |v| v.span().start);
+    line_of(text, pos.min(text.len()))
 }
 
 /// 表のキーを名前で引く（キーが span つきなので走査する）
@@ -534,6 +593,21 @@ mod tests {
         assert_eq!(c.aliases.resolve("起動"), Some("OnBoot"));
         // 書かなかったキーの既定は残る
         assert_eq!(c.aliases.resolve("会話"), Some("OnTalk"));
+    }
+
+    #[test]
+    fn save_defaults_collects_written_keys_including_errors() {
+        let c = read("[save.default]\n\"好感度\" = 1\n\"フラグ\" = true\n\"1abc\" = 1\n");
+        assert_eq!(
+            c.save_defaults
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
+            vec!["1abc", "フラグ", "好感度"]
+        );
+        for text in ["", "[save]\ndefault = 1\n", "save = 1\n", "a = = 1\n"] {
+            assert!(read(text).save_defaults.is_empty(), "{text}");
+        }
     }
 
     #[test]

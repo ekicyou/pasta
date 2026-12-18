@@ -335,6 +335,7 @@ fn stops_loading(kind: FindingKind) -> bool {
             | ConfigCueAlias
             | ConfigActorFont
             | ConfigLineEndWait
+            | ConfigSaveDefault
             | ConfigPatternInvalid
             | InitFileName
             | FolderMatchesPattern

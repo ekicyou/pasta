@@ -33,6 +33,7 @@ pub enum FindingKind {
     ConfigCueAlias,
     ConfigActorFont,
     ConfigLineEndWait,
+    ConfigSaveDefault,
     CalendarInvalid,
     ConfigPatternInvalid,
     PatternIgnored,

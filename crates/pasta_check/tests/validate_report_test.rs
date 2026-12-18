@@ -232,6 +232,7 @@ fn expected(kind: FindingKind) -> (Severity, &'static str) {
         ConfigCueAlias => (Error, "config-cue-alias"),
         ConfigActorFont => (Error, "config-actor-font"),
         ConfigLineEndWait => (Error, "config-line-end-wait"),
+        ConfigSaveDefault => (Error, "config-save-default"),
         CalendarInvalid => (Error, "calendar-invalid"),
         ConfigPatternInvalid => (Error, "config-pattern-invalid"),
         PatternIgnored => (Warning, "pattern-ignored"),
@@ -285,6 +286,7 @@ fn every_kind_has_fixed_severity_and_code() {
         ConfigCueAlias,
         ConfigActorFont,
         ConfigLineEndWait,
+        ConfigSaveDefault,
         CalendarInvalid,
         ConfigPatternInvalid,
         PatternIgnored,
@@ -326,7 +328,7 @@ fn every_kind_has_fixed_severity_and_code() {
     let mut codes: Vec<&str> = kinds.iter().map(|k| expected(*k).1).collect();
     codes.sort();
     codes.dedup();
-    assert_eq!(codes.len(), 45);
+    assert_eq!(codes.len(), 46);
     for kind in kinds {
         let (sev, code) = expected(kind);
         assert_eq!(kind.severity(), sev, "{code}");
