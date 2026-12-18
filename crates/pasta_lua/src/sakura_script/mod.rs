@@ -38,6 +38,7 @@
 //! `\n[N]` の N は 100 倍して切り捨て、100 なら `\n`）と `budoux_jump`（`\_l[…]` の後の幅の並び）を読む。
 
 pub mod line_breaker;
+mod tag;
 pub mod tokenizer;
 pub mod wait_inserter;
 
