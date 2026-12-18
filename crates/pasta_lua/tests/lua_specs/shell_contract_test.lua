@@ -203,3 +203,85 @@ describe("lua_test.mocks - 替え玉に本物の _internal を入れる", functi
         end)
     end)
 end)
+
+describe("pasta.shiori.actor_style - 移す前の版との差し替え", function()
+    local NEW = require("pasta.shiori.actor_style")
+    local found = package.searchpath("shell_contract_test", package.path) -- luacheck: ignore 143
+    local dir = found:match("^(.*)[/\\]lua_specs[/\\][^/\\]+$")
+    local OLD = assert(loadfile(dir .. "/fixtures/legacy_shell/actor_style.lua"))()
+
+    local function dump(v)
+        if type(v) ~= "table" then return tostring(v) end
+        local keys = {}
+        for k in pairs(v) do keys[#keys + 1] = k end
+        table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+        local out = {}
+        for _, k in ipairs(keys) do out[#out + 1] = tostring(k) .. "=" .. dump(v[k]) end
+        return "{" .. table.concat(out, ",") .. "}"
+    end
+
+    local FONT = { name = "A", font = "\\f[bold,true]" }
+    local PLAIN = { name = "B" }
+    local STEPS = {
+        { "switch", FONT, 0 },
+        { "through", FONT, 0, "a\\cb\\xc\\c[1]d\\\\c" },
+        { "switch", PLAIN, 1 },
+        { "through", PLAIN, 1, "a\\cb\\x" },
+        { "switch", FONT, 1 },
+        { "switch", PLAIN, 1 },
+        { "through", FONT, 1, "\\_?\\c\\_?\\c\\![raise,\255]\\c\255" },
+        { "through", nil, 0, "\\c" },
+    }
+
+    local function run(M)
+        local state, outs = M.new(), {}
+        for i, step in ipairs(STEPS) do
+            local f = M[step[1]]
+            outs[i] = step[1] == "switch" and f(state, step[2], step[3]) or f(state, step[2], step[3], step[4])
+        end
+        return dump(outs), dump(state)
+    end
+
+    test("switch と through の出力と状態が同じ", function()
+        local o1, s1 = run(OLD)
+        local o2, s2 = run(NEW)
+        expect(o2):toBe(o1)
+        expect(s2):toBe(s1)
+    end)
+end)
+
+describe("殻の関数 - コルーチンの中から呼ぶ", function()
+    local APPEARANCE = require("pasta.shiori.appearance")
+    local STYLE = require("pasta.shiori.actor_style")
+    local TAG = require("pasta.shiori.tag")
+    local actor = { name = "A", surface = 0, font = "\\f[bold,true]" }
+
+    local function in_coroutine(f)
+        local ok, err = coroutine.resume(coroutine.create(f))
+        expect(ok):toBe(true)
+        expect(err):toBe(nil)
+    end
+
+    test("APPEARANCE の observe・restore・write_all", function()
+        in_coroutine(function()
+            local state = APPEARANCE.new()
+            APPEARANCE.observe(state, actor, 0, "\\s[1]")
+            APPEARANCE.restore(state, actor, 0, {})
+            APPEARANCE.write_all(state, actor, 0, nil)
+        end)
+    end)
+    test("STYLE の switch・through", function()
+        in_coroutine(function()
+            local state = STYLE.new()
+            STYLE.switch(state, actor, 0)
+            STYLE.through(state, actor, 0, "a\\cb")
+        end)
+    end)
+    test("TAG の arg・num・bang", function()
+        in_coroutine(function()
+            TAG.arg("a,b")
+            TAG.num(1)
+            TAG.bang({ "raise", "x" })
+        end)
+    end)
+end)

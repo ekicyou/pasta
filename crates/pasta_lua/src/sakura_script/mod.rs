@@ -37,6 +37,7 @@
 //! アクターの `budoux` が空でない表のときだけ、`budoux_newlines`（改行の幅の倍率。
 //! `\n[N]` の N は 100 倍して切り捨て、100 なら `\n`）と `budoux_jump`（`\_l[…]` の後の幅の並び）を読む。
 
+mod actor_style;
 mod appearance;
 pub mod line_breaker;
 mod tag;
@@ -112,6 +113,7 @@ pub fn register(lua: &Lua, config: Option<&TalkConfig>) -> LuaResult<Table> {
     let internal = lua.create_table()?;
     tag::register_internal(lua, &internal)?;
     appearance::register_internal(lua, &internal)?;
+    actor_style::register_internal(lua, &internal)?;
     module.set("_internal", internal)?;
 
     Ok(module)
