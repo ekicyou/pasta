@@ -337,7 +337,7 @@ pub(super) fn register_internal(lua: &Lua, internal: &Table) -> mlua::Result<()>
 ```
 
 - Lua の `tag_at(s, i)` は 1 始まりの位置を受け、`i - 1` から読み、`next + 1` を返す。戻り値の数は Lua の写しと同じにする（囲みは 4 つ、ほかは 3 つ）。
-- 前提を外れた呼び出し（**仮定**。OPEN QUESTION 2）: `i` が整数でなければ Lua のエラー。`i` が 1〜`#s` の外か、その位置が `\` でなければ `nil, nil, i + 1` を返す。組み立ての 6 か所と `actor_style` は前提の内側でしか呼ばない。
+- 前提を外れた呼び出し（OPEN QUESTION 2 で確定）: `i` が整数でなければ Lua のエラー。`i` が 1〜`#s` の外か、その位置が `\` でなければ `nil, nil, i + 1` を返す。組み立ての 6 か所と `actor_style` は前提の内側でしか呼ばない。
 - `s` は Lua の文字列だけを受ける（数は Lua の写しでも `s:sub` でエラーになる）。`mlua::String::as_bytes()` で借りて読み、全体を写さない。
 
 #### AppearanceCore（`sakura_script/appearance.rs`）
@@ -418,7 +418,7 @@ pub(super) fn register_internal(lua: &Lua, internal: &Table) -> mlua::Result<()>
 #### InternalRegistration（`sakura_script/mod.rs`）
 
 - `register` の最後に `_internal` の表を作り、`tag::register_internal`・`appearance::register_internal`・`actor_style::register_internal` を呼んで `module.set("_internal", internal)` する。`talk_to_script`・`break_lines`・`_VERSION`・`_DESCRIPTION` は触らない（8.2）。`module_registry.rs` は触らない（8.1）。
-- 名前の置き方（**仮定**。OPEN QUESTION 1）: 下位の表 1 つ（`_internal`）にまとめる。先頭の `_` で内部用と分かり、作者向けの関数（`talk_to_script`・`break_lines`）と並ばない。替え玉に写すキーも 1 つで済む。
+- 名前の置き方（OPEN QUESTION 1 で確定）: 下位の表 1 つ（`_internal`）にまとめる。先頭の `_` で内部用と分かり、作者向けの関数（`talk_to_script`・`break_lines`）と並ばない。替え玉に写すキーも 1 つで済む。
 
 ### Lua
 
@@ -564,13 +564,13 @@ System Flows の「移し方の段」の S1〜S10 で進める。各段の終わ
 
 ## Open Questions / Risks
 
-設計のディスカッションで決める事柄。どれも下の仮定で設計を書いてある。
+2026-12-18 の設計のディスカッションで、全議題を推奨案で確定した。
 
-1. **`_internal` の名前の置き方**: 仮定は下位の表 1 つ（`_internal`）に 11 個の関数を平らな名前で置く。ほかの案は、殻ごとの下位の表 3 つ（`_appearance`・`_actor_style`・`_tag`）と、`@pasta_sakura_script` の平らな名前。
-2. **`tag_at` の前提を外れた呼び出し**: 仮定は、`i` が整数でなければエラー、範囲の外か `\` でない位置なら `nil, nil, i + 1`。Lua の写しは位置の字を見ずに `\` として読んでいた（`tag_at("xs1", 1)` は `"s1"`）。戻り値の数（囲みは 4、ほかは 3）は写しと同じにする。
+1. **`_internal` の名前の置き方**（確定）: 下位の表 1 つ（`_internal`）に 11 個の関数を平らな名前で置く。ほかの案は、殻ごとの下位の表 3 つ（`_appearance`・`_actor_style`・`_tag`）と、`@pasta_sakura_script` の平らな名前。
+2. **`tag_at` の前提を外れた呼び出し**（確定。呼び手はどれも `\` を確かめてから呼ぶので出力は変わらない。想定外の呼び方を推測で救わない）: `i` が整数でなければエラー、範囲の外か `\` でない位置なら `nil, nil, i + 1`。Lua の写しは位置の字を見ずに `\` として読んでいた（`tag_at("xs1", 1)` は `"s1"`）。戻り値の数（囲みは 4、ほかは 3）は写しと同じにする。
 3. **作者の替え玉への `_internal` の入れ方**（確定。要件 1.8 を作者が渡した替え玉でも守るため）: `mocks.install(opts)` で作者が渡した `sakura_script` の替え玉に `_internal` が無ければ、本物を書き足す（作者の表を書き換える）。ほかの案は、既定の替え玉にだけ入れ、作者の替え玉では `testing-lint.md` に「`_internal` を写す」と書く。
 4. **表を生で読むこと**（確定。要件 7.2 を構造で守るため）: Rust は記録の表・トークン・`dressup`・控えを `raw_get`・`lua_next` で読み、`__index`・`__pairs` を通らない（7.2 を構造で守る）。作者がメタテーブルを付けた表を渡したときだけ、移す前と違いが出る。
-5. **計測の形**: 仮定は、`#[ignore]` の無いテスト 1 本で、3 回測った最短の 1 回あたりの時間を出力する。入力は Components の BuildSpeedProbe に書いた固定のトークン列。
+5. **計測の形**（確定。普段のテストと CI でも走らせ、入力が壊れたらすぐ分かるようにする）: `#[ignore]` の無いテスト 1 本で、3 回測った最短の 1 回あたりの時間を出力する。入力は Components の BuildSpeedProbe に書いた固定のトークン列。
 6. **`new` も Rust へ移すこと**（確定。要件の In scope のとおり）: 要件の In scope のとおり `appearance_new`・`style_new` を Rust に置く。殻の Lua で表を作るほうが短いが、Rust の単体テストが空の表を作るのに同じ関数を使える。
 
 - **数の表記**: 数を文字列にする所は全部 `coerce_string` を通すので、LuaJIT と表記がずれない。0・1 などの小さな整数を Rust で直接書く近道を入れるときは、14 桁以下の整数に限る（`%.14g` と同じになる範囲）。
