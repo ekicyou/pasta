@@ -647,6 +647,23 @@ impl Key {
     pub(crate) fn value(&self) -> &Value {
         &self.v
     }
+
+    /// Lua の表で同じ欄を指す鍵か
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn same(&self, other: &Key) -> bool {
+        self.id == other.id
+    }
+
+    /// 表へ書けない鍵（nil・NaN）なら Lua と同じくエラーにする。
+    pub(crate) fn check(&self) -> mlua::Result<()> {
+        match self.id {
+            KeyId::Nil => Err(mlua::Error::RuntimeError("table index is nil".into())),
+            KeyId::Num(n) if n.is_nan() => {
+                Err(mlua::Error::RuntimeError("table index is NaN".into()))
+            }
+            _ => Ok(()),
+        }
+    }
 }
 
 /// 見た目の記録の表でよく引く鍵（Lua の文字列として 1 回だけ作る）
@@ -781,18 +798,8 @@ impl Tab {
         self.items.len() - 1
     }
 
-    fn check_key(k: &Key) -> mlua::Result<()> {
-        match k.id {
-            KeyId::Nil => Err(mlua::Error::RuntimeError("table index is nil".into())),
-            KeyId::Num(n) if n.is_nan() => {
-                Err(mlua::Error::RuntimeError("table index is NaN".into()))
-            }
-            _ => Ok(()),
-        }
-    }
-
     fn store(&mut self, k: &Key, node: Node) -> mlua::Result<usize> {
-        Self::check_key(k)?;
+        k.check()?;
         Ok(match self.find(k) {
             Some(i) => {
                 self.items[i].node = node;
@@ -844,7 +851,7 @@ impl Tab {
 
     /// `t[k] = v`。読んである値と同じなら書き戻さない。
     pub(crate) fn set(&mut self, k: &Key, v: Value) -> mlua::Result<()> {
-        Self::check_key(k)?;
+        k.check()?;
         if let Some(i) = self.find(k)
             && let Node::Value(old) = &self.items[i].node
             && KeyId::of(old) == KeyId::of(&v)

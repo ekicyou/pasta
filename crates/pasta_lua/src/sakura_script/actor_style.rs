@@ -1,5 +1,6 @@
 //! アクターの装い（`actor.font`）の切り替えと、`\c`・`\x` の後の出し直し。
 
+use super::appearance::Key;
 use super::tag::{Concern, concern_of, tag_at, type_error};
 use mlua::{Lua, LuaString, Table, Value};
 
@@ -33,50 +34,133 @@ pub(crate) fn new_state(lua: &Lua) -> mlua::Result<Table> {
     Ok(t)
 }
 
+/// 装いの状態の置き場。`used[spot]`・`styled[spot]`・`any` の読み書き。
+pub(crate) trait StyleStore {
+    fn used(&self, spot: &Value) -> mlua::Result<bool>;
+    fn styled(&self, spot: &Value) -> mlua::Result<bool>;
+    fn set_used(&mut self, spot: &Value, v: bool) -> mlua::Result<()>;
+    fn set_styled(&mut self, spot: &Value, v: bool) -> mlua::Result<()>;
+    fn any(&self) -> mlua::Result<bool>;
+    fn set_any(&mut self) -> mlua::Result<()>;
+}
+
+/// 殻が渡す Lua の表 `{ used, styled, any }`
+impl StyleStore for Table {
+    fn used(&self, spot: &Value) -> mlua::Result<bool> {
+        Ok(truthy(&field(self, "used")?.raw_get(spot)?))
+    }
+    fn styled(&self, spot: &Value) -> mlua::Result<bool> {
+        Ok(truthy(&field(self, "styled")?.raw_get(spot)?))
+    }
+    fn set_used(&mut self, spot: &Value, v: bool) -> mlua::Result<()> {
+        field(self, "used")?.raw_set(spot, v)
+    }
+    fn set_styled(&mut self, spot: &Value, v: bool) -> mlua::Result<()> {
+        field(self, "styled")?.raw_set(spot, v)
+    }
+    fn any(&self) -> mlua::Result<bool> {
+        Ok(truthy(&self.raw_get::<Value>("any")?))
+    }
+    fn set_any(&mut self) -> mlua::Result<()> {
+        self.raw_set("any", true)
+    }
+}
+
+/// 組み立てが持つ装いの状態。スポットは Lua の表の鍵と同じ規則で見分ける。
+// 組み立て（builder.rs）が使うまでは単体テストだけが使う
+#[cfg_attr(not(test), allow(dead_code))]
+#[derive(Default)]
+pub(crate) struct StyleState {
+    /// (スポット, used, styled)
+    spots: Vec<(Key, bool, bool)>,
+    any: bool,
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
+impl StyleState {
+    fn find(&self, spot: &Value) -> Option<&(Key, bool, bool)> {
+        let k = Key::new(spot.clone());
+        self.spots.iter().find(|e| e.0.same(&k))
+    }
+
+    fn entry(&mut self, spot: &Value) -> mlua::Result<&mut (Key, bool, bool)> {
+        let k = Key::new(spot.clone());
+        k.check()?;
+        let i = match self.spots.iter().position(|e| e.0.same(&k)) {
+            Some(i) => i,
+            None => {
+                self.spots.push((k, false, false));
+                self.spots.len() - 1
+            }
+        };
+        Ok(&mut self.spots[i])
+    }
+}
+
+impl StyleStore for StyleState {
+    fn used(&self, spot: &Value) -> mlua::Result<bool> {
+        Ok(self.find(spot).is_some_and(|e| e.1))
+    }
+    fn styled(&self, spot: &Value) -> mlua::Result<bool> {
+        Ok(self.find(spot).is_some_and(|e| e.2))
+    }
+    fn set_used(&mut self, spot: &Value, v: bool) -> mlua::Result<()> {
+        self.entry(spot)?.1 = v;
+        Ok(())
+    }
+    fn set_styled(&mut self, spot: &Value, v: bool) -> mlua::Result<()> {
+        self.entry(spot)?.2 = v;
+        Ok(())
+    }
+    fn any(&self) -> mlua::Result<bool> {
+        Ok(self.any)
+    }
+    fn set_any(&mut self) -> mlua::Result<()> {
+        self.any = true;
+        Ok(())
+    }
+}
+
 /// 話者の切り替えで出す戻すタグと装いのタグ。何も要らなければ空。
-pub(crate) fn switch(state: &Table, font: Option<&[u8]>, spot: &Value) -> mlua::Result<Vec<u8>> {
-    let used = field(state, "used")?;
+pub(crate) fn switch(
+    state: &mut impl StyleStore,
+    font: Option<&[u8]>,
+    spot: &Value,
+) -> mlua::Result<Vec<u8>> {
     let mut out = Vec::new();
     if let Some(font) = font {
-        if truthy(&used.raw_get(spot)?) {
+        if state.used(spot)? {
             out.extend_from_slice(RESET);
         }
         out.extend_from_slice(font);
-        field(state, "styled")?.raw_set(spot, true)?;
-        state.raw_set("any", true)?;
-    } else if truthy(&field(state, "styled")?.raw_get(spot)?) {
+        state.set_styled(spot, true)?;
+        state.set_any()?;
+    } else if state.styled(spot)? {
         out.extend_from_slice(RESET);
     }
-    used.raw_set(spot, true)?;
+    state.set_used(spot, true)?;
     Ok(out)
 }
 
 /// `state.used[spot], state.styled[spot] = v, v`
-fn set_both(state: &Table, spot: &Value, v: bool) -> mlua::Result<()> {
-    let (used, styled) = (field(state, "used")?, field(state, "styled")?);
-    used.raw_set(spot, v)?;
-    styled.raw_set(spot, v)
+fn set_both(state: &mut impl StyleStore, spot: &Value, v: bool) -> mlua::Result<()> {
+    state.set_used(spot, v)?;
+    state.set_styled(spot, v)
 }
 
-/// 引数の無い `\c`・`\x` の直後に装いを差し込む。差し込みが無ければ None（s をそのまま返す）。
-pub(crate) fn through(
-    state: &Table,
-    has_actor: bool,
+/// 引数の無い `\c`・`\x` の直後に装いを差し込む。差し込みが無ければ None。
+///
+/// `any` が偽かアクターが無いときは呼ぶ側が先に返す。
+pub(crate) fn through_bytes(
+    state: &mut impl StyleStore,
     font: Option<&[u8]>,
     spot: &Value,
-    s: &Value,
+    s: &[u8],
 ) -> mlua::Result<Option<Vec<u8>>> {
-    if !truthy(&state.raw_get::<Value>("any")?) || !has_actor {
-        return Ok(None);
-    }
-    let Value::String(s) = s else {
-        return Err(type_error("index", s));
-    };
-    let s = s.as_bytes();
     let mut out = Vec::new();
     let (mut last, mut pos) = (0, 0);
     while let Some(off) = s[pos..].iter().position(|&b| b == b'\\') {
-        let unit = tag_at(&s, pos + off);
+        let unit = tag_at(s, pos + off);
         if concern_of(&s[pos + off..unit.next]) == Concern::Clear {
             if let Some(font) = font {
                 out.extend_from_slice(&s[last..unit.next]);
@@ -107,10 +191,10 @@ fn state_table(state: Value) -> mlua::Result<Table> {
 
 /// 殻から呼ぶ `switch`。state が表でなければエラーにする。
 fn lua_switch(lua: &Lua, (state, font, spot): (Value, Value, Value)) -> mlua::Result<LuaString> {
-    let state = state_table(state)?;
+    let mut state = state_table(state)?;
     let font = font_of(&font);
     let font = font.as_ref().map(|f| f.as_bytes());
-    lua.create_string(switch(&state, font.as_deref(), &spot)?)
+    lua.create_string(switch(&mut state, font.as_deref(), &spot)?)
 }
 
 /// 殻から呼ぶ `through`。state が表でなければエラーにし、差し込みが無ければ s をそのまま返す。
@@ -118,10 +202,16 @@ fn lua_through(
     lua: &Lua,
     (state, has_actor, font, spot, s): (Value, Value, Value, Value, Value),
 ) -> mlua::Result<Value> {
-    let state = state_table(state)?;
+    let mut state = state_table(state)?;
+    if !state.any()? || !truthy(&has_actor) {
+        return Ok(s);
+    }
+    let Value::String(text) = &s else {
+        return Err(type_error("index", &s));
+    };
     let font = font_of(&font);
     let font = font.as_ref().map(|f| f.as_bytes());
-    match through(&state, truthy(&has_actor), font.as_deref(), &spot, &s)? {
+    match through_bytes(&mut state, font.as_deref(), &spot, &text.as_bytes())? {
         Some(out) => Ok(Value::String(lua.create_string(out)?)),
         None => Ok(s),
     }
@@ -146,11 +236,25 @@ mod tests {
         String::from_utf8(v.unwrap()).unwrap()
     }
 
+    /// 殻の `through` を通す。s をそのまま返したら None。
     fn through_text(lua: &Lua, state: &Table, font: Option<&[u8]>, s: &str) -> Option<String> {
-        let lua_s = Value::String(lua.create_string(s).unwrap());
-        through(state, true, font, &Value::Integer(0), &lua_s)
-            .unwrap()
-            .map(|v| String::from_utf8(v).unwrap())
+        let font = match font {
+            Some(f) => Value::String(lua.create_string(f).unwrap()),
+            None => Value::Nil,
+        };
+        let v = lua_through(
+            lua,
+            (
+                Value::Table(state.clone()),
+                Value::Boolean(true),
+                font,
+                Value::Integer(0),
+                Value::String(lua.create_string(s).unwrap()),
+            ),
+        )
+        .unwrap();
+        let out = v.as_string().unwrap().to_str().unwrap().to_string();
+        (out != s).then_some(out)
     }
 
     #[test]
@@ -173,15 +277,15 @@ mod tests {
     #[test]
     fn second_switch_on_same_spot_resets_first() {
         let lua = Lua::new();
-        let state = new_state(&lua).unwrap();
+        let mut state = new_state(&lua).unwrap();
         let spot = Value::Integer(0);
-        assert_eq!(text(switch(&state, Some(F), &spot)), r"\f[bold,1]");
+        assert_eq!(text(switch(&mut state, Some(F), &spot)), r"\f[bold,1]");
         assert_eq!(
-            text(switch(&state, Some(F), &spot)),
+            text(switch(&mut state, Some(F), &spot)),
             r"\f[default]\f[bold,1]"
         );
         assert_eq!(
-            text(switch(&state, Some(F), &Value::Integer(1))),
+            text(switch(&mut state, Some(F), &Value::Integer(1))),
             r"\f[bold,1]"
         );
     }
@@ -189,19 +293,19 @@ mod tests {
     #[test]
     fn switch_to_actor_without_font_resets() {
         let lua = Lua::new();
-        let state = new_state(&lua).unwrap();
+        let mut state = new_state(&lua).unwrap();
         let spot = Value::Integer(0);
-        assert_eq!(text(switch(&state, None, &spot)), "");
-        switch(&state, Some(F), &spot).unwrap();
-        assert_eq!(text(switch(&state, None, &spot)), r"\f[default]");
-        assert_eq!(text(switch(&state, None, &Value::Integer(1))), "");
+        assert_eq!(text(switch(&mut state, None, &spot)), "");
+        switch(&mut state, Some(F), &spot).unwrap();
+        assert_eq!(text(switch(&mut state, None, &spot)), r"\f[default]");
+        assert_eq!(text(switch(&mut state, None, &Value::Integer(1))), "");
     }
 
     #[test]
     fn through_reinserts_after_bare_c_and_x() {
         let lua = Lua::new();
-        let state = new_state(&lua).unwrap();
-        switch(&state, Some(F), &Value::Integer(0)).unwrap();
+        let mut state = new_state(&lua).unwrap();
+        switch(&mut state, Some(F), &Value::Integer(0)).unwrap();
         assert_eq!(
             through_text(
                 &lua,
@@ -219,14 +323,14 @@ mod tests {
     #[test]
     fn through_returns_s_unchanged_until_a_font_was_shown() {
         let lua = Lua::new();
-        let state = new_state(&lua).unwrap();
-        switch(&state, None, &Value::Integer(0)).unwrap();
+        let mut state = new_state(&lua).unwrap();
+        switch(&mut state, None, &Value::Integer(0)).unwrap();
         assert_eq!(through_text(&lua, &state, Some(F), r"\c\x"), None);
         let th: Function = lua.create_function(lua_through).unwrap();
         // 型を見ずに返す
         let v: Value = th.call((&state, true, r"\f[bold,1]", 0, 5)).unwrap();
         assert_eq!(v, Value::Integer(5));
-        switch(&state, Some(F), &Value::Integer(0)).unwrap();
+        switch(&mut state, Some(F), &Value::Integer(0)).unwrap();
         let v: Value = th.call((&state, false, r"\f[bold,1]", 0, 5)).unwrap();
         assert_eq!(v, Value::Integer(5));
         assert!(
@@ -237,6 +341,83 @@ mod tests {
             th.call::<Value>(("state", false, Value::Nil, 0, "s"))
                 .is_err()
         );
+    }
+
+    enum Op {
+        Switch(Option<&'static [u8]>, Value),
+        Through(Option<&'static [u8]>, Value, &'static [u8]),
+    }
+
+    fn apply(store: &mut impl StyleStore, ops: &[Op]) -> Vec<Result<Option<Vec<u8>>, ()>> {
+        ops.iter()
+            .map(|op| match op {
+                Op::Switch(font, spot) => switch(store, *font, spot).map(Some),
+                Op::Through(font, spot, s) => through_bytes(store, *font, spot, s),
+            })
+            .map(|r| r.map_err(|_| ()))
+            .collect()
+    }
+
+    fn snapshot(store: &impl StyleStore, spots: &[Value]) -> Vec<(bool, bool)> {
+        spots
+            .iter()
+            .map(|s| (store.used(s).unwrap(), store.styled(s).unwrap()))
+            .collect()
+    }
+
+    #[test]
+    fn lua_table_and_rust_value_stores_agree() {
+        let lua = Lua::new();
+        let s = |x: &str| Value::String(lua.create_string(x).unwrap());
+        let g: &'static [u8] = br"\f[color,200,0,0]";
+        let spots = [
+            Value::Integer(0),
+            Value::Integer(1),
+            Value::Number(1.0),
+            Value::Number(0.5),
+            Value::Number(2f64.powi(40)),
+            s("0"),
+            s("x"),
+            Value::Nil,
+            Value::Number(f64::NAN),
+        ];
+        let ops = [
+            Op::Through(Some(F), Value::Integer(0), br"\c\x"),
+            Op::Switch(None, Value::Integer(0)),
+            Op::Switch(Some(F), Value::Integer(0)),
+            Op::Switch(Some(F), Value::Integer(0)),
+            Op::Switch(Some(F), Value::Number(1.0)),
+            Op::Switch(Some(g), Value::Integer(1)),
+            Op::Switch(Some(F), s("0")),
+            Op::Switch(None, Value::Number(0.5)),
+            Op::Switch(Some(F), Value::Number(2f64.powi(40))),
+            Op::Through(Some(F), Value::Integer(0), br"a\cb\x\c[char,1]\_?\c\\c\%c"),
+            Op::Through(Some(F), Value::Integer(1), br"\x\x"),
+            Op::Through(None, Value::Integer(1), br"\c\x\c"),
+            Op::Through(None, Value::Nil, br"\c"),
+            Op::Through(None, s("x"), br"\c"),
+            Op::Through(Some(F), Value::Integer(0), b"\xff\\c\xfe a\\"),
+            Op::Through(Some(F), Value::Integer(0), b"no tags"),
+            Op::Switch(None, Value::Integer(1)),
+            Op::Switch(Some(F), s("x")),
+            Op::Switch(None, s("x")),
+            Op::Switch(Some(F), Value::Nil),
+            Op::Switch(None, Value::Number(f64::NAN)),
+            Op::Through(None, Value::Number(f64::NAN), br"\c"),
+        ];
+        let table = new_state(&lua).unwrap();
+        let mut table_store = table.clone();
+        let mut value_store = StyleState::default();
+        let from_table = apply(&mut table_store, &ops);
+        let from_value = apply(&mut value_store, &ops);
+        assert_eq!(from_table, from_value);
+        assert!(from_table.iter().any(|r| r.is_err()));
+        assert_eq!(
+            snapshot(&table_store, &spots),
+            snapshot(&value_store, &spots)
+        );
+        assert_eq!(table_store.any().unwrap(), value_store.any().unwrap());
+        assert!(value_store.any().unwrap());
     }
 
     fn dump(v: &Value) -> String {
