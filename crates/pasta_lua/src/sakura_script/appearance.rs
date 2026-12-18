@@ -1,6 +1,6 @@
 //! 見た目の記録の表（サーフェス・着せ替え）を出力した文字列から更新する。
 
-use super::tag::{TagUnit, concat_piece, next_named_tag, tag_at, type_error};
+use super::tag::{TagUnit, concat_piece, lua_tostring, next_named_tag, tag_at, type_error};
 use mlua::{IntoLua, Lua, LuaString, Table, Value};
 use std::ffi::c_void;
 use std::rc::Rc;
@@ -223,14 +223,6 @@ impl Rec<'_> {
 
     fn is_false(&self) -> bool {
         matches!(self, Rec::Falsy(Value::Boolean(false)))
-    }
-}
-
-fn lua_tostring(lua: &Lua, v: &Value) -> mlua::Result<Vec<u8>> {
-    match v {
-        Value::Nil => Ok(b"nil".to_vec()),
-        Value::Boolean(b) => Ok(b.to_string().into_bytes()),
-        _ => concat_piece(lua, v),
     }
 }
 

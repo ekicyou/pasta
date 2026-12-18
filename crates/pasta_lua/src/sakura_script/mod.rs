@@ -40,6 +40,7 @@
 mod actor_style;
 mod appearance;
 mod builder_text;
+mod cue_render;
 mod grouping;
 pub mod line_breaker;
 mod tag;

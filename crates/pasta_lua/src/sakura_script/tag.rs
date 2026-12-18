@@ -198,6 +198,40 @@ pub(crate) fn concat_piece(lua: &Lua, v: &Value) -> mlua::Result<Vec<u8>> {
     }
 }
 
+/// 値を Lua の `tostring` と同じ規則で文字列にする（表・関数などは受けない）。
+pub(crate) fn lua_tostring(lua: &Lua, v: &Value) -> mlua::Result<Vec<u8>> {
+    match v {
+        Value::Nil => Ok(b"nil".to_vec()),
+        Value::Boolean(b) => Ok(b.to_string().into_bytes()),
+        _ => concat_piece(lua, v),
+    }
+}
+
+/// LuaJIT の `string.format("%d", n)` と同じ十進の文字列（数の値）
+pub(crate) fn format_d_num(n: f64) -> String {
+    // LuaJIT は `(int64_t)n` で変換する。x86・x64 の変換は NaN と範囲の外を i64::MIN にする。
+    let limit = 2f64.powi(63);
+    let k = if n.is_nan() || !(-limit..limit).contains(&n) {
+        i64::MIN
+    } else {
+        n as i64
+    };
+    k.to_string()
+}
+
+/// LuaJIT の `string.format("%d", v)` と同じ文字列（数と、数に直せる文字列を受ける）
+pub(crate) fn format_d(lua: &Lua, v: &Value) -> mlua::Result<String> {
+    match v {
+        Value::Integer(i) => Ok(i.to_string()),
+        Value::Number(n) => Ok(format_d_num(*n)),
+        Value::String(_) => match lua.coerce_number(v.clone())? {
+            Some(n) => Ok(format_d_num(n)),
+            None => Err(type_error("format", v)),
+        },
+        _ => Err(type_error("format", v)),
+    }
+}
+
 pub(super) fn type_error(what: &str, v: &Value) -> mlua::Error {
     mlua::Error::RuntimeError(format!("attempt to {what} a {} value", v.type_name()))
 }
@@ -241,43 +275,64 @@ fn lua_tag_at(lua: &Lua, (s, i): (Value, Value)) -> mlua::Result<MultiValue> {
     Ok(MultiValue::from_vec(out))
 }
 
-fn arg_bytes(v: &Value) -> mlua::Result<Vec<u8>> {
+/// タグの値にする文字列のバイト列。文字列でなければ `TAG.arg` と同じエラー
+pub(crate) fn arg_str(v: &Value) -> mlua::Result<Vec<u8>> {
     match v {
-        Value::String(s) => Ok(escape_arg(&s.as_bytes())),
+        Value::String(s) => Ok(s.as_bytes().to_vec()),
         _ => Err(type_error("escape", v)),
     }
 }
 
-fn lua_tag_num(lua: &Lua, n: Value) -> mlua::Result<Value> {
-    if let Value::String(_) = n {
+fn arg_bytes(v: &Value) -> mlua::Result<Vec<u8>> {
+    arg_str(v).map(|s| escape_arg(&s))
+}
+
+/// `\![` ＋ 引用とエスケープをした値を `,` でつないだ物 ＋ `]` を out に足す
+pub(crate) fn push_bang(out: &mut Vec<u8>, parts: &[&[u8]]) {
+    out.extend_from_slice(b"\\![");
+    for (i, part) in parts.iter().enumerate() {
+        if i > 0 {
+            out.push(b',');
+        }
+        out.extend(escape_arg(part));
+    }
+    out.push(b']');
+}
+
+/// `TAG.num` と同じ文字列
+pub(crate) fn num_text(lua: &Lua, n: &Value) -> mlua::Result<Vec<u8>> {
+    if let Value::String(s) = n {
         // Lua の版は数に直せる文字列を `n == math.floor(n)` で数と比べて偽になり、そのまま返す。
         return match lua.coerce_number(n.clone())? {
-            Some(_) => Ok(n),
-            None => Err(type_error("convert to number", &n)),
+            Some(_) => Ok(s.as_bytes().to_vec()),
+            None => Err(type_error("convert to number", n)),
         };
     }
-    let Some(f) = number_of(&n) else {
-        return Err(type_error("convert to number", &n));
+    let Some(f) = number_of(n) else {
+        return Err(type_error("convert to number", n));
     };
-    let text = match integer_decimal(f) {
-        Some(d) => d.into_bytes(),
-        None => concat_piece(lua, &n)?,
-    };
-    lua.create_string(text).map(Value::String)
+    match integer_decimal(f) {
+        Some(d) => Ok(d.into_bytes()),
+        None => concat_piece(lua, n),
+    }
+}
+
+fn lua_tag_num(lua: &Lua, n: Value) -> mlua::Result<mlua::LuaString> {
+    lua.create_string(num_text(lua, &n)?)
 }
 
 fn lua_tag_bang(lua: &Lua, parts: Value) -> mlua::Result<mlua::LuaString> {
     let Value::Table(parts) = parts else {
         return Err(type_error("index", &parts));
     };
-    let mut out = b"\\![".to_vec();
-    for i in 1..=parts.raw_len() {
-        if i > 1 {
-            out.push(b',');
-        }
-        out.extend(arg_bytes(&parts.raw_get::<Value>(i)?)?);
-    }
-    out.push(b']');
+    let parts = (1..=parts.raw_len())
+        .map(|i| arg_str(&parts.raw_get::<Value>(i)?))
+        .collect::<mlua::Result<Vec<_>>>()?;
+    let mut out = Vec::new();
+    push_bang(
+        &mut out,
+        &parts.iter().map(Vec::as_slice).collect::<Vec<_>>(),
+    );
     lua.create_string(out)
 }
 
@@ -703,6 +758,63 @@ mod tests {
         assert!(call::<String>(&t, "tag_num", "abc").is_err());
         assert!(call::<String>(&t, "tag_num", Value::Nil).is_err());
         assert!(call::<String>(&t, "tag_num", true).is_err());
+    }
+
+    #[test]
+    fn format_d_matches_string_format() {
+        let lua = Lua::new();
+        let exprs = [
+            "0",
+            "-0",
+            "1.5",
+            "-1.5",
+            "0.999",
+            "-0.999",
+            "2^31",
+            "-2^31 - 1",
+            "2^40",
+            "2^53 + 2",
+            "2^63",
+            "-2^63",
+            "2^64",
+            "-2^64",
+            "1e300",
+            "math.huge",
+            "-math.huge",
+            "0/0",
+            "'12'",
+            "' 7 '",
+            "'0x10'",
+            "'1.9'",
+            "'-2.5e1'",
+            "'inf'",
+            "'nan'",
+        ];
+        for expr in exprs {
+            let v: Value = lua.load(format!("return {expr}")).eval().unwrap();
+            let want: mlua::Result<String> = lua
+                .load(format!(r#"return string.format("%d", {expr})"#))
+                .eval();
+            match want {
+                Ok(want) => assert_eq!(format_d(&lua, &v).unwrap(), want, "{expr}"),
+                Err(_) => assert!(format_d(&lua, &v).is_err(), "{expr}"),
+            }
+        }
+        for expr in ["nil", "true", "{}", "'abc'", "''"] {
+            let v: Value = lua.load(format!("return {expr}")).eval().unwrap();
+            assert!(
+                lua.load(format!(r#"return string.format("%d", {expr})"#))
+                    .eval::<String>()
+                    .is_err()
+            );
+            assert!(format_d(&lua, &v).is_err(), "{expr}");
+        }
+        let big: Value = lua.load("return 2^40").eval().unwrap();
+        #[cfg(target_pointer_width = "32")]
+        assert!(matches!(big, Value::Number(_)), "{big:?}");
+        #[cfg(target_pointer_width = "64")]
+        assert!(matches!(big, Value::Integer(_)), "{big:?}");
+        assert_eq!(format_d(&lua, &big).unwrap(), "1099511627776");
     }
 
     #[test]

@@ -3,7 +3,7 @@
 //! 位置は Lua の版と同じ 1 始まりのバイト位置で受けて返す。
 #![allow(dead_code)] // shortcut: 組み立て本体がまだ呼ばない。builder.rs から使い始めたら外す
 
-use super::tag::{Shows, column_move_of, shows_of, tag_at};
+use super::tag::{Shows, column_move_of, format_d_num, shows_of, tag_at};
 
 /// 台詞か sakura_script のトークンの、計算に要る部分
 pub(crate) struct TextPiece<'a> {
@@ -144,7 +144,7 @@ pub(crate) fn read_unit(
 
 /// 幅つきの改行のタグ `\n[N]`（N は ratio を 100 倍して切り捨てた整数）
 pub(crate) fn newline_tag(ratio: f64) -> String {
-    format!(r"\n[{}]", (ratio * 100.0).floor() as i64)
+    format!(r"\n[{}]", format_d_num((ratio * 100.0).floor()))
 }
 
 /// N が 100 なら `\n`、それ以外は `newline_tag` と同じ
@@ -624,6 +624,8 @@ mod tests {
         assert_eq!(line_newline_tag(1.0), r"\n");
         assert_eq!(line_newline_tag(0.009), "");
         assert_eq!(line_newline_tag(-1.0), "");
+        assert_eq!(line_newline_tag(f64::NAN), r"\n[-9223372036854775808]");
+        assert_eq!(newline_tag(1e300), r"\n[-9223372036854775808]");
     }
 
     #[test]

@@ -309,7 +309,7 @@
   - _Requirements: 15.3, 16.5, 17.2_
 
 - [ ] 14. cue の描画を Rust に移す
-- [ ] 14.1 cue の描画の判定と、pasta が持つ形を Rust で作る
+- [x] 14.1 cue の描画の判定と、pasta が持つ形を Rust で作る
   - 出すか出さないかの判定、前の値と同じかの判定（環境音は順を見ない）、仮の値の更新、11 個の形と名前の無い命令の形、ベースウェアでの出し分けを 1 対 1 に写す。確定した値・音量・ベースウェアの名前は、渡された表から読む
   - スポットの無いアクターの失敗の表記と警告の文言を Rust で作る。種類の名前は渡された値を使う
   - 単体テストで、上の各項目と、数の読み方（数に直す・連結・`%d`）を確かめる
@@ -475,4 +475,5 @@
 - 11 の素通しの印（`convert` の `passthrough_marker`）は、殻が印を渡すまでどこからも `true` で呼ばれない。殻が `env.passthrough` を渡す段（15.x）で、印を立てて `convert` を呼び、文字が変わらず列の表も触られないことを確かめる単体テストを足す。
 - 13.1 で写さなかった Lua のテスト 2 本は 15.4 で Rust に写す（S25 で `_internal` を消す前に）: `line_newlines_test.lua`「分類が talk_to_script の列の動きと一致する」、`sakura_builder_test.lua`「決定 7: next_column・first_column と talk_to_script(\n・\c) の書き換えが同じ」。Lua の VM は要らず、単位をトークンに切って `line_breaker::advance_column` で比べられる。`builder_text` を呼ぶ側の約束: `text_parts`・`emits_text` の台詞以外を外す判定と、`timeout_ms` の「数でなければ 0」は builder.rs が受け持つ。design.md の `format_d` は無いので、14.1 で足したら `newline_tag` もそれを使う。
 - 13.2 の `join_lines` は変わらないとき None を返し、`out` を元に戻す。呼ぶ側（15.2）は None なら元のテキストと元の行末を使う。ratio が NaN のとき Lua の `%d` はエラーになるが、Rust の `line_newline_tag` は `\n[0]` を出す。15.2 で呼ぶ側をつなぐときに揃える。
+- 14.1 の `CueEnv` は音量とベースウェアの名前を 1 度だけ読んで覚える。組み立て 1 回ごとに新しく作る（15.x）。`効果音` に名前が無いとき、Lua は `\![sound,play]` を出し、Rust はエラーにする（cue.lua が引数 1 つ以上を求めるので、本物の入力では起きない）。14.3 の旧版との照合の入力には、手で作ったこの形を入れない。
 
