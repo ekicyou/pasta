@@ -215,7 +215,6 @@ mod tests {
     );
 
     /// 入力と、左から読んだときに現れる `\` ごとの (位置, 名前, 引数, 次の位置, 囲みの中身)。
-    /// 期待は Lua で書いた写し（`pasta.shiori.appearance` の `tag_at`）の出力を書き写したもの。
     #[rustfmt::skip]
     const CASES: &[(&[u8], &[Row])] = &[
     (br#"\nHello"#, &[(0, Some(br#"n"#), None, 2, None)]),
@@ -273,7 +272,7 @@ mod tests {
     ];
 
     #[test]
-    fn tag_at_matches_lua_copy() {
+    fn tag_at_reads_each_unit() {
         let mut failures = Vec::new();
         for &(input, rows) in CASES {
             let mut got = Vec::new();
@@ -287,73 +286,6 @@ mod tests {
                 failures.push(format!(
                     "{:?}\n  want {rows:?}\n  got  {got:?}",
                     String::from_utf8_lossy(input)
-                ));
-            }
-        }
-        assert!(failures.is_empty(), "{}", failures.join("\n"));
-    }
-
-    /// 生きた Lua の写し（`pasta.shiori.appearance` の `tag_at`）と Rust の読み取りを、同じ入力で左から回して突き合わせる。
-    #[test]
-    fn tag_at_agrees_with_live_lua_copy() {
-        let lua = Lua::new();
-        let scripts = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("pasta_scripts");
-        let package_path =
-            format!("{0}/?.lua;{0}/?/init.lua", scripts.display()).replace('\\', "/");
-        lua.globals()
-            .get::<Table>("package")
-            .unwrap()
-            .set("path", package_path)
-            .unwrap();
-        let walk: mlua::Function = lua
-            .load(
-                r##"
-                local q = function(v) return v == nil and "nil" or string.format("%q", v) end
-                local pack = function(i, ...)
-                    local name, arg, nxt, lit = ...
-                    return string.format("%d:%d:%s:%s:%s:%s", i, select("#", ...), q(name), q(arg), tostring(nxt), q(lit))
-                end
-                return function(tag_at, s)
-                    local out, i = {}, 1
-                    while true do
-                        i = s:find("\\", i, true)
-                        if not i then break end
-                        local r = pack(i, tag_at(s, i))
-                        out[#out + 1] = r
-                        i = select(3, tag_at(s, i))
-                    end
-                    return table.concat(out, "\n")
-                end
-                "##,
-            )
-            .eval()
-            .unwrap();
-        let lua_tag_at: mlua::Function = lua
-            .load(r#"return require("pasta.shiori.appearance").tag_at"#)
-            .eval()
-            .unwrap();
-        let t = lua.create_table().unwrap();
-        register_internal(&lua, &t).unwrap();
-        let rust_tag_at: mlua::Function = t.get("tag_at").unwrap();
-        let mut failures = Vec::new();
-        for &(input, _) in CASES {
-            let s = lua.create_string(input).unwrap();
-            let want = walk
-                .call::<mlua::LuaString>((lua_tag_at.clone(), s.clone()))
-                .unwrap()
-                .as_bytes()
-                .to_vec();
-            let got = walk
-                .call::<mlua::LuaString>((rust_tag_at.clone(), s))
-                .unwrap()
-                .as_bytes()
-                .to_vec();
-            if want != got {
-                failures.push(format!(
-                    "{:?}\n  lua  {:?}\n  rust {:?}",
-                    String::from_utf8_lossy(input),
-                    String::from_utf8_lossy(&want),
-                    String::from_utf8_lossy(&got)
                 ));
             }
         }

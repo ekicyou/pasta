@@ -2,7 +2,7 @@
 //!
 //! 1 つの事例の表 `CASES` を、タグの読み取りを持つ 3 か所に通す。
 //! - Rust: `Tokenizer::tokenize`（正。`SAKURA_TAG_PATTERN`）
-//! - Lua: `pasta.shiori.appearance` の `tag_at`（写し）
+//! - Lua: `@pasta_sakura_script` の `_internal.tag_at`
 //! - DSL: `grammar.pest` のアクション行（写し）
 //!
 //! 期待値は新しい規則で書く。3 つの読み取りが全事例を通る。
@@ -161,19 +161,17 @@ fn conformance_rust_tokenizer() {
     });
 }
 
-/// Lua: `APPEARANCE.tag_at` を左から回す
+/// Lua: `_internal.tag_at` を左から回す
 #[test]
 fn conformance_lua_tag_at() -> LuaResult<()> {
     let lua = Lua::new();
-    let scripts = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("pasta_scripts");
-    let package_path = format!("{0}/?.lua;{0}/?/init.lua", scripts.display()).replace('\\', "/");
-    lua.globals()
-        .get::<LuaTable>("package")?
-        .set("path", package_path)?;
+    let module = pasta_lua::sakura_script::register(&lua, None)?;
+    let internal: LuaTable = module.get("_internal")?;
+    let tag_at: LuaFunction = internal.get("tag_at")?;
     let read: LuaFunction = lua
         .load(
             r#"
-            local tag_at = require("pasta.shiori.appearance").tag_at
+            local tag_at = ...
             return function(s)
                 local out, i = {}, 1
                 while i <= #s do
@@ -193,7 +191,7 @@ fn conformance_lua_tag_at() -> LuaResult<()> {
             end
             "#,
         )
-        .eval()?;
+        .call(tag_at)?;
     check("lua", |case| {
         let mut got = Units::new();
         let out: LuaTable = read.call(case.input).unwrap();

@@ -83,7 +83,7 @@
   - _Dispatch: mechanical — 殻の形を設計が与えている_
   - _Requirements: 2.3, 2.6, 1.1, 1.5_
 
-- [ ] 4.2 `APPEARANCE.tag_at` を Rust の読み取りにし、Lua の写しを消す
+- [x] 4.2 `APPEARANCE.tag_at` を Rust の読み取りにし、Lua の写しを消す
   - `appearance.lua` の `tag_at` を `_internal.tag_at` に置き換え、Lua の切り出しの写しを消す（ほかの関数はまだ Lua のまま）
   - 適合テストの Lua の読み手を `_internal.tag_at` を左から回す形に替え、2.3 の Lua の写しとの照合をやめる
   - 完了の状態: 1.3 の戻り値の数のテスト・適合テスト・Lua のテスト・E2E が通り、Lua のソースに切り出しの写しが無い
