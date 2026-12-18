@@ -3,6 +3,7 @@
 //! 表はトークン・設定・殻が集めた値を `raw_get` で読む。アクターだけは `__index` が表のときにたどる。
 #![allow(dead_code)] // shortcut: 内部用の関数の登録がまだ無く、単体テストだけが呼ぶ。登録したら外す
 
+use super::SakuraScriptState;
 use super::actor_style::{self, StyleState, StyleStore};
 use super::appearance::{ActorLook, Key, LookMirror, look_keys};
 use super::builder_text::{
@@ -10,18 +11,30 @@ use super::builder_text::{
     TokenKind,
 };
 use super::cue_render::{self, CueEnv, Rendered};
-use super::tag::{concat_piece, format_d, lua_tostring, type_error};
+use super::tag::{Concern, concat_piece, format_d, lua_tostring, tag_at, type_error};
+use super::talk::{self, ACTOR_TALK_KEYS, ActorTalk, TalkOptions};
+use super::wait_inserter::LineEnd;
 use mlua::{BorrowedBytes, Lua, LuaString, Table, Value};
-use std::ops::Deref;
+use std::ops::{Deref, Range};
 use std::rc::Rc;
 
 macro_rules! build_keys {
     ($($field:ident = $s:literal),* $(,)?) => {
         /// 組み立てがよく引く鍵（Lua の文字列として 1 回だけ作る）
-        pub(crate) struct BuildKeys { $(pub $field: LuaString,)* }
+        pub(crate) struct BuildKeys {
+            $(pub $field: LuaString,)*
+            /// `ACTOR_TALK_KEYS` と同じ並び
+            pub talk: Vec<LuaString>,
+        }
         impl BuildKeys {
             fn new(lua: &Lua) -> mlua::Result<Self> {
-                Ok(Self { $($field: lua.create_string($s)?,)* })
+                Ok(Self {
+                    $($field: lua.create_string($s)?,)*
+                    talk: ACTOR_TALK_KEYS
+                        .iter()
+                        .map(|k| lua.create_string(k))
+                        .collect::<mlua::Result<_>>()?,
+                })
             }
         }
     };
@@ -88,10 +101,108 @@ pub(crate) struct TalkIn<'a> {
     pub line_ends: &'a [LineEndMark],
     pub no_wait: bool,
     pub passthrough: bool,
+    /// 見た目と装いに関わる単位（text の中の範囲）を変換が足す所
+    pub concerns: &'a mut Vec<(Range<usize>, Concern)>,
 }
 
-/// 台詞の変換。出力を out に足す
-pub(crate) type Convert<'c> = dyn FnMut(&Lua, TalkIn<'_>, &mut Vec<u8>) -> mlua::Result<()> + 'c;
+/// 台詞の変換。出力を out に足し、concerns が出力のその種の単位を漏れなく覚えたかを返す
+/// （偽なら組み立ては出力を読み直す）
+pub(crate) type Convert<'c> = dyn FnMut(&Lua, TalkIn<'_>, &mut Vec<u8>) -> mlua::Result<bool> + 'c;
+
+/// 組み立てが使う本物の台詞の変換。台詞の設定はアクターごとに 1 回だけ読む
+pub(crate) struct RealTalk<'s> {
+    state: &'s SakuraScriptState,
+    k: Rc<BuildKeys>,
+    actors: Vec<(Table, Rc<ActorTalk>)>,
+    /// 表でないアクター（`[talk]` の既定）
+    plain: Option<Rc<ActorTalk>>,
+    ends: Vec<LineEnd>,
+    buf: String,
+}
+
+impl<'s> RealTalk<'s> {
+    pub(crate) fn new(lua: &Lua, state: &'s SakuraScriptState) -> mlua::Result<Self> {
+        Ok(Self {
+            state,
+            k: build_keys(lua)?,
+            actors: Vec::new(),
+            plain: None,
+            ends: Vec::new(),
+            buf: String::new(),
+        })
+    }
+
+    fn actor_talk(&mut self, lua: &Lua, actor: &Value) -> mlua::Result<Rc<ActorTalk>> {
+        let defaults = &self.state.default_wait_values;
+        let found = match actor {
+            Value::Table(t) => self.actors.iter().find(|(a, _)| a == t).map(|x| &x.1),
+            _ => self.plain.as_ref(),
+        };
+        if let Some(a) = found {
+            return Ok(Rc::clone(a));
+        }
+        let k = &self.k;
+        let field = |i: usize| match actor {
+            Value::Table(_) => actor_field(actor, &k.talk[i], &k.index),
+            _ => Ok(Value::Nil),
+        };
+        let a = Rc::new(talk::read_actor_talk(lua, defaults, field, true)?);
+        match actor {
+            Value::Table(t) => self.actors.push((t.clone(), Rc::clone(&a))),
+            _ => self.plain = Some(Rc::clone(&a)),
+        }
+        Ok(a)
+    }
+
+    /// `talk_to_script` と同じ変換。素通しなら変換せず、列の状態も変えない
+    pub(crate) fn convert(
+        &mut self,
+        lua: &Lua,
+        t: TalkIn,
+        out: &mut Vec<u8>,
+    ) -> mlua::Result<bool> {
+        if t.passthrough {
+            out.extend_from_slice(t.text.unwrap_or_default());
+            return Ok(false);
+        }
+        let Some(bytes) = t.text.filter(|s| !s.is_empty()) else {
+            return Ok(true);
+        };
+        let text = std::str::from_utf8(bytes).map_err(mlua::Error::external)?;
+        let actor = self.actor_talk(lua, t.actor)?;
+        let mut col = t
+            .column
+            .breaker()
+            .ok_or_else(|| mlua::Error::runtime("column line has no integer representation"))?;
+        self.ends.clear();
+        self.ends.extend(
+            t.line_ends
+                .iter()
+                .filter(|e| e.pos >= 1 && e.pos <= text.len())
+                .map(|e| LineEnd {
+                    end: e.pos,
+                    author_wait: e.author_wait,
+                }),
+        );
+        self.buf.clear();
+        let opts = TalkOptions {
+            line_ends: Some(&self.ends),
+            no_wait: t.no_wait,
+        };
+        let exact = talk::convert(
+            self.state,
+            &actor,
+            text,
+            Some(&mut col),
+            &opts,
+            Some(t.concerns),
+            &mut self.buf,
+        );
+        t.column.set_breaker(&col);
+        out.extend_from_slice(self.buf.as_bytes());
+        Ok(exact)
+    }
+}
 
 /// アクターの表から `raw_get` で読み、無ければ表の `__index` だけをたどる（関数の `__index` は呼ばない）
 fn actor_field(actor: &Value, key: &LuaString, index: &LuaString) -> mlua::Result<Value> {
@@ -366,6 +477,7 @@ pub(crate) struct Build<'a> {
     pub(crate) out: Out,
     text_buf: Vec<u8>,
     conv_buf: Vec<u8>,
+    concerns: Vec<(Range<usize>, Concern)>,
 }
 
 impl<'a> Build<'a> {
@@ -406,6 +518,7 @@ impl<'a> Build<'a> {
             out: Out::default(),
             text_buf: Vec::new(),
             conv_buf: Vec::new(),
+            concerns: Vec::new(),
             k,
         })
     }
@@ -862,7 +975,7 @@ impl<'a> Build<'a> {
             return self.emit_text(e, convert);
         }
         let s = self.token_text(e.si, e.kind, e.inner.and_then(|x| x.t.as_ref()))?;
-        let s = self.through(e.actor, s)?;
+        let s = self.through(e.actor, &s)?.unwrap_or(s);
         let raw = e.kind == Kind::RawScript;
         if raw {
             self.out.put_raw(&s);
@@ -887,8 +1000,10 @@ impl<'a> Build<'a> {
         let mut column = *self.column(e.si);
         let mut text_buf = std::mem::take(&mut self.text_buf);
         let mut conv = std::mem::take(&mut self.conv_buf);
+        let mut concerns = std::mem::take(&mut self.concerns);
         text_buf.clear();
         conv.clear();
+        concerns.clear();
         let mapped = match (&self.line_newlines, piece.text) {
             (_, None) | (Value::Nil, _) => None,
             (v, Some(_)) => {
@@ -900,7 +1015,7 @@ impl<'a> Build<'a> {
             Some(m) => (Some(&text_buf[..]), &m[..]),
             None => (piece.text, e.ends),
         };
-        convert(
+        let known = convert(
             lua,
             TalkIn {
                 actor: e.actor,
@@ -909,13 +1024,80 @@ impl<'a> Build<'a> {
                 line_ends: ends,
                 no_wait: self.no_wait,
                 passthrough: self.env.passthrough,
+                concerns: &mut concerns,
             },
             &mut conv,
         )?;
         *self.column(e.si) = column;
         // 頭が作者の書いた物かは、装いを差し込む前の出力で決める
         let by_author = head2(&conv) == head2(piece.text.unwrap_or(b"nil"));
-        let s = self.through(e.actor, std::mem::take(&mut conv))?;
+        let r = if known && e.cues.is_empty() {
+            self.emit_known(
+                e.actor,
+                &conv,
+                text.unwrap_or_default(),
+                &concerns,
+                by_author,
+            )
+            .map(|()| None)
+        } else {
+            self.emit_reread(e, &mut conv, by_author)
+        };
+        self.text_buf = text_buf;
+        self.conv_buf = conv;
+        self.concerns = concerns;
+        r
+    }
+
+    /// 変換が覚えた単位で出す。単位が無ければ装いも記録も触らない
+    fn emit_known(
+        &mut self,
+        actor: &Value,
+        conv: &[u8],
+        text: &[u8],
+        concerns: &[(Range<usize>, Concern)],
+        by_author: bool,
+    ) -> mlua::Result<()> {
+        let has = |c: Concern| concerns.iter().any(|x| x.1 == c);
+        let styled = if has(Concern::Clear) {
+            self.through(actor, conv)?
+        } else {
+            None
+        };
+        let s = styled.as_deref().unwrap_or(conv);
+        if by_author {
+            self.out.put_raw(s);
+        } else {
+            self.out.put(s);
+        }
+        let spot = self.last_spot.clone();
+        if styled.is_some() {
+            // 装いは作者が書いた任意のタグ列なので、差し込んだ出力を読む
+            return self.observe(actor, &spot, s);
+        }
+        if has(Concern::Look) {
+            let (has_actor, name) = self.speaker_name(actor)?;
+            let units = concerns
+                .iter()
+                .filter(|x| x.1 == Concern::Look)
+                .map(|x| tag_at(text, x.0.start));
+            self.look
+                .observe_units(self.lua, has_actor, &name, &spot, units)?;
+        }
+        Ok(())
+    }
+
+    /// 出力を読み直して出す。ト書きの置き場に cue を描く
+    fn emit_reread(
+        &mut self,
+        e: &Emit,
+        conv: &mut Vec<u8>,
+        by_author: bool,
+    ) -> mlua::Result<Option<Value>> {
+        let s = match self.through(e.actor, conv)? {
+            Some(styled) => styled,
+            None => std::mem::take(conv),
+        };
         let mut stopped = None;
         let (s, observed) = if e.cues.is_empty() {
             (s, None)
@@ -944,8 +1126,6 @@ impl<'a> Build<'a> {
             observed.extend_from_slice(&s[last..]);
             (out, Some(observed))
         };
-        self.text_buf = text_buf;
-        self.conv_buf = conv;
         if stopped.is_some() {
             return Ok(stopped);
         }
@@ -959,17 +1139,22 @@ impl<'a> Build<'a> {
         Ok(None)
     }
 
-    /// 装いのあるアクターなら、引数の無い `\c`・`\x` の直後に装いを差し込む
-    fn through(&mut self, actor: &Value, s: Vec<u8>) -> mlua::Result<Vec<u8>> {
+    /// 装いのあるアクターなら、引数の無い `\c`・`\x` の直後に装いを差し込む。差し込みが無ければ None
+    fn through(&mut self, actor: &Value, s: &[u8]) -> mlua::Result<Option<Vec<u8>>> {
         if !self.style.any()? || !truthy(actor) {
-            return Ok(s);
+            return Ok(None);
         }
         let info = self.actor_info(actor)?;
         let spot = self.last_spot.clone();
-        Ok(
-            actor_style::through_bytes(&mut self.style, info.font.as_deref(), &spot, &s)?
-                .unwrap_or(s),
-        )
+        actor_style::through_bytes(&mut self.style, info.font.as_deref(), &spot, s)
+    }
+
+    /// 記録に渡す (アクターがあるか, 名前)
+    fn speaker_name(&mut self, speaker: &Value) -> mlua::Result<(bool, Value)> {
+        if speaker.is_nil() {
+            return Ok((false, Value::Nil));
+        }
+        Ok((true, self.actor_info(speaker)?.name.clone()))
     }
 
     /// 出力を見た目の記録に読ませる（`APPEARANCE.observe` と同じ順に読む）
@@ -977,12 +1162,7 @@ impl<'a> Build<'a> {
         if !s.contains(&b'\\') {
             return Ok(());
         }
-        let has_actor = !speaker.is_nil();
-        let name = if has_actor {
-            self.actor_info(speaker)?.name.clone()
-        } else {
-            Value::Nil
-        };
+        let (has_actor, name) = self.speaker_name(speaker)?;
         self.look.observe_text(self.lua, has_actor, &name, spot, s)
     }
 }
@@ -1005,12 +1185,11 @@ mod tests {
     use super::*;
     use mlua::Function;
 
-    // 凍らせた旧版の組み立てを、凍らせた見た目と装いの上で読む。台詞の変換は素通し
+    // 凍らせた旧版の組み立てを、凍らせた見た目と装いの上で読む。台詞の変換は素通しから始める
     const SETUP: &str = r#"
         local dir = ...
         local SAKURA = require("@pasta_sakura_script")
         local real_talk = SAKURA.talk_to_script
-        function REAL_TALK(...) return real_talk(...) end
         function USE_REAL_TALK() SAKURA.talk_to_script = real_talk end
         SAKURA.talk_to_script = SAKURA._internal.talk_passthrough
         W = {}
@@ -1067,52 +1246,33 @@ mod tests {
         lua
     }
 
-    // 素通しでなければ本物の変換を呼ぶ。列の状態は変換が読むときにだけ整数になる
-    fn passthrough(lua: &Lua, t: TalkIn, out: &mut Vec<u8>) -> mlua::Result<()> {
-        if t.passthrough {
-            out.extend_from_slice(t.text.unwrap_or_default());
-            return Ok(());
+    fn state() -> SakuraScriptState {
+        let config = crate::loader::TalkConfig::default();
+        SakuraScriptState {
+            tokenizer: crate::sakura_script::tokenizer::Tokenizer::new(&config).unwrap(),
+            default_wait_values: crate::sakura_script::wait_inserter::WaitValues::from_config(
+                &config,
+            ),
+            budoux_parser: budouy::model::load_default_japanese_parser(),
         }
-        let Some(text) = t.text.filter(|s| !s.is_empty()) else {
-            return Ok(());
-        };
-        let col = t
-            .column
-            .breaker()
-            .ok_or_else(|| mlua::Error::runtime("column"))?;
-        let ct = lua.create_table()?;
-        ct.set("line", col.line)?;
-        ct.set("width", col.width)?;
-        ct.set("jump", col.jump)?;
-        let ends = lua.create_table()?;
-        for e in t.line_ends {
-            let item = lua.create_table()?;
-            item.set("pos", e.pos)?;
-            item.set("author_wait", e.author_wait)?;
-            ends.push(item)?;
-        }
-        let opts = lua.create_table()?;
-        opts.set("no_wait", t.no_wait)?;
-        let talk: Function = lua.globals().get("REAL_TALK")?;
-        let s: LuaString =
-            talk.call((t.actor.clone(), lua.create_string(text)?, &ct, ends, opts))?;
-        t.column
-            .set_breaker(&crate::sakura_script::line_breaker::Column {
-                line: ct.get("line")?,
-                width: ct.get("width")?,
-                jump: ct.get("jump")?,
-            });
-        out.extend_from_slice(&s.as_bytes());
-        Ok(())
     }
 
     fn run_rust(lua: &Lua, make: &Function) -> Result<Outcome, String> {
+        run_rust_with(lua, make, false)
+    }
+
+    /// reread なら、変換が覚えた単位を捨てて出力を読み直す道だけを通す
+    fn run_rust_with(lua: &Lua, make: &Function, reread: bool) -> Result<Outcome, String> {
         let (groups, config, spots, look): (Table, Option<Table>, Table, Table) =
             make.call(()).unwrap();
         let env = BuildEnv::from_table(&lua.load("return ENV()").eval().unwrap()).unwrap();
+        let st = state();
+        let mut real = RealTalk::new(lua, &st).unwrap();
         let mut b = Build::new(lua, config.as_ref(), spots.clone(), &look, &env).unwrap();
         let stopped = b
-            .run(&groups, &mut passthrough)
+            .run(&groups, &mut |lua, t, out| {
+                real.convert(lua, t, out).map(|known| known && !reread)
+            })
             .map_err(|e| e.to_string())?;
         assert!(stopped.is_none());
         b.look.flush(lua).unwrap();
@@ -1441,6 +1601,206 @@ mod tests {
                 &format!("return function() return {body}, nil, {{}}, NEW_LOOK() end"),
             );
         }
+    }
+
+    #[test]
+    fn known_units_and_reread_give_same_build_as_legacy() {
+        let lua = lua();
+        lua.load("USE_REAL_TALK()").exec().unwrap();
+        let pieces = [
+            "あ",
+            "漢",
+            "a",
+            "。",
+            "、",
+            "！",
+            "…",
+            r"\s[5]",
+            r"\s[今",
+            r"\s[10]",
+            r"\![bind,服,上着,1]",
+            r"\![bind,服,,0]",
+            r"\![bind-noevent,髪,長い]",
+            r"\c",
+            r"\x",
+            r"\",
+            r"\\",
+            r"\_?\s[3]\_?",
+            r"\p[1]",
+            r"\0",
+            r"\1",
+            r"\h",
+            r"\u",
+            r"\i[2]",
+            r"\![raise,OnX]",
+            r"\_w[100]",
+            "[",
+            "]",
+            r"\n",
+            r"\_l[10,0]",
+            r"\![enter,nouserbreakmode]",
+            r"\![set,scaling,50]",
+        ];
+        let make: Function = lua
+            .load(
+                r#"return function()
+                    local s = { name = "さくら", font = FONT, budoux = BUDOUX }
+                    local k = { name = "うにゅう" }
+                    local tokens = {}
+                    for i, t in ipairs(CASE) do
+                        tokens[i] = { type = (i % 3 == 0) and "sakura_script" or "talk", text = t }
+                    end
+                    local config = { line_newlines = LINE_NEWLINES, no_wait = NO_WAIT }
+                    return {
+                        { type = "spot", actor = s, spot = 0 }, { type = "spot", actor = k, spot = 1 },
+                        { type = "actor", actor = s, tokens = tokens },
+                        { type = "actor", actor = k, tokens = { { type = "talk", text = CASE[1] } } },
+                        { type = "actor", tokens = { { type = "talk", text = CASE[#CASE] } } },
+                        { type = "actor", actor = s, tokens = { { type = "talk", text = CASE[#CASE] } } },
+                    }, config, {}, NEW_LOOK()
+                end"#,
+            )
+            .eval()
+            .unwrap();
+        let mut seed: u64 = 0x9e37_79b9_7f4a_7c15;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed as usize
+        };
+        let g = lua.globals();
+        let (mut compared, mut failed) = (0, 0);
+        for case in 0..240 {
+            let texts: Vec<String> = (0..1 + next() % 4)
+                .map(|_| {
+                    (0..next() % 8)
+                        .map(|_| pieces[next() % pieces.len()])
+                        .collect()
+                })
+                .collect();
+            g.set("CASE", texts.clone()).unwrap();
+            g.set("FONT", (case % 2 == 0).then_some(r"\f[color,red]"))
+                .unwrap();
+            let budoux = (case % 3 == 0).then(|| vec![4, 6, 40]);
+            g.set("BUDOUX", budoux).unwrap();
+            g.set("LINE_NEWLINES", (case % 5 == 1).then_some(1.0))
+                .unwrap();
+            g.set("NO_WAIT", case % 7 == 2).unwrap();
+            let want = run_legacy(&lua, &make);
+            let known = run_rust_with(&lua, &make, false);
+            let reread = run_rust_with(&lua, &make, true);
+            match want {
+                Ok(want) => {
+                    compared += 1;
+                    assert_eq!(known, Ok(want.clone()), "known path differs: {texts:?}");
+                    assert_eq!(reread, Ok(want), "reread path differs: {texts:?}");
+                }
+                Err(_) => {
+                    failed += 1;
+                    assert!(known.is_err() && reread.is_err(), "{texts:?}");
+                }
+            }
+        }
+        assert!(compared > 200, "compared {compared}, failed {failed}");
+    }
+
+    #[test]
+    fn real_talk_remembers_units_and_passthrough_changes_nothing() {
+        let lua = lua();
+        let st = state();
+        let mut real = RealTalk::new(&lua, &st).unwrap();
+        let actor: Value = lua.load(r#"return { name = "a" }"#).eval().unwrap();
+        let mut run = |text: &[u8], passthrough: bool| {
+            let mut column = ColumnState {
+                line: 2.5,
+                width: 3,
+                ..ColumnState::default()
+            };
+            let mut concerns = Vec::new();
+            let mut out = Vec::new();
+            let known = real
+                .convert(
+                    &lua,
+                    TalkIn {
+                        actor: &actor,
+                        text: Some(text),
+                        column: &mut column,
+                        line_ends: &[],
+                        no_wait: false,
+                        passthrough,
+                        concerns: &mut concerns,
+                    },
+                    &mut out,
+                )
+                .unwrap();
+            (known, concerns, out, column)
+        };
+
+        let text = r"あ\s[5]い\c\![bind,服,上,1]".as_bytes();
+        let (known, concerns, out, column) = run(text, false);
+        assert!(known);
+        let units: Vec<(&[u8], Concern)> = concerns
+            .iter()
+            .map(|(r, c)| (&text[r.clone()], *c))
+            .collect();
+        let want: [(&[u8], Concern); 3] = [
+            (br"\s[5]", Concern::Look),
+            (br"\c", Concern::Clear),
+            (r"\![bind,服,上,1]".as_bytes(), Concern::Look),
+        ];
+        assert_eq!(units, want);
+        assert!(
+            out.starts_with("あ".as_bytes()),
+            "{:?}",
+            String::from_utf8_lossy(&out)
+        );
+        assert_eq!(column.line, 1.0);
+
+        // 単独の `\` は足したウェイトとつながるので、覚えた単位を使わせない
+        let (known, _, _, column) = run(r"あ\".as_bytes(), false);
+        assert!(!known);
+        assert_eq!((column.line, column.width), (2.0, 6));
+
+        let raw = b"\xff\\s[1]\\c";
+        let (known, concerns, out, column) = run(raw, true);
+        assert!(!known);
+        assert!(concerns.is_empty());
+        assert_eq!(out, raw);
+        assert_eq!((column.line, column.width), (2.5, 3));
+    }
+
+    #[test]
+    fn talk_style_and_cues_with_real_talk_match_legacy() {
+        let lua = lua();
+        lua.load("USE_REAL_TALK()").exec().unwrap();
+        let out = same_as_legacy(
+            &lua,
+            r#"return function()
+                local s = { name = "さくら", font = "\\f[color,red]", script_wait_normal = 80 }
+                local k = { name = "うにゅう", budoux = { 6, 6, 40 } }
+                local function cue(target)
+                    return { type = "cue", def = { name = "合図", head = { "raise" }, remain = false },
+                        target = target, args = { "x" } }
+                end
+                return {
+                    { type = "spot", actor = s, spot = 0 },
+                    { type = "spot", actor = k, spot = 1 },
+                    { type = "actor", actor = s, tokens = {
+                        { type = "talk", text = "こんにちは。\\s[5]今日は\\cいい天気。" },
+                        cue("OnA"), { type = "talk", text = "\\![bind,服,上,1]あ、い" },
+                    } },
+                    { type = "actor", actor = k, tokens = {
+                        { type = "talk", text = "今日はいい天気ですね。\\s[11]" },
+                        { type = "talk", text = "\\x続き" },
+                    } },
+                    { type = "actor", actor = s, tokens = { { type = "talk", text = "\\c\\s[6]ふう。" } } },
+                }, nil, {}, NEW_LOOK()
+            end"#,
+        );
+        assert!(out.contains(r"\c\f[color,red]"), "{out}");
+        assert!(out.contains("OnA"), "{out}");
+        assert!(out.contains(r"\_w["), "{out}");
     }
 
     #[test]

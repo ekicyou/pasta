@@ -1,8 +1,10 @@
 //! 台詞の変換: アクターの設定の読み取り・ウェイトの挿入・改行を 1 か所にまとめる。
 
-use super::{SakuraScriptState, line_breaker, table_to_widths, tokenizer, wait_inserter};
-use mlua::{Result as LuaResult, Table, Value};
+use super::tag::{Concern, concern_of};
+use super::{SakuraScriptState, line_breaker, tokenizer, wait_inserter};
+use mlua::{FromLua, Lua, Result as LuaResult, Table, Value};
 use pasta_core::LINE_END_WAIT_KEYS;
+use std::ops::Range;
 use tokenizer::TokenRef;
 use wait_inserter::{LineEnd, LineEndWaits, WaitValues};
 
@@ -19,78 +21,222 @@ pub(super) fn register_internal(lua: &mlua::Lua, internal: &Table) -> LuaResult<
     )
 }
 
-/// 台詞 1 つをウェイトと budoux の改行つきの文字列にする。`passthrough` が真なら変換せず、列の状態も変えない。
-pub(super) fn convert(
+/// アクターの台詞の設定のキー。並びは `read_actor_talk` が読む順
+pub(crate) const ACTOR_TALK_KEYS: [&str; 13] = {
+    let [ne, pe, ce, se, le] = LINE_END_WAIT_KEYS;
+    [
+        "script_wait_normal",
+        "script_wait_period",
+        "script_wait_comma",
+        "script_wait_strong",
+        "script_wait_leader",
+        ne,
+        pe,
+        ce,
+        se,
+        le,
+        "budoux",
+        "budoux_newlines",
+        "budoux_jump",
+    ]
+};
+
+/// アクターから読んだ台詞の設定
+pub(crate) struct ActorTalk {
+    pub waits: WaitValues,
+    pub widths: Vec<usize>,
+    pub jump_widths: Vec<usize>,
+    pub newline: String,
+}
+
+/// アクターの台詞の設定を読む。`field(i)` は `ACTOR_TALK_KEYS[i]` の値を返す。
+///
+/// 待ちの値は数に直せなければ既定（アクター → `[talk]` → 組み込み）。`budoux` が空でない表のときだけ
+/// `budoux_newlines`・`budoux_jump` を読む。`raw` なら幅の表を `raw_get` で読む
+pub(crate) fn read_actor_talk(
+    lua: &Lua,
+    defaults: &WaitValues,
+    mut field: impl FnMut(usize) -> LuaResult<Value>,
+    raw: bool,
+) -> LuaResult<ActorTalk> {
+    let mut int = |i: usize| field(i).ok().and_then(|v| i64::from_lua(v, lua).ok());
+    let d = &defaults.line_end;
+    let waits = WaitValues {
+        normal: int(0).unwrap_or(defaults.normal),
+        period: int(1).unwrap_or(defaults.period),
+        comma: int(2).unwrap_or(defaults.comma),
+        strong: int(3).unwrap_or(defaults.strong),
+        leader: int(4).unwrap_or(defaults.leader),
+        line_end: LineEndWaits {
+            normal: int(5).or(d.normal),
+            period: int(6).or(d.period),
+            comma: int(7).or(d.comma),
+            strong: int(8).or(d.strong),
+            leader: int(9).or(d.leader),
+        },
+    };
+    let mut at = ActorTalk {
+        waits,
+        widths: Vec::new(),
+        jump_widths: Vec::new(),
+        newline: newline_for_ratio(None),
+    };
+    if let Value::Table(w) = field(10)? {
+        at.widths = widths_of(&w, raw)?;
+    }
+    if at.widths.is_empty() {
+        return Ok(at);
+    }
+    let ratio = Option::<f64>::from_lua(field(11)?, lua).map_err(|e| {
+        mlua::Error::external(format!("budoux_newlines は数値で書いてください: {e}"))
+    })?;
+    at.newline = newline_for_ratio(ratio);
+    if let Value::Table(j) = field(12)? {
+        at.jump_widths = widths_of(&j, raw)?;
+    }
+    Ok(at)
+}
+
+/// 幅の並びを読む。整数でない要素は Lua のエラー
+pub(super) fn widths_of(t: &Table, raw: bool) -> LuaResult<Vec<usize>> {
+    let mut v = Vec::new();
+    for i in 1..=t.raw_len() {
+        let w: i64 = if raw { t.raw_get(i)? } else { t.get(i)? };
+        v.push(w as usize);
+    }
+    Ok(v)
+}
+
+/// 変換の設定
+pub(crate) struct TalkOptions<'a> {
+    /// None なら最後の見える字を行末とする
+    pub line_ends: Option<&'a [LineEnd]>,
+    pub no_wait: bool,
+}
+
+/// text を変換して out の後ろに足す。column があれば始めの状態として読み、終わりの状態に書き換える。
+///
+/// concerns があれば、見た目と装いに関わる単位（text の中の範囲）を順に足す。戻り値が偽のときは、
+/// 足したウェイトが前の単位とつながって出力の単位が入力と違いうるので、呼び手は出力を読み直す
+pub(crate) fn convert(
     state: &SakuraScriptState,
+    actor: &ActorTalk,
+    text: &str,
+    column: Option<&mut line_breaker::Column>,
+    opts: &TalkOptions,
+    concerns: Option<&mut Vec<(Range<usize>, Concern)>>,
+    out: &mut String,
+) -> bool {
+    let mut tokens = Vec::new();
+    state.tokenizer.tokenize_into(text, &mut tokens);
+    let joins = waits_may_join(&tokens);
+    if let Some(concerns) = concerns {
+        let mut pos = 0;
+        for t in &tokens {
+            let end = pos + t.text.len();
+            if t.kind == tokenizer::TokenKind::SakuraScript {
+                let c = concern_of(t.text.as_bytes());
+                if c != Concern::Nothing {
+                    concerns.push((pos..end, c));
+                }
+            }
+            pos = end;
+        }
+    }
+
+    let mut waits = actor.waits.clone();
+    let defaults;
+    let line_ends: &[LineEnd] = if opts.no_wait {
+        waits.period = 0;
+        waits.comma = 0;
+        waits.strong = 0;
+        &[]
+    } else {
+        match opts.line_ends {
+            Some(e) => e,
+            None => {
+                defaults = default_line_ends(&tokens);
+                &defaults
+            }
+        }
+    };
+    let start = out.len();
+    wait_inserter::insert_waits_into(out, &tokens, &waits, line_ends);
+
+    // budoux の改行（列の状態を受け取ったら、budoux が無くても状態は進める）
+    if actor.widths.is_empty() && column.is_none() {
+        return !joins;
+    }
+    let mut col = column.as_deref().copied().unwrap_or_default();
+    let rule = line_breaker::BreakRule {
+        widths: &actor.widths,
+        jump_widths: &actor.jump_widths,
+        newline: &actor.newline,
+    };
+    if actor.widths.is_empty() && !joins {
+        line_breaker::advance_column(&tokens, &rule, &mut col);
+    } else {
+        let broken = line_breaker::break_lines_impl(
+            &out[start..],
+            &rule,
+            &mut col,
+            state.tokenizer.tag_regex(),
+            &state.budoux_parser,
+        );
+        out.truncate(start);
+        out.push_str(&broken);
+    }
+    if let Some(c) = column {
+        *c = col;
+    }
+    !joins
+}
+
+/// `talk_to_script` の本体。引数を読んで `convert` を呼ぶ。空の台詞はアクターを読む前に返す
+pub(super) fn talk_to_script(
+    state: &SakuraScriptState,
+    lua: &Lua,
     actor: Value,
     talk: Option<String>,
     column: Option<Table>,
     line_ends: Value,
     opts: Option<Table>,
-    passthrough_marker: bool,
 ) -> LuaResult<String> {
-    if passthrough_marker {
-        return Ok(talk.unwrap_or_default());
-    }
-    // Return empty string for nil or empty input
     let talk = match talk {
         Some(s) if !s.is_empty() => s,
         _ => return Ok(String::new()),
     };
-
-    let mut wait_values = resolve_wait_values(&actor, &state.default_wait_values)?;
     let no_wait = match &opts {
         Some(t) => t.get::<bool>("no_wait")?,
         None => false,
     };
-
-    let mut tokens = Vec::new();
-    state.tokenizer.tokenize_into(&talk, &mut tokens);
-
-    let mut line_ends = match &line_ends {
-        Value::Nil => default_line_ends(&tokens),
-        Value::Table(t) => read_line_ends(t, talk.len())?,
+    let line_ends = match &line_ends {
+        Value::Nil => None,
+        Value::Table(t) => Some(read_line_ends(t, talk.len())?),
         _ => return Err(mlua::Error::external(LINE_ENDS_SHAPE_ERROR)),
     };
-    if no_wait {
-        wait_values.period = 0;
-        wait_values.comma = 0;
-        wait_values.strong = 0;
-        line_ends.clear();
-    }
-
-    let mut result = String::with_capacity(talk.len() * 2);
-    wait_inserter::insert_waits_into(&mut result, &tokens, &wait_values, &line_ends);
-
-    // budoux の改行（列の状態を受け取ったら、budoux が無くても状態は進める）
-    let ab = read_actor_break(&actor)?;
-    if ab.widths.is_empty() && column.is_none() {
-        return Ok(result);
-    }
+    let actor = read_actor_talk(
+        lua,
+        &state.default_wait_values,
+        |i| match &actor {
+            Value::Table(t) => t.get::<Value>(ACTOR_TALK_KEYS[i]),
+            _ => Ok(Value::Nil),
+        },
+        false,
+    )?;
     let mut col = match &column {
-        Some(t) => read_column(t)?,
-        None => line_breaker::Column::default(),
+        Some(t) => Some(read_column(t)?),
+        None => None,
     };
-    let rule = line_breaker::BreakRule {
-        widths: &ab.widths,
-        jump_widths: &ab.jump_widths,
-        newline: &ab.newline,
+    let mut result = String::with_capacity(talk.len() * 2);
+    let opts = TalkOptions {
+        line_ends: line_ends.as_deref(),
+        no_wait,
     };
-    let result = if ab.widths.is_empty() && !waits_may_join(&tokens) {
-        line_breaker::advance_column(&tokens, &rule, &mut col);
-        result
-    } else {
-        line_breaker::break_lines_impl(
-            &result,
-            &rule,
-            &mut col,
-            state.tokenizer.tag_regex(),
-            &state.budoux_parser,
-        )
-    };
+    convert(state, &actor, &talk, col.as_mut(), &opts, None, &mut result);
     // 成功した後にだけ書き戻す
-    if let Some(t) = &column {
-        write_column(t, &col)?;
+    if let (Some(t), Some(c)) = (&column, &col) {
+        write_column(t, c)?;
     }
     Ok(result)
 }
@@ -103,42 +249,6 @@ fn waits_may_join(tokens: &[TokenRef]) -> bool {
         || tokens
             .windows(2)
             .any(|w| w[0].kind == tokenizer::TokenKind::SakuraScript && w[1].text.starts_with('['))
-}
-
-/// アクターの表から読んだ改行の規則（`budoux`・`budoux_jump`・`budoux_newlines`）。
-struct ActorBreak {
-    widths: Vec<usize>,
-    jump_widths: Vec<usize>,
-    newline: String,
-}
-
-/// アクターの表から ActorBreak を作る。
-///
-/// `budoux` が空でない表のときだけ `budoux_newlines`・`budoux_jump` を読む。
-/// 表でない actor・`budoux` の無いアクターは、空の並び・`\n`。
-fn read_actor_break(actor: &Value) -> LuaResult<ActorBreak> {
-    let mut ab = ActorBreak {
-        widths: Vec::new(),
-        jump_widths: Vec::new(),
-        newline: newline_for_ratio(None),
-    };
-    let Value::Table(t) = actor else {
-        return Ok(ab);
-    };
-    if let Value::Table(w) = t.get::<Value>("budoux")? {
-        ab.widths = table_to_widths(&w)?;
-    }
-    if ab.widths.is_empty() {
-        return Ok(ab);
-    }
-    let ratio = t.get::<Option<f64>>("budoux_newlines").map_err(|e| {
-        mlua::Error::external(format!("budoux_newlines は数値で書いてください: {e}"))
-    })?;
-    ab.newline = newline_for_ratio(ratio);
-    if let Value::Table(j) = t.get::<Value>("budoux_jump")? {
-        ab.jump_widths = table_to_widths(&j)?;
-    }
-    Ok(ab)
 }
 
 /// 倍率から改行の文字列を作る。None・N が 100 なら `\n`、それ以外は `\n[N]`。
@@ -164,39 +274,6 @@ fn write_column(t: &Table, c: &line_breaker::Column) -> LuaResult<()> {
     t.set("line", c.line)?;
     t.set("width", c.width)?;
     t.set("jump", c.jump)
-}
-
-/// Resolve wait values from actor table with fallback to defaults.
-///
-/// 3-level fallback: actor -> config -> hardcoded
-fn resolve_wait_values(actor: &Value, defaults: &WaitValues) -> LuaResult<WaitValues> {
-    let actor_table = match actor {
-        Value::Table(t) => t,
-        _ => return Ok(defaults.clone()),
-    };
-
-    let get_wait =
-        |key: &str, default: i64| -> i64 { actor_table.get::<i64>(key).ok().unwrap_or(default) };
-    let get_eol = |key: &str, default: Option<i64>| -> Option<i64> {
-        actor_table.get::<i64>(key).ok().or(default)
-    };
-    let [normal_eol, period_eol, comma_eol, strong_eol, leader_eol] = LINE_END_WAIT_KEYS;
-    let d = &defaults.line_end;
-
-    Ok(WaitValues {
-        normal: get_wait("script_wait_normal", defaults.normal),
-        period: get_wait("script_wait_period", defaults.period),
-        comma: get_wait("script_wait_comma", defaults.comma),
-        strong: get_wait("script_wait_strong", defaults.strong),
-        leader: get_wait("script_wait_leader", defaults.leader),
-        line_end: LineEndWaits {
-            normal: get_eol(normal_eol, d.normal),
-            period: get_eol(period_eol, d.period),
-            comma: get_eol(comma_eol, d.comma),
-            strong: get_eol(strong_eol, d.strong),
-            leader: get_eol(leader_eol, d.leader),
-        },
-    })
 }
 
 const LINE_ENDS_SHAPE_ERROR: &str =
@@ -254,6 +331,34 @@ mod tests {
             &mut c.chars_line_start_prohibited,
             &mut c.chars_line_end_prohibited,
         ]
+    }
+
+    #[test]
+    fn raw_actor_read_matches_table_get() {
+        let lua = Lua::new();
+        let defaults = WaitValues::from_config(&TalkConfig::default());
+        let actor: Table = lua.create_table().unwrap();
+        let values: Vec<Value> = lua
+            .load(r#"return 1.5, "12", "1.5", "x", true, 2 ^ 53, -0.0, 0 / 0, 1e300, -7, " 8 ", "0x10""#)
+            .eval::<mlua::MultiValue>()
+            .unwrap()
+            .into_iter()
+            .collect();
+        for v in values {
+            for key in &ACTOR_TALK_KEYS[..10] {
+                actor.raw_set(*key, v.clone()).unwrap();
+                let raw =
+                    read_actor_talk(&lua, &defaults, |j| actor.raw_get(ACTOR_TALK_KEYS[j]), true);
+                let get =
+                    read_actor_talk(&lua, &defaults, |j| actor.get(ACTOR_TALK_KEYS[j]), false);
+                assert_eq!(
+                    format!("{:?}", raw.unwrap().waits),
+                    format!("{:?}", get.unwrap().waits),
+                    "{key} = {v:?}"
+                );
+                actor.raw_set(*key, Value::Nil).unwrap();
+            }
+        }
     }
 
     #[test]

@@ -98,9 +98,9 @@ pub fn register(lua: &Lua, config: Option<&TalkConfig>) -> LuaResult<Table> {
 
     let state_clone = Arc::clone(&state);
     let talk_to_script = lua.create_function(
-        move |_lua, args: (Value, Option<String>, Option<Table>, Value, Option<Table>)| {
+        move |lua, args: (Value, Option<String>, Option<Table>, Value, Option<Table>)| {
             let (actor, talk, column, line_ends, opts) = args;
-            talk::convert(&state_clone, actor, talk, column, line_ends, opts, false)
+            talk::talk_to_script(&state_clone, lua, actor, talk, column, line_ends, opts)
         },
     )?;
 
@@ -142,18 +142,6 @@ fn break_fresh(state: &SakuraScriptState, text: &str, widths: &[usize]) -> Strin
     )
 }
 
-/// Convert a Lua array table of widths to `Vec<usize>`.
-///
-/// Non-integer entries propagate as a Lua error.
-pub(super) fn table_to_widths(t: &Table) -> LuaResult<Vec<usize>> {
-    let mut v = Vec::new();
-    for i in 1..=t.raw_len() {
-        let w: i64 = t.get(i)?;
-        v.push(w as usize);
-    }
-    Ok(v)
-}
-
 /// Implementation of break_lines Lua function.
 fn break_lines_lua_impl(
     state: &SakuraScriptState,
@@ -166,7 +154,7 @@ fn break_lines_lua_impl(
     };
 
     let widths_vec: Vec<usize> = match widths {
-        Value::Table(t) => table_to_widths(&t)?,
+        Value::Table(t) => talk::widths_of(&t, false)?,
         _ => return Ok(text),
     };
 
