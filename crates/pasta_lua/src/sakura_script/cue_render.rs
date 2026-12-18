@@ -1,9 +1,9 @@
 //! cue のトークン 1 つを pasta が持つ形のタグの文字列にし、cue の文脈の仮の値を更新する。
 
-use super::builder::{BuildKeys, build_keys};
 use super::tag::{
     arg_str, concat_piece, format_d, format_d_num, lua_tostring, num_text, push_bang, type_error,
 };
+use super::{BuildKeys, build_keys};
 use mlua::{IntoLua, Lua, LuaString, MultiValue, Table, Value};
 use std::cell::OnceCell;
 

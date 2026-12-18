@@ -50,9 +50,10 @@ pub mod tokenizer;
 pub mod wait_inserter;
 
 use crate::loader::TalkConfig;
-use mlua::{Lua, Result as LuaResult, Table, Value};
+use mlua::{Lua, LuaString, Result as LuaResult, Table, Value};
 use std::cell::RefCell;
 use std::rc::Rc;
+use talk::ACTOR_TALK_KEYS;
 use tokenizer::Tokenizer;
 use wait_inserter::WaitValues;
 
@@ -69,6 +70,51 @@ struct SakuraScriptState {
     budoux_parser: budouy::Parser,
     /// 組み立てをまたいで使い回す入れ物（組み立ての間は取り出してあり、入れ子の組み立ては空の物を使う）
     build_bufs: RefCell<builder::BuildBufs>,
+}
+
+macro_rules! build_keys {
+    ($($field:ident = $s:literal),* $(,)?) => {
+        /// 組み立てがよく引く鍵（Lua の文字列として 1 回だけ作る）
+        pub(crate) struct BuildKeys {
+            $(pub $field: LuaString,)*
+            /// `ACTOR_TALK_KEYS` と同じ並び
+            pub talk: Vec<LuaString>,
+        }
+        impl BuildKeys {
+            fn new(lua: &Lua) -> mlua::Result<Self> {
+                Ok(Self {
+                    $($field: lua.create_string($s)?,)*
+                    talk: ACTOR_TALK_KEYS
+                        .iter()
+                        .map(|k| lua.create_string(k))
+                        .collect::<mlua::Result<_>>()?,
+                })
+            }
+        }
+    };
+}
+
+build_keys! {
+    ty = "type", text = "text", actor = "actor", tokens = "tokens", seams = "seams",
+    spot = "spot", name = "name", surface = "surface", dressup = "dressup", font = "font",
+    id = "id", ms = "ms", n = "n", display = "display", target = "target", scope = "scope",
+    index = "__index",
+    spot_newlines = "spot_newlines", choice_newlines = "choice_newlines",
+    after_choice_newlines = "after_choice_newlines", line_newlines = "line_newlines",
+    no_wait = "no_wait", columns_out = "columns_out", cue = "cue",
+    def = "def", known = "known", remain = "remain", instant = "instant", head = "head",
+    args = "args", force = "force", quiet = "quiet", pending = "pending", emitted = "emitted",
+    target_rule = "target_rule",
+}
+
+/// この Lua の作り置きの鍵を返す（無ければ作って持たせる）。
+pub(crate) fn build_keys(lua: &Lua) -> mlua::Result<Rc<BuildKeys>> {
+    if let Some(keys) = lua.app_data_ref::<Rc<BuildKeys>>() {
+        return Ok(Rc::clone(&keys));
+    }
+    let keys = Rc::new(BuildKeys::new(lua)?);
+    lua.set_app_data(Rc::clone(&keys));
+    Ok(keys)
 }
 
 /// Register the `@pasta_sakura_script` module to Lua.

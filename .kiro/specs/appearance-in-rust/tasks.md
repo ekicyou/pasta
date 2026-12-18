@@ -489,3 +489,5 @@
 
 - 17: 手当ては M1〜M3 に加えて x86 で重い所の直し X1〜X5 を入れ、まとめて 1 回で測った（x86 81.8 µs・x64 64.0 µs）。内訳では cue の描画が全体の 3 分の 2 ほどを占め、次に速くするならそこ。
 - 19: 凍らせた旧版の組み立て・見た目・装いと shell_cases は残した（殻の約束・appearance.rs・actor_style.rs・tag.rs のテストと見た目だけの計測が使う）。
+- 最終検証: 作り置きの鍵 `BuildKeys` を `builder.rs` から `mod.rs` へ移し、`cue_render.rs` が `builder.rs` を使う逆向きの依存をなくした。
+- 最終検証: 16.1 で `sakura_builder_test.lua` の「5.1」から、組み立ての途中で `APPEARANCE.restore` を差し替える 15 行を消した（組み立ての途中の差し替えは範囲の外）。`build_env.lua` の `KNOWN_NAMES` は 12 個で、design.md の「11 個」を含む。design.md の File Structure Plan には、19 で消した照合のファイルが残っている。
