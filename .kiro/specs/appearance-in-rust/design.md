@@ -255,7 +255,7 @@ graph LR
 |------|------|--------|----|
 | `tag_at` | `s: string, i: number` | `name, arg, next_pos`（3 つ）または `name, arg, next_pos, literal`（囲みのときだけ 4 つ） | `APPEARANCE.tag_at` にそのまま入れる |
 | `tag_arg` | `s: string` | `string` | `TAG.arg` にそのまま入れる |
-| `tag_num` | `n: number`（または数に直せる文字列） | `string` | `TAG.num` にそのまま入れる |
+| `tag_num` | `n: number \| string` | `string` | `TAG.num` にそのまま入れる |
 | `tag_bang` | `parts: table` | `string` | `TAG.bang` にそのまま入れる |
 | `appearance_new` | なし | 空の記録の表 | `APPEARANCE.new` にそのまま入れる |
 | `appearance_observe` | `state: table, has_actor: boolean, name: any, spot: any, text: string` | なし | `APPEARANCE.observe` が `actor ~= nil` と `actor.name` を読んで渡す |
@@ -277,6 +277,9 @@ APPEARANCE.new = INTERNAL.appearance_new
 APPEARANCE.tag_at = INTERNAL.tag_at
 
 function APPEARANCE.observe(state, actor, spot, text)
+    if not text:find("\\", 1, true) then
+        return
+    end
     local name
     if actor ~= nil then
         name = actor.name
@@ -286,7 +289,7 @@ end
 ```
 
 - 殻は `_internal` の関数を読み込みの時に局所変数へ掴む。後から `package.loaded["@pasta_sakura_script"]` が替え玉に替わっても、読み込み済みの殻は本物を呼び続ける。
-- 殻はアクターの欄を先に読む。呼び手は表か `nil` だけを渡すので出力は変わらない。表でない値（`false` など）を渡したときは、Lua の版がエラーにしなかった入力（`\` の無い `text` など）でもエラーになりうる（**仮定**）。
+- 殻は Lua の版の早い戻りをそのまま残し、その後でアクターの欄を読む。`observe` は `text` に `\` が無ければ `actor` に触らずに戻る。`through` は `not state.any or not actor` なら `s` をそのまま返す。Lua の版でエラーにならなかった入力はエラーにせず（7.3）、装いの無いゴーストの `through` は Rust を呼ばない。
 - 殻は `require` を 1 つだけ足す。`actor_style.lua` は `pasta.shiori.appearance` を `require` しなくなる（読み取りは `_internal` の中で済む）。作者が `scripts/` に置いた移す前の `actor_style.lua` は、殻の `APPEARANCE.tag_at` を呼んで今と同じに動く（2.5）。
 
 ### Rust
@@ -302,13 +305,14 @@ end
 
 - タグの読み取りの正規表現は `(?-u)\A(?:` ＋ `Tokenizer::SAKURA_TAG_PATTERN` ＋ `)` を `regex::bytes::Regex` で組んだ 1 つで、`LazyLock` に 1 度だけ作る。規則の文字列は `SAKURA_TAG_PATTERN` だけにあり、ほかに写さない（6.1・6.2）。
 - `(?-u)` でバイト単位に読む。区切りの字（`\`・`[`・`]`・`,`・`"`・`_`・`?`・`!`）はすべて ASCII なので、UTF-8 のテキストでは一致の範囲が `Tokenizer` と変わらない。UTF-8 でないバイトは、Lua の写しと同じく 1 バイトずつ読む（1.7）。
+- 一致は `&s[i..]` に対して取る。`find_at(s, i)` では `\A` が位置 0 にしか一致しないので使わない。
 - 一致した範囲を後から 4 つの値に分ける。キャプチャは足さない。
   - 長さ 2 で 2 バイト目が `\` か `%`: エスケープ。名前は無し。
   - `\_?` か `\_!` で始まり、同じ印で終わり、長さが 6 以上: 囲み。名前は `_?`・`_!`、中身は印の間。
   - それ以外: タグ。名前は `\` の後ろから最初の `[` の前まで（無ければ一致の終わりまで）。`[` があれば、引数は `[` の後ろから最後の `]` の前まで。
   - 一致しない: 単位にならない `\`。名前は無し、次の位置は 1 バイト後。
 - タグの値の書き方は 1 回の走査で行う。`\`→`\\`、`%`→`\%`、`]`→`\]` に置き換え、`,` か `"` があれば `"` を `""` にして全体を `"` で囲む。Lua の `gsub` を 3 回かけた結果と同じになる。
-- `TAG.num` は、整数の値で絶対値が 2^53 より小さければ十進の整数で書く（`-0` は `0`）。それ以外（大きな数・整数でない数・無限大・非数）は `Lua::coerce_string` で LuaJIT の表記（`%.14g` 相当・`inf`・`nan`）をそのまま使う。Rust で表記を書き直さない（6.3）。
+- `TAG.num` は、整数の値で絶対値が 2^53 より小さければ十進の整数で書く（`-0` は `0`）。それ以外（大きな数・整数でない数・無限大・非数）は `Lua::coerce_string` で LuaJIT の表記（`%.14g` 相当・`inf`・`nan`）をそのまま使う。Rust で表記を書き直さない（6.3）。文字列を渡されたときは Lua の版と同じにする。数に直せる文字列（`"3.0"`・`" 5 "`・`"0x10"`）は受け取った文字列をそのまま返し（Lua の `n == math.floor(n)` は文字列と数の比べで偽になる）、直せない文字列（`"abc"`）は Lua のエラーにする。
 - 数を文字列に連結する所（bind のタグの値・サーフェスの ID）は、Lua の `..` と同じ規則の 1 つの補助関数を使う。文字列はそのまま、数は `coerce_string`、ほかの型は Lua のエラー（「連結できない」）にする。
 
 **Contracts**: Service [x]
@@ -347,7 +351,7 @@ pub(super) fn register_internal(lua: &Lua, internal: &Table) -> mlua::Result<()>
 
 - Lua を使わない層: タグの分類（サーフェス・スコープの切り替え・bind）と `parse_bind`（`,` で分けた 2〜4 番目。`"` か `\` を含むかカテゴリが空なら読めない）。名前は正確な一致で見分ける（`\s[ID]`・`\sN`・`\0`・`\1`・`\h`・`\u`・`\p[N]`・`\pN`・`\![bind,…]`・`\![bind-noevent,…]`）。
 - 表を触る層: `appearance.lua` の局所関数（`entry`・`spot_effective`・`bind_value`・`spot_after_wear`・`record_bind`・`reset_category`・`observe_bind`・`observe_raw`・`leading_tags`・`restore_surface`・`restore_dressup`・`known_dressup`・`dressup_differs`・`stripped_differs`・`emit_dressup`・`worn_only_now`）を 1 対 1 の Rust の関数に写す。並べて見比べられる名前にする。
-- 表を作り直す所と残す所を Lua と同じにする（3.1・3.2）。
+- 表を作り直す所と残す所を Lua と同じにする（3.1・3.2）。規則は「Lua の局所関数を 1 対 1 で写す」で、下の一覧は例である（ほかに `reset_category` の `{[""] = 0}`、`record_bind` の新しい表などがある）。
   - 作り直す: `state.spots = {}`（スコープの切り替え・アクター未指定の外見のタグ）、`sp.binds = {}`（読めない bind）、`sp.binds[cat] = spot_after_wear(t)`、`{ binds = {} }` の新しいエントリ。
   - 残す: `state` 自身、`state.actors`・`owners`・`last_spots`、既にあるエントリの表。
 - `false` と値なしを `Value::Boolean(false)` と `Value::Nil` で分ける。`entry` は `nil` と `false` のどちらでも作り直す（Lua の `if not e`）。キーと値は受け取った `Value` のまま使い、スポットの番号を数のキー、サーフェスの ID を文字列のまま保つ。
@@ -433,9 +437,9 @@ pub(super) fn register_internal(lua: &Lua, internal: &Table) -> mlua::Result<()>
 - `tests/common/mod.rs`・`tests/shiori/event_handler_test.rs` のスタブ: `pasta_lua::sakura_script::register(&lua, None)` の表を元にし、`talk_to_script` だけをスタブの関数に差し替えて `package.loaded` に置く。スタブの `talk_to_script` の振る舞い（テキストを返す）は変えない（1.6）。
 - `conformance_test.rs`:
   - `conformance_lua_tag_at` を、`_internal.tag_at` を左から回す読み手に替える（S6 で）。S3 から S6 の間は、Lua の写しと Rust の両方を同じ `CASES` で回す。
-  - `conformance_shows_text` の空のスタブ（`package.preload["@pasta_sakura_script"] = function() return {} end`）を、本物の `register` の表に替える。
+  - `conformance_shows_text` の空のスタブ（`package.preload["@pasta_sakura_script"] = function() return {} end`）を、本物の `register` の表に替える（S4 で。S5 で最初の殻が `_internal` を求めると、空のスタブのままでは落ちる）。
   - Rust の `Tokenizer`・pest の文法との照合は今のまま残す（6.6）。
-- `scriptlibs/lua_test/mocks.lua`: 読み込みの時に `package.loaded["@pasta_sakura_script"]` の `_internal` を掴む。`make_sakura_script` が返す替え玉に `_internal` を入れる。`install(opts)` で作者が渡した `sakura_script` の替え玉に `_internal` が無ければ、掴んだ本物を入れる（**仮定**。OPEN QUESTION 3）。本物が無い環境（pasta の外の素の Lua）では何も入れない（1.8）。
+- `scriptlibs/lua_test/mocks.lua`: 読み込みの時と、`install()`・`reset()` の頭で、`package.loaded["@pasta_sakura_script"]` に本物の `_internal` があれば掴み直す（`mocks.reset()` の後に `lua_test.mocks` を読み直す作者のテストでも、前に掴んだ本物を失わない）。`make_sakura_script` が返す替え玉に `_internal` を入れる。`install(opts)` で作者が渡した `sakura_script` の替え玉に `_internal` が無ければ、掴んだ本物を入れる（**仮定**。OPEN QUESTION 3）。本物が無い環境（pasta の外の素の Lua）では何も入れない（1.8）。
 - `tests/fixtures/legacy_shell/actor_style.lua`: 移す前の `actor_style.lua` をそのまま写す。`shell_contract_test.lua` が `dofile` で読み、殻の `STYLE.through` と同じ出力になることを確かめる（2.5）。
 
 #### BuildSpeedProbe（`tests/sakura_build_speed_test.rs`）
@@ -516,7 +520,7 @@ pub(super) fn register_internal(lua: &Lua, internal: &Table) -> mlua::Result<()>
 ### Lua のテスト（`lua_unittest_runner.rs`）
 
 - 今ある `appearance_test.lua`・`actor_style_test.lua`・`store_appearance_test.lua`・`sakura_builder_test.lua`・`talk_output_characterization_test.lua`・`cue_render_test.lua`・`checkpoint_test.lua` ほかを、期待を変えずに通す（1.1〜1.6）。
-- `tag_test.lua`（新規・S2）: 移す前の `TAG` の `num`・`arg`・`bang` の端の値の出力を特性化する。移した後も同じ期待で通す（6.3・6.4）。
+- `tag_test.lua`（新規・S2）: 移す前の `TAG` の `num`・`arg`・`bang` の端の値の出力を特性化する。`TAG.num` の文字列（`"3.0"`・`" 5 "`・`"0x10"` はそのまま、`"abc"` はエラー）を含む。移した後も同じ期待で通す（6.3・6.4）。
 - `shell_contract_test.lua`（新規）:
   - `coroutine.create` の中で 3 つの殻の関数を呼び、`coroutine.resume` が `true` を返すこと（7.1）。
   - `mocks.install()` の後に、`package.loaded` から殻と `sakura_builder` を消して読み直し、`BUILDER.build` が移す前と同じ文字列を返すこと（1.8）。読み直す前に `package.loaded` の `@pasta_sakura_script`・殻・`sakura_builder` の値を控え、終わりに `mocks.reset()` の後で全部戻す（後に走るテストが替え玉を掴まないようにする）。
@@ -547,7 +551,7 @@ System Flows の「移し方の段」の S1〜S10 で進める。各段の終わ
 | S1 | 計測を足し、移す前の数字を取る | release の x86・x64 の数字を `research.md` に記録 |
 | S2 | `tag_test.lua` と `shell_contract_test.lua` の特性化の部分（不正なバイト列・控え）を足す | 移す前の Lua で通る |
 | S3 | `tag.rs` と単体テスト、Lua の写しとの照合 | `conformance_test.rs` で Rust と Lua の写しが一致 |
-| S4 | `_internal` の登録、スタブと `mocks.lua` の直し | 全部のテストが今のまま通る |
+| S4 | `_internal` の登録、スタブ（`conformance_shows_text` の空のスタブを含む）と `mocks.lua` の直し | 全部のテストが今のまま通る |
 | S5 | `tag.lua` を殻にする | Lua のテスト・E2E |
 | S6 | `APPEARANCE.tag_at` を `_internal.tag_at` にし、Lua の写しを消す。`conformance_test.rs` の Lua の読み手を替える | Lua のテスト・適合テスト |
 | S7 | `appearance.rs` と単体テスト、`appearance.lua` を殻にする | Lua のテスト・E2E |
