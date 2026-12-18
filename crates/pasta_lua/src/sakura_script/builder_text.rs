@@ -1,7 +1,6 @@
 //! 組み立ての計算のうち Lua の表を触らない物（単位の読み取り・字の判定・列・改行のタグ・出力の番人）。
 //!
 //! 位置は Lua の版と同じ 1 始まりのバイト位置で受けて返す。
-#![allow(dead_code)] // shortcut: 組み立て本体がまだ登録されていない。内部用の関数を登録したら builder.rs と一緒に外す
 
 use super::line_breaker::Column;
 use super::tag::{Shows, column_move_of, format_d_num, shows_of, tag_at};

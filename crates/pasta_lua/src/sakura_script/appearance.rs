@@ -641,7 +641,6 @@ impl Key {
     }
 
     /// Lua の表で同じ欄を指す鍵か
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn same(&self, other: &Key) -> bool {
         self.id == other.id
     }

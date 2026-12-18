@@ -51,7 +51,8 @@ pub mod wait_inserter;
 
 use crate::loader::TalkConfig;
 use mlua::{Lua, Result as LuaResult, Table, Value};
-use std::sync::Arc;
+use std::cell::RefCell;
+use std::rc::Rc;
 use tokenizer::Tokenizer;
 use wait_inserter::WaitValues;
 
@@ -66,6 +67,8 @@ struct SakuraScriptState {
     tokenizer: Tokenizer,
     default_wait_values: WaitValues,
     budoux_parser: budouy::Parser,
+    /// 組み立てをまたいで使い回す入れ物（組み立ての間は取り出してあり、入れ子の組み立ては空の物を使う）
+    build_bufs: RefCell<builder::BuildBufs>,
 }
 
 /// Register the `@pasta_sakura_script` module to Lua.
@@ -85,10 +88,11 @@ pub fn register(lua: &Lua, config: Option<&TalkConfig>) -> LuaResult<Table> {
 
     let default_wait_values = WaitValues::from_config(&config);
 
-    let state = Arc::new(SakuraScriptState {
+    let state = Rc::new(SakuraScriptState {
         tokenizer,
         default_wait_values,
         budoux_parser: budouy::model::load_default_japanese_parser(),
+        build_bufs: RefCell::default(),
     });
 
     let module = lua.create_table()?;
@@ -96,7 +100,7 @@ pub fn register(lua: &Lua, config: Option<&TalkConfig>) -> LuaResult<Table> {
     module.set("_VERSION", VERSION)?;
     module.set("_DESCRIPTION", DESCRIPTION)?;
 
-    let state_clone = Arc::clone(&state);
+    let state_clone = Rc::clone(&state);
     let talk_to_script = lua.create_function(
         move |lua, args: (Value, Option<String>, Option<Table>, Value, Option<Table>)| {
             let (actor, talk, column, line_ends, opts) = args;
@@ -106,7 +110,7 @@ pub fn register(lua: &Lua, config: Option<&TalkConfig>) -> LuaResult<Table> {
 
     module.set("talk_to_script", talk_to_script)?;
 
-    let state_clone = Arc::clone(&state);
+    let state_clone = Rc::clone(&state);
     let break_lines =
         lua.create_function(move |_lua, (text, widths): (Option<String>, Value)| {
             break_lines_lua_impl(&state_clone, text, widths)
@@ -120,6 +124,7 @@ pub fn register(lua: &Lua, config: Option<&TalkConfig>) -> LuaResult<Table> {
     actor_style::register_internal(lua, &internal)?;
     grouping::register_internal(lua, &internal)?;
     cue_render::register_internal(lua, &internal)?;
+    builder::register_internal(lua, &internal, &state)?;
     talk::register_internal(lua, &internal)?;
     module.set("_internal", internal)?;
 

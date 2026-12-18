@@ -1,11 +1,10 @@
 //! さくらスクリプトの組み立て: まとめたトークン列を読み、文字列を組み、スポットの表と見た目の記録を書き換える。
 //!
 //! 表はトークン・設定・殻が集めた値を `raw_get` で読む。アクターだけは `__index` が表のときにたどる。
-#![allow(dead_code)] // shortcut: 内部用の関数の登録がまだ無く、単体テストだけが呼ぶ。登録したら外す
 
 use super::SakuraScriptState;
 use super::actor_style::{self, StyleState, StyleStore};
-use super::appearance::{ActorLook, Key, LookMirror, look_keys};
+use super::appearance::{self, ActorLook, Key, LookMirror, look_keys};
 use super::builder_text::{
     self as bt, CUE_SLOT_HEAD, ColumnState, Joined, LineEndMark, LineToken, Out, TextPiece,
     TokenKind,
@@ -103,6 +102,22 @@ pub(crate) struct TalkIn<'a> {
     pub passthrough: bool,
     /// 見た目と装いに関わる単位（text の中の範囲）を変換が足す所
     pub concerns: &'a mut Vec<(Range<usize>, Concern)>,
+    /// 作者の描画の関数がアクターの欄を書き換えたかもしれないので、覚えた設定を捨てる
+    pub forget_actors: bool,
+}
+
+/// 組み立てをまたいで使い回す入れ物。中身は組み立ての終わりに空にして戻す
+#[derive(Default)]
+pub(crate) struct BuildBufs {
+    out: Vec<u8>,
+    text: Vec<u8>,
+    conv: Vec<u8>,
+    concerns: Vec<(Range<usize>, Concern)>,
+    spots: Vec<SpotState>,
+    actors: Vec<(Table, Rc<ActorInfo>)>,
+    talk_actors: Vec<(Table, Rc<ActorTalk>)>,
+    ends: Vec<LineEnd>,
+    talk_buf: String,
 }
 
 /// 台詞の変換。出力を out に足し、concerns が出力のその種の単位を漏れなく覚えたかを返す
@@ -121,15 +136,29 @@ pub(crate) struct RealTalk<'s> {
 }
 
 impl<'s> RealTalk<'s> {
-    pub(crate) fn new(lua: &Lua, state: &'s SakuraScriptState) -> mlua::Result<Self> {
+    pub(crate) fn new(
+        lua: &Lua,
+        state: &'s SakuraScriptState,
+        bufs: &mut BuildBufs,
+    ) -> mlua::Result<Self> {
         Ok(Self {
             state,
             k: build_keys(lua)?,
-            actors: Vec::new(),
+            actors: std::mem::take(&mut bufs.talk_actors),
             plain: None,
-            ends: Vec::new(),
-            buf: String::new(),
+            ends: std::mem::take(&mut bufs.ends),
+            buf: std::mem::take(&mut bufs.talk_buf),
         })
+    }
+
+    /// 入れ物を空にして戻す
+    pub(crate) fn release(mut self, bufs: &mut BuildBufs) {
+        self.actors.clear();
+        self.ends.clear();
+        self.buf.clear();
+        bufs.talk_actors = self.actors;
+        bufs.ends = self.ends;
+        bufs.talk_buf = self.buf;
     }
 
     fn actor_talk(&mut self, lua: &Lua, actor: &Value) -> mlua::Result<Rc<ActorTalk>> {
@@ -161,6 +190,9 @@ impl<'s> RealTalk<'s> {
         t: TalkIn,
         out: &mut Vec<u8>,
     ) -> mlua::Result<bool> {
+        if t.forget_actors {
+            self.actors.clear();
+        }
         if t.passthrough {
             out.extend_from_slice(t.text.unwrap_or_default());
             return Ok(false);
@@ -454,14 +486,17 @@ pub(crate) struct Build<'a> {
     env: &'a BuildEnv,
     k: Rc<BuildKeys>,
     spots_tab: Table,
-    pub(crate) look: LookMirror,
+    look_tab: Table,
+    look: LookMirror,
+    /// 作者の描画の関数を呼んだ後、台詞の変換に覚えたアクターの設定を捨てさせる
+    forget_talk: bool,
     style: StyleState,
     spot_newlines: Value,
     choice_newlines: Value,
     after_choice_newlines: Value,
     line_newlines: Value,
     no_wait: bool,
-    pub(crate) columns_out: Value,
+    columns_out: Value,
     config_cue: Value,
     cue_ctx: Option<Table>,
     last_actor: Value,
@@ -470,9 +505,9 @@ pub(crate) struct Build<'a> {
     spots: Vec<SpotState>,
     actors: Vec<(Table, Rc<ActorInfo>)>,
     /// cue を見た（Lua は `ctx.cue_seen = true` を書く）
-    pub(crate) cue_seen: bool,
+    cue_seen: bool,
     /// cue と割り当てでないトークンを見た（Lua は `ctx.cue_only = false` を書く）
-    pub(crate) not_cue_only: bool,
+    not_cue_only: bool,
     pub(crate) warnings: Vec<Vec<u8>>,
     pub(crate) out: Out,
     text_buf: Vec<u8>,
@@ -487,17 +522,22 @@ impl<'a> Build<'a> {
         spots: Table,
         appearance: &Table,
         env: &'a BuildEnv,
+        bufs: &mut BuildBufs,
     ) -> mlua::Result<Self> {
         let k = build_keys(lua)?;
         let get = |key: &LuaString| match config {
             Some(c) => c.raw_get::<Value>(key),
             None => Ok(Value::Nil),
         };
+        let mut out = Out::default();
+        out.buf = std::mem::take(&mut bufs.out);
         Ok(Self {
             lua,
             env,
             spots_tab: spots,
+            look_tab: appearance.clone(),
             look: LookMirror::open(appearance, &look_keys(lua)?),
+            forget_talk: false,
             style: StyleState::default(),
             spot_newlines: get(&k.spot_newlines)?,
             choice_newlines: get(&k.choice_newlines)?,
@@ -510,17 +550,94 @@ impl<'a> Build<'a> {
             last_actor: Value::Nil,
             last_spot: Value::Nil,
             pending_break: false,
-            spots: Vec::new(),
-            actors: Vec::new(),
+            spots: std::mem::take(&mut bufs.spots),
+            actors: std::mem::take(&mut bufs.actors),
             cue_seen: false,
             not_cue_only: false,
             warnings: Vec::new(),
-            out: Out::default(),
-            text_buf: Vec::new(),
-            conv_buf: Vec::new(),
-            concerns: Vec::new(),
+            out,
+            text_buf: std::mem::take(&mut bufs.text),
+            conv_buf: std::mem::take(&mut bufs.conv),
+            concerns: std::mem::take(&mut bufs.concerns),
             k,
         })
+    }
+
+    /// 入れ物を空にして戻す
+    pub(crate) fn release(mut self, bufs: &mut BuildBufs) {
+        self.out.buf.clear();
+        self.text_buf.clear();
+        self.conv_buf.clear();
+        self.concerns.clear();
+        self.spots.clear();
+        self.actors.clear();
+        bufs.out = self.out.buf;
+        bufs.text = self.text_buf;
+        bufs.conv = self.conv_buf;
+        bufs.concerns = self.concerns;
+        bufs.spots = self.spots;
+        bufs.actors = self.actors;
+    }
+
+    /// 組み立ての終わりの書き戻し。エラーで終わっても見た目の記録と cue の文脈は書き、列の状態は成功のときだけ書く
+    pub(crate) fn finish(&mut self, r: mlua::Result<Option<Value>>) -> mlua::Result<Option<Value>> {
+        match r {
+            Ok(stopped) => {
+                self.write_back()?;
+                if stopped.is_none() {
+                    self.export_columns()?;
+                }
+                Ok(stopped)
+            }
+            Err(e) => {
+                // 元のエラーを返す。書き戻しのエラーはそれより後に起きた物なので捨てる
+                let _ = self.write_back();
+                Err(e)
+            }
+        }
+    }
+
+    /// 見た目の記録の写しと、cue の文脈の印を表へ書く（Lua の版は印をその場で書く）
+    fn write_back(&mut self) -> mlua::Result<()> {
+        self.look.flush(self.lua)?;
+        match &self.config_cue {
+            Value::Table(ctx) => {
+                if self.cue_seen {
+                    ctx.raw_set("cue_seen", true)?;
+                }
+                if self.not_cue_only {
+                    ctx.raw_set("cue_only", false)?;
+                }
+            }
+            v if truthy(v) && (self.cue_seen || self.not_cue_only) => {
+                return Err(type_error("index", v));
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// `export_columns`: 終わりの列の状態を `config.columns_out` に書く
+    fn export_columns(&self) -> mlua::Result<()> {
+        let out = match &self.columns_out {
+            Value::Table(t) => t,
+            v if !truthy(v) || self.columns().next().is_none() => return Ok(()),
+            v => return Err(type_error("index", v)),
+        };
+        for (spot, c) in self.columns() {
+            let t = self.lua.create_table()?;
+            t.raw_set("line", c.line)?;
+            t.raw_set("width", c.width)?;
+            t.raw_set("jump", c.jump)?;
+            if c.joinable {
+                t.raw_set("joinable", true)?;
+            }
+            if c.line_pending {
+                t.raw_set("line_pending", true)?;
+            }
+            out.raw_set(spot, t)?;
+        }
+        Ok(())
     }
 
     /// まとめたトークン列を組み立て、`\e` で閉じる。作者の描画の関数が投げたら、そこでやめてその値を返す
@@ -900,9 +1017,17 @@ impl<'a> Build<'a> {
                 c
             }
         };
+        // 作者の関数は表を読み書きできるので、呼ぶ前に写しを書き、呼んだ後は読み直す
+        let known = match token.raw_get::<Value>("def")? {
+            Value::Table(def) => def.raw_get("known")?,
+            _ => Value::Nil,
+        };
+        if cue_render::author_of(&self.env.cue, &known)?.is_some() {
+            self.write_back()?;
+        }
         let spots = Value::Table(self.spots_tab.clone());
         let mut called_author = false;
-        cue_render::render(
+        let r = cue_render::render(
             self.lua,
             &self.env.cue,
             &ctx,
@@ -911,7 +1036,13 @@ impl<'a> Build<'a> {
             &self.last_spot,
             &mut self.warnings,
             &mut called_author,
-        )
+        );
+        if called_author {
+            self.look = LookMirror::open(&self.look_tab, &look_keys(self.lua)?);
+            self.actors.clear();
+            self.forget_talk = true;
+        }
+        r
     }
 
     /// 台詞でないトークンの出力
@@ -1025,6 +1156,7 @@ impl<'a> Build<'a> {
                 no_wait: self.no_wait,
                 passthrough: self.env.passthrough,
                 concerns: &mut concerns,
+                forget_actors: std::mem::take(&mut self.forget_talk),
             },
             &mut conv,
         )?;
@@ -1180,6 +1312,160 @@ struct Emit<'e> {
     ends: &'e [LineEndMark],
 }
 
+/// 表か、偽なら None。ほかの型は添字のエラー
+fn table_or_none(v: Value) -> mlua::Result<Option<Table>> {
+    match v {
+        Value::Table(t) => Ok(Some(t)),
+        v if !truthy(&v) => Ok(None),
+        v => Err(type_error("index", &v)),
+    }
+}
+
+/// `_internal.build`: (groups, config, actor_spots, appearance, env) -> (script|nil, warnings|nil, error|nil)
+fn build(
+    lua: &Lua,
+    state: &SakuraScriptState,
+    (groups, config, spots, appearance, env): (Table, Value, Value, Value, Table),
+) -> mlua::Result<(Value, Value, Value)> {
+    let config = match config {
+        // 文字列の添字は nil なので、設定の無いのと同じ
+        Value::String(_) => None,
+        v => table_or_none(v)?,
+    };
+    let spots = match table_or_none(spots)? {
+        Some(t) => t,
+        None => lua.create_table()?,
+    };
+    let appearance = match table_or_none(appearance)? {
+        Some(t) => t,
+        None => appearance::new_state(lua)?,
+    };
+    let env = BuildEnv::from_table(&env)?;
+
+    let mut bufs = std::mem::take(&mut *state.build_bufs.borrow_mut());
+    let mut real = RealTalk::new(lua, state, &mut bufs)?;
+    let mut b = Build::new(lua, config.as_ref(), spots, &appearance, &env, &mut bufs)?;
+    let r = b.run(&groups, &mut |lua, t, out| real.convert(lua, t, out));
+    let r = b.finish(r).and_then(|stopped| {
+        let warnings = if b.warnings.is_empty() {
+            Value::Nil
+        } else {
+            let t = lua.create_table_with_capacity(b.warnings.len(), 0)?;
+            for w in &b.warnings {
+                t.raw_push(lua.create_string(w)?)?;
+            }
+            Value::Table(t)
+        };
+        Ok(match stopped {
+            None => (
+                Value::String(lua.create_string(&b.out.buf)?),
+                warnings,
+                Value::Nil,
+            ),
+            Some(e) => (
+                Value::Nil,
+                warnings,
+                Value::Table(lua.create_sequence_from([e])?),
+            ),
+        })
+    });
+    b.release(&mut bufs);
+    real.release(&mut bufs);
+    *state.build_bufs.borrow_mut() = bufs;
+    r
+}
+
+/// まとめた並びのまとまりの中のトークンを順に渡す。`f` が真を返したらやめる
+fn each_inner(
+    lua: &Lua,
+    groups: &Table,
+    mut f: impl FnMut(&Table, Kind) -> mlua::Result<bool>,
+) -> mlua::Result<()> {
+    let k = build_keys(lua)?;
+    for i in 1.. {
+        let t = match groups.raw_get::<Value>(i)? {
+            Value::Nil => break,
+            Value::Table(t) => t,
+            Value::String(_) => continue,
+            v => return Err(type_error("index", &v)),
+        };
+        if Kind::of(&t.raw_get(&k.ty)?) != Kind::Actor {
+            continue;
+        }
+        let Some(tokens) = table_or_none(t.raw_get(&k.tokens)?)? else {
+            continue;
+        };
+        for j in 1.. {
+            let inner = match tokens.raw_get::<Value>(j)? {
+                Value::Nil => break,
+                Value::Table(x) => x,
+                Value::String(_) => continue,
+                v => return Err(type_error("index", &v)),
+            };
+            if f(&inner, Kind::of(&inner.raw_get(&k.ty)?))? {
+                return Ok(());
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `BUILDER.speaks`: 字のある台詞か選択肢があるか
+fn speaks(lua: &Lua, groups: &Table) -> mlua::Result<bool> {
+    let k = build_keys(lua)?;
+    let mut found = false;
+    each_inner(lua, groups, |inner, kind| {
+        found = match kind {
+            Kind::Choice => true,
+            Kind::Talk => match inner.raw_get(&k.text)? {
+                Value::Nil => false,
+                Value::String(s) => bt::has_text(&s.as_bytes()),
+                // tostring した数や `table: 0x…` には必ず字がある
+                _ => true,
+            },
+            _ => false,
+        };
+        Ok(found)
+    })?;
+    Ok(found)
+}
+
+/// `BUILDER.last_choice_timeout`: 最後の choice_timeout のトークン。選択肢が無ければ nil
+fn last_choice_timeout(lua: &Lua, groups: &Table) -> mlua::Result<Option<Table>> {
+    let (mut has_choice, mut last) = (false, None);
+    each_inner(lua, groups, |inner, kind| {
+        match kind {
+            Kind::Choice => has_choice = true,
+            Kind::ChoiceTimeout => last = Some(inner.clone()),
+            _ => {}
+        }
+        Ok(false)
+    })?;
+    Ok(last.filter(|_| has_choice))
+}
+
+/// `_internal.build`・`speaks`・`last_choice_timeout` を登録する
+pub(super) fn register_internal(
+    lua: &Lua,
+    internal: &Table,
+    state: &Rc<SakuraScriptState>,
+) -> mlua::Result<()> {
+    let st = Rc::clone(state);
+    internal.set(
+        "build",
+        lua.create_function(move |lua, args| build(lua, &st, args))?,
+    )?;
+    internal.set(
+        "speaks",
+        lua.create_function(|lua, groups: Table| speaks(lua, &groups))?,
+    )?;
+    internal.set(
+        "last_choice_timeout",
+        lua.create_function(|lua, groups: Table| last_choice_timeout(lua, &groups))?,
+    )?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1222,6 +1508,21 @@ mod tests {
             if not ok then return false, tostring(out) end
             return true, out, W, { DUMP(spots), DUMP(look), DUMP(config.columns_out) }
         end
+        local BUILD_ENV = require("pasta.shiori.build_env")
+        THROWN = { "thrown" }
+        -- 旧版か、内部用の組み立てを殻と同じに呼ぶ。戻り値と書き換わった表を 1 つの文字列にする
+        function RUN(which, make)
+            W, SEEN = {}, {}
+            local groups, config, spots, look = make()
+            if config then config.columns_out = {} end
+            local ok, out = pcall(function()
+                if which == "legacy" then return LEGACY.build(groups, config, spots, look) end
+                return BUILD_ENV.finish(SAKURA._internal.build(groups, config, spots, look, ENV()))
+            end)
+            if not ok then out = out == THROWN and "<thrown>" or "<error>" end
+            return table.concat({ tostring(ok), out, DUMP(W), DUMP(SEEN), DUMP(spots), DUMP(look),
+                DUMP(config and config.columns_out), DUMP(config and config.cue) }, "\n")
+        end
     "#;
 
     /// (出力, 警告, スポットの表, 見た目の記録, 列の状態)
@@ -1254,6 +1555,7 @@ mod tests {
                 &config,
             ),
             budoux_parser: budouy::model::load_default_japanese_parser(),
+            build_bufs: Default::default(),
         }
     }
 
@@ -1265,31 +1567,19 @@ mod tests {
     fn run_rust_with(lua: &Lua, make: &Function, reread: bool) -> Result<Outcome, String> {
         let (groups, config, spots, look): (Table, Option<Table>, Table, Table) =
             make.call(()).unwrap();
+        let config = config.unwrap_or_else(|| lua.create_table().unwrap());
+        let cols = lua.create_table().unwrap();
+        config.raw_set("columns_out", &cols).unwrap();
         let env = BuildEnv::from_table(&lua.load("return ENV()").eval().unwrap()).unwrap();
         let st = state();
-        let mut real = RealTalk::new(lua, &st).unwrap();
-        let mut b = Build::new(lua, config.as_ref(), spots.clone(), &look, &env).unwrap();
-        let stopped = b
-            .run(&groups, &mut |lua, t, out| {
-                real.convert(lua, t, out).map(|known| known && !reread)
-            })
-            .map_err(|e| e.to_string())?;
+        let mut bufs = BuildBufs::default();
+        let mut real = RealTalk::new(lua, &st, &mut bufs).unwrap();
+        let mut b = Build::new(lua, Some(&config), spots.clone(), &look, &env, &mut bufs).unwrap();
+        let r = b.run(&groups, &mut |lua, t, out| {
+            real.convert(lua, t, out).map(|known| known && !reread)
+        });
+        let stopped = b.finish(r).map_err(|e| e.to_string())?;
         assert!(stopped.is_none());
-        b.look.flush(lua).unwrap();
-        let cols = lua.create_table().unwrap();
-        for (spot, c) in b.columns() {
-            let t = lua.create_table().unwrap();
-            t.raw_set("line", c.line).unwrap();
-            t.raw_set("width", c.width).unwrap();
-            t.raw_set("jump", c.jump).unwrap();
-            if c.joinable {
-                t.raw_set("joinable", true).unwrap();
-            }
-            if c.line_pending {
-                t.raw_set("line_pending", true).unwrap();
-            }
-            cols.raw_set(spot, t).unwrap();
-        }
         let dump: Function = lua.globals().get("DUMP").unwrap();
         let d = |v: Table| dump.call::<String>(v).unwrap();
         Ok((
@@ -1709,7 +1999,7 @@ mod tests {
     fn real_talk_remembers_units_and_passthrough_changes_nothing() {
         let lua = lua();
         let st = state();
-        let mut real = RealTalk::new(&lua, &st).unwrap();
+        let mut real = RealTalk::new(&lua, &st, &mut BuildBufs::default()).unwrap();
         let actor: Value = lua.load(r#"return { name = "a" }"#).eval().unwrap();
         let mut run = |text: &[u8], passthrough: bool| {
             let mut column = ColumnState {
@@ -1730,6 +2020,7 @@ mod tests {
                         no_wait: false,
                         passthrough,
                         concerns: &mut concerns,
+                        forget_actors: false,
                     },
                     &mut out,
                 )
@@ -1801,6 +2092,209 @@ mod tests {
         assert!(out.contains(r"\c\f[color,red]"), "{out}");
         assert!(out.contains("OnA"), "{out}");
         assert!(out.contains(r"\_w["), "{out}");
+    }
+
+    /// 旧版と内部用の組み立てを Lua から呼び、戻り値と書き換わった表が同じことを確かめる
+    fn internal_same_as_legacy(lua: &Lua, src: &str) -> String {
+        let make: Function = lua.load(src).eval().unwrap();
+        let run: Function = lua.globals().get("RUN").unwrap();
+        let got = |which: &str| {
+            run.call::<mlua::LuaString>((which, &make))
+                .unwrap()
+                .to_string_lossy()
+        };
+        let want = got("legacy");
+        assert_eq!(got("rust"), want, "{src}");
+        want
+    }
+
+    const CUE: &str = r#"
+        function CUE(name, known, args, remain)
+            return { type = "cue", def = { name = name, head = { name }, remain = remain or false,
+                known = known, target_rule = "none" }, args = args }
+        end
+    "#;
+
+    #[test]
+    fn internal_build_from_lua_rewrites_tables_like_legacy() {
+        let lua = lua();
+        lua.load(CUE).exec().unwrap();
+        let groups = r#"
+            local s = { name = "さくら", font = "\\f[bold,1]" }
+            local k = { name = "うにゅう" }
+            local groups = {
+                { type = "spot", actor = s, spot = 0 },
+                { type = "spot", actor = k, spot = 1 },
+                { type = "actor", actor = s, tokens = {
+                    { type = "talk", text = "あ\\s[5]い\\![bind,服,上着,1]" }, CUE("曲", "曲", { "a" }, true),
+                    { type = "talk", text = "う" }, { type = "newline", n = 1.5 },
+                } },
+                { type = "actor", actor = k, tokens = { { type = "surface", id = 11 }, { type = "talk", text = "え" } } },
+                { type = "actor", actor = { name = "通行人" }, tokens = { { type = "talk", text = "お" } } },
+            }"#;
+        for tail in [
+            "groups, { cue = require('pasta.shiori.cue_render').new({ instant = false }), line_newlines = 1 }, {}, NEW_LOOK()",
+            "groups, { cue = require('pasta.shiori.cue_render').new() }, { ['さくら'] = 1 }, NEW_LOOK()",
+            "groups, {}, nil, nil",
+            "groups",
+            "{ { type = 'spot', actor = { name = 'a' }, spot = 2 }, CUE('合図', nil, { 'x' }) }, { cue = require('pasta.shiori.cue_render').new() }, {}, NEW_LOOK()",
+            "{}, { cue = require('pasta.shiori.cue_render').new() }, nil, NEW_LOOK()",
+        ] {
+            let out = internal_same_as_legacy(
+                &lua,
+                &format!("return function() {groups}\nreturn {tail} end"),
+            );
+            assert!(out.starts_with("true\n"), "{out}");
+        }
+        lua.load("USE_REAL_TALK()").exec().unwrap();
+        let out = internal_same_as_legacy(
+            &lua,
+            &format!(
+                "return function() {groups}\nreturn groups, {{ cue = require('pasta.shiori.cue_render').new() }}, {{}}, NEW_LOOK() end"
+            ),
+        );
+        assert!(out.contains("cue_seen=boolean:true"), "{out}");
+        assert!(out.contains("cue_only=boolean:false"), "{out}");
+        assert!(out.contains("通行人"), "{out}");
+
+        // 途中の Lua のエラーでも、それまでの見た目の記録は書き戻す
+        let out = internal_same_as_legacy(
+            &lua,
+            r#"return function()
+                local s = { name = "さくら" }
+                return {
+                    { type = "spot", actor = s, spot = 0 },
+                    { type = "actor", actor = s, tokens = { { type = "talk", text = "\\s[7]あ" } } },
+                    { type = "actor", actor = s, tokens = { { type = "raw_script", text = 5 } } },
+                }, { cue = require('pasta.shiori.cue_render').new() }, {}, NEW_LOOK()
+            end"#,
+        );
+        assert!(out.starts_with("false\n<error>"), "{out}");
+        assert!(out.contains("surface=string:7"), "{out}");
+    }
+
+    #[test]
+    fn internal_build_returns_three_values_and_warnings() {
+        let lua = lua();
+        let (out, w, e): (mlua::LuaString, Vec<String>, Value) = lua
+            .load(
+                r#"return require("@pasta_sakura_script")._internal.build({
+                    { type = "actor", actor = { name = "誰" }, tokens = { { type = "talk", text = "あ" } } },
+                }, nil, nil, nil, ENV())"#,
+            )
+            .eval()
+            .unwrap();
+        assert_eq!(out.to_str().unwrap(), r"\p[0]あ\e");
+        assert_eq!(w, ["actor_spots fallback: '誰' -> spot=0"]);
+        assert!(e.is_nil());
+    }
+
+    #[test]
+    fn author_function_sees_written_tables_and_its_changes_are_read_back() {
+        let lua = lua();
+        lua.load(CUE).exec().unwrap();
+        lua.load("USE_REAL_TALK()").exec().unwrap();
+        lua.load(
+            r#"
+            require("pasta.cue").define_format("効果音", function(c)
+                SEEN[#SEEN + 1] = DUMP(LOOK)
+                SEEN[#SEEN + 1] = DUMP(c.spots)
+                if MODE == "throw" then error(THROWN) end
+                for key in pairs(LOOK) do LOOK[key] = nil end
+                for key, v in pairs(NEW_LOOK()) do LOOK[key] = v end
+                K.surface = 77
+                K.font = "\\f[italic,1]"
+                S.script_wait_normal = 300
+                return "\\![sound,play,x]"
+            end)
+            "#,
+        )
+        .exec()
+        .unwrap();
+        let src = r#"return function()
+            S = { name = "さくら", script_wait_normal = 80 }
+            K = { name = "うにゅう" }
+            LOOK = NEW_LOOK()
+            return {
+                { type = "spot", actor = S, spot = 0 },
+                { type = "spot", actor = K, spot = 1 },
+                { type = "actor", actor = S, tokens = { { type = "talk", text = "あ\\s[5]いう。" } } },
+                { type = "actor", actor = K, tokens = { { type = "talk", text = "え\\s[11]" } } },
+                { type = "actor", actor = S, tokens = {
+                    { type = "talk", text = "かき。" }, CUE("効果音", "効果音", { "e" }), { type = "talk", text = "くけ。" },
+                } },
+                { type = "actor", actor = K, tokens = { { type = "talk", text = "こ\\c" } } },
+                { type = "actor", actor = S, tokens = { { type = "talk", text = "さし。" } } },
+            }, { cue = require('pasta.shiori.cue_render').new() }, {}, LOOK
+        end"#;
+        lua.load("MODE = nil").exec().unwrap();
+        let out = internal_same_as_legacy(&lua, src);
+        assert!(out.contains(r"\p[1]\s[77]\f[default]\f[italic,1]"), "{out}");
+        assert!(out.contains(r"\![sound,play,x]"), "{out}");
+        assert!(out.contains("surface=string:11"), "{out}");
+
+        lua.load("MODE = 'throw'").exec().unwrap();
+        let out = internal_same_as_legacy(&lua, src);
+        assert!(out.starts_with("false\n<thrown>"), "{out}");
+        assert!(out.contains("surface=string:11"), "{out}");
+    }
+
+    #[test]
+    fn speaks_and_last_choice_timeout_match_legacy() {
+        let lua = lua();
+        lua.load(
+            r#"
+            local I = require("@pasta_sakura_script")._internal
+            local function talk(t) return { type = "talk", text = t } end
+            local tm1, tm2 = { type = "choice_timeout", ms = 1 }, { type = "choice_timeout", ms = 2 }
+            local cases = {
+                {},
+                { "s", { type = "raw_script", text = "あ" } },
+                { { type = "actor", tokens = { talk("\\s[5]"), talk(nil), { type = "sakura_script", text = "あ" } } } },
+                { { type = "actor", tokens = { talk("\\s[5]い") } } },
+                { { type = "actor", tokens = { talk(12) } } },
+                { { type = "actor", tokens = { "x", talk({}) } } },
+                { { type = "actor" }, { type = "actor", tokens = { tm1, { type = "choice" } } } },
+                { { type = "actor", tokens = { tm1 } } },
+                { { type = "actor", tokens = { tm1, { type = "choice" }, tm2 } }, { type = "actor", tokens = { talk("あ") } } },
+            }
+            for i, g in ipairs(cases) do
+                assert(I.speaks(g) == LEGACY.speaks(g), "speaks " .. i)
+                assert(I.last_choice_timeout(g) == LEGACY.last_choice_timeout(g), "timeout " .. i)
+            end
+            assert(I.last_choice_timeout(cases[9]) == tm2)
+            for _, g in ipairs({ { 5 }, { { type = "actor", tokens = { true } } } }) do
+                assert(not pcall(LEGACY.speaks, g) and not pcall(I.speaks, g))
+                assert(not pcall(LEGACY.last_choice_timeout, g) and not pcall(I.last_choice_timeout, g))
+            end
+            "#,
+        )
+        .exec()
+        .unwrap();
+    }
+
+    #[test]
+    fn buffers_are_reused_across_builds_and_nested_builds_work() {
+        let lua = lua();
+        lua.load(CUE).exec().unwrap();
+        lua.load(
+            r#"
+            local I = require("@pasta_sakura_script")._internal
+            require("pasta.cue").define_format("効果音", function()
+                return I.build({ { type = "actor", actor = { name = "内" }, tokens = { { type = "talk", text = "中" } } } },
+                    nil, { ["内"] = 3 }, nil, ENV())
+            end)
+            local groups = { { type = "actor", actor = { name = "外" }, tokens = {
+                { type = "talk", text = "前" }, CUE("効果音", "効果音", {}), { type = "talk", text = "後" },
+            } } }
+            for _ = 1, 3 do
+                local out = I.build(groups, nil, { ["外"] = 0 }, nil, ENV())
+                assert(out == "\\p[0]前\\p[3]中\\e後\\e", out)
+            end
+            "#,
+        )
+        .exec()
+        .unwrap();
     }
 
     #[test]

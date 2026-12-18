@@ -814,7 +814,7 @@ pub(super) fn register_internal(lua: &Lua, internal: &Table) -> mlua::Result<()>
 }
 
 /// `token.def.known and CUE.format_of(token.def.known)`
-fn author_of(env: &CueEnv, known: &Value) -> mlua::Result<Option<Value>> {
+pub(crate) fn author_of(env: &CueEnv, known: &Value) -> mlua::Result<Option<Value>> {
     match &env.formats {
         Some(formats) if truthy(known) => {
             let f: Value = formats.raw_get(known)?;

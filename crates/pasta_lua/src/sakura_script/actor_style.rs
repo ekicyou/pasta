@@ -67,8 +67,6 @@ impl StyleStore for Table {
 }
 
 /// 組み立てが持つ装いの状態。スポットは Lua の表の鍵と同じ規則で見分ける。
-// 組み立て（builder.rs）が使うまでは単体テストだけが使う
-#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Default)]
 pub(crate) struct StyleState {
     /// (スポット, used, styled)
@@ -76,7 +74,6 @@ pub(crate) struct StyleState {
     any: bool,
 }
 
-#[cfg_attr(not(test), allow(dead_code))]
 impl StyleState {
     fn find(&self, spot: &Value) -> Option<&(Key, bool, bool)> {
         let k = Key::new(spot.clone());
