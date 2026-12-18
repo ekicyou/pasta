@@ -439,7 +439,7 @@ pub(super) fn register_internal(lua: &Lua, internal: &Table) -> mlua::Result<()>
   - `conformance_lua_tag_at` を、`_internal.tag_at` を左から回す読み手に替える（S6 で）。S3 から S6 の間は、Lua の写しと Rust の両方を同じ `CASES` で回す。
   - `conformance_shows_text` の空のスタブ（`package.preload["@pasta_sakura_script"] = function() return {} end`）を、本物の `register` の表に替える（S4 で。S5 で最初の殻が `_internal` を求めると、空のスタブのままでは落ちる）。
   - Rust の `Tokenizer`・pest の文法との照合は今のまま残す（6.6）。
-- `scriptlibs/lua_test/mocks.lua`: 読み込みの時と、`install()`・`reset()` の頭で、`package.loaded["@pasta_sakura_script"]` に本物の `_internal` があれば掴み直す（`mocks.reset()` の後に `lua_test.mocks` を読み直す作者のテストでも、前に掴んだ本物を失わない）。`make_sakura_script` が返す替え玉に `_internal` を入れる。`install(opts)` で作者が渡した `sakura_script` の替え玉に `_internal` が無ければ、掴んだ本物を入れる（**仮定**。OPEN QUESTION 3）。本物が無い環境（pasta の外の素の Lua）では何も入れない（1.8）。
+- `scriptlibs/lua_test/mocks.lua`: 読み込みの時と、`install()`・`reset()` の頭で、`package.loaded["@pasta_sakura_script"]` に本物の `_internal` があれば掴み直す（`mocks.reset()` の後に `lua_test.mocks` を読み直す作者のテストでも、前に掴んだ本物を失わない）。`make_sakura_script` が返す替え玉に `_internal` を入れる。`install(opts)` で作者が渡した `sakura_script` の替え玉に `_internal` が無ければ、掴んだ本物を入れる（OPEN QUESTION 3 で確定）。本物が無い環境（pasta の外の素の Lua）では何も入れない（1.8）。
 - `tests/fixtures/legacy_shell/actor_style.lua`: 移す前の `actor_style.lua` をそのまま写す。`shell_contract_test.lua` が `dofile` で読み、殻の `STYLE.through` と同じ出力になることを確かめる（2.5）。
 
 #### BuildSpeedProbe（`tests/sakura_build_speed_test.rs`）
@@ -568,10 +568,10 @@ System Flows の「移し方の段」の S1〜S10 で進める。各段の終わ
 
 1. **`_internal` の名前の置き方**: 仮定は下位の表 1 つ（`_internal`）に 11 個の関数を平らな名前で置く。ほかの案は、殻ごとの下位の表 3 つ（`_appearance`・`_actor_style`・`_tag`）と、`@pasta_sakura_script` の平らな名前。
 2. **`tag_at` の前提を外れた呼び出し**: 仮定は、`i` が整数でなければエラー、範囲の外か `\` でない位置なら `nil, nil, i + 1`。Lua の写しは位置の字を見ずに `\` として読んでいた（`tag_at("xs1", 1)` は `"s1"`）。戻り値の数（囲みは 4、ほかは 3）は写しと同じにする。
-3. **作者の替え玉への `_internal` の入れ方**: 仮定は、`mocks.install(opts)` で作者が渡した `sakura_script` の替え玉に `_internal` が無ければ、本物を書き足す（作者の表を書き換える）。ほかの案は、既定の替え玉にだけ入れ、作者の替え玉では `testing-lint.md` に「`_internal` を写す」と書く。
-4. **表を生で読むこと**: 仮定は、Rust は記録の表・トークン・`dressup`・控えを `raw_get`・`lua_next` で読み、`__index`・`__pairs` を通らない（7.2 を構造で守る）。作者がメタテーブルを付けた表を渡したときだけ、移す前と違いが出る。
+3. **作者の替え玉への `_internal` の入れ方**（確定。要件 1.8 を作者が渡した替え玉でも守るため）: `mocks.install(opts)` で作者が渡した `sakura_script` の替え玉に `_internal` が無ければ、本物を書き足す（作者の表を書き換える）。ほかの案は、既定の替え玉にだけ入れ、作者の替え玉では `testing-lint.md` に「`_internal` を写す」と書く。
+4. **表を生で読むこと**（確定。要件 7.2 を構造で守るため）: Rust は記録の表・トークン・`dressup`・控えを `raw_get`・`lua_next` で読み、`__index`・`__pairs` を通らない（7.2 を構造で守る）。作者がメタテーブルを付けた表を渡したときだけ、移す前と違いが出る。
 5. **計測の形**: 仮定は、`#[ignore]` の無いテスト 1 本で、3 回測った最短の 1 回あたりの時間を出力する。入力は Components の BuildSpeedProbe に書いた固定のトークン列。
-6. **`new` も Rust へ移すこと**: 仮定は、要件の In scope のとおり `appearance_new`・`style_new` を Rust に置く。殻の Lua で表を作るほうが短いが、Rust の単体テストが空の表を作るのに同じ関数を使える。
+6. **`new` も Rust へ移すこと**（確定。要件の In scope のとおり）: 要件の In scope のとおり `appearance_new`・`style_new` を Rust に置く。殻の Lua で表を作るほうが短いが、Rust の単体テストが空の表を作るのに同じ関数を使える。
 
 - **数の表記**: 数を文字列にする所は全部 `coerce_string` を通すので、LuaJIT と表記がずれない。0・1 などの小さな整数を Rust で直接書く近道を入れるときは、14 桁以下の整数に限る（`%.14g` と同じになる範囲）。
 - **`__pairs` と `__index`**: Rust は表を生で読む。pasta が作る表（記録の表・トークン・`pasta.toml` から作る `dressup`・控え）はメタテーブルを持たないので出力は変わらない。作者がメタテーブルを付けた表を渡したときだけ、Lua の版と違いが出る（OPEN QUESTION 4）。
