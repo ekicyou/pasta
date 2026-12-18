@@ -62,6 +62,7 @@ local defs = {}
 local push_hooks = {}
 local built_hooks = {}
 local formats = {}
+CUE._formats = formats
 
 local function copy_list(t)
     local out = {}

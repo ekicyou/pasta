@@ -452,3 +452,36 @@ describe("今は警告を出さない状況（要件 2.11）", function()
         end)
     end)
 end)
+
+describe("cue の描画（スポットの無いアクター）", function()
+    local CUE = require("pasta.cue")
+    local CUE_RENDER = require("pasta.shiori.cue_render")
+    local function no_spot_cue()
+        return { type = "cue", def = CUE.def("位置"), target = "ち\\び%", args = { "1", "2" } }
+    end
+
+    test("【種類の名前：対象】をエスケープして返し、警告を 1 行出す", function()
+        with_sites(function(_, _, warns)
+            expect(CUE_RENDER.render(CUE_RENDER.new(), no_spot_cue(), {}, 0))
+                :toBe("【対象のアクターが割り当てに無い：ち\\\\び\\%】")
+            expect(#warns):toBe(1)
+            expect(warns[1]):toBe("act:cue - actor has no spot: cue='位置', actor='ち\\び%'")
+        end)
+    end)
+
+    test("表記を出さない設定では空を返し、警告は出す", function()
+        local saved = package.loaded["pasta.config"]
+        package.loaded["pasta.config"] = {
+            get = function(section, key, default)
+                if section == "logging" and key == "balloon_warning" then return false end
+                return default
+            end,
+        }
+        local ok, err = pcall(with_sites, function(_, _, warns)
+            expect(CUE_RENDER.render(CUE_RENDER.new(), no_spot_cue(), {}, 0)):toBe("")
+            expect(#warns):toBe(1)
+        end)
+        package.loaded["pasta.config"] = saved
+        if not ok then error(err, 0) end
+    end)
+end)

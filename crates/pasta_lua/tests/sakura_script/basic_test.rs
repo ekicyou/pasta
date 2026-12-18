@@ -24,6 +24,18 @@ fn test_require_pasta_sakura_script() {
 }
 
 #[test]
+fn test_internal_tag_at_is_callable() {
+    let lua = create_sakura_test_runtime();
+
+    let name: String = lua
+        .load(r#"return require("@pasta_sakura_script")._internal.tag_at("\\w[5]", 1)"#)
+        .eval()
+        .unwrap();
+
+    assert_eq!(name, "w");
+}
+
+#[test]
 fn test_talk_to_script_basic() {
     let lua = create_sakura_test_runtime();
 

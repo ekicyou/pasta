@@ -284,9 +284,11 @@ mocks.install({
 |--------|-------------|----------------------|
 | `persistence` | `@pasta_persistence` | `load` → `{}`、`save` → `true` |
 | `search` | `@pasta_search` | メタテーブルキャッチオール（任意メソッド呼び出しで `nil` を返す関数） |
-| `sakura_script` | `@pasta_sakura_script` | `talk_to_script` → テキスト返却、`break_lines` → テキスト返却 |
+| `sakura_script` | `@pasta_sakura_script` | `talk_to_script` → 素通し（テキストをそのまま返す）、`break_lines` → テキスト返却、`_internal` → 本物 |
 | `config` | `@pasta_config` | 空テーブル `{}` |
 | `log` | `@pasta_log` | `trace`/`debug`/`info`/`warn`/`error` → noop |
+
+既定の `sakura_script` の替え玉では、組み立て（`pasta.shiori.sakura_builder`）は本物の Rust の組み立てを通り、台詞の変換だけが素通しになる。組み立てを通すテストで台詞の変換を止めるには、`talk_to_script` を差し替えず既定の替え玉を使う。
 
 ---
 

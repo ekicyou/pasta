@@ -197,7 +197,7 @@ fn string_literal(expr: &Expr) -> Option<&str> {
     }
 }
 
-/// `On`・`script:` で始まるジャンプ先は SSP が別の意味で使うので見ない（sakura_builder.lua と同じ判定）
+/// `On`・`script:` で始まるジャンプ先は SSP が別の意味で使うので見ない（pasta_lua の組み立て `sakura_script/builder.rs` と同じ判定）
 fn not_scene_choice(target: &str) -> bool {
     target.starts_with("On") || target.starts_with("script:")
 }

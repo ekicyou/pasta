@@ -3,10 +3,35 @@
 //! Inserts `\_w[ms]` wait tags based on token types and wait values.
 
 use std::collections::BTreeMap;
+use std::fmt::Write;
 
 use crate::loader::TalkConfig;
 
-use super::tokenizer::{Token, TokenKind};
+use super::tokenizer::{Token, TokenKind, TokenRef};
+
+/// ウェイトの挿入が読むトークンの形（所有・借用の両方）。
+pub trait WaitToken {
+    fn kind(&self) -> &TokenKind;
+    fn text(&self) -> &str;
+}
+
+impl WaitToken for Token {
+    fn kind(&self) -> &TokenKind {
+        &self.kind
+    }
+    fn text(&self) -> &str {
+        &self.text
+    }
+}
+
+impl WaitToken for TokenRef<'_> {
+    fn kind(&self) -> &TokenKind {
+        &self.kind
+    }
+    fn text(&self) -> &str {
+        self.text
+    }
+}
 
 /// Wait values in milliseconds.
 #[derive(Debug, Clone, Default)]
@@ -131,55 +156,97 @@ impl WaitValues {
 /// # Returns
 /// String with wait tags inserted
 pub fn insert_waits(tokens: &[Token], wait_values: &WaitValues, line_ends: &[LineEnd]) -> String {
+    let mut result = String::new();
+    insert_waits_into(&mut result, tokens, wait_values, line_ends);
+    result
+}
+
+/// ウェイトを挿入した結果を `result` の後ろに書く（`insert_waits` と同じ計算）。
+pub fn insert_waits_into<T: WaitToken>(
+    result: &mut String,
+    tokens: &[T],
+    wait_values: &WaitValues,
+    line_ends: &[LineEnd],
+) {
+    insert_waits_at(result, tokens, wait_values, line_ends, None);
+}
+
+/// `insert_waits_into` と同じ。`starts` があれば、各トークンを書いた位置（書き始めからのバイト数）を順に足す。
+/// 足すウェイトのタグはトークンの間にだけ入る
+pub(crate) fn insert_waits_at<T: WaitToken>(
+    result: &mut String,
+    tokens: &[T],
+    wait_values: &WaitValues,
+    line_ends: &[LineEnd],
+    mut starts: Option<&mut Vec<usize>>,
+) {
     let plans = plan_line_ends(tokens, wait_values, line_ends);
     let mut plans = plans.iter().peekable();
-    let mut result = String::new();
     let mut pending_max_wait: Option<i64> = None;
     let mut pending_text = String::new();
+    let base = result.len();
+    macro_rules! mark {
+        () => {
+            if let Some(s) = starts.as_deref_mut() {
+                s.push(result.len() + pending_text.len() - base);
+            }
+        };
+    }
 
     for (i, token) in tokens.iter().enumerate() {
         if let Some(&&plan) = plans.peek()
             && plan.start <= i
         {
             if i == plan.start {
-                flush_pending(&mut result, &mut pending_text, &mut pending_max_wait);
+                flush_pending(result, &mut pending_text, &mut pending_max_wait);
             }
-            pending_text.push_str(&token.text);
+            mark!();
+            pending_text.push_str(token.text());
             if i == plan.end {
                 pending_max_wait = plan.wait;
-                flush_pending(&mut result, &mut pending_text, &mut pending_max_wait);
+                flush_pending(result, &mut pending_text, &mut pending_max_wait);
                 plans.next();
             }
             continue;
         }
 
-        match &token.kind {
+        match token.kind() {
             // Rule 1: SakuraScript - output as-is, flush pending if any
             TokenKind::SakuraScript => {
-                flush_pending(&mut result, &mut pending_text, &mut pending_max_wait);
-                result.push_str(&token.text);
+                flush_pending(result, &mut pending_text, &mut pending_max_wait);
+                mark!();
+                result.push_str(token.text());
             }
 
             // 句読点の並びの途中なら並びに入れ、並びの待ちを置き場の後ろへ送る
-            TokenKind::CueSlot if !pending_text.is_empty() => pending_text.push_str(&token.text),
-            TokenKind::CueSlot => result.push_str(&token.text),
+            TokenKind::CueSlot if !pending_text.is_empty() => {
+                mark!();
+                pending_text.push_str(token.text());
+            }
+            TokenKind::CueSlot => {
+                mark!();
+                result.push_str(token.text());
+            }
 
             // Rule 1: LineEndProhibited - output as-is, flush pending if any
             TokenKind::LineEndProhibited => {
-                flush_pending(&mut result, &mut pending_text, &mut pending_max_wait);
-                result.push_str(&token.text);
+                flush_pending(result, &mut pending_text, &mut pending_max_wait);
+                mark!();
+                result.push_str(token.text());
             }
 
             // Rule 2: General - output with one wait per token (cluster)
             TokenKind::General => {
-                flush_pending(&mut result, &mut pending_text, &mut pending_max_wait);
-                append_with_wait(&mut result, &token.text, wait_values.normal);
+                flush_pending(result, &mut pending_text, &mut pending_max_wait);
+                mark!();
+                append_with_wait(result, token.text(), wait_values.normal);
             }
 
             // Rule 3: Leader - output with one wait per token (cluster)
             TokenKind::Leader => {
-                flush_pending(&mut result, &mut pending_text, &mut pending_max_wait);
-                append_with_wait(&mut result, &token.text, wait_values.leader);
+                flush_pending(result, &mut pending_text, &mut pending_max_wait);
+                mark!();
+                append_with_wait(result, token.text(), wait_values.leader);
             }
 
             // Rules 4-5: Punctuation - accumulate and track max
@@ -187,7 +254,7 @@ pub fn insert_waits(tokens: &[Token], wait_values: &WaitValues, line_ends: &[Lin
             | TokenKind::Comma
             | TokenKind::Strong
             | TokenKind::LineStartProhibited => {
-                let wait = match &token.kind {
+                let wait = match token.kind() {
                     TokenKind::Period => wait_values.period,
                     TokenKind::Comma => wait_values.comma,
                     TokenKind::Strong => wait_values.strong,
@@ -202,15 +269,14 @@ pub fn insert_waits(tokens: &[Token], wait_values: &WaitValues, line_ends: &[Lin
                     _ => unreachable!(),
                 };
 
-                pending_text.push_str(&token.text);
+                mark!();
+                pending_text.push_str(token.text());
                 pending_max_wait = Some(pending_max_wait.map_or(wait, |m| m.max(wait)));
             }
         }
     }
 
-    flush_pending(&mut result, &mut pending_text, &mut pending_max_wait);
-
-    result
+    flush_pending(result, &mut pending_text, &mut pending_max_wait);
 }
 
 /// 1 つの効く行末の計画
@@ -225,8 +291,8 @@ struct LineEndPlan {
 }
 
 /// 効く行末ごとの計画を、添字の順に決める
-fn plan_line_ends(
-    tokens: &[Token],
+fn plan_line_ends<T: WaitToken>(
+    tokens: &[T],
     wait_values: &WaitValues,
     line_ends: &[LineEnd],
 ) -> Vec<LineEndPlan> {
@@ -237,7 +303,7 @@ fn plan_line_ends(
     let token_ends: Vec<usize> = tokens
         .iter()
         .scan(0, |pos, t| {
-            *pos += t.text.len();
+            *pos += t.text().len();
             Some(*pos)
         })
         .collect();
@@ -252,9 +318,9 @@ fn plan_line_ends(
         let token = &tokens[k];
         // 単独の `\` の後ろの待ちは `\\` になるので、行の途中と同じく入れない
         if matches!(
-            token.kind,
+            token.kind(),
             TokenKind::SakuraScript | TokenKind::CueSlot | TokenKind::LineEndProhibited
-        ) || token.text == "\\"
+        ) || token.text() == "\\"
         {
             continue;
         }
@@ -265,16 +331,16 @@ fn plan_line_ends(
     // 効く行末の次から並びが始まる
     let mut floor = 0;
     for (&k, &author_wait) in &targets {
-        let (start, kinds): (usize, Vec<&TokenKind>) = match &tokens[k].kind {
+        let (start, kinds): (usize, Vec<&TokenKind>) = match tokens[k].kind() {
             kind @ (TokenKind::General | TokenKind::Leader) => (k, vec![kind]),
             _ => {
                 let mut start = k;
-                while start > floor && in_run(&tokens[start - 1].kind) {
+                while start > floor && in_run(tokens[start - 1].kind()) {
                     start -= 1;
                 }
                 let puncts: Vec<&TokenKind> = tokens[start..=k]
                     .iter()
-                    .map(|t| &t.kind)
+                    .map(|t| t.kind())
                     .filter(|kind| {
                         !matches!(kind, TokenKind::LineStartProhibited | TokenKind::CueSlot)
                     })
@@ -283,7 +349,7 @@ fn plan_line_ends(
                     (start, puncts)
                 } else {
                     // 行頭禁則の字だけの並びは、直前のふつうの字・リーダーにつく
-                    match start.checked_sub(1).map(|j| (j, &tokens[j].kind)) {
+                    match start.checked_sub(1).map(|j| (j, tokens[j].kind())) {
                         Some((j, kind @ (TokenKind::General | TokenKind::Leader)))
                             if !targets.contains_key(&j) =>
                         {
@@ -335,10 +401,11 @@ fn flush_pending(
     if !pending_text.is_empty() {
         result.push_str(pending_text);
 
+        // A cluster that ends in `\` is a lone `\`; a wait right after it would form `\\`.
         if let Some(max_wait) = pending_max_wait.take() {
             let effective_wait = max_wait - 50;
-            if effective_wait > 0 {
-                result.push_str(&format!(r"\_w[{}]", effective_wait));
+            if effective_wait > 0 && !pending_text.ends_with('\\') {
+                let _ = write!(result, r"\_w[{effective_wait}]");
             }
         }
 
@@ -354,7 +421,7 @@ fn append_with_wait(result: &mut String, text: &str, wait_ms: i64) {
     // Units never reach here, so a lone `\` starts no unit. A wait right after it
     // would form `\\` (an escape), so its wait goes after the next cluster.
     if effective_wait > 0 && text != "\\" {
-        result.push_str(&format!(r"\_w[{}]", effective_wait));
+        let _ = write!(result, r"\_w[{effective_wait}]");
     }
 }
 
@@ -546,6 +613,18 @@ mod tests {
         // A wait right after a lone `\` would form `\\`; it goes after the next cluster
         let tokens = vec![
             make_token(TokenKind::General, "\\"),
+            make_token(TokenKind::General, "あ"),
+        ];
+
+        let result = insert_waits(&tokens, &default_wait_values(), &[]);
+
+        assert_eq!(result, "\\あ\\_w[50]");
+    }
+
+    #[test]
+    fn test_lone_backslash_punctuation_no_wait() {
+        let tokens = vec![
+            make_token(TokenKind::Period, "\\"),
             make_token(TokenKind::General, "あ"),
         ];
 

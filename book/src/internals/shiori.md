@@ -123,8 +123,9 @@ VM（`PastaLuaRuntime` を内包する `PastaShiori`）は `!Send` であり、�
 | `pasta.shiori.event.sys_resume` | 既定ハンドラ（OnSysResume）を `REG` に登録する。`SCENE.co_exec` でイベント名のシーンを探し、あればそのコルーチンを返す。無く、Reference0 が `auto` でなければ、`virtual_dispatcher.wake_talk(act)` を呼んで 204 を返す（スリープ明けのおしゃべりの予約。[OnSysResume](../lua/shiori-events.md#onsysresumeスリープ明けのおしゃべり)） |
 | `pasta.shiori.event.external_control` | 既定ハンドラ（OnPastaCallFunction・OnPastaSetSaveVariable）を `REG` に登録する。デバッグの有無によらず、名前で指名したものを `＞名前` と同じ探し方で呼ぶか、グローバル変数に代入する（[OnPastaCallFunction](../lua/shiori-events.md#onpastacallfunction名前を外から呼ぶ)・[OnPastaSetSaveVariable](../lua/shiori-events.md#onpastasetsavevariableグローバル変数に代入)） |
 | `pasta.shiori.res` | SHIORI/3.0 の応答文字列を作る `RES` |
-| `pasta.shiori.act`・`pasta.shiori.sakura_builder`・`pasta.shiori.appearance`・`pasta.shiori.actor_style`・`pasta.shiori.cue_render` | SHIORI 用の ACT とさくらスクリプトの組立、外見の復旧、装いの出し入れ、ト書きのタグへの変換（[トーク出力とアピアランス](talk-output.md)・[ト書きの出力](talk-output.md#ト書きの出力)） |
-| `pasta.shiori.tag` | タグの引数のエスケープ（`TAG.arg`）・数の十進の表記（`TAG.num`）・`\![…]` の組み立て（`TAG.bang`）。`set_property`・`get_property` のタグとト書きのタグが共有する |
+| `pasta.shiori.act` | SHIORI 用の ACT。`build` が組立を呼ぶ（[トーク出力とアピアランス](talk-output.md)・[ト書きの出力](talk-output.md#ト書きの出力)） |
+| `pasta.shiori.sakura_builder`・`pasta.shiori.appearance`・`pasta.shiori.actor_style`・`pasta.shiori.tag`・`pasta.shiori.cue_render` | 殻。本体は `@pasta_sakura_script` の内部用の表（`_internal`）にあり、Rust（`crates/pasta_lua/src/sakura_script/`）で書いてある。担当は、さくらスクリプトの組立、外見の復旧、装いの出し入れ、ト書きのタグへの変換と、タグの引数のエスケープ（`TAG.arg`）・数の十進の表記（`TAG.num`）・`\![…]` の組み立て（`TAG.bang`）。`TAG` は `set_property`・`get_property` のタグとト書きのタグが共有する（[トーク出力とアピアランス](talk-output.md)） |
+| `pasta.shiori.build_env` | 組立の前に Rust へ渡す値（cue の状態・保存の値・ベースウェアの判定・作者の書式の関数など）を集め、組立の後に警告のログと作者の関数のエラーの投げ直しをする |
 | `pasta.shiori` | 空の表を返すだけのモジュール。リポジトリ内に `require` する箇所は無いが、展開されるスクリプトの公開面として残している |
 
 ## 処理とデータの流れ
@@ -733,7 +734,7 @@ take_probe(req)
 
 VM の構築の途中で、`register_sakura_script_module`（`crates/pasta_lua/src/runtime/module_registry.rs`）が `crate::sakura_script::register` を直接呼び、返った表を `package.loaded["@pasta_sakura_script"]` に置く。`register` には `pasta.toml` の `[talk]`（`TalkConfig`）を渡し、無ければ既定値を使う。
 
-応答のさくらスクリプトは、VM の中で `pasta.shiori.sakura_builder` と `@pasta_sakura_script` が作る（[トーク出力とアピアランス](talk-output.md)）。
+応答のさくらスクリプトは、VM の中で、Lua の殻 `pasta.shiori.sakura_builder` を通して `@pasta_sakura_script`（Rust）が作る（[トーク出力とアピアランス](talk-output.md)）。
 
 ### DLL のビルド構成
 

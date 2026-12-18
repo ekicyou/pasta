@@ -2,9 +2,10 @@
 //!
 //! Breaks input text into units and grapheme clusters, classified by character type for wait insertion.
 
+use super::tag::{Shows, shows_of};
 use crate::loader::TalkConfig;
 use regex::Regex;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use unicode_segmentation::UnicodeSegmentation;
 
 /// Token kind for character classification.
@@ -48,18 +49,29 @@ impl Token {
 
     /// 見える字を出すトークンか（Lua の `unit_shows_text` の写し）。
     pub fn shows_text(&self) -> bool {
-        if self.kind != TokenKind::SakuraScript {
-            return self.kind != TokenKind::CueSlot;
-        }
-        let t = self.text.as_str();
-        if t.starts_with(r"\\") || t.starts_with(r"\%") {
-            return true;
-        }
-        if t.starts_with(r"\_?") || t.starts_with(r"\_!") {
-            return t.len() > 6 && t.ends_with(&t[..3]);
-        }
-        t.starts_with(r"\_u") || t.starts_with(r"\_m") || t.starts_with(r"\&")
+        shows_text(&self.kind, &self.text)
     }
+}
+
+impl TokenRef<'_> {
+    /// 見える字を出すトークンか（`Token::shows_text` と同じ）。
+    pub fn shows_text(&self) -> bool {
+        shows_text(&self.kind, self.text)
+    }
+}
+
+fn shows_text(kind: &TokenKind, t: &str) -> bool {
+    if *kind != TokenKind::SakuraScript {
+        return *kind != TokenKind::CueSlot;
+    }
+    shows_of(t.as_bytes()) != Shows::Nothing
+}
+
+/// テキストを借りたトークン。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TokenRef<'a> {
+    pub kind: TokenKind,
+    pub text: &'a str,
 }
 
 /// Character sets for token classification.
@@ -73,6 +85,10 @@ pub struct CharSets {
     pub leader: HashSet<String>,
     pub line_start_prohibited: HashSet<String>,
     pub line_end_prohibited: HashSet<String>,
+    /// 1 コードポイントの項目。字の順に並べ、二分探索で引く（SipHash は x86 で遅い）
+    single: Vec<(char, TokenKind)>,
+    /// 2 コードポイント以上の項目
+    multi: HashMap<Box<str>, TokenKind>,
 }
 
 /// `chars_*` の文字列を、クラスタに分けた項目と各コードポイントの項目の和の集合にする。
@@ -86,13 +102,47 @@ fn cluster_items(s: &str) -> HashSet<String> {
 impl CharSets {
     /// Create CharSets from TalkConfig.
     pub fn from_config(config: &TalkConfig) -> Self {
+        let period = cluster_items(&config.chars_period);
+        let comma = cluster_items(&config.chars_comma);
+        let strong = cluster_items(&config.chars_strong);
+        let leader = cluster_items(&config.chars_leader);
+        let line_start_prohibited = cluster_items(&config.chars_line_start_prohibited);
+        let line_end_prohibited = cluster_items(&config.chars_line_end_prohibited);
+        let mut table: HashMap<Box<str>, TokenKind> = HashMap::new();
+        for (set, kind) in [
+            (&period, TokenKind::Period),
+            (&comma, TokenKind::Comma),
+            (&strong, TokenKind::Strong),
+            (&leader, TokenKind::Leader),
+            (&line_start_prohibited, TokenKind::LineStartProhibited),
+            (&line_end_prohibited, TokenKind::LineEndProhibited),
+        ] {
+            for item in set {
+                table
+                    .entry(item.as_str().into())
+                    .or_insert_with(|| kind.clone());
+            }
+        }
+        let (mut single, mut multi) = (Vec::new(), HashMap::new());
+        for (item, kind) in table {
+            let mut cs = item.chars();
+            match (cs.next(), cs.next()) {
+                (Some(c), None) => single.push((c, kind)),
+                _ => {
+                    multi.insert(item, kind);
+                }
+            }
+        }
+        single.sort_unstable_by_key(|x| x.0);
         Self {
-            period: cluster_items(&config.chars_period),
-            comma: cluster_items(&config.chars_comma),
-            strong: cluster_items(&config.chars_strong),
-            leader: cluster_items(&config.chars_leader),
-            line_start_prohibited: cluster_items(&config.chars_line_start_prohibited),
-            line_end_prohibited: cluster_items(&config.chars_line_end_prohibited),
+            period,
+            comma,
+            strong,
+            leader,
+            line_start_prohibited,
+            line_end_prohibited,
+            single,
+            multi,
         }
     }
 
@@ -110,30 +160,42 @@ impl CharSets {
     /// 6. LineEndProhibited
     /// 7. General (fallback)
     pub fn classify(&self, cluster: &str) -> TokenKind {
-        let first = cluster.chars().next().map(String::from);
-        std::iter::once(cluster)
-            .chain(first.as_deref())
-            .find_map(|key| self.lookup(key))
+        let Some(c) = cluster.chars().next() else {
+            return TokenKind::General;
+        };
+        let multi = (c.len_utf8() < cluster.len()).then(|| self.multi.get(cluster));
+        multi
+            .flatten()
+            .or_else(|| {
+                let i = self.single.binary_search_by_key(&c, |x| x.0).ok()?;
+                Some(&self.single[i].1)
+            })
+            .cloned()
             .unwrap_or(TokenKind::General)
     }
+}
 
-    /// 1 つの文字列を優先順で全種類の集合に引く。
-    fn lookup(&self, key: &str) -> Option<TokenKind> {
-        [
-            (&self.period, TokenKind::Period),
-            (&self.comma, TokenKind::Comma),
-            (&self.strong, TokenKind::Strong),
-            (&self.leader, TokenKind::Leader),
-            (&self.line_start_prohibited, TokenKind::LineStartProhibited),
-            (&self.line_end_prohibited, TokenKind::LineEndProhibited),
-        ]
-        .into_iter()
-        .find_map(|(set, kind)| set.contains(key).then_some(kind))
-    }
+/// 書記素の区切りの性質が Other の字（前とも後ろともつながらない）。2 つ並べば必ず間で区切れる。
+/// 結合する字（U+302A〜302F・U+3099〜309A・U+FF9E〜FF9F）を範囲から外してある。
+fn lone_cluster_char(c: char) -> bool {
+    matches!(c,
+        ' '..='~'
+        | '\u{3000}'..='\u{3029}'
+        | '\u{3041}'..='\u{3096}'
+        | '\u{309B}'..='\u{30FF}'
+        | '\u{4E00}'..='\u{9FFF}'
+        | '\u{FF01}'..='\u{FF60}')
 }
 
 /// 単位でない所の次のクラスタ。2 つ目以降のコードポイントの `\` の手前で切る（単位を食わせない）。
 pub(crate) fn next_cluster(s: &str) -> &str {
+    let mut cs = s.chars();
+    if let Some(c) = cs.next()
+        && lone_cluster_char(c)
+        && cs.next().is_none_or(lone_cluster_char)
+    {
+        return &s[..c.len_utf8()];
+    }
     let cluster = s.graphemes(true).next().unwrap_or(s);
     let cut = cluster.char_indices().skip(1).find(|&(_, c)| c == '\\');
     &cluster[..cut.map_or(cluster.len(), |(i, _)| i)]
@@ -152,6 +214,7 @@ fn is_cue_slot(tag: &str) -> bool {
 /// then classifying each extended grapheme cluster (`next_cluster`) by its type.
 pub struct Tokenizer {
     sakura_tag_regex: Regex,
+    anchored_tag_regex: Regex,
     char_sets: CharSets,
 }
 
@@ -183,7 +246,7 @@ impl Tokenizer {
     /// - 後戻りの有無で結果が変わらない形にしてある。引用の無い ARG は `"` で始まれず、
     ///   引用の直後も `"` で始まれないので、引数の先頭の `"` は引用として読むしかない。
     ///   引用の中の `""` は「中の 1 文字」と読んでも「閉じて開き直す」と読んでも同じ状態になる。
-    ///   そのため左から 1 回読むだけの読み取り（Lua・pest の写し）と結果が一致する。
+    ///   そのため左から 1 回読むだけの読み取り（`tag_at`・pest の文法）と結果が一致する。
     pub const SAKURA_TAG_PATTERN: &'static str = concat!(
         r"(?s)\\_\?.*?\\_\?|\\_!.*?\\_!",
         r"|\\[\\%]",
@@ -203,10 +266,13 @@ impl Tokenizer {
     /// * `Err(regex::Error)` - Failed to compile regex
     pub fn new(config: &TalkConfig) -> Result<Self, regex::Error> {
         let sakura_tag_regex = Regex::new(Self::SAKURA_TAG_PATTERN)?;
+        // 先頭で一致しない `\` のときに、後ろまで探しに行かせない。
+        let anchored_tag_regex = Regex::new(&format!(r"\A(?:{})", Self::SAKURA_TAG_PATTERN))?;
         let char_sets = CharSets::from_config(config);
 
         Ok(Self {
             sakura_tag_regex,
+            anchored_tag_regex,
             char_sets,
         })
     }
@@ -228,30 +294,41 @@ impl Tokenizer {
     /// Vector of tokens in input order
     pub fn tokenize(&self, input: &str) -> Vec<Token> {
         let mut tokens = Vec::new();
+        self.tokenize_into(input, &mut tokens);
+        tokens
+            .into_iter()
+            .map(|t| Token::new(t.kind, t.text))
+            .collect()
+    }
+
+    /// 入力を借りたトークンに分け、`out` の後ろに足す（`tokenize` と同じ並び）。
+    pub fn tokenize_into<'a>(&self, input: &'a str, out: &mut Vec<TokenRef<'a>>) {
         let mut pos = 0;
         let bytes = input.as_bytes();
 
         while pos < input.len() {
+            let rest = &input[pos..];
             if bytes[pos] == b'\\'
-                && let Some(mat) = self.sakura_tag_regex.find(&input[pos..])
-                && mat.start() == 0
+                && let Some(mat) = self.anchored_tag_regex.find(rest)
             {
-                let kind = if is_cue_slot(mat.as_str()) {
+                let text = mat.as_str();
+                let kind = if is_cue_slot(text) {
                     TokenKind::CueSlot
                 } else {
                     TokenKind::SakuraScript
                 };
-                tokens.push(Token::new(kind, mat.as_str()));
-                pos += mat.len();
+                out.push(TokenRef { kind, text });
+                pos += text.len();
                 continue;
             }
 
-            let cluster = next_cluster(&input[pos..]);
-            tokens.push(Token::new(self.char_sets.classify(cluster), cluster));
-            pos += cluster.len();
+            let text = next_cluster(rest);
+            out.push(TokenRef {
+                kind: self.char_sets.classify(text),
+                text,
+            });
+            pos += text.len();
         }
-
-        tokens
     }
 }
 
@@ -310,6 +387,61 @@ mod tests {
         ] {
             assert_eq!(kinds_texts(t)[0].0, TokenKind::SakuraScript, "{t:?}");
         }
+    }
+
+    #[test]
+    fn lone_cluster_chars_never_join_their_neighbours() {
+        let slow = |s: &str| s.graphemes(true).next().unwrap_or(s).len();
+        let lone: Vec<char> = ('\0'..=char::MAX)
+            .filter(|&c| lone_cluster_char(c))
+            .collect();
+        assert!(lone.len() > 20000);
+        for &c in &lone {
+            for next in ['a', 'あ'] {
+                let s = format!("{c}{next}");
+                assert_eq!(slow(&s), c.len_utf8(), "{s:?}");
+            }
+            for prev in ['a', '\u{301}', '\u{200D}', '\u{1F1EF}', '\u{1100}'] {
+                let s = format!("{prev}{c}");
+                assert_eq!(slow(&s), prev.len_utf8(), "{s:?}");
+            }
+        }
+        for s in ["a\u{301}b", "あ\u{3099}", "ｶﾞ", "a\u{200D}b", "e\u{301}"] {
+            assert_eq!(next_cluster(s).len(), slow(s), "{s:?}");
+        }
+    }
+
+    #[test]
+    fn test_classify_priority_and_first_code_point() {
+        let config = TalkConfig {
+            chars_comma: "、x".into(),
+            chars_strong: "x".into(),
+            chars_leader: "e\u{301}".into(),
+            ..default_config()
+        };
+        let sets = CharSets::from_config(&config);
+        assert_eq!(sets.classify("x"), TokenKind::Comma);
+        assert_eq!(sets.classify("e\u{301}"), TokenKind::Leader);
+        assert_eq!(sets.classify("、\u{301}"), TokenKind::Comma);
+        assert_eq!(sets.classify("\u{301}"), TokenKind::Leader);
+        assert_eq!(sets.classify(""), TokenKind::General);
+        let tokenizer = Tokenizer::new(&config).unwrap();
+        let mut out = vec![TokenRef {
+            kind: TokenKind::General,
+            text: "keep",
+        }];
+        tokenizer.tokenize_into(r"\hx\あ", &mut out);
+        let got: Vec<_> = out.iter().map(|t| (t.kind.clone(), t.text)).collect();
+        assert_eq!(
+            got,
+            [
+                (TokenKind::General, "keep"),
+                (TokenKind::SakuraScript, r"\h"),
+                (TokenKind::Comma, "x"),
+                (TokenKind::General, r"\"),
+                (TokenKind::General, "あ"),
+            ]
+        );
     }
 
     #[test]

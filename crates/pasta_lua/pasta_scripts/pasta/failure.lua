@@ -257,6 +257,7 @@ local RUNNING = setmetatable({}, { __mode = "k" })
 local FN_FAILED = setmetatable({}, { __mode = "k" })
 --- 未登録アクターの印（アクター → true）。アクターの表のフィールドには書かない
 local UNREGISTERED = setmetatable({}, { __mode = "k" })
+FAILURE._unregistered = UNREGISTERED
 
 --- 実行中のスレッドに act を対応させる（coroutine.running() が nil なら何もしない）
 ---@param act table

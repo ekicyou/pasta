@@ -3,8 +3,8 @@ use pasta_lua::context::TranspileContext;
 use pasta_lua::loader::PersistenceConfig;
 use std::path::PathBuf;
 
-#[test]
-fn run_lua_unit_tests() -> LuaResult<()> {
+/// Lua のテストを走らせる状態を作り、init.lua の中身と一緒に返す
+fn setup() -> LuaResult<(Lua, String, tempfile::TempDir)> {
     let lua = Lua::new();
 
     let workspace_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -40,10 +40,10 @@ fn run_lua_unit_tests() -> LuaResult<()> {
     .exec()?;
 
     // Register @pasta_persistence module (required by pasta.save)
-    let temp_dir = std::env::temp_dir();
+    let temp_dir = tempfile::tempdir()?;
     let persistence_config = PersistenceConfig::default();
     let persistence_table =
-        pasta_lua::runtime::persistence::register(&lua, &persistence_config, &temp_dir)?;
+        pasta_lua::runtime::persistence::register(&lua, &persistence_config, temp_dir.path())?;
     let package: LuaTable = lua.globals().get("package")?;
     let loaded: LuaTable = package.get("loaded")?;
     loaded.set("@pasta_persistence", persistence_table)?;
@@ -70,7 +70,12 @@ fn run_lua_unit_tests() -> LuaResult<()> {
     println!("Running Lua tests from: {}", test_file.display());
 
     let test_code = std::fs::read_to_string(&test_file).expect("Failed to read test file");
+    Ok((lua, test_code, temp_dir))
+}
 
+#[test]
+fn run_lua_unit_tests() -> LuaResult<()> {
+    let (lua, test_code, _temp_dir) = setup()?;
     match lua.load(&test_code).exec() {
         Ok(_) => {
             println!("✅ All Lua tests passed");

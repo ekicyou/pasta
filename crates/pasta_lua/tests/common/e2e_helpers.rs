@@ -49,6 +49,10 @@ pub fn create_runtime_with_finalize() -> mlua::Result<Lua> {
     // Register @pasta_log module (required by pasta.shiori.sakura_builder)
     let log_table = pasta_lua::runtime::log::register(&lua)?;
     loaded.set("@pasta_log", log_table)?;
+    loaded.set(
+        "@pasta_sakura_script",
+        pasta_lua::sakura_script::register(&lua, None)?,
+    )?;
 
     pasta_lua::runtime::finalize::register_finalize_scene(
         &lua,
@@ -92,6 +96,10 @@ pub fn create_runtime_with_search(ctx: TranspileContext) -> mlua::Result<Lua> {
     // Register @pasta_log module (required by pasta.shiori.sakura_builder)
     let log_table = pasta_lua::runtime::log::register(&lua)?;
     loaded.set("@pasta_log", log_table)?;
+    loaded.set(
+        "@pasta_sakura_script",
+        pasta_lua::sakura_script::register(&lua, None)?,
+    )?;
 
     pasta_lua::runtime::finalize::register_finalize_scene(
         &lua,

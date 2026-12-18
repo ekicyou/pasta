@@ -1,34 +1,21 @@
 --- @module pasta.shiori.actor_style
---- アクターの装い（`actor.font`）の出し入れモジュール
+--- アクターの装い（`actor.font`）の出し入れの殻（計算は `@pasta_sakura_script` の `_internal`）
 ---
 --- 話者の切り替えで出す戻すタグ（`\f[default]`）と装いのタグを返し（switch）、
 --- 内側のトークンの変換後の文字列で、引数の無い `\c`・`\x` の直後に装いを出し直す（through）。
 --- いずれも引数で受け取ったビルドごとの状態テーブルをその場で更新する。
---- モジュール自身は状態を持たず、STORE・@pasta_* を require しない。
---- タグの読み取りは pasta.shiori.appearance の tag_at だけを使う。
+--- モジュール自身は状態を持たず、STORE を require せず、@pasta_* は `@pasta_sakura_script` だけを読む。
 
-local APPEARANCE = require("pasta.shiori.appearance")
+local INTERNAL = require("@pasta_sakura_script")._internal
+    or error("@pasta_sakura_script に _internal が無い（替え玉には本物の _internal を入れる）")
+local switch = INTERNAL.style_switch
+local through = INTERNAL.style_through
 
 local STYLE = {}
 
-local RESET = "\\f[default]"
-
---- 装いのタグ列。`actor.font` が空でない文字列のときだけ返す（それ以外は装い無し）
---- @param actor table|nil
---- @return string|nil
-local function font_of(actor)
-    local font = actor and actor.font
-    if type(font) == "string" and font ~= "" then
-        return font
-    end
-    return nil
-end
-
 --- ビルドごとの空の装いの状態を生成する
---- @return table ActorStyleState { used, styled, any }
-function STYLE.new()
-    return { used = {}, styled = {}, any = false }
-end
+--- @type fun(): table ActorStyleState { used, styled, any }
+STYLE.new = INTERNAL.style_new
 
 --- 話者の切り替えで出すタグ（`\p[spot]` と立ち絵の復旧の後に置く）
 --- @param state table ActorStyleState（その場で更新する）
@@ -36,17 +23,7 @@ end
 --- @param spot integer 解決済みスポット
 --- @return string 戻すタグと装いのタグ。何も要らなければ ""
 function STYLE.switch(state, actor, spot)
-    local font = font_of(actor)
-    local out = ""
-    if font then
-        out = (state.used[spot] and RESET or "") .. font
-        state.styled[spot] = true
-        state.any = true
-    elseif state.styled[spot] then
-        out = RESET
-    end
-    state.used[spot] = true
-    return out
+    return switch(state, actor and actor.font, spot)
 end
 
 --- 内側のトークンを変換した文字列を、出力の前に通す
@@ -59,32 +36,7 @@ function STYLE.through(state, actor, spot, s)
     if not state.any or not actor then
         return s
     end
-    local font = font_of(actor)
-    local parts, last, pos = {}, 1, 1
-    while true do
-        local i = s:find("\\", pos, true)
-        if not i then
-            break
-        end
-        local name, arg, next_pos = APPEARANCE.tag_at(s, i)
-        if (name == "c" or name == "x") and arg == nil then
-            if font then
-                parts[#parts + 1] = s:sub(last, next_pos - 1) .. font
-                last = next_pos
-                if name == "x" then
-                    state.used[0], state.styled[0] = true, true
-                end
-            elseif name == "c" and spot ~= nil then
-                state.used[spot], state.styled[spot] = false, false
-            end
-        end
-        pos = next_pos
-    end
-    if last == 1 then
-        return s
-    end
-    parts[#parts + 1] = s:sub(last)
-    return table.concat(parts)
+    return through(state, true, actor.font, spot, s)
 end
 
 return STYLE

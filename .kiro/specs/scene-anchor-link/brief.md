@@ -226,5 +226,12 @@
 
 ## 申し送り（2026-12-11 の discovery「Lua から Rust へ移す所」より）
 
-- さくらスクリプトの組み立て（`sakura_builder.lua`・`appearance.lua`・`actor_style.lua`・`tag.lua`、`act.lua` の `group_by_actor`・`merge_consecutive_talks`）は、`appearance-in-rust` → `sakura-build-in-rust` で Rust へ移る。この spec はその後に置いた（roadmap の依存）。組み立ての出力を足す・変える所は、Rust の組み立ての上で作る。
+- さくらスクリプトの組み立て（`sakura_builder.lua`・`appearance.lua`・`actor_style.lua`・`tag.lua`、`act.lua` の `group_by_actor`・`merge_consecutive_talks`）は、`appearance-in-rust` で Rust へ移る（`sakura-build-in-rust` は取り込んだ）。この spec はその後に置いた（roadmap の依存）。組み立ての出力を足す・変える所は、Rust の組み立ての上で作る。
 - 分担の方針: コルーチンに関わる所（場面の進行）は Lua、静的な計算と組み立てが主のロジックは Rust（`.kiro/steering/tech.md` の「エンジン駆動モデル」）。cue の描画関数は Lua のまま、Rust から呼び返す。
+
+
+## 申し送り（appearance-in-rust より、2026-12-19）
+
+- **変わった事実**: さくらスクリプトの組み立ては Rust（`crates/pasta_lua/src/sakura_script/`）へ丸ごと移った。`sakura_builder.lua`・`appearance.lua`・`actor_style.lua`・`tag.lua`・`cue_render.lua` は名前と引数を保った殻で、計算は持たない。組み立ては `_internal.build` を 1 回呼ぶだけで、その間に Lua の関数を呼ばない（作者の `CUE.define_format` の関数だけが例外）。
+- **この spec に効く所**: `\_a` や選択肢の出力（旧 `sakura_builder.lua:29-37`）、列の状態・区切り（旧 `put_break`・`tracking_buffer`・`join_lines`）は `builder.rs`・`builder_text.rs` に移った。`On`・`script:` の判定は `builder.rs` にある。
+- **見直しが要る論点**: アンカーの出力を足す所は Rust の組み立てになる。`sakura_builder.lua` に入口を足す形は使えない（殻は計算を持たない決まり。`.kiro/steering/tech.md` の「Rust への移し方」）。参照先は `.kiro/specs/completed/appearance-in-rust/design.md`。

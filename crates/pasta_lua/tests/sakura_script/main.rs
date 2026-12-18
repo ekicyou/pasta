@@ -12,3 +12,5 @@ mod edge_case_test;
 mod grapheme_test;
 mod line_end_test;
 mod output_test;
+mod talk_reference_test;
+mod tokenizer_reference_test;

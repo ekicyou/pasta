@@ -68,6 +68,13 @@ pub fn pin_balloon_warning_off(runtime: &PastaLuaRuntime) {
         .expect("Failed to pin balloon_warning = false");
 }
 
+/// `@pasta_sakura_script` の `talk_to_script` を Rust の素通しの変換にする。
+pub fn use_talk_passthrough(sakura: &mlua::Table) {
+    let internal: mlua::Table = sakura.get("_internal").unwrap();
+    let passthrough: mlua::Function = internal.get("talk_passthrough").unwrap();
+    sakura.set("talk_to_script", passthrough).unwrap();
+}
+
 /// Helper to create a runtime with package.path configured for pasta modules.
 pub fn create_runtime_with_pasta_path() -> PastaLuaRuntime {
     let ctx = create_empty_context();
@@ -103,14 +110,10 @@ pub fn create_runtime_with_pasta_path() -> PastaLuaRuntime {
         .expect("Failed to mock @pasta_search");
 
     // Mock @pasta_sakura_script module (required by pasta.shiori.sakura_builder)
+    let sakura = pasta_lua::sakura_script::register(runtime.lua(), None).unwrap();
+    use_talk_passthrough(&sakura);
     runtime
-        .exec(
-            r#"
-            package.loaded["@pasta_sakura_script"] = {
-                talk_to_script = function(actor, text) return text or "" end
-            }
-            "#,
-        )
+        .register_module("@pasta_sakura_script", sakura)
         .expect("Failed to mock @pasta_sakura_script");
 
     runtime

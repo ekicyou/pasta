@@ -3,7 +3,8 @@
 //! Inserts sakura script line break tags (`\n`) at natural Japanese word
 //! boundaries while transparently preserving sakura script tags.
 
-use super::tokenizer::next_cluster;
+use super::tag::{ColumnMove, column_move_of};
+use super::tokenizer::{TokenKind, TokenRef, next_cluster};
 use regex::Regex;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
@@ -37,33 +38,6 @@ pub struct BreakRule<'a> {
     pub jump_widths: &'a [usize],
     /// budoux が入れる改行の文字列（`\n` または `\n[N]`）。
     pub newline: &'a str,
-}
-
-/// 列の動き（単位 1 つが列をどう動かすか）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ColumnMove {
-    /// `\n` ちょうど・`\n[` で始まる単位。次の列へ。
-    Next,
-    /// `\c` ちょうどの単位。最初の列へ。
-    First,
-    /// `\_l[` で始まる単位。飛ぶ。
-    Jump,
-}
-
-/// 単位の文字列から列の動きを決める。列を動かさない単位は None。
-///
-/// 単位は `SAKURA_TAG_PATTERN` の一致 1 つ。囲み（`\_?…\_?`・`\_!…\_!`）と
-/// エスケープ（`\\`）は先頭が違うので、中に `\n` などがあっても動かない。
-fn column_move(unit: &str) -> Option<ColumnMove> {
-    if unit == r"\n" || unit.starts_with(r"\n[") {
-        Some(ColumnMove::Next)
-    } else if unit == r"\c" {
-        Some(ColumnMove::First)
-    } else if unit.starts_with(r"\_l[") {
-        Some(ColumnMove::Jump)
-    } else {
-        None
-    }
 }
 
 impl Column {
@@ -143,7 +117,9 @@ fn tokenize_plain_chars<'a>(input: &'a str, tag_regex: &Regex) -> Tokens<'a> {
 
     while pos < input.len() {
         if tag_idx < tag_ranges.len() && pos == tag_ranges[tag_idx].0 {
-            leading_moves.extend(column_move(&input[pos..tag_ranges[tag_idx].1]));
+            leading_moves.extend(column_move_of(
+                &input.as_bytes()[pos..tag_ranges[tag_idx].1],
+            ));
             pos = tag_ranges[tag_idx].1;
             tag_idx += 1;
             continue;
@@ -163,7 +139,9 @@ fn tokenize_plain_chars<'a>(input: &'a str, tag_regex: &Regex) -> Tokens<'a> {
             let mut moves = Vec::new();
             loop {
                 if tag_idx < tag_ranges.len() && trailing_end == tag_ranges[tag_idx].0 {
-                    moves.extend(column_move(&input[trailing_end..tag_ranges[tag_idx].1]));
+                    moves.extend(column_move_of(
+                        &input.as_bytes()[trailing_end..tag_ranges[tag_idx].1],
+                    ));
                     trailing_end = tag_ranges[tag_idx].1;
                     tag_idx += 1;
                 } else {
@@ -197,6 +175,21 @@ fn tokenize_plain_chars<'a>(input: &'a str, tag_regex: &Regex) -> Tokens<'a> {
     }
 }
 
+/// 改行を入れずに、トークンの並びから列の状態だけを進める（`rule.widths` が空の `break_lines_impl` と同じ状態）。
+pub fn advance_column(tokens: &[TokenRef], rule: &BreakRule, column: &mut Column) {
+    column.line = column.line.max(1);
+    for t in tokens {
+        match t.kind {
+            TokenKind::SakuraScript | TokenKind::CueSlot => {
+                if let Some(m) = column_move_of(t.text.as_bytes()) {
+                    column.apply(m, rule);
+                }
+            }
+            _ => column.width += cluster_width(t.text),
+        }
+    }
+}
+
 /// budoux の改行を入れる。`column` を始めの状態として読み、終わりの状態に書き換える。
 ///
 /// 先頭の単位の列の動きを当て、語を列の動きのある所でかけらに割って先頭から見る。
@@ -211,8 +204,71 @@ pub fn break_lines_impl(
     tag_regex: &Regex,
     parser: &budouy::Parser,
 ) -> String {
+    break_plain_chars(
+        input,
+        tokenize_plain_chars(input, tag_regex),
+        rule,
+        column,
+        parser,
+    )
+}
+
+/// `break_lines_impl` と同じ。出力を読み直さず、出力を作ったトークンの並びと各トークンの出力の中の位置から字を拾う。
+///
+/// 出力はトークンを順に並べ、間に列を動かさないタグだけを足した物であること
+/// （足したタグが前のトークンとつながるときは `break_lines_impl` を使う）。
+pub(crate) fn break_lines_from_tokens(
+    output: &str,
+    tokens: &[TokenRef],
+    starts: &[usize],
+    rule: &BreakRule,
+    column: &mut Column,
+    parser: &budouy::Parser,
+) -> String {
+    let mut leading_moves = Vec::new();
+    let mut chars: Vec<PlainChar> = Vec::with_capacity(tokens.len());
+    let mut last_end = 0;
+    let mut first_start = None;
+    for (t, &start) in tokens.iter().zip(starts) {
+        if matches!(t.kind, TokenKind::SakuraScript | TokenKind::CueSlot) {
+            let moves = match chars.last_mut() {
+                Some(pc) => &mut pc.moves,
+                None => &mut leading_moves,
+            };
+            moves.extend(column_move_of(t.text.as_bytes()));
+            continue;
+        }
+        match chars.last_mut() {
+            Some(pc) => pc.trailing = &output[last_end..start],
+            None => first_start = Some(start),
+        }
+        last_end = start + t.text.len();
+        chars.push(PlainChar {
+            cluster: &output[start..last_end],
+            trailing: "",
+            moves: Vec::new(),
+        });
+    }
+    if let Some(pc) = chars.last_mut() {
+        pc.trailing = &output[last_end..];
+    }
+    let leading = first_start.map_or(output, |s| &output[..s]);
+    let tokens = Tokens {
+        leading,
+        leading_moves,
+        chars,
+    };
+    break_plain_chars(output, tokens, rule, column, parser)
+}
+
+fn break_plain_chars(
+    input: &str,
+    tokens: Tokens,
+    rule: &BreakRule,
+    column: &mut Column,
+    parser: &budouy::Parser,
+) -> String {
     column.line = column.line.max(1);
-    let tokens = tokenize_plain_chars(input, tag_regex);
     for &m in &tokens.leading_moves {
         column.apply(m, rule);
     }
@@ -1037,40 +1093,6 @@ mod tests {
         }
     }
 
-    // --- 列を動かす単位の見分け ---
-
-    #[test]
-    fn test_column_move_classification() {
-        let moving = [
-            (r"\n", ColumnMove::Next),
-            (r"\n[180]", ColumnMove::Next),
-            (r"\n[half]", ColumnMove::Next),
-            (r"\c", ColumnMove::First),
-            (r"\_l[-295,0]", ColumnMove::Jump),
-        ];
-        for (unit, want) in moving {
-            assert_eq!(column_move(unit), Some(want), "unit={}", unit);
-        }
-        let still = [
-            r"\c[line,1]",
-            r"\x",
-            r"\x[noclear]",
-            r"\_q",
-            r"\_w[50]",
-            r"\s[1]",
-            r"\0",
-            r"\p[1]",
-            r"\b[2]",
-            r"\\",
-            r"\%",
-            r"\_?\n\_?",
-            r"\_!\c\_!",
-        ];
-        for unit in still {
-            assert_eq!(column_move(unit), None, "unit={}", unit);
-        }
-    }
-
     #[test]
     fn test_tokenize_records_column_moves() {
         let re = tag_regex();
@@ -1147,5 +1169,78 @@ mod tests {
         assert_eq!(at(1, true).threshold(&rule), 40);
         assert_eq!(at(5, true).threshold(&rule), 28);
         assert_eq!(at(1, true).threshold(&no_jump), 4);
+    }
+
+    #[test]
+    fn test_advance_column_matches_break_with_empty_rule() {
+        let pieces = [
+            "あ",
+            "漢",
+            "a",
+            " ",
+            "、",
+            "。",
+            "！",
+            "…",
+            "e\u{301}",
+            "👨\u{200d}👩",
+            "\r\n",
+            r"\",
+            r"\%",
+            r"\",
+            r"\h",
+            r"\s[5]",
+            r"\n",
+            r"\n[half]",
+            r"\c",
+            r"\c[line,1]",
+            r"\_l[0,0]",
+            r"\_w[500]",
+            r"\_?\n\_?",
+            r"\_?",
+            r"\_!\c\_!",
+            r"\_u[0x01]",
+            r"\s[ab",
+            "]",
+            "[",
+            "\u{1f}",
+            "\\![\u{1f}cue,3]",
+        ];
+        let tokenizer = Tokenizer::new(&crate::loader::TalkConfig::default()).unwrap();
+        let (re, p) = (tag_regex(), parser());
+        let rule = BreakRule {
+            widths: &[],
+            jump_widths: &[],
+            newline: r"\n",
+        };
+        let mut seed: u64 = 0x9e37_79b9_7f4a_7c15;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed as usize
+        };
+        for _ in 0..2000 {
+            let len = next() % 24;
+            let input: String = (0..len).map(|_| pieces[next() % pieces.len()]).collect();
+            for start in [
+                col(1, 0),
+                col(0, 0),
+                col(3, 7),
+                Column {
+                    line: 2,
+                    width: 4,
+                    jump: true,
+                },
+            ] {
+                let mut want = start;
+                break_lines_impl(&input, &rule, &mut want, &re, &p);
+                let mut tokens = Vec::new();
+                tokenizer.tokenize_into(&input, &mut tokens);
+                let mut got = start;
+                advance_column(&tokens, &rule, &mut got);
+                assert_eq!(got, want, "{input:?} from {start:?}");
+            }
+        }
     }
 }

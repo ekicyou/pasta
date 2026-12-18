@@ -342,3 +342,7 @@ SAKURA_SCRIPT.talk_to_script(actor, "今日はいい天気ですね。")
 ```
 
 改行の位置は budoux の分割結果に依存する。上の出力は現行の分割モデルでの結果である。
+
+## 内部用の表（_internal）
+
+モジュールの表には、pasta 自身の Lua のモジュール（`pasta.shiori.sakura_builder` など）が使う内部用の表 `_internal` がある。ゴーストの作者は使わず、中身は版が上がると変わることがある。作者はこのページの関数と、`pasta.shiori.appearance`・`pasta.shiori.actor_style`・`pasta.shiori.tag` などの pasta の Lua のモジュールを使う。
