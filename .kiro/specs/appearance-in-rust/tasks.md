@@ -57,7 +57,7 @@
   - _Requirements: 6.1, 6.6, 1.7_
 
 - [ ] 3. 内部用の表をつなぎ、テストの準備を直す
-- [ ] 3.1 `@pasta_sakura_script` に `_internal` を足し、Rust のテストのスタブを本物から作る
+- [x] 3.1 `@pasta_sakura_script` に `_internal` を足し、Rust のテストのスタブを本物から作る
   - モジュールの登録の最後で `_internal` の表を作り、タグの登録関数を呼んで置く。`talk_to_script`・`break_lines`・`_VERSION`・`_DESCRIPTION` と組み込みモジュールの一覧は触らない
   - 共通のテストの準備とイベントのテストの 2 か所のスタブを、本物の表を元にして `talk_to_script` だけを差し替える形にする。スタブの `talk_to_script` の振る舞いは変えない
   - 適合テストの `conformance_shows_text` の空のスタブを本物の表に替える
@@ -66,7 +66,7 @@
   - _Dispatch: mechanical — 登録とスタブの形を設計が与えている_
   - _Requirements: 8.1, 8.2, 1.6_
 
-- [ ] 3.2 作者向けの替え玉に本物の `_internal` を入れる
+- [x] 3.2 作者向けの替え玉に本物の `_internal` を入れる
   - `lua_test.mocks` は読み込みの時と `install()`・`reset()` の頭で本物の `_internal` を掴み直し、既定の替え玉に入れる。作者が `install(opts)` で渡した替え玉に `_internal` が無ければ本物を書き足す。本物が無い素の Lua では何も入れない
   - 殻の約束のテストに、`mocks.install()` の後に殻と組み立てを読み直して `BUILDER.build` が移す前と同じ文字列を返すことを足す。読み直す前に `package.loaded` の値を控え、終わりに `mocks.reset()` の後で全部戻す
   - `mocks.install()` の後に替え玉の `_internal.tag_at` が呼べること、作者が渡した `_internal` の無い替え玉に本物が書き足されることを確かめる（まだ殻が無いので、読み直しのテストだけでは替え玉に `_internal` が入ったことを示せない）

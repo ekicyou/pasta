@@ -6,14 +6,12 @@ use regex::bytes::Regex;
 use std::sync::LazyLock;
 
 // `\A` は検索の始まりではなく入力の先頭にしか一致しないので、`&s[i..]` に対して一致を取る。
-#[allow(dead_code)]
 static TAG_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(r"(?-u)\A(?:{})", Tokenizer::SAKURA_TAG_PATTERN))
         .expect("SAKURA_TAG_PATTERN compiles as a bytes regex")
 });
 
 /// 位置 i（0 始まり）の `\` から始まる単位の読み取り結果
-#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct TagUnit<'a> {
     /// `\` を除く名前。エスケープと単位にならない `\` は None
@@ -27,7 +25,6 @@ pub(crate) struct TagUnit<'a> {
 }
 
 /// 位置 i の `\` から始まる単位（タグ・エスケープ・囲み）を読む。
-#[allow(dead_code)]
 pub(crate) fn tag_at(s: &[u8], i: usize) -> TagUnit<'_> {
     let mut unit = TagUnit {
         name: None,
@@ -73,7 +70,6 @@ pub(crate) fn next_named_tag(s: &[u8], mut from: usize) -> Option<TagUnit<'_>> {
 }
 
 /// タグの値をエスケープし、`,` か `"` があれば引用で囲む。
-#[allow(dead_code)]
 pub(crate) fn escape_arg(s: &[u8]) -> Vec<u8> {
     let quote = s.iter().any(|&b| b == b',' || b == b'"');
     let mut out = Vec::with_capacity(s.len() + 2);
@@ -95,13 +91,11 @@ pub(crate) fn escape_arg(s: &[u8]) -> Vec<u8> {
 }
 
 /// 整数の値で絶対値が 2^53 より小さければ十進の整数で書く。
-#[allow(dead_code)]
 pub(crate) fn integer_decimal(n: f64) -> Option<String> {
     (n == n.floor() && n.abs() < 2f64.powi(53)).then(|| (n as i64).to_string())
 }
 
 /// 値を Lua の `..` と同じ規則で文字列にする。
-#[allow(dead_code)]
 pub(crate) fn concat_piece(lua: &Lua, v: &Value) -> mlua::Result<Vec<u8>> {
     match v {
         Value::String(s) => Ok(s.as_bytes().to_vec()),
@@ -197,7 +191,6 @@ fn lua_tag_bang(lua: &Lua, parts: Value) -> mlua::Result<mlua::LuaString> {
 }
 
 /// タグの内部用の関数（`tag_at`・`tag_arg`・`tag_num`・`tag_bang`）を表に登録する。
-#[allow(dead_code)]
 pub(super) fn register_internal(lua: &Lua, internal: &Table) -> mlua::Result<()> {
     internal.set("tag_at", lua.create_function(lua_tag_at)?)?;
     internal.set(

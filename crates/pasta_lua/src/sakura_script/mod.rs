@@ -108,6 +108,10 @@ pub fn register(lua: &Lua, config: Option<&TalkConfig>) -> LuaResult<Table> {
 
     module.set("break_lines", break_lines)?;
 
+    let internal = lua.create_table()?;
+    tag::register_internal(lua, &internal)?;
+    module.set("_internal", internal)?;
+
     Ok(module)
 }
 

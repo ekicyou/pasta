@@ -264,10 +264,14 @@ fn conformance_shows_text() -> LuaResult<()> {
     lua.globals()
         .get::<LuaTable>("package")?
         .set("path", package_path)?;
+    let sakura = pasta_lua::sakura_script::register(&lua, None)?;
+    lua.globals()
+        .get::<LuaTable>("package")?
+        .get::<LuaTable>("loaded")?
+        .set("@pasta_sakura_script", sakura)?;
     let read: LuaFunction = lua
         .load(
             r#"
-            package.preload["@pasta_sakura_script"] = function() return {} end
             package.preload["@pasta_log"] = function() return {} end
             local read_unit = require("pasta.shiori.sakura_builder")._internal.read_unit
             return function(s)

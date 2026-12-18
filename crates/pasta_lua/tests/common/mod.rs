@@ -103,14 +103,20 @@ pub fn create_runtime_with_pasta_path() -> PastaLuaRuntime {
         .expect("Failed to mock @pasta_search");
 
     // Mock @pasta_sakura_script module (required by pasta.shiori.sakura_builder)
-    runtime
-        .exec(
-            r#"
-            package.loaded["@pasta_sakura_script"] = {
-                talk_to_script = function(actor, text) return text or "" end
-            }
-            "#,
+    let sakura = pasta_lua::sakura_script::register(runtime.lua(), None).unwrap();
+    sakura
+        .set(
+            "talk_to_script",
+            runtime
+                .lua()
+                .create_function(|_, (_actor, text): (mlua::Value, Option<String>)| {
+                    Ok(text.unwrap_or_default())
+                })
+                .unwrap(),
         )
+        .unwrap();
+    runtime
+        .register_module("@pasta_sakura_script", sakura)
         .expect("Failed to mock @pasta_sakura_script");
 
     runtime

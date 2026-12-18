@@ -127,3 +127,79 @@ describe("APPEARANCE.tag_at - 戻り値の数", function()
         expect(select(4, APPEARANCE.tag_at("\\_?\\_?", 1))):toBe("")
     end)
 end)
+
+describe("lua_test.mocks - 替え玉に本物の _internal を入れる", function()
+    local mocks = require("lua_test.mocks")
+    local KEYS = {
+        "@pasta_sakura_script",
+        "pasta.shiori.appearance",
+        "pasta.shiori.actor_style",
+        "pasta.shiori.tag",
+        "pasta.shiori.sakura_builder",
+    }
+    local function build()
+        local actor = { name = "さくら", spot = 0 }
+        return require("pasta.shiori.sakura_builder").build({
+            {
+                type = "actor",
+                actor = actor,
+                tokens = {
+                    { type = "talk", actor = actor, text = "" },
+                    { type = "raw_script", text = "a\255\\![raise,\255]\\_?\255\\_?\\s[3]" },
+                },
+            },
+        }, {})
+    end
+    local function with_mocks(opts, body)
+        local saved = {}
+        for _, k in ipairs(KEYS) do
+            saved[k] = package.loaded[k]
+        end
+        local ok, err = pcall(function()
+            mocks.install(opts)
+            body()
+        end)
+        mocks.reset()
+        for _, k in ipairs(KEYS) do
+            package.loaded[k] = saved[k]
+        end
+        if not ok then error(err, 0) end
+    end
+
+    test("install() の後に殻と組み立てを読み直しても、移す前と同じ文字列を返す", function()
+        local before = build()
+        with_mocks(nil, function()
+            for _, k in ipairs(KEYS) do
+                if k ~= "@pasta_sakura_script" then package.loaded[k] = nil end
+            end
+            expect(build()):toBe(before)
+        end)
+    end)
+    test("install() の後に替え玉の _internal.tag_at が呼べる", function()
+        with_mocks(nil, function()
+            local name, arg = package.loaded["@pasta_sakura_script"]._internal.tag_at("\\s[3]", 1)
+            expect(name):toBe("s")
+            expect(arg):toBe("3")
+        end)
+    end)
+    test("作者が渡した _internal の無い替え玉に本物を書き足す", function()
+        local mine = { talk_to_script = function(_, t) return t end }
+        with_mocks({ sakura_script = mine }, function()
+            expect(package.loaded["@pasta_sakura_script"]):toBe(mine)
+            expect(type(mine._internal.tag_at)):toBe("function")
+        end)
+    end)
+    test("作者の替え玉にある _internal を本物として掴まない", function()
+        local fake = {}
+        with_mocks({ sakura_script = { _internal = fake } }, function()
+            mocks.install()
+            expect(package.loaded["@pasta_sakura_script"]._internal == fake):toBe(false)
+        end)
+    end)
+    test("reset() の後に読み直しても、掴んだ本物を失わない", function()
+        with_mocks(nil, function()
+            mocks.reset()
+            expect(type(require("lua_test.mocks").make_sakura_script()._internal.tag_at)):toBe("function")
+        end)
+    end)
+end)
