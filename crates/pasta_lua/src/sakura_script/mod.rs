@@ -118,6 +118,7 @@ pub fn register(lua: &Lua, config: Option<&TalkConfig>) -> LuaResult<Table> {
     appearance::register_internal(lua, &internal)?;
     actor_style::register_internal(lua, &internal)?;
     grouping::register_internal(lua, &internal)?;
+    cue_render::register_internal(lua, &internal)?;
     talk::register_internal(lua, &internal)?;
     module.set("_internal", internal)?;
 

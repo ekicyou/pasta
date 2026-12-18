@@ -309,6 +309,67 @@ describe("旧版と今の組み立て - 作った入力で比べる", function()
     end
 end)
 
+describe("旧版と今の cue の描画 - 作者の形・エラー・スポットの表が無いとき", function()
+    local function with_format(name, fn, body)
+        local saved = CUE._formats[name]
+        CUE._formats[name] = fn
+        local ok, err = pcall(body)
+        CUE._formats[name] = saved
+        if not ok then error(err, 0) end
+    end
+    local function token(name, target, args)
+        return { type = "cue", def = CUE.def(name), target = target, args = args }
+    end
+
+    test("作者の形が既定の形を包んでも同じ", function()
+        with_format("曲", function(c) return "<" .. c.default() .. ">" .. tostring(c.prev and c.prev.args[1]) end,
+            function()
+                local ctx = CUE_RENDER.new()
+                expect(LC.compare_cue_render(ctx, token("曲", nil, { "a.mp3" }), nil, nil)):toBeNil()
+                expect(LC.compare_cue_render(ctx, token("曲", nil, { "b.mp3" }), nil, nil)):toBeNil()
+                expect(LC.compare_cue_render(ctx, token("透明度", "さくら", { "50" }), { ["さくら"] = 1 }, 0))
+                    :toBeNil()
+            end)
+    end)
+
+    test("作者の形が nil・false を返しても同じ", function()
+        for _, v in ipairs({ false, "nil" }) do
+            with_format("効果音", function() if v ~= "nil" then return v end end, function()
+                expect(LC.compare_cue_render(CUE_RENDER.new(), token("効果音", nil, { "se.wav" }), nil, nil))
+                    :toBeNil()
+            end)
+        end
+    end)
+
+    -- 旧版は数をそのまま返し、組み立ての .. で文字列にしていた。今の版は描画の中で同じ規則で文字列にする
+    test("作者の形が返した数は、旧版を .. でつないだ文字列と同じ", function()
+        for _, v in ipairs({ 12, 1.5, -0.0, 1e300 }) do
+            with_format("効果音", function() return v end, function()
+                local cur = CUE_RENDER.render(CUE_RENDER.new(), token("効果音", nil, { "se.wav" }))
+                local old = LC.legacy.cue_render.render(CUE_RENDER.new(), token("効果音", nil, { "se.wav" }))
+                expect(cur):toBe("" .. old)
+            end)
+        end
+    end)
+
+    test("作者の形が投げた表は、同じ値のまま殻から出る", function()
+        local ERR = { code = 1 }
+        with_format("効果音", function() error(ERR) end, function()
+            local ok, e = pcall(CUE_RENDER.render, CUE_RENDER.new(), token("効果音", nil, { "se.wav" }))
+            expect(ok):toBe(false)
+            expect(rawequal(e, ERR)):toBe(true)
+            ok, e = pcall(LC.legacy.cue_render.render, CUE_RENDER.new(), token("効果音", nil, { "se.wav" }))
+            expect(ok):toBe(false)
+            expect(rawequal(e, ERR)):toBe(true)
+        end)
+    end)
+
+    test("スポットの表が nil でも同じ", function()
+        expect(LC.compare_cue_render(CUE_RENDER.new(), token("位置", "さくら", { "1", "2" }), nil, 0)):toBeNil()
+        expect(LC.compare_cue_render(CUE_RENDER.new(), token("重ね順", "さくら", { "1" }), nil, nil)):toBeNil()
+    end)
+end)
+
 describe("凍らせた旧版の組み立てを今の殻の上で読む", function()
     local OLD = LC.load_fixture("sakura_builder.lua")
     local BUILDER = require("pasta.shiori.sakura_builder")

@@ -1,5 +1,4 @@
 //! cue のトークン 1 つを pasta が持つ形のタグの文字列にし、cue の文脈の仮の値を更新する。
-#![allow(dead_code)] // shortcut: 殻と組み立て本体がまだ呼ばない。登録したら外す
 
 use super::tag::{
     arg_str, concat_piece, format_d, format_d_num, lua_tostring, num_text, push_bang, type_error,
@@ -65,6 +64,24 @@ impl CueEnv {
             effect: OnceCell::new(),
             areka: OnceCell::new(),
         }
+    }
+
+    /// `build_env.lua` の `refresh` が返した表から作る
+    pub(crate) fn from_table(env: &Table) -> mlua::Result<Self> {
+        let formats = match env.raw_get("formats")? {
+            Value::Table(t) => Some(t),
+            Value::Nil => None,
+            v => return Err(type_error("index", &v)),
+        };
+        Ok(Self::new(
+            env.raw_get("cue_state")?,
+            env.raw_get("save")?,
+            env.raw_get("baseware")?,
+            truthy(&env.raw_get::<Value>("balloon_warning")?),
+            env.raw_get("no_spot_label")?,
+            formats,
+            env.raw_get("call")?,
+        ))
     }
 
     /// `CUE_STATE.volume` と同じ。数で 0〜100 の外か数でなければ 100
@@ -738,6 +755,62 @@ pub(crate) fn render(
         ctx.raw_set("emitted", true)?;
     }
     Ok(Rendered::Text(out))
+}
+
+/// `_internal.cue_new`・`cue_render` を登録する
+pub(super) fn register_internal(lua: &Lua, internal: &Table) -> mlua::Result<()> {
+    internal.set(
+        "cue_new",
+        lua.create_function(|lua, opts: Option<Table>| {
+            let instant = match opts {
+                Some(t) => !matches!(t.raw_get("instant")?, Value::Boolean(false)),
+                None => true,
+            };
+            new_ctx(lua, instant)
+        })?,
+    )?;
+    internal.set(
+        "cue_render",
+        lua.create_function(
+            |lua, (ctx, token, spots, cur_spot, env): (Table, Table, Value, Value, Table)| {
+                let env = CueEnv::from_table(&env)?;
+                let mut warnings = Vec::new();
+                let r = render(
+                    lua,
+                    &env,
+                    &ctx,
+                    &token,
+                    &spots,
+                    &cur_spot,
+                    &mut warnings,
+                    &mut false,
+                )?;
+                let warnings = if warnings.is_empty() {
+                    Value::Nil
+                } else {
+                    Value::Table(
+                        lua.create_sequence_from(
+                            warnings
+                                .into_iter()
+                                .map(|w| lua.create_string(w))
+                                .collect::<mlua::Result<Vec<_>>>()?,
+                        )?,
+                    )
+                };
+                Ok(match r {
+                    Rendered::Text(out) => {
+                        (Value::String(lua.create_string(out)?), warnings, Value::Nil)
+                    }
+                    Rendered::AuthorError(e) => (
+                        Value::Nil,
+                        warnings,
+                        Value::Table(lua.create_sequence_from([e])?),
+                    ),
+                })
+            },
+        )?,
+    )?;
+    Ok(())
 }
 
 /// `token.def.known and CUE.format_of(token.def.known)`
@@ -1522,5 +1595,46 @@ mod tests {
         let (ok, err): (bool, String) = run.call((f, make)).unwrap();
         assert!(!ok);
         assert!(err.contains("yield"), "{err}");
+    }
+
+    #[test]
+    fn internal_functions_take_env_table_and_return_three_values() {
+        let lua = Lua::new();
+        let internal = lua.create_table().unwrap();
+        register_internal(&lua, &internal).unwrap();
+        lua.globals().set("I", internal).unwrap();
+        let make: Function = lua.load(MAKE_CUE).eval().unwrap();
+        lua.globals().set("cue", make).unwrap();
+        lua.load(
+            r#"
+            local function env(formats, balloon)
+                return { cue_state = {}, save = {}, baseware = {}, balloon_warning = balloon,
+                    no_spot_label = "対象のアクターが割り当てに無い", formats = formats, call = pcall,
+                    unregistered = nil, passthrough = false }
+            end
+            assert(I.cue_new({ instant = false }).instant == false)
+            local ctx = I.cue_new()
+            assert(ctx.instant == true and ctx.emitted == false and ctx.cue_only == true
+                and ctx.cue_seen == false and next(ctx.pending) == nil)
+
+            local out, w, e = I.cue_render(ctx, cue("曲", nil, { "a" }), nil, nil, env({}, true))
+            assert(out == "\\![sound,loop,a]" and w == nil and e == nil, out)
+            assert(ctx.emitted == true and ctx.pending["曲@"].args[1] == "a")
+
+            out, w, e = I.cue_render(ctx, cue("位置", "ち\\び", { "1", "2" }), {}, 0, env({}, true))
+            assert(out == "【対象のアクターが割り当てに無い：ち\\\\び】", out)
+            assert(#w == 1 and w[1] == "act:cue - actor has no spot: cue='位置', actor='ち\\び'", w[1])
+            assert(e == nil)
+            out, w = I.cue_render(ctx, cue("位置", "ちび", { "1", "2" }), {}, 0, env({}, false))
+            assert(out == "" and #w == 1)
+
+            local ERR = { code = 1 }
+            out, w, e = I.cue_render(ctx, cue("効果音", nil, { "e" }), nil, nil,
+                env({ ["効果音"] = function() error(ERR) end }, true))
+            assert(out == nil and w == nil and e[1] == ERR)
+            "#,
+        )
+        .exec()
+        .unwrap();
     }
 }

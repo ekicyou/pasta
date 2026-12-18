@@ -359,6 +359,7 @@ S17 で `tag.rs` の `shows_of`・`column_move_of` を、今の `sakura_builder.
 - `talk`・`sakura_script` の `text` が真偽値で、行の改行が差し込まれたとき（Lua は `"true"` に改行を足した文字列を変換に渡す）。
 - `text`・`id` が表・関数のとき（Lua は番地の入った文字列にする）。
 - `newline` の `n` が整数でないとき。
+- 作者の描画の関数に渡す `default` を、関数の外へしまっておいて描画が終わった後に呼んだとき。Rust の `default` は描画の間だけ使える関数（mlua の `scope`）なので、後で呼ぶと "callback destructed" のエラーになる。Lua の版は後で呼んでも形を返す。`default` は描画の中で既定の形を得るための物で、後で呼ぶ使い方は意図していない。
 
 ### 10.7 まとめ方（synthesis）
 
