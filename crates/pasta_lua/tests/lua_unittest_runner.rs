@@ -2,9 +2,14 @@ use mlua::prelude::*;
 use pasta_lua::context::TranspileContext;
 use pasta_lua::loader::PersistenceConfig;
 use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard};
 
-#[test]
-fn run_lua_unit_tests() -> LuaResult<()> {
+// 2 本のテストは一時フォルダの保存ファイルを共にするので、同時に走らせない
+static SERIAL: Mutex<()> = Mutex::new(());
+
+/// Lua のテストを走らせる状態を作り、init.lua の中身と一緒に返す
+fn setup() -> LuaResult<(MutexGuard<'static, ()>, Lua, String)> {
+    let guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let lua = Lua::new();
 
     let workspace_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -70,7 +75,12 @@ fn run_lua_unit_tests() -> LuaResult<()> {
     println!("Running Lua tests from: {}", test_file.display());
 
     let test_code = std::fs::read_to_string(&test_file).expect("Failed to read test file");
+    Ok((guard, lua, test_code))
+}
 
+#[test]
+fn run_lua_unit_tests() -> LuaResult<()> {
+    let (_serial, lua, test_code) = setup()?;
     match lua.load(&test_code).exec() {
         Ok(_) => {
             println!("✅ All Lua tests passed");
@@ -81,4 +91,27 @@ fn run_lua_unit_tests() -> LuaResult<()> {
             Err(e)
         }
     }
+}
+
+/// 全部の Lua のテストが呼ぶ組み立て・まとめ・cue の描画を、凍らせた旧版と比べる
+#[test]
+fn lua_unit_tests_match_legacy_builder() -> LuaResult<()> {
+    let (_serial, lua, test_code) = setup()?;
+    let stats: LuaTable = lua
+        .load(r#"return require("legacy_compare").swap_internal()"#)
+        .eval()?;
+    // 個々のテストの合否は run_lua_unit_tests が見る
+    if let Err(e) = lua.load(&test_code).exec() {
+        eprintln!("Lua tests under the legacy comparison failed: {e}");
+    }
+    let count: usize = stats.get("count")?;
+    let diffs: Vec<String> = stats.get("diffs")?;
+    println!("legacy comparisons: {count}, differences: {}", diffs.len());
+    assert!(
+        diffs.is_empty(),
+        "differences from the legacy builder:\n{}",
+        diffs.join("\n")
+    );
+    assert!(count > 1000, "too few comparisons: {count}");
+    Ok(())
 }

@@ -38,9 +38,12 @@ local function load_legacy()
     return res
 end
 
+-- 旧版は読み込みの時の本物を掴むので、後でテストが替え玉を入れても旧版の台詞の変換と警告はここを通る
+local SAKURA = require("@pasta_sakura_script")
+local LOG = require("@pasta_log")
 LC.legacy = load_legacy()
 
-local function internal() return require("@pasta_sakura_script")._internal end
+local function internal() return SAKURA._internal end
 
 local function current_build(groups, config, actor_spots, appearance)
     local ENV = require("pasta.shiori.build_env")
@@ -123,14 +126,24 @@ local function identity_pattern(state, points)
     return table.concat(out, ",")
 end
 
+-- 比べている間の入れ子の呼び出しは、入れ替えた関数でも比べない
+local depth = 0
+
 --- f を走らせ、成否・戻り値・出た警告の並びを返す
 local function run(f, ...)
-    local log = require("@pasta_log")
-    local orig = log.warn
+    local logs = { LOG }
+    local now = package.loaded["@pasta_log"]
+    if now and now ~= LOG then logs[2] = now end
+    local origs = {}
     local warnings = {}
-    log.warn = function(msg) warnings[#warnings + 1] = tostring(msg) end
+    for i, log in ipairs(logs) do
+        origs[i] = log.warn
+        log.warn = function(msg) warnings[#warnings + 1] = tostring(msg) end
+    end
+    depth = depth + 1
     local ok, value = pcall(f, ...)
-    log.warn = orig
+    depth = depth - 1
+    for i, log in ipairs(logs) do log.warn = origs[i] end
     return ok, value, warnings
 end
 
@@ -168,7 +181,7 @@ local function outcome_of(lok, lout, lw, cok, cout, cw)
 end
 
 --- 組み立てを比べる。書き換わる表は写してから旧版に渡し、元の表は今の版に渡す
-function LC.compare_build(groups, config, actor_spots, appearance)
+function LC.compare_build(groups, config, actor_spots, appearance, current)
     local lconfig = config and shallow_copy(config)
     if lconfig then
         lconfig.cue = deep_copy(config.cue)
@@ -181,7 +194,7 @@ function LC.compare_build(groups, config, actor_spots, appearance)
     local cpending = config and config.cue and config.cue.pending
 
     local lok, lout, lw = run(LC.legacy.builder.build, groups, lconfig, lspots, lapp)
-    local cok, cout, cw = run(current_build, groups, config, actor_spots, appearance)
+    local cok, cout, cw = run(current or current_build, groups, config, actor_spots, appearance)
     -- Rust は壊れたトークンの Lua のエラーで終わると、それまでの警告を返さない
     return first(
         check_run(lok, lout, lw, cok, cout, cw, false),
@@ -195,10 +208,10 @@ function LC.compare_build(groups, config, actor_spots, appearance)
 end
 
 --- cue の描画を比べる（文脈は写して旧版に渡す）
-function LC.compare_cue_render(ctx, token, spots, cur_spot)
+function LC.compare_cue_render(ctx, token, spots, cur_spot, current)
     local lctx = deep_copy(ctx)
     local lok, lout, lw = run(LC.legacy.cue_render.render, lctx, token, spots, cur_spot)
-    local cok, cout, cw = run(require("pasta.shiori.cue_render").render, ctx, token, spots, cur_spot)
+    local cok, cout, cw = run(current or require("pasta.shiori.cue_render").render, ctx, token, spots, cur_spot)
     return first(check_run(lok, lout, lw, cok, cout, cw), check("ctx", lctx, ctx))
 end
 
@@ -241,6 +254,68 @@ function LC.compare_last_choice_timeout(groups)
     if lok ~= cok then return "last_choice_timeout: error mismatch" end
     if lok and not rawequal(lv, cv) then return "last_choice_timeout: different token" end
     return check("last_choice_timeout warnings", lw, cw)
+end
+
+--- _internal の build・group・cue_render を、旧版と比べてから本物の結果を返す関数に入れ替える
+--- 殻は読み込みの時に _internal から関数を掴むので、殻を読む前に呼ぶ。返す表に比べた回数と違いを溜める
+--- @return { count: integer, diffs: string[] }
+function LC.swap_internal()
+    local I = internal()
+    local orig = { build = I.build, group = I.group, cue_render = I.cue_render }
+    local stats = { count = 0, diffs = {} }
+
+    local function compare(kind, env, f)
+        local saved = SAKURA.talk_to_script
+        if env and env.passthrough then SAKURA.talk_to_script = I.talk_passthrough end
+        local ok, d = pcall(f)
+        SAKURA.talk_to_script = saved
+        if not ok then d = "compare failed: " .. tostring(d) end
+        stats.count = stats.count + 1
+        if d then stats.diffs[#stats.diffs + 1] = kind .. " " .. d end
+    end
+
+    -- 作者の描画の関数は 2 回呼ぶと数が変わるので、登録されている間は比べない
+    local function skip(env) return depth > 0 or next(env.formats) ~= nil end
+
+    -- 比べ方の current に渡す。本物を 1 回だけ走らせ、生の戻り値を r.out に残す
+    local function current_of(name, env, r)
+        return function(a, b, c, d)
+            r.out = { pcall(orig[name], a, b, c, d, env) }
+            if not r.out[1] then error(r.out[2], 0) end
+            return require("pasta.shiori.build_env").finish(r.out[2], r.out[3], r.out[4])
+        end
+    end
+
+    local function result(name, r, ...)
+        local out = r.out or { pcall(orig[name], ...) }
+        if not out[1] then error(out[2], 0) end
+        return out[2], out[3], out[4]
+    end
+
+    I.build = function(groups, config, spots, app, env)
+        if skip(env) then return orig.build(groups, config, spots, app, env) end
+        local r = {}
+        compare("build", env, function()
+            return (LC.compare_build(groups, config, spots, app, current_of("build", env, r)))
+        end)
+        return result("build", r, groups, config, spots, app, env)
+    end
+
+    I.cue_render = function(ctx, token, spots, cur, env)
+        if skip(env) then return orig.cue_render(ctx, token, spots, cur, env) end
+        local r = {}
+        compare("cue_render", env, function()
+            return LC.compare_cue_render(ctx, token, spots, cur, current_of("cue_render", env, r))
+        end)
+        return result("cue_render", r, ctx, token, spots, cur, env)
+    end
+
+    I.group = function(tokens)
+        if depth == 0 then compare("group", nil, function() return (LC.compare_group(tokens)) end) end
+        return orig.group(tokens)
+    end
+
+    return stats
 end
 
 return LC
