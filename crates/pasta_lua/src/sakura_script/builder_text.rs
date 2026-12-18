@@ -1,8 +1,9 @@
 //! 組み立ての計算のうち Lua の表を触らない物（単位の読み取り・字の判定・列・改行のタグ・出力の番人）。
 //!
 //! 位置は Lua の版と同じ 1 始まりのバイト位置で受けて返す。
-#![allow(dead_code)] // shortcut: 組み立て本体がまだ呼ばない。builder.rs から使い始めたら外す
+#![allow(dead_code)] // shortcut: 組み立て本体がまだ登録されていない。内部用の関数を登録したら builder.rs と一緒に外す
 
+use super::line_breaker::Column;
 use super::tag::{Shows, column_move_of, format_d_num, shows_of, tag_at};
 
 /// 台詞か sakura_script のトークンの、計算に要る部分
@@ -82,9 +83,10 @@ pub(crate) fn text_parts(piece: &TextPiece) -> (bool, bool, bool) {
 }
 
 /// 列の状態。`line_breaker::Column` に、組み立てだけが持つ行の状態を足した物
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct ColumnState {
-    pub line: i64,
+    /// 改行のトークンが足した小数を残す。整数にするのは台詞の変換が読むときだけ
+    pub line: f64,
     pub width: i64,
     pub jump: bool,
     pub joinable: bool,
@@ -94,7 +96,7 @@ pub(crate) struct ColumnState {
 impl Default for ColumnState {
     fn default() -> Self {
         Self {
-            line: 1,
+            line: 1.0,
             width: 0,
             jump: false,
             joinable: false,
@@ -103,8 +105,31 @@ impl Default for ColumnState {
     }
 }
 
+impl ColumnState {
+    /// 台詞の変換が読む形。列は Lua の版が表から整数で読むのと同じに 0 へ向けて切り捨てる。
+    /// NaN と 64 ビットの整数に収まらない列は None（Lua の版は読み取りのエラー）
+    pub(crate) fn breaker(&self) -> Option<Column> {
+        let line = self.line.trunc();
+        if !(line >= i64::MIN as f64 && line < i64::MAX as f64) {
+            return None;
+        }
+        Some(Column {
+            line: (line as i64).max(1) as usize,
+            width: self.width.max(0) as usize,
+            jump: self.jump,
+        })
+    }
+
+    /// 台詞の変換が進めた列の状態を書き戻す
+    pub(crate) fn set_breaker(&mut self, c: &Column) {
+        self.line = c.line as f64;
+        self.width = c.width as i64;
+        self.jump = c.jump;
+    }
+}
+
 /// 次の列へ n 列進め、行の状態を区切れにする（`ColumnMove::Next` と同じ動き）
-pub(crate) fn next_column(column: &mut ColumnState, n: i64) {
+pub(crate) fn next_column(column: &mut ColumnState, n: f64) {
     column.line += n;
     column.width = 0;
     column.joinable = false;
@@ -274,7 +299,7 @@ pub(crate) enum Joined {
     },
 }
 
-const CUE_SLOT_HEAD: &[u8] = b"\\![\x1fcue,";
+pub(crate) const CUE_SLOT_HEAD: &[u8] = b"\\![\x1fcue,";
 
 fn cue_slot(n: usize) -> Vec<u8> {
     let mut s = CUE_SLOT_HEAD.to_vec();
@@ -603,14 +628,22 @@ mod tests {
     #[test]
     fn next_and_first_column() {
         let mut col = ColumnState {
-            line: 2,
+            line: 2.0,
             width: 7,
             jump: true,
             joinable: true,
             line_pending: true,
         };
-        next_column(&mut col, 2);
-        assert_eq!((col.line, col.width, col.jump), (4, 0, true));
+        next_column(&mut col, 1.5);
+        assert_eq!((col.line, col.width, col.jump), (3.5, 0, true));
+        assert_eq!(col.breaker().map(|c| c.line), Some(3));
+        col.line = -3.5;
+        assert_eq!(col.breaker().map(|c| c.line), Some(1));
+        for line in [f64::NAN, f64::INFINITY, -1e300] {
+            col.line = line;
+            assert_eq!(col.breaker(), None);
+        }
+        col.line = 3.5;
         assert!(!col.joinable && !col.line_pending);
         col.joinable = true;
         first_column(&mut col);

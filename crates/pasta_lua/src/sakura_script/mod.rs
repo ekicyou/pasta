@@ -39,6 +39,7 @@
 
 mod actor_style;
 mod appearance;
+mod builder;
 mod builder_text;
 mod cue_render;
 mod grouping;
