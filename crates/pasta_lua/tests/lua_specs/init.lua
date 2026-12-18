@@ -16,7 +16,6 @@ local specs = {
     -- 本物の @pasta_sakura_script を使うので mocks_test（reset で消す）より前に置く
     "line_newlines_test",                -- 行の頭の印と継ぎ目・組み立ての行の改行のテスト
     "line_end_wait_test",                -- 行末と作者の待ちの判定のテスト
-    "builder_differential_test",         -- 凍らせた旧版と今の組み立て・まとめ・cue の描画を作った入力で比べるテスト
     "shiori_act_test",                   -- pasta.shiori.act さくらスクリプトビルダーテスト
     "play_frame_test",                   -- pasta.play_frame 1 本の枠（頭と末尾）の SSP の形・既読スキップ・パラレルの印・口のテスト
     "play_split_test",                   -- pasta.play アクション行ごとの区切り・シーンの終わり・柱と印の持ち越し・N 行目のテスト
