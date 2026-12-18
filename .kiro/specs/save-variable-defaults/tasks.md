@@ -100,7 +100,7 @@
   - _Dispatch: mechanical — 生成の道具を走らせるだけ_
   - _Requirements: 6.5_
 
-- [ ] 7. 全体の確かめ
+- [x] 7. 全体の確かめ
   - x64 と x86 の両方で全体のテストを走らせ、clippy と luacheck も通す
   - 全部が通ったことを、走らせた結果で示す
   - _Depends: 5.1, 5.2, 6.2_
