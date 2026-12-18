@@ -39,6 +39,7 @@
 
 mod actor_style;
 mod appearance;
+mod builder_text;
 mod grouping;
 pub mod line_breaker;
 mod tag;
