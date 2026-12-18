@@ -138,7 +138,7 @@ pub(crate) struct ActorLook {
     pub dressup: Value,
 }
 
-enum Leading {
+pub(crate) enum Leading {
     Surface,
     Bind(Vec<u8>),
 }
@@ -226,7 +226,8 @@ impl Rec<'_> {
     }
 }
 
-fn scan_leading_text(s: &[u8], found: &mut Vec<Leading>) -> bool {
+/// 台詞の頭のタグ列を読む。字か区切りのタグに着いたら真
+pub(crate) fn scan_leading_text(s: &[u8], found: &mut Vec<Leading>) -> bool {
     let mut pos = 0;
     while pos < s.len() {
         if s[pos] != b'\\' {
@@ -526,7 +527,7 @@ pub(crate) fn restore(
     tokens: &Table,
 ) -> mlua::Result<Vec<u8>> {
     let mut m = LookMirror::open(state, &look_keys(lua)?);
-    let r = m.restore(lua, actor, spot, tokens);
+    let r = m.restore(lua, actor, spot, || leading_tags(lua, tokens));
     // Lua の版はエラーの前に書いた分を表に残す
     let flushed = m.flush(lua);
     r.and_then(|out| flushed.map(|()| out))
@@ -1040,7 +1041,7 @@ impl LookMirror {
         lua: &Lua,
         actor: &ActorLook,
         spot: &Value,
-        tokens: &Table,
+        leading: impl FnOnce() -> mlua::Result<Vec<Leading>>,
     ) -> mlua::Result<Vec<u8>> {
         let k = Rc::clone(&self.keys);
         self.root.set(&k.detached, Value::Nil)?;
@@ -1056,7 +1057,7 @@ impl LookMirror {
         self.root
             .table(&k.last_spots)?
             .set(&name, spot.value().clone())?;
-        let leading = leading_tags(lua, tokens)?;
+        let leading = leading()?;
         let mut out = self.restore_surface(lua, actor, &name, &spot, &leading)?;
         out.extend(self.restore_dressup(lua, actor, &name, &spot, &leading)?);
         Ok(out)

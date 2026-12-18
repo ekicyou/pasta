@@ -4,7 +4,7 @@
 
 use super::SakuraScriptState;
 use super::actor_style::{self, StyleState, StyleStore};
-use super::appearance::{self, ActorLook, Key, LookMirror, look_keys};
+use super::appearance::{self, ActorLook, Key, Leading, LookMirror, look_keys};
 use super::builder_text::{
     self as bt, CUE_SLOT_HEAD, ColumnState, Joined, LineEndMark, LineToken, Out, TextPiece,
     TokenKind,
@@ -47,6 +47,9 @@ build_keys! {
     spot_newlines = "spot_newlines", choice_newlines = "choice_newlines",
     after_choice_newlines = "after_choice_newlines", line_newlines = "line_newlines",
     no_wait = "no_wait", columns_out = "columns_out", cue = "cue",
+    def = "def", known = "known", remain = "remain", instant = "instant", head = "head",
+    args = "args", force = "force", quiet = "quiet", pending = "pending", emitted = "emitted",
+    target_rule = "target_rule",
 }
 
 /// この Lua の作り置きの鍵を返す（無ければ作って持たせる）。
@@ -388,6 +391,39 @@ impl Inner {
             seams: self.seams.as_deref(),
         }
     }
+}
+
+/// まとまりの頭のタグ列（`appearance` の復旧が譲る物）を、読んだトークンの値から拾う
+fn leading_of(
+    lua: &Lua,
+    tokens: &Table,
+    inners: &[Inner],
+    id: &LuaString,
+) -> mlua::Result<Vec<Leading>> {
+    let mut found = Vec::new();
+    for (i, inner) in inners.iter().enumerate() {
+        let Some(t) = &inner.t else {
+            return Err(type_error("index", &tokens.raw_get::<Value>(i + 1)?));
+        };
+        match (inner.kind, &inner.text) {
+            (Kind::Surface, _) => {
+                if !lua_tostring(lua, &t.raw_get(id)?)?.is_empty() {
+                    found.push(Leading::Surface);
+                }
+            }
+            (Kind::Talk | Kind::SakuraScript, Some(Bytes::Lua(s))) => {
+                if appearance::scan_leading_text(s, &mut found) {
+                    break;
+                }
+            }
+            (Kind::Talk | Kind::SakuraScript, Some(Bytes::Own(_))) => {
+                return Err(type_error("get length of", &t.raw_get::<Value>("text")?));
+            }
+            (Kind::RawScript, _) => break,
+            _ => {}
+        }
+    }
+    Ok(found)
 }
 
 /// 吹き出しに最後に表示した物
@@ -781,7 +817,7 @@ impl<'a> Build<'a> {
     }
 
     /// 話者の切り替え: スポットを決め、`\p[N]`・見た目の復旧・装いを出す
-    fn switch(&mut self, actor: &Value, tokens: &Table) -> mlua::Result<Value> {
+    fn switch(&mut self, actor: &Value, tokens: &Table, inners: &[Inner]) -> mlua::Result<Value> {
         let lua = self.lua;
         let info = self.actor_info(actor)?;
         let mut spot: Value = self.spots_tab.raw_get(&info.name)?;
@@ -801,7 +837,10 @@ impl<'a> Build<'a> {
             surface: info.surface.clone(),
             dressup: info.dressup.clone(),
         };
-        let restored = self.look.restore(lua, &look, &spot, tokens)?;
+        let id = &self.k.id;
+        let restored = self
+            .look
+            .restore(lua, &look, &spot, || leading_of(lua, tokens, inners, id))?;
         self.out.put(&restored);
         let styled = actor_style::switch(&mut self.style, info.font.as_deref(), &spot)?;
         self.out.put(&styled);
@@ -817,7 +856,7 @@ impl<'a> Build<'a> {
         let inners = self.read_inners(&tokens)?;
 
         if truthy(&actor) && self.last_actor != actor {
-            let spot = self.switch(&actor, &tokens)?;
+            let spot = self.switch(&actor, &tokens, &inners)?;
             self.pending_break = false;
             if let Some(i) = self.find_spot(&spot) {
                 let s = &mut self.spots[i];
@@ -1018,8 +1057,8 @@ impl<'a> Build<'a> {
             }
         };
         // 作者の関数は表を読み書きできるので、呼ぶ前に写しを書き、呼んだ後は読み直す
-        let known = match token.raw_get::<Value>("def")? {
-            Value::Table(def) => def.raw_get("known")?,
+        let known = match token.raw_get::<Value>(&self.k.def)? {
+            Value::Table(def) => def.raw_get(&self.k.known)?,
             _ => Value::Nil,
         };
         if cue_render::author_of(&self.env.cue, &known)?.is_some() {

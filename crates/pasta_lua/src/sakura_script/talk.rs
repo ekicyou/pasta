@@ -127,7 +127,8 @@ pub(crate) fn convert(
     concerns: Option<&mut Vec<(Range<usize>, Concern)>>,
     out: &mut String,
 ) -> bool {
-    let mut tokens = Vec::new();
+    // トークンは多くても 1 バイトに 1 つなので、伸ばし直しが起きない
+    let mut tokens = Vec::with_capacity(text.len());
     state.tokenizer.tokenize_into(text, &mut tokens);
     let joins = waits_may_join(&tokens);
     if let Some(concerns) = concerns {
@@ -161,7 +162,15 @@ pub(crate) fn convert(
         }
     };
     let start = out.len();
-    wait_inserter::insert_waits_into(out, &tokens, &waits, line_ends);
+    let mut starts = Vec::new();
+    let from_tokens = !actor.widths.is_empty() && !joins;
+    wait_inserter::insert_waits_at(
+        out,
+        &tokens,
+        &waits,
+        line_ends,
+        from_tokens.then_some(&mut starts),
+    );
 
     // budoux の改行（列の状態を受け取ったら、budoux が無くても状態は進める）
     if actor.widths.is_empty() && column.is_none() {
@@ -175,6 +184,17 @@ pub(crate) fn convert(
     };
     if actor.widths.is_empty() && !joins {
         line_breaker::advance_column(&tokens, &rule, &mut col);
+    } else if from_tokens {
+        let broken = line_breaker::break_lines_from_tokens(
+            &out[start..],
+            &tokens,
+            &starts,
+            &rule,
+            &mut col,
+            &state.budoux_parser,
+        );
+        out.truncate(start);
+        out.push_str(&broken);
     } else {
         let broken = line_breaker::break_lines_impl(
             &out[start..],

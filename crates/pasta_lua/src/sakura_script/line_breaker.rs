@@ -204,8 +204,71 @@ pub fn break_lines_impl(
     tag_regex: &Regex,
     parser: &budouy::Parser,
 ) -> String {
+    break_plain_chars(
+        input,
+        tokenize_plain_chars(input, tag_regex),
+        rule,
+        column,
+        parser,
+    )
+}
+
+/// `break_lines_impl` と同じ。出力を読み直さず、出力を作ったトークンの並びと各トークンの出力の中の位置から字を拾う。
+///
+/// 出力はトークンを順に並べ、間に列を動かさないタグだけを足した物であること
+/// （足したタグが前のトークンとつながるときは `break_lines_impl` を使う）。
+pub(crate) fn break_lines_from_tokens(
+    output: &str,
+    tokens: &[TokenRef],
+    starts: &[usize],
+    rule: &BreakRule,
+    column: &mut Column,
+    parser: &budouy::Parser,
+) -> String {
+    let mut leading_moves = Vec::new();
+    let mut chars: Vec<PlainChar> = Vec::with_capacity(tokens.len());
+    let mut last_end = 0;
+    let mut first_start = None;
+    for (t, &start) in tokens.iter().zip(starts) {
+        if matches!(t.kind, TokenKind::SakuraScript | TokenKind::CueSlot) {
+            let moves = match chars.last_mut() {
+                Some(pc) => &mut pc.moves,
+                None => &mut leading_moves,
+            };
+            moves.extend(column_move_of(t.text.as_bytes()));
+            continue;
+        }
+        match chars.last_mut() {
+            Some(pc) => pc.trailing = &output[last_end..start],
+            None => first_start = Some(start),
+        }
+        last_end = start + t.text.len();
+        chars.push(PlainChar {
+            cluster: &output[start..last_end],
+            trailing: "",
+            moves: Vec::new(),
+        });
+    }
+    if let Some(pc) = chars.last_mut() {
+        pc.trailing = &output[last_end..];
+    }
+    let leading = first_start.map_or(output, |s| &output[..s]);
+    let tokens = Tokens {
+        leading,
+        leading_moves,
+        chars,
+    };
+    break_plain_chars(output, tokens, rule, column, parser)
+}
+
+fn break_plain_chars(
+    input: &str,
+    tokens: Tokens,
+    rule: &BreakRule,
+    column: &mut Column,
+    parser: &budouy::Parser,
+) -> String {
     column.line = column.line.max(1);
-    let tokens = tokenize_plain_chars(input, tag_regex);
     for &m in &tokens.leading_moves {
         column.apply(m, rule);
     }

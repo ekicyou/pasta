@@ -85,7 +85,10 @@ pub struct CharSets {
     pub leader: HashSet<String>,
     pub line_start_prohibited: HashSet<String>,
     pub line_end_prohibited: HashSet<String>,
-    table: HashMap<Box<str>, TokenKind>,
+    /// 1 コードポイントの項目。字の順に並べ、二分探索で引く（SipHash は x86 で遅い）
+    single: Vec<(char, TokenKind)>,
+    /// 2 コードポイント以上の項目
+    multi: HashMap<Box<str>, TokenKind>,
 }
 
 /// `chars_*` の文字列を、クラスタに分けた項目と各コードポイントの項目の和の集合にする。
@@ -105,7 +108,7 @@ impl CharSets {
         let leader = cluster_items(&config.chars_leader);
         let line_start_prohibited = cluster_items(&config.chars_line_start_prohibited);
         let line_end_prohibited = cluster_items(&config.chars_line_end_prohibited);
-        let mut table = HashMap::new();
+        let mut table: HashMap<Box<str>, TokenKind> = HashMap::new();
         for (set, kind) in [
             (&period, TokenKind::Period),
             (&comma, TokenKind::Comma),
@@ -120,6 +123,17 @@ impl CharSets {
                     .or_insert_with(|| kind.clone());
             }
         }
+        let (mut single, mut multi) = (Vec::new(), HashMap::new());
+        for (item, kind) in table {
+            let mut cs = item.chars();
+            match (cs.next(), cs.next()) {
+                (Some(c), None) => single.push((c, kind)),
+                _ => {
+                    multi.insert(item, kind);
+                }
+            }
+        }
+        single.sort_unstable_by_key(|x| x.0);
         Self {
             period,
             comma,
@@ -127,7 +141,8 @@ impl CharSets {
             leader,
             line_start_prohibited,
             line_end_prohibited,
-            table,
+            single,
+            multi,
         }
     }
 
@@ -148,16 +163,39 @@ impl CharSets {
         let Some(c) = cluster.chars().next() else {
             return TokenKind::General;
         };
-        let found = match self.table.get(cluster) {
-            None if c.len_utf8() < cluster.len() => self.table.get(&cluster[..c.len_utf8()]),
-            found => found,
-        };
-        found.cloned().unwrap_or(TokenKind::General)
+        let multi = (c.len_utf8() < cluster.len()).then(|| self.multi.get(cluster));
+        multi
+            .flatten()
+            .or_else(|| {
+                let i = self.single.binary_search_by_key(&c, |x| x.0).ok()?;
+                Some(&self.single[i].1)
+            })
+            .cloned()
+            .unwrap_or(TokenKind::General)
     }
+}
+
+/// 書記素の区切りの性質が Other の字（前とも後ろともつながらない）。2 つ並べば必ず間で区切れる。
+/// 結合する字（U+302A〜302F・U+3099〜309A・U+FF9E〜FF9F）を範囲から外してある。
+fn lone_cluster_char(c: char) -> bool {
+    matches!(c,
+        ' '..='~'
+        | '\u{3000}'..='\u{3029}'
+        | '\u{3041}'..='\u{3096}'
+        | '\u{309B}'..='\u{30FF}'
+        | '\u{4E00}'..='\u{9FFF}'
+        | '\u{FF01}'..='\u{FF60}')
 }
 
 /// 単位でない所の次のクラスタ。2 つ目以降のコードポイントの `\` の手前で切る（単位を食わせない）。
 pub(crate) fn next_cluster(s: &str) -> &str {
+    let mut cs = s.chars();
+    if let Some(c) = cs.next()
+        && lone_cluster_char(c)
+        && cs.next().is_none_or(lone_cluster_char)
+    {
+        return &s[..c.len_utf8()];
+    }
     let cluster = s.graphemes(true).next().unwrap_or(s);
     let cut = cluster.char_indices().skip(1).find(|&(_, c)| c == '\\');
     &cluster[..cut.map_or(cluster.len(), |(i, _)| i)]
@@ -348,6 +386,28 @@ mod tests {
             "\\![\u{1f}cue,1,2]",
         ] {
             assert_eq!(kinds_texts(t)[0].0, TokenKind::SakuraScript, "{t:?}");
+        }
+    }
+
+    #[test]
+    fn lone_cluster_chars_never_join_their_neighbours() {
+        let slow = |s: &str| s.graphemes(true).next().unwrap_or(s).len();
+        let lone: Vec<char> = ('\0'..=char::MAX)
+            .filter(|&c| lone_cluster_char(c))
+            .collect();
+        assert!(lone.len() > 20000);
+        for &c in &lone {
+            for next in ['a', 'あ'] {
+                let s = format!("{c}{next}");
+                assert_eq!(slow(&s), c.len_utf8(), "{s:?}");
+            }
+            for prev in ['a', '\u{301}', '\u{200D}', '\u{1F1EF}', '\u{1100}'] {
+                let s = format!("{prev}{c}");
+                assert_eq!(slow(&s), prev.len_utf8(), "{s:?}");
+            }
+        }
+        for s in ["a\u{301}b", "あ\u{3099}", "ｶﾞ", "a\u{200D}b", "e\u{301}"] {
+            assert_eq!(next_cluster(s).len(), slow(s), "{s:?}");
         }
     }
 

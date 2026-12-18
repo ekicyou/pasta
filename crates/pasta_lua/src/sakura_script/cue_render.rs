@@ -1,9 +1,10 @@
 //! cue のトークン 1 つを pasta が持つ形のタグの文字列にし、cue の文脈の仮の値を更新する。
 
+use super::builder::{BuildKeys, build_keys};
 use super::tag::{
     arg_str, concat_piece, format_d, format_d_num, lua_tostring, num_text, push_bang, type_error,
 };
-use mlua::{Lua, LuaString, MultiValue, Table, Value};
+use mlua::{IntoLua, Lua, LuaString, MultiValue, Table, Value};
 use std::cell::OnceCell;
 
 /// 殻が集めた値（`build_env.lua` の表を 1 回読んだ物）
@@ -123,7 +124,7 @@ fn is_str(v: &Value, s: &str) -> bool {
     matches!(v, Value::String(x) if x.as_bytes() == s.as_bytes())
 }
 
-fn index(v: &Value, key: &str) -> mlua::Result<Value> {
+fn index(v: &Value, key: impl IntoLua) -> mlua::Result<Value> {
     match v {
         Value::Table(t) => t.raw_get(key),
         _ => Err(type_error("index", v)),
@@ -240,17 +241,18 @@ fn same_value(known: &Value, a: &[Value], b: &[Value]) -> bool {
 
 fn value_of(
     lua: &Lua,
+    k: &BuildKeys,
     head: &[Value],
     target: &Value,
     args: &[Value],
     actor: bool,
 ) -> mlua::Result<Table> {
     let t = lua.create_table()?;
-    t.raw_set("head", lua.create_sequence_from(head.iter().cloned())?)?;
-    t.raw_set("target", target.clone())?;
-    t.raw_set("args", lua.create_sequence_from(args.iter().cloned())?)?;
+    t.raw_set(&k.head, lua.create_sequence_from(head.iter().cloned())?)?;
+    t.raw_set(&k.target, target.clone())?;
+    t.raw_set(&k.args, lua.create_sequence_from(args.iter().cloned())?)?;
     if actor {
-        t.raw_set("actor", true)?;
+        t.raw_set(&k.actor, true)?;
     }
     Ok(t)
 }
@@ -580,13 +582,13 @@ pub(crate) enum Rendered {
 }
 
 /// `token.def.head`・`token.target`・`token.args` と、対象がアクターか
-fn parts(token: &Table) -> mlua::Result<(Vec<Value>, Value, Vec<Value>, bool)> {
-    let def = table_of(token.raw_get("def")?)?;
+fn parts(token: &Table, k: &BuildKeys) -> mlua::Result<(Vec<Value>, Value, Vec<Value>, bool)> {
+    let def = table_of(token.raw_get(&k.def)?)?;
     Ok((
-        list(&def.raw_get("head")?)?,
-        token.raw_get("target")?,
-        list(&token.raw_get("args")?)?,
-        is_str(&def.raw_get::<Value>("target_rule")?, "actor"),
+        list(&def.raw_get(&k.head)?)?,
+        token.raw_get(&k.target)?,
+        list(&token.raw_get(&k.args)?)?,
+        is_str(&def.raw_get::<Value>(&k.target_rule)?, "actor"),
     ))
 }
 
@@ -621,7 +623,7 @@ fn call_author(
     };
     lua.scope(|scope| {
         let default = scope.create_function(|lua, ()| {
-            let (head, target, args, _) = parts(token)?;
+            let (head, target, args, _) = parts(token, &*build_keys(lua)?)?;
             let c = Shape {
                 lua,
                 env,
@@ -675,26 +677,27 @@ pub(crate) fn render(
     warnings: &mut Vec<Vec<u8>>,
     called_author: &mut bool,
 ) -> mlua::Result<Rendered> {
-    let def = table_of(token.raw_get("def")?)?;
-    let remain = truthy(&def.raw_get::<Value>("remain")?);
-    if !remain && !truthy(&ctx.raw_get::<Value>("instant")?) {
+    let ks = build_keys(lua)?;
+    let def = table_of(token.raw_get(&ks.def)?)?;
+    let remain = truthy(&def.raw_get::<Value>(&ks.remain)?);
+    if !remain && !truthy(&ctx.raw_get::<Value>(&ks.instant)?) {
         return Ok(Rendered::Text(Vec::new()));
     }
-    let known: Value = def.raw_get("known")?;
-    let (mut head, mut target, mut args, mut actor) = parts(token)?;
-    let force = truthy(&token.raw_get::<Value>("force")?);
-    let pending = table_of(ctx.raw_get("pending")?)?;
+    let known: Value = def.raw_get(&ks.known)?;
+    let (mut head, mut target, mut args, mut actor) = parts(token, &ks)?;
+    let force = truthy(&token.raw_get::<Value>(&ks.force)?);
+    let pending = table_of(ctx.raw_get(&ks.pending)?)?;
 
     let mut key = None;
     let mut prev = Value::Nil;
     if remain {
         let k = lua.create_string(key_of(lua, &known, &head, &target, &args)?)?;
-        if truthy(&token.raw_get::<Value>("quiet")?) {
-            pending.raw_set(&k, value_of(lua, &head, &target, &args, actor)?)?;
+        if truthy(&token.raw_get::<Value>(&ks.quiet)?) {
+            pending.raw_set(&k, value_of(lua, &ks, &head, &target, &args, actor)?)?;
             return Ok(Rendered::Text(Vec::new()));
         }
         prev = looked_up(env, &pending, &k)?;
-        if truthy(&prev) && !force && same_value(&known, &list(&index(&prev, "args")?)?, &args) {
+        if truthy(&prev) && !force && same_value(&known, &list(&index(&prev, &ks.args)?)?, &args) {
             return Ok(Rendered::Text(Vec::new()));
         }
         key = Some(k);
@@ -736,7 +739,7 @@ pub(crate) fn render(
             Err(e) => return Ok(Rendered::AuthorError(e)),
         };
         // 作者の関数がトークンを書き換えても、Lua の版と同じく書き換えた後の値を置く
-        (head, target, args, actor) = parts(token)?;
+        (head, target, args, actor) = parts(token, &ks)?;
         (out, false)
     } else {
         (c.form()?, false)
@@ -744,7 +747,7 @@ pub(crate) fn render(
     if let Some(k) = key
         && !keep_value
     {
-        pending.raw_set(k, value_of(lua, &head, &target, &args, actor)?)?;
+        pending.raw_set(k, value_of(lua, &ks, &head, &target, &args, actor)?)?;
     }
 
     let first = nth(&head, 0);
@@ -752,7 +755,7 @@ pub(crate) fn render(
         return Ok(Rendered::Text(Vec::new()));
     }
     if !out.is_empty() {
-        ctx.raw_set("emitted", true)?;
+        ctx.raw_set(&ks.emitted, true)?;
     }
     Ok(Rendered::Text(out))
 }

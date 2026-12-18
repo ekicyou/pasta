@@ -190,6 +190,8 @@ pub(crate) fn integer_decimal(n: f64) -> Option<String> {
 pub(crate) fn concat_piece(lua: &Lua, v: &Value) -> mlua::Result<Vec<u8>> {
     match v {
         Value::String(s) => Ok(s.as_bytes().to_vec()),
+        // LuaJIT の `%.14g` は 32 ビットに収まる整数を十進のまま書く。Lua に文字列を作らせずに済ませる
+        Value::Integer(i) if i.unsigned_abs() < 1 << 31 => Ok(i.to_string().into_bytes()),
         Value::Integer(_) | Value::Number(_) => match lua.coerce_string(v.clone())? {
             Some(s) => Ok(s.as_bytes().to_vec()),
             None => Err(type_error("concatenate", v)),
