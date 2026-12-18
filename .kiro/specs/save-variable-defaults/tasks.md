@@ -109,3 +109,7 @@
 
 ## Implementation Notes
 - 1.1: `check_save_defaults` は呼び出し側が渡した行の順に誤りを返す。キーの名前順は `toml::Table`（preserve_order なし＝整列済み）をそのまま回して得る。呼び出し側（2.1・4.1）で並べ替えない。
+- 完了時にその場で解決: 統合テストの読み込み失敗の確かめが、失敗の文言にキーの名前が入ることまで見るようにした（別の訳で失敗しても通ってしまう穴を塞いだ）。
+- 完了時にその場で解決: 一致テストに `pasta_volume_music` を書いて読み込める見本を足した（予約の名前から外す 3 つの一致）。
+- 申し送り: novel-state-reads の brief.md へ、pasta が値を入れる変数を足すときは `ENGINE_SAVE_VARS` と `pasta/save_default.lua` の両方に足すことを書いた。
+- 申し送らない: appearance-in-rust と `crates/pasta_core/src/lib.rs` の `pub mod`・`pub use` の行で小さく衝突し得る。後から入る側が main を取り込むときに直す（契約の変更ではない）。
