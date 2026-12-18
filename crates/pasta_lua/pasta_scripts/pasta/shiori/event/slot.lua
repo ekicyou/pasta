@@ -2,8 +2,8 @@
 --- スロットの保存・読込・消去・情報と、予約の表 pasta_slots
 ---
 --- GLOBAL.slot_save（スロット保存）: いちばん新しい控えの写しと日時をスロットに置き、保存ファイルを 1 回書く。
---- GLOBAL.slot_load（スロット読込）: スロット変数を戻し、続きの場所が在ればスロットの写しの控えへ戻る。
---- GLOBAL.slot_clear（スロット消去）: スロット変数を全部消し、控えを全部捨てる。保存したスロットには触れない。
+--- GLOBAL.slot_load（スロット読込）: スロット変数を戻して値の無いものへ既定値を入れ、続きの場所が在ればスロットの写しの控えへ戻る。
+--- GLOBAL.slot_clear（スロット消去）: スロット変数を全部消して既定値を入れ、控えを全部捨てる。保存したスロットには触れない。
 --- GLOBAL.slot_info（スロット情報）: スロットの表題と日時の新しい表を返す。
 --- スロットは pasta.save の pasta_slots に、文字列にそろえたスロットの名前をキーにして持つ。
 
@@ -12,6 +12,10 @@ local SLOT_VARS = require("pasta.slot_vars")
 local CHECKPOINT = require("pasta.checkpoint")
 
 local TITLE_KEYS = { ["表題"] = true, title = true }
+
+local function fill_defaults(target)
+    require("pasta.save_default").fill(target, SLOT_VARS.is_slot)
+end
 
 local function report(act, label, subject, detail, warning)
     local FAILURE = require("pasta.failure")
@@ -130,10 +134,12 @@ function GLOBAL.slot_load(act, slot)
     end
     if entry.here == nil then
         SLOT_VARS.restore(entry.slot)
+        fill_defaults(require("pasta.save"))
         CHECKPOINT.discard(act, "clear")
         return
     end
     local cp = SLOT_VARS.writable(entry, "pasta_slots", -1)
+    fill_defaults(cp.slot)
     local _, why, message = CHECKPOINT.restore(act, cp)
     local f = LOAD_FAILURE[why] or LOAD_FAILURE.error
     local warning = string.format("GLOBAL.slot_load - %s: slot=%s scene=%s line=%s", f[3], key,
@@ -144,11 +150,12 @@ end
 
 GLOBAL["スロット読込"] = GLOBAL.slot_load
 
---- スロット消去: スロット変数を全部消し、控えを全部捨てる（保存したスロットは変えない）
+--- スロット消去: スロット変数を全部消して既定値を入れ、控えを全部捨てる（保存したスロットは変えない）
 ---@param act ShioriAct
 function GLOBAL.slot_clear(act)
     if CHECKPOINT.seeking(act) then return end
     SLOT_VARS.restore({})
+    fill_defaults(require("pasta.save"))
     CHECKPOINT.discard(act, "clear")
 end
 
