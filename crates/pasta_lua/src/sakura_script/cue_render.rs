@@ -4,15 +4,18 @@
 use super::tag::{
     arg_str, concat_piece, format_d, format_d_num, lua_tostring, num_text, push_bang, type_error,
 };
-use mlua::{Lua, LuaString, Table, Value};
+use mlua::{Lua, LuaString, MultiValue, Table, Value};
 use std::cell::OnceCell;
 
 /// 殻が集めた値（`build_env.lua` の表を 1 回読んだ物）
 pub(crate) struct CueEnv {
     pub cue_state: Value,
     pub save: Value,
+    pub baseware: Value,
     pub balloon_warning: bool,
     pub no_spot_label: Value,
+    pub formats: Option<Table>,
+    pub call: Value,
     music: OnceCell<f64>,
     effect: OnceCell<f64>,
     areka: OnceCell<bool>,
@@ -44,14 +47,20 @@ impl CueEnv {
     pub(crate) fn new(
         cue_state: Value,
         save: Value,
+        baseware: Value,
         balloon_warning: bool,
         no_spot_label: Value,
+        formats: Option<Table>,
+        call: Value,
     ) -> Self {
         Self {
             cue_state,
             save,
+            baseware,
             balloon_warning,
             no_spot_label,
+            formats,
+            call,
             music: OnceCell::new(),
             effect: OnceCell::new(),
             areka: OnceCell::new(),
@@ -547,6 +556,83 @@ fn no_spot(
     Ok(out)
 }
 
+/// 描画の結果。作者の関数が投げた値は、型を変えずに呼び手へ返す
+pub(crate) enum Rendered {
+    Text(Vec<u8>),
+    AuthorError(Value),
+}
+
+/// `token.def.head`・`token.target`・`token.args` と、対象がアクターか
+fn parts(token: &Table) -> mlua::Result<(Vec<Value>, Value, Vec<Value>, bool)> {
+    let def = table_of(token.raw_get("def")?)?;
+    Ok((
+        list(&def.raw_get("head")?)?,
+        token.raw_get("target")?,
+        list(&token.raw_get("args")?)?,
+        is_str(&def.raw_get::<Value>("target_rule")?, "actor"),
+    ))
+}
+
+/// 作者の関数の戻り値を、組み立てが `..` でつなぐのと同じ規則で文字列にする
+fn author_text(lua: &Lua, v: &Value) -> mlua::Result<Vec<u8>> {
+    if truthy(v) {
+        concat_piece(lua, v)
+    } else {
+        Ok(Vec::new())
+    }
+}
+
+/// 作者の関数を `env.call`（`pcall`）で呼ぶ。投げた値は `Err` にそのまま入る
+#[allow(clippy::too_many_arguments)]
+fn call_author(
+    lua: &Lua,
+    env: &CueEnv,
+    author: Value,
+    token: &Table,
+    known: &Value,
+    pending: &Table,
+    prev: &Value,
+    spots: Option<&Table>,
+    cur_spot: &Value,
+) -> mlua::Result<Result<Value, Value>> {
+    let Value::Function(call) = &env.call else {
+        return Err(type_error("call", &env.call));
+    };
+    let spots = match spots {
+        Some(t) => t.clone(),
+        None => lua.create_table()?,
+    };
+    lua.scope(|scope| {
+        let default = scope.create_function(|lua, ()| {
+            let (head, target, args, _) = parts(token)?;
+            let c = Shape {
+                lua,
+                env,
+                pending,
+                known,
+                head: &head,
+                target: &target,
+                args: &args,
+                prev,
+                spots: Some(&spots),
+                cur_spot,
+            };
+            lua.create_string(c.form()?)
+        })?;
+        let c = lua.create_table()?;
+        c.raw_set("token", token)?;
+        c.raw_set("prev", prev)?;
+        c.raw_set("baseware", &env.baseware)?;
+        c.raw_set("spots", &spots)?;
+        c.raw_set("cur_spot", cur_spot)?;
+        c.raw_set("default", default)?;
+        let mut ret = call.call::<MultiValue>((author, c))?.into_iter();
+        let ok = ret.next().unwrap_or(Value::Nil);
+        let v = ret.next().unwrap_or(Value::Nil);
+        Ok(if truthy(&ok) { Ok(v) } else { Err(v) })
+    })
+}
+
 /// 空の cue の文脈（`CUE_RENDER.new` と同じ形）
 pub(crate) fn new_ctx(lua: &Lua, instant: bool) -> mlua::Result<Table> {
     let t = lua.create_table()?;
@@ -559,6 +645,9 @@ pub(crate) fn new_ctx(lua: &Lua, instant: bool) -> mlua::Result<Table> {
 }
 
 /// cue のトークンをタグの文字列にする。出さない時は空。`ctx.pending` と `ctx.emitted` を更新する
+///
+/// 作者の関数を呼んだら `called_author` を真にする。呼び手は表を読み直す。
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn render(
     lua: &Lua,
     env: &CueEnv,
@@ -567,18 +656,16 @@ pub(crate) fn render(
     spots: &Value,
     cur_spot: &Value,
     warnings: &mut Vec<Vec<u8>>,
-) -> mlua::Result<Vec<u8>> {
+    called_author: &mut bool,
+) -> mlua::Result<Rendered> {
     let def = table_of(token.raw_get("def")?)?;
     let remain = truthy(&def.raw_get::<Value>("remain")?);
     if !remain && !truthy(&ctx.raw_get::<Value>("instant")?) {
-        return Ok(Vec::new());
+        return Ok(Rendered::Text(Vec::new()));
     }
     let known: Value = def.raw_get("known")?;
-    let head = list(&def.raw_get("head")?)?;
-    let target: Value = token.raw_get("target")?;
-    let args = list(&token.raw_get("args")?)?;
+    let (mut head, mut target, mut args, mut actor) = parts(token)?;
     let force = truthy(&token.raw_get::<Value>("force")?);
-    let actor = is_str(&def.raw_get::<Value>("target_rule")?, "actor");
     let pending = table_of(ctx.raw_get("pending")?)?;
 
     let mut key = None;
@@ -587,11 +674,11 @@ pub(crate) fn render(
         let k = lua.create_string(key_of(lua, &known, &head, &target, &args)?)?;
         if truthy(&token.raw_get::<Value>("quiet")?) {
             pending.raw_set(&k, value_of(lua, &head, &target, &args, actor)?)?;
-            return Ok(Vec::new());
+            return Ok(Rendered::Text(Vec::new()));
         }
         prev = looked_up(env, &pending, &k)?;
         if truthy(&prev) && !force && same_value(&known, &list(&index(&prev, "args")?)?, &args) {
-            return Ok(Vec::new());
+            return Ok(Rendered::Text(Vec::new()));
         }
         key = Some(k);
     }
@@ -622,6 +709,18 @@ pub(crate) fn render(
             no_spot(lua, env, &def.raw_get("name")?, &target, warnings)?
         };
         (out, true)
+    } else if let Some(author) = author_of(env, &known)? {
+        *called_author = true;
+        let ret = call_author(
+            lua, env, author, token, &known, &pending, &prev, spots, cur_spot,
+        )?;
+        let out = match ret {
+            Ok(v) => author_text(lua, &v)?,
+            Err(e) => return Ok(Rendered::AuthorError(e)),
+        };
+        // 作者の関数がトークンを書き換えても、Lua の版と同じく書き換えた後の値を置く
+        (head, target, args, actor) = parts(token)?;
+        (out, false)
     } else {
         (c.form()?, false)
     };
@@ -633,12 +732,23 @@ pub(crate) fn render(
 
     let first = nth(&head, 0);
     if (is_str(&first, "play") || is_str(&first, "parallel")) && !env.is_areka()? {
-        return Ok(Vec::new());
+        return Ok(Rendered::Text(Vec::new()));
     }
     if !out.is_empty() {
         ctx.raw_set("emitted", true)?;
     }
-    Ok(out)
+    Ok(Rendered::Text(out))
+}
+
+/// `token.def.known and CUE.format_of(token.def.known)`
+fn author_of(env: &CueEnv, known: &Value) -> mlua::Result<Option<Value>> {
+    match &env.formats {
+        Some(formats) if truthy(known) => {
+            let f: Value = formats.raw_get(known)?;
+            Ok(truthy(&f).then_some(f))
+        }
+        _ => Ok(None),
+    }
 }
 
 #[cfg(test)]
@@ -680,8 +790,11 @@ mod tests {
         let env = CueEnv::new(
             Value::Table(lua.create_table().unwrap()),
             save,
+            Value::Table(lua.create_table().unwrap()),
             balloon,
             Value::String(lua.create_string("対象のアクターが割り当てに無い").unwrap()),
+            Some(lua.create_table().unwrap()),
+            lua.globals().get("pcall").unwrap(),
         );
         let make = lua.load(MAKE_CUE).eval().unwrap();
         Fx {
@@ -719,16 +832,39 @@ mod tests {
         ) -> mlua::Result<String> {
             let token = self.token(src);
             let (spots, cur) = (self.value(spots), self.value(cur));
-            let out = render(
+            match self.render_token(ctx, &token, &spots, &cur, &mut false)? {
+                Rendered::Text(out) => Ok(String::from_utf8(out).unwrap()),
+                Rendered::AuthorError(_) => panic!("author error"),
+            }
+        }
+
+        fn render_token(
+            &mut self,
+            ctx: &Table,
+            token: &Table,
+            spots: &Value,
+            cur: &Value,
+            called_author: &mut bool,
+        ) -> mlua::Result<Rendered> {
+            render(
                 &self.lua,
                 &self.env,
                 ctx,
-                &token,
-                &spots,
-                &cur,
+                token,
+                spots,
+                cur,
                 &mut self.warnings,
-            )?;
-            Ok(String::from_utf8(out).unwrap())
+                called_author,
+            )
+        }
+
+        fn define(&self, name: &str, src: &str) {
+            let f: Function = self.lua.load(src).eval().unwrap();
+            self.env.formats.as_ref().unwrap().raw_set(name, f).unwrap();
+        }
+
+        fn global<T: mlua::FromLua>(&self, name: &str) -> T {
+            self.lua.globals().get(name).unwrap()
         }
 
         fn at(&mut self, ctx: &Table, src: &str, spots: &str, cur: &str) -> String {
@@ -1210,5 +1346,181 @@ mod tests {
         assert_eq!(key("nil", "{ 'a', 'b' }", "'x'", "{}"), "a,b@x");
         assert_eq!(key("nil", "{ 'a', 2 }", "1.5", "{}"), "a,2@1.5");
         assert_eq!(key("nil", "{ 'a' }", "false", "{}"), "a@");
+    }
+
+    fn text(r: Rendered) -> String {
+        match r {
+            Rendered::Text(t) => String::from_utf8(t).unwrap(),
+            Rendered::AuthorError(_) => panic!("author error"),
+        }
+    }
+
+    #[test]
+    fn author_format_gets_lua_argument_table() {
+        let mut f = fx();
+        f.define(
+            "曲",
+            r#"function(c) SEEN = c; return "<" .. c.default() .. ">" end"#,
+        );
+        let ctx = f.ctx();
+        f.r(&ctx, r#""曲", nil, { "a" }, { quiet = true }"#);
+        let old: Table = ctx
+            .raw_get::<Table>("pending")
+            .unwrap()
+            .raw_get("曲@")
+            .unwrap();
+        let token = f.token(r#""曲", nil, { "b" }"#);
+        let (spots, cur) = (f.value(SPOTS), f.value("1"));
+        let mut called = false;
+        let out = f
+            .render_token(&ctx, &token, &spots, &cur, &mut called)
+            .unwrap();
+        assert_eq!(text(out), r"<\![sound,stop,a]\![sound,loop,b]>");
+        assert!(called);
+        assert!(emitted(&ctx));
+
+        let seen: Table = f.global("SEEN");
+        assert_eq!(seen.raw_get::<Table>("token").unwrap(), token);
+        assert_eq!(seen.raw_get::<Table>("prev").unwrap(), old);
+        assert_eq!(Value::Table(seen.raw_get::<Table>("spots").unwrap()), spots);
+        assert_eq!(seen.raw_get::<Value>("baseware").unwrap(), f.env.baseware);
+        assert_eq!(seen.raw_get::<i64>("cur_spot").unwrap(), 1);
+        assert_eq!(f.pending_args(&ctx, "曲@"), Some(vec!["b".into()]));
+        let new: Table = ctx
+            .raw_get::<Table>("pending")
+            .unwrap()
+            .raw_get("曲@")
+            .unwrap();
+        assert_ne!(new, old);
+
+        f.define("効果音", r#"function(c) SEEN = c; return c.default() end"#);
+        let ctx = f.ctx();
+        assert_eq!(f.r(&ctx, r#""効果音", nil, { "e" }"#), r"\![sound,play,e]");
+        let seen: Table = f.global("SEEN");
+        assert!(seen.raw_get::<Value>("prev").unwrap().is_nil());
+        assert!(seen.raw_get::<Value>("cur_spot").unwrap().is_nil());
+        let empty: Table = seen.raw_get("spots").unwrap();
+        assert!(empty.pairs::<Value, Value>().next().is_none());
+    }
+
+    #[test]
+    fn author_default_reads_token_when_called() {
+        let mut f = fx();
+        f.define(
+            "効果音",
+            r#"function(c) c.token.args[1] = "z"; return c.default() end"#,
+        );
+        let ctx = f.ctx();
+        assert_eq!(f.r(&ctx, r#""効果音", nil, { "e" }"#), r"\![sound,play,z]");
+        f.define("曲", r#"function(c) c.token.args[1] = "y"; return "" end"#);
+        let ctx = f.ctx();
+        assert_eq!(f.r(&ctx, r#""曲", nil, { "x" }"#), "");
+        assert!(!emitted(&ctx));
+        assert_eq!(f.pending_args(&ctx, "曲@"), Some(vec!["y".into()]));
+    }
+
+    #[test]
+    fn author_return_values() {
+        let mut f = fx();
+        let ctx = f.ctx();
+        for (ret, want) in [("12", "12"), ("nil", ""), ("false", ""), ("'x'", "x")] {
+            f.define("効果音", &format!("function() return {ret} end"));
+            assert_eq!(f.r(&ctx, r#""効果音", nil, { "e" }"#), want, "{ret}");
+        }
+        f.define("効果音", "function() return {} end");
+        assert!(
+            f.try_at(&ctx, r#""効果音", nil, { "e" }"#, "nil", "nil")
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn author_error_value_passes_unchanged() {
+        let mut f = fx();
+        f.define("曲", r#"function() ERR = { code = 1 }; error(ERR) end"#);
+        let ctx = f.ctx();
+        let token = f.token(r#""曲", nil, { "a" }"#);
+        let mut called = false;
+        let out = f
+            .render_token(&ctx, &token, &Value::Nil, &Value::Nil, &mut called)
+            .unwrap();
+        let Rendered::AuthorError(Value::Table(err)) = out else {
+            panic!("table error expected");
+        };
+        assert_eq!(err, f.global::<Table>("ERR"));
+        assert!(called);
+        assert!(!emitted(&ctx));
+        assert_eq!(f.pending_args(&ctx, "曲@"), None);
+
+        f.define("曲", r#"function() error("boom", 0) end"#);
+        let out = f
+            .render_token(&ctx, &token, &Value::Nil, &Value::Nil, &mut called)
+            .unwrap();
+        assert!(matches!(out, Rendered::AuthorError(Value::String(s)) if s == "boom"));
+    }
+
+    #[test]
+    fn no_lua_call_without_author_format() {
+        let mut f = fx();
+        f.env.call = f.value("function() CALLS = (CALLS or 0) + 1 end");
+        f.define("位置", "function() CALLS = (CALLS or 0) + 100 end");
+        let ctx = f.ctx();
+        let mut called = false;
+        for (src, spots) in [
+            (r#""効果音", nil, { "e" }"#, "nil"),
+            (r#""合図", nil, { "1" }"#, "nil"),
+            (r#""曲", nil, { "a" }"#, "nil"),
+            (r#""大きさ", "さくら", { "5" }"#, SPOTS),
+            (r#""位置", "ちび", { "1", "2" }"#, SPOTS),
+        ] {
+            let token = f.token(src);
+            let spots = f.value(spots);
+            f.render_token(&ctx, &token, &spots, &Value::Integer(0), &mut called)
+                .unwrap();
+        }
+        assert!(!called);
+        assert!(f.global::<Value>("CALLS").is_nil());
+    }
+
+    #[test]
+    fn yield_in_author_format_is_an_error() {
+        let Fx { lua, env, make, .. } = fx();
+        let formats = env.formats.clone().unwrap();
+        let yielder: Function = lua
+            .load("function() coroutine.yield(1) return 'x' end")
+            .eval()
+            .unwrap();
+        formats.raw_set("効果音", yielder).unwrap();
+        let ctx = new_ctx(&lua, true).unwrap();
+        let f = lua
+            .create_function(move |lua, token: Table| {
+                let (mut w, mut called) = (Vec::new(), false);
+                let r = render(
+                    lua,
+                    &env,
+                    &ctx,
+                    &token,
+                    &Value::Nil,
+                    &Value::Nil,
+                    &mut w,
+                    &mut called,
+                )?;
+                Ok(match r {
+                    Rendered::AuthorError(v) => (false, v),
+                    Rendered::Text(t) => (true, Value::String(lua.create_string(t)?)),
+                })
+            })
+            .unwrap();
+        let run: Function = lua
+            .load(
+                r#"return function(f, cue)
+                    return coroutine.wrap(function() return f(cue("効果音", nil, { "e" })) end)()
+                end"#,
+            )
+            .eval()
+            .unwrap();
+        let (ok, err): (bool, String) = run.call((f, make)).unwrap();
+        assert!(!ok);
+        assert!(err.contains("yield"), "{err}");
     }
 }

@@ -318,7 +318,7 @@
   - _Dispatch: standard — 11 個の形と判定を写す_
   - _Requirements: 1.5, 12.7, 16.1, 16.4, 16.6, 16.10_
 
-- [ ] 14.2 作者が定義した描画の関数を呼び返す
+- [x] 14.2 作者が定義した描画の関数を呼び返す
   - 命令に作者の関数があるとき、Lua の版と同じ引数の表（トークン・前の値・ベースウェア・スポットの表・今のスポット・pasta の形を返す関数）で、渡された `pcall` を通して呼ぶ。スポットの要る命令でスポットが無いときは呼ばない
   - 作者の関数が投げた値を、そのままの値で呼び手へ返す。関数の中の yield はエラーとして同じ道で返る
   - 単体テストで、渡す表の中身、pasta の形を返す関数の戻り値、文字列でないエラーの値がそのまま返ること、作者の関数が無いときに Lua の関数を呼ばないことを確かめる
@@ -476,4 +476,5 @@
 - 13.1 で写さなかった Lua のテスト 2 本は 15.4 で Rust に写す（S25 で `_internal` を消す前に）: `line_newlines_test.lua`「分類が talk_to_script の列の動きと一致する」、`sakura_builder_test.lua`「決定 7: next_column・first_column と talk_to_script(\n・\c) の書き換えが同じ」。Lua の VM は要らず、単位をトークンに切って `line_breaker::advance_column` で比べられる。`builder_text` を呼ぶ側の約束: `text_parts`・`emits_text` の台詞以外を外す判定と、`timeout_ms` の「数でなければ 0」は builder.rs が受け持つ。design.md の `format_d` は無いので、14.1 で足したら `newline_tag` もそれを使う。
 - 13.2 の `join_lines` は変わらないとき None を返し、`out` を元に戻す。呼ぶ側（15.2）は None なら元のテキストと元の行末を使う。ratio が NaN のとき、LuaJIT の `%d` はエラーにならず `-9223372036854775808` を書く。14.1 で `newline_tag` を `format_d_num` に揃えた。
 - 14.1 の `CueEnv` は音量とベースウェアの名前を 1 度だけ読んで覚える。組み立て 1 回ごとに新しく作る（15.x）。`効果音` に名前が無いとき、Lua は `\![sound,play]` を出し、Rust はエラーにする（cue.lua が引数 1 つ以上を求めるので、本物の入力では起きない）。14.3 の旧版との照合の入力には、手で作ったこの形を入れない。
+- 14.2: 作者の関数へ渡す `default` は描画の間だけ使える（`lua.scope`）。しまっておいて後で呼ぶと "callback destructed" になる。Lua の版では動くが、意図した使い方ではないので揃えない。14.3 で research.md に書く。grouping.rs と talk.rs は表を `raw_get` でなく `get` で読む所がある。組み立ての道に入るなら、Lua を呼ばないことの確かめ（NoLuaCallProbe）で見る。
 
