@@ -1,9 +1,6 @@
 //! 見た目の記録の表（サーフェス・着せ替え）を出力した文字列から更新する。
 
-// 写しは、記録・復旧の計算を載せ替えるまでテストだけが使う
-#![allow(dead_code)]
-
-use super::tag::{concat_piece, next_named_tag, tag_at, type_error};
+use super::tag::{TagUnit, concat_piece, next_named_tag, tag_at, type_error};
 use mlua::{IntoLua, Lua, LuaString, Table, Value};
 use std::ffi::c_void;
 use std::rc::Rc;
@@ -142,34 +139,6 @@ fn spot_effective(t: &Value, part: &Value) -> mlua::Result<Value> {
     })
 }
 
-fn bind_value(
-    lua: &Lua,
-    sp: Option<&Table>,
-    cat: &LuaString,
-    part: &Value,
-    val: &[u8],
-) -> mlua::Result<Value> {
-    if !is_empty_string(part) && val.is_empty() {
-        let spot_cat = match sp {
-            Some(sp) => table_field(sp, "binds")?.raw_get(cat)?,
-            None => Value::Nil,
-        };
-        let cur = spot_effective(&spot_cat, part)?;
-        if !truthy(&cur) {
-            return Ok(cur);
-        }
-        let n = lua
-            .coerce_number(cur.clone())?
-            .ok_or_else(|| type_error("perform arithmetic on", &cur))?;
-        return Ok(Value::Number(1.0 - n));
-    }
-    Ok(match val {
-        b"0" => Value::Integer(0),
-        b"1" => Value::Integer(1),
-        _ => Value::Nil,
-    })
-}
-
 fn spot_after_wear(lua: &Lua, t: &Table) -> mlua::Result<Table> {
     let out = lua.create_table()?;
     let whole: Value = t.raw_get("")?;
@@ -253,57 +222,6 @@ fn reset_category(
     Ok(())
 }
 
-fn observe_bind(
-    lua: &Lua,
-    state: &Table,
-    name: &Value,
-    spot: &Value,
-    arg: &[u8],
-) -> mlua::Result<()> {
-    let sp = if spot.is_nil() {
-        None
-    } else {
-        Some(entry(lua, &table_field(state, "spots")?, spot)?)
-    };
-    let Some(spec) = parse_bind(arg) else {
-        if let Some(sp) = &sp {
-            sp.raw_set("binds", lua.create_table()?)?;
-        }
-        return Ok(());
-    };
-    let ac = if name.is_nil() {
-        None
-    } else {
-        let ac = entry(lua, &table_field(state, "actors")?, name)?;
-        if !truthy(&ac.raw_get::<Value>("order")?) {
-            ac.raw_set("order", lua.create_table()?)?;
-        }
-        Some(ac)
-    };
-    let cat = lua.create_string(spec.cat)?;
-    let part = Value::String(lua.create_string(spec.part)?);
-    let whole = spec.part.is_empty();
-    let v = bind_value(lua, sp.as_ref(), &cat, &part, spec.val)?;
-    if v.is_nil() || (whole && v != Value::Integer(0)) {
-        reset_category(lua, sp.as_ref(), ac.as_ref(), &cat, false)
-    } else if whole {
-        reset_category(lua, sp.as_ref(), ac.as_ref(), &cat, true)
-    } else {
-        record_bind(lua, sp.as_ref(), ac.as_ref(), &cat, &part, &v)
-    }
-}
-
-fn observe_raw(lua: &Lua, state: &Table, text: &[u8]) -> mlua::Result<()> {
-    let mut pos = 0;
-    while let Some(u) = next_named_tag(text, pos) {
-        if u.name.and_then(|n| classify(n, u.arg)).is_some() {
-            return state.raw_set("spots", lua.create_table()?);
-        }
-        pos = u.next;
-    }
-    Ok(())
-}
-
 /// 出力した文字列を読んで記録の表をその場で更新する。text は変えない。
 pub(crate) fn observe(
     lua: &Lua,
@@ -316,31 +234,10 @@ pub(crate) fn observe(
     if !text.contains(&b'\\') {
         return Ok(());
     }
-    if !has_actor || truthy(&state.raw_get::<Value>("detached")?) {
-        return observe_raw(lua, state, text);
-    }
-    let mut pos = 0;
-    while let Some(u) = next_named_tag(text, pos) {
-        pos = u.next;
-        match u.name.and_then(|n| classify(n, u.arg)) {
-            Some(TagKind::Scope) => {
-                state.raw_set("spots", lua.create_table()?)?;
-                return state.raw_set("detached", true);
-            }
-            Some(TagKind::Surface(id)) => {
-                let id = lua.create_string(id)?;
-                if !name.is_nil() {
-                    entry(lua, &table_field(state, "actors")?, name)?.raw_set("surface", &id)?;
-                }
-                if !spot.is_nil() {
-                    entry(lua, &table_field(state, "spots")?, spot)?.raw_set("surface", &id)?;
-                }
-            }
-            Some(TagKind::Bind(arg)) => observe_bind(lua, state, name, spot, arg)?,
-            None => {}
-        }
-    }
-    Ok(())
+    let mut m = LookMirror::open(state, &look_keys(lua)?);
+    let r = m.observe_text(lua, has_actor, name, spot, text);
+    // Lua の版はエラーの前に書いた分を表に残す
+    r.and(m.flush(lua))
 }
 
 /// 殻から呼ぶ `observe`。text が文字列でなければ、state が表でなければエラーにする。
@@ -985,7 +882,10 @@ impl Key {
 pub(crate) struct LookKeys {
     pub actors: Key,
     pub spots: Key,
+    // 復旧を写しに載せ替えるまで使わない
+    #[allow(dead_code)]
     pub owners: Key,
+    #[allow(dead_code)]
     pub last_spots: Key,
     pub detached: Key,
     pub surface: Key,
@@ -1036,10 +936,19 @@ impl Node {
     }
 
     /// 中まで読んでいない値。中まで読んだ表なら None。
+    #[cfg(test)]
     pub(crate) fn value(&self) -> Option<&Value> {
         match self {
             Node::Value(v) => Some(v),
             Node::Tab(_) => None,
+        }
+    }
+
+    /// 欄の Lua の値。パーツの欄は開かないので、ここへ来る中まで読んだ表には元の表がある。
+    fn plain(&self) -> Value {
+        match self {
+            Node::Value(v) => v.clone(),
+            Node::Tab(t) => t.orig.clone().map_or(Value::Nil, Value::Table),
         }
     }
 }
@@ -1104,14 +1013,18 @@ impl Tab {
         self.items.len() - 1
     }
 
-    fn store(&mut self, k: &Key, node: Node) -> mlua::Result<usize> {
+    fn check_key(k: &Key) -> mlua::Result<()> {
         match k.id {
-            KeyId::Nil => return Err(mlua::Error::RuntimeError("table index is nil".into())),
+            KeyId::Nil => Err(mlua::Error::RuntimeError("table index is nil".into())),
             KeyId::Num(n) if n.is_nan() => {
-                return Err(mlua::Error::RuntimeError("table index is NaN".into()));
+                Err(mlua::Error::RuntimeError("table index is NaN".into()))
             }
-            _ => {}
+            _ => Ok(()),
         }
+    }
+
+    fn store(&mut self, k: &Key, node: Node) -> mlua::Result<usize> {
+        Self::check_key(k)?;
         Ok(match self.find(k) {
             Some(i) => {
                 self.items[i].node = node;
@@ -1163,6 +1076,7 @@ impl Tab {
 
     /// `t[k] = v`。読んである値と同じなら書き戻さない。
     pub(crate) fn set(&mut self, k: &Key, v: Value) -> mlua::Result<()> {
+        Self::check_key(k)?;
         if let Some(i) = self.find(k)
             && let Node::Value(old) = &self.items[i].node
             && KeyId::of(old) == KeyId::of(&v)
@@ -1243,6 +1157,49 @@ impl Tab {
         Ok(())
     }
 
+    /// `t[k] or {}` を `t[k]` に入れた表
+    fn or_new(&mut self, k: &Key) -> mlua::Result<&mut Tab> {
+        if self.child(k)?.is_none() {
+            self.put(k, Tab::new())?;
+        }
+        self.table(k)
+    }
+
+    /// `entry(t, k)`
+    fn entry(&mut self, k: &Key, binds: &Key) -> mlua::Result<&mut Tab> {
+        if self.child(k)?.is_none() {
+            self.put(k, Tab::new())?.put(binds, Tab::new())?;
+        }
+        self.table(k)
+    }
+
+    /// `spot_effective(t, part)`（t はこの表）
+    fn spot_effective(&mut self, part: &Key, empty: &Key) -> mlua::Result<Value> {
+        Ok(match self.get(part)?.plain() {
+            Value::Nil => self.get(empty)?.plain(),
+            Value::Boolean(false) => Value::Nil,
+            v => v,
+        })
+    }
+
+    /// `spot_after_wear(t)`（t はこの表）
+    fn spot_after_wear(&mut self, empty: &Key) -> mlua::Result<Tab> {
+        let mut out = Tab::new();
+        let whole = self.get(empty)?.plain();
+        if !whole.is_nil() {
+            let worn: Vec<Key> = self
+                .pairs()?
+                .filter(|(q, n)| !is_empty_string(q) && n.plain() != Value::Integer(0))
+                .map(|(q, _)| Key::new(q.clone()))
+                .collect();
+            for q in &worn {
+                out.set(q, Value::Boolean(false))?;
+            }
+        }
+        out.set(empty, whole)?;
+        Ok(out)
+    }
+
     fn flush(&mut self, lua: &Lua) -> mlua::Result<()> {
         let fresh = self.orig.is_none();
         let table = match &self.orig {
@@ -1285,6 +1242,215 @@ impl LookMirror {
     /// 変えた欄だけを記録の表へ書き戻す。作り直した表だけが新しい表になる。
     pub(crate) fn flush(&mut self, lua: &Lua) -> mlua::Result<()> {
         self.root.flush(lua)
+    }
+
+    fn spot_entry(&mut self, spot: &Key) -> mlua::Result<&mut Tab> {
+        let LookMirror { keys, root } = self;
+        root.table(&keys.spots)?.entry(spot, &keys.binds)
+    }
+
+    fn actor_entry(&mut self, name: &Key) -> mlua::Result<&mut Tab> {
+        let LookMirror { keys, root } = self;
+        root.table(&keys.actors)?.entry(name, &keys.binds)
+    }
+
+    /// 出力した文字列を読んで写しを更新する。
+    pub(crate) fn observe_text(
+        &mut self,
+        lua: &Lua,
+        has_actor: bool,
+        name: &Value,
+        spot: &Value,
+        text: &[u8],
+    ) -> mlua::Result<()> {
+        let mut pos = 0;
+        let units = std::iter::from_fn(|| {
+            let u = next_named_tag(text, pos)?;
+            pos = u.next;
+            Some(u)
+        });
+        self.observe_units(lua, has_actor, name, spot, units)
+    }
+
+    /// 出力した単位の並びを読んで写しを更新する。名前の無い単位は読み飛ばす。
+    pub(crate) fn observe_units<'a>(
+        &mut self,
+        lua: &Lua,
+        has_actor: bool,
+        name: &Value,
+        spot: &Value,
+        units: impl IntoIterator<Item = TagUnit<'a>>,
+    ) -> mlua::Result<()> {
+        let k = Rc::clone(&self.keys);
+        let mut looks = units
+            .into_iter()
+            .filter_map(|u| u.name.and_then(|n| classify(n, u.arg)));
+        if !has_actor || self.root.get(&k.detached)?.truthy() {
+            if looks.next().is_some() {
+                self.root.put(&k.spots, Tab::new())?;
+            }
+            return Ok(());
+        }
+        let name = (!name.is_nil()).then(|| Key::new(name.clone()));
+        let spot = (!spot.is_nil()).then(|| Key::new(spot.clone()));
+        for kind in looks {
+            match kind {
+                TagKind::Scope => {
+                    self.root.put(&k.spots, Tab::new())?;
+                    return self.root.set(&k.detached, Value::Boolean(true));
+                }
+                TagKind::Surface(id) => {
+                    let id = Value::String(lua.create_string(id)?);
+                    if let Some(n) = &name {
+                        self.actor_entry(n)?.set(&k.surface, id.clone())?;
+                    }
+                    if let Some(s) = &spot {
+                        self.spot_entry(s)?.set(&k.surface, id)?;
+                    }
+                }
+                TagKind::Bind(arg) => self.observe_bind(lua, name.as_ref(), spot.as_ref(), arg)?,
+            }
+        }
+        Ok(())
+    }
+
+    fn observe_bind(
+        &mut self,
+        lua: &Lua,
+        name: Option<&Key>,
+        spot: Option<&Key>,
+        arg: &[u8],
+    ) -> mlua::Result<()> {
+        let k = Rc::clone(&self.keys);
+        if let Some(s) = spot {
+            self.spot_entry(s)?;
+        }
+        let Some(spec) = parse_bind(arg) else {
+            if let Some(s) = spot {
+                self.spot_entry(s)?.put(&k.binds, Tab::new())?;
+            }
+            return Ok(());
+        };
+        if let Some(n) = name {
+            let ac = self.actor_entry(n)?;
+            if !ac.get(&k.order)?.truthy() {
+                ac.put(&k.order, Tab::new())?;
+            }
+        }
+        let cat = Key::new(Value::String(lua.create_string(spec.cat)?));
+        let part = Key::new(Value::String(lua.create_string(spec.part)?));
+        let whole = spec.part.is_empty();
+        let v = self.bind_value(lua, spot, &cat, &part, whole, spec.val)?;
+        if v.is_nil() || (whole && v != Value::Integer(0)) {
+            self.reset_category(spot, name, &cat, false)
+        } else if whole {
+            self.reset_category(spot, name, &cat, true)
+        } else {
+            self.record_bind(spot, name, &cat, &part, &v)
+        }
+    }
+
+    fn bind_value(
+        &mut self,
+        lua: &Lua,
+        spot: Option<&Key>,
+        cat: &Key,
+        part: &Key,
+        whole: bool,
+        val: &[u8],
+    ) -> mlua::Result<Value> {
+        if !whole && val.is_empty() {
+            let k = Rc::clone(&self.keys);
+            let cur = match spot {
+                Some(s) => match self.spot_entry(s)?.table(&k.binds)?.child(cat)? {
+                    Some(t) => t.spot_effective(part, &k.empty)?,
+                    None => Value::Nil,
+                },
+                None => Value::Nil,
+            };
+            if !truthy(&cur) {
+                return Ok(cur);
+            }
+            let n = lua
+                .coerce_number(cur.clone())?
+                .ok_or_else(|| type_error("perform arithmetic on", &cur))?;
+            return Ok(Value::Number(1.0 - n));
+        }
+        Ok(match val {
+            b"0" => Value::Integer(0),
+            b"1" => Value::Integer(1),
+            _ => Value::Nil,
+        })
+    }
+
+    fn record_bind(
+        &mut self,
+        spot: Option<&Key>,
+        name: Option<&Key>,
+        cat: &Key,
+        part: &Key,
+        v: &Value,
+    ) -> mlua::Result<()> {
+        let k = Rc::clone(&self.keys);
+        if let Some(s) = spot {
+            let binds = self.spot_entry(s)?.table(&k.binds)?;
+            if *v == Value::Integer(1) {
+                let worn = match binds.child(cat)? {
+                    Some(t) => t.spot_after_wear(&k.empty)?,
+                    None => Tab::new(),
+                };
+                binds.put(cat, worn)?.set(part, v.clone())?;
+            } else {
+                binds.or_new(cat)?.set(part, v.clone())?;
+            }
+        }
+        if let Some(n) = name {
+            let ac = self.actor_entry(n)?;
+            ac.table(&k.binds)?.or_new(cat)?.set(part, v.clone())?;
+            let order = ac.table(&k.order)?.or_new(cat)?;
+            for i in (1..=order.seq_len()).rev() {
+                if order.get(&Key::int(i))?.plain() == *part.value() {
+                    order.seq_remove(i)?;
+                }
+            }
+            order.seq_push(part.value().clone())?;
+        }
+        Ok(())
+    }
+
+    fn reset_category(
+        &mut self,
+        spot: Option<&Key>,
+        name: Option<&Key>,
+        cat: &Key,
+        strip: bool,
+    ) -> mlua::Result<()> {
+        let k = Rc::clone(&self.keys);
+        let stripped = |t: &mut Tab| t.put(cat, Tab::new())?.set(&k.empty, Value::Integer(0));
+        if let Some(s) = spot {
+            let binds = self.spot_entry(s)?.table(&k.binds)?;
+            if strip {
+                stripped(binds)?;
+            } else {
+                binds.set(cat, Value::Nil)?;
+            }
+        }
+        if let Some(n) = name {
+            let ac = self.actor_entry(n)?;
+            let binds = ac.table(&k.binds)?;
+            if strip {
+                stripped(binds)?;
+            } else {
+                binds.set(cat, Value::Boolean(false))?;
+            }
+            let order = ac.table(&k.order)?;
+            if strip {
+                order.put(cat, Tab::new())?;
+            } else {
+                order.set(cat, Value::Nil)?;
+            }
+        }
+        Ok(())
     }
 }
 
@@ -1720,6 +1886,56 @@ end
     #[test]
     fn restore_and_write_all_agree_with_lua_version() {
         agree_with_lua_version(RESTORE_SCENARIOS, RESTORE_ERROR_SCENARIOS);
+    }
+
+    #[test]
+    fn observe_units_records_like_observe_text() {
+        let lua = Lua::new();
+        let keys = look_keys(&lua).unwrap();
+        let start = r#"return { actors = { A = { binds = { c = { p = 1 } }, order = { c = { "p" } } } }, owners = {}, last_spots = {},
+            spots = { [0] = { surface = "1", binds = { c = { [""] = 0, q = 1 } } } } }"#;
+        let texts: [&[u8]; 8] = [
+            br"\s[5]\\s[6]\_w[100]\s3",
+            br"\![bind,c,p]\![bind,c,q,1]\![bind,d,,0]",
+            br"\_?\s[1]\_?\![bind,c,,1]\![bind,c,r]",
+            br#"\![bind,"c",p,1]\s[2]"#,
+            br"\s[1]\1\s[2]",
+            br"\![raise,OnX,\s[0]]\%s[7]\",
+            br"\![bind,c,p,0]\![bind,c,p,1]",
+            br"no tags",
+        ];
+        let a = Value::String(lua.create_string("A").unwrap());
+        for text in texts {
+            for (has_actor, name, spot) in [
+                (true, a.clone(), Value::Integer(0)),
+                (true, Value::Nil, Value::Integer(1)),
+                (true, a.clone(), Value::Nil),
+                (false, Value::Nil, Value::Nil),
+            ] {
+                let by_text: Table = lua.load(start).eval().unwrap();
+                let by_units: Table = lua.load(start).eval().unwrap();
+                let mut m = LookMirror::open(&by_text, &keys);
+                m.observe_text(&lua, has_actor, &name, &spot, text).unwrap();
+                m.flush(&lua).unwrap();
+                let mut units = Vec::new();
+                let mut pos = 0;
+                while let Some(off) = text[pos..].iter().position(|&b| b == b'\\') {
+                    let u = tag_at(text, pos + off);
+                    pos = u.next;
+                    units.push(u);
+                }
+                let mut m = LookMirror::open(&by_units, &keys);
+                m.observe_units(&lua, has_actor, &name, &spot, units)
+                    .unwrap();
+                m.flush(&lua).unwrap();
+                assert_eq!(
+                    dump(&Value::Table(by_units)),
+                    dump(&Value::Table(by_text)),
+                    "{} {has_actor} {name:?} {spot:?}",
+                    text.escape_ascii()
+                );
+            }
+        }
     }
 
     #[test]
@@ -2356,5 +2572,16 @@ mod mirror_tests {
         assert!(e.unwrap_err().to_string().contains("table index is NaN"));
         m.flush(&lua).unwrap();
         check(&lua, &state, "assert(next(s.owners) == nil)");
+    }
+
+    #[test]
+    fn set_rejects_a_nil_key_even_with_the_value_already_read() {
+        let (_lua, _state, mut m) = setup("return { owners = {} }");
+        let k = Rc::clone(&m.keys);
+        let owners = m.root.table(&k.owners).unwrap();
+        let nil = Key::new(Value::Nil);
+        assert_eq!(owners.get(&nil).unwrap().value(), Some(&Value::Nil));
+        let e = owners.set(&nil, Value::Nil);
+        assert!(e.unwrap_err().to_string().contains("table index is nil"));
     }
 }

@@ -117,6 +117,25 @@ local function identity_pattern(state, points)
     return table.concat(out, ",")
 end
 
+--- 見た目の observe・restore・write_all を包み、呼び出しごとに中の表が同じ表のままかを seq に足す。元に戻す関数を返す
+local function watch_identity(module, seq)
+    local saved = {}
+    for _, name in ipairs({ "observe", "restore", "write_all" }) do
+        local f = module[name]
+        saved[name] = f
+        module[name] = function(state, ...)
+            local points = type(state) == "table" and identity_points(state)
+            local ok, ret = pcall(f, state, ...)
+            if points then seq[#seq + 1] = name .. " " .. identity_pattern(state, points) end
+            if not ok then error(ret, 0) end
+            return ret
+        end
+    end
+    return function()
+        for name, f in pairs(saved) do module[name] = f end
+    end
+end
+
 --- f を走らせ、成否・戻り値・出た警告の並びを返す
 local function run(f, ...)
     local log = require("@pasta_log")
@@ -172,13 +191,19 @@ function LC.compare_build(groups, config, actor_spots, appearance)
     local cpoints = appearance and identity_points(appearance)
     local cpending = config and config.cue and config.cue.pending
 
+    local lseq, cseq = {}, {}
+    local unwatch_l = watch_identity(LC.legacy.appearance, lseq)
     local lok, lout, lw = run(LC.legacy.builder.build, groups, lconfig, lspots, lapp)
+    unwatch_l()
+    local unwatch_c = watch_identity(require("pasta.shiori.appearance"), cseq)
     local cok, cout, cw = run(current_builder().build, groups, config, actor_spots, appearance)
+    unwatch_c()
     return first(
         check_run(lok, lout, lw, cok, cout, cw),
         check("actor_spots", lspots, actor_spots),
         check("appearance", lapp, appearance),
         lapp and check("appearance identity", identity_pattern(lapp, lpoints), identity_pattern(appearance, cpoints)),
+        check("appearance identity per call", lseq, cseq),
         config and check("cue", cue_state(lconfig.cue), cue_state(config.cue)),
         cpending and not rawequal(config.cue.pending, cpending) and "cue pending: replaced" or nil,
         config and check("columns_out", lconfig.columns_out, config.columns_out)),
