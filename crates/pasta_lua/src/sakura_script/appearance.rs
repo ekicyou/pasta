@@ -1,7 +1,12 @@
 //! 見た目の記録の表（サーフェス・着せ替え）を出力した文字列から更新する。
 
+// 写しは、記録・復旧の計算を載せ替えるまでテストだけが使う
+#![allow(dead_code)]
+
 use super::tag::{concat_piece, next_named_tag, tag_at, type_error};
 use mlua::{IntoLua, Lua, LuaString, Table, Value};
+use std::ffi::c_void;
+use std::rc::Rc;
 
 /// 見た目に関わるタグの種類
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -915,6 +920,7 @@ pub(crate) fn lua_write_all(
 
 /// 見た目の記録の内部用の関数（`appearance_new`・`appearance_observe`・`appearance_restore`・`appearance_write_all`）を表に登録する。
 pub(super) fn register_internal(lua: &Lua, internal: &Table) -> mlua::Result<()> {
+    look_keys(lua)?;
     internal.set(
         "appearance_new",
         lua.create_function(|lua, ()| new_state(lua))?,
@@ -923,6 +929,363 @@ pub(super) fn register_internal(lua: &Lua, internal: &Table) -> mlua::Result<()>
     internal.set("appearance_restore", lua.create_function(lua_restore)?)?;
     internal.set("appearance_write_all", lua.create_function(lua_write_all)?)?;
     Ok(())
+}
+
+/// Lua の表が鍵を見分ける規則での、値の同一性
+#[derive(Clone, Copy, PartialEq)]
+enum KeyId {
+    Nil,
+    Bool(bool),
+    Num(f64),
+    Light(*mut c_void),
+    /// LuaJIT は文字列をすべて 1 つにまとめるので、同じバイト列は同じ番地になる
+    Ptr(*const c_void),
+}
+
+impl KeyId {
+    fn of(v: &Value) -> Self {
+        match v {
+            Value::Nil => KeyId::Nil,
+            Value::Boolean(b) => KeyId::Bool(*b),
+            Value::Integer(i) => KeyId::Num(*i as f64),
+            Value::Number(n) => KeyId::Num(*n),
+            Value::LightUserData(p) => KeyId::Light(p.0),
+            v => KeyId::Ptr(v.to_pointer()),
+        }
+    }
+}
+
+/// 表の鍵にする Lua の値（同一性を先に求めて持つ）
+#[derive(Clone)]
+pub(crate) struct Key {
+    v: Value,
+    id: KeyId,
+}
+
+impl Key {
+    pub(crate) fn new(v: Value) -> Self {
+        let id = KeyId::of(&v);
+        Key { v, id }
+    }
+
+    /// 並びの番号（1 始まり）の鍵
+    pub(crate) fn int(i: usize) -> Self {
+        Key {
+            v: Value::Integer(i as mlua::Integer),
+            id: KeyId::Num(i as f64),
+        }
+    }
+
+    pub(crate) fn value(&self) -> &Value {
+        &self.v
+    }
+}
+
+/// 見た目の記録の表でよく引く鍵（Lua の文字列として 1 回だけ作る）
+pub(crate) struct LookKeys {
+    pub actors: Key,
+    pub spots: Key,
+    pub owners: Key,
+    pub last_spots: Key,
+    pub detached: Key,
+    pub surface: Key,
+    pub binds: Key,
+    pub order: Key,
+    pub empty: Key,
+}
+
+impl LookKeys {
+    fn new(lua: &Lua) -> mlua::Result<Self> {
+        let key = |s: &str| lua.create_string(s).map(|s| Key::new(Value::String(s)));
+        Ok(LookKeys {
+            actors: key("actors")?,
+            spots: key("spots")?,
+            owners: key("owners")?,
+            last_spots: key("last_spots")?,
+            detached: key("detached")?,
+            surface: key("surface")?,
+            binds: key("binds")?,
+            order: key("order")?,
+            empty: key("")?,
+        })
+    }
+}
+
+/// この Lua の作り置きの鍵を返す（無ければ作って持たせる）。
+pub(crate) fn look_keys(lua: &Lua) -> mlua::Result<Rc<LookKeys>> {
+    if let Some(keys) = lua.app_data_ref::<Rc<LookKeys>>() {
+        return Ok(Rc::clone(&keys));
+    }
+    let keys = Rc::new(LookKeys::new(lua)?);
+    lua.set_app_data(Rc::clone(&keys));
+    Ok(keys)
+}
+
+/// 写しの欄の値（表でない値か、中まで読んだ表）
+pub(crate) enum Node {
+    Value(Value),
+    Tab(Tab),
+}
+
+impl Node {
+    pub(crate) fn truthy(&self) -> bool {
+        match self {
+            Node::Value(v) => truthy(v),
+            Node::Tab(_) => true,
+        }
+    }
+
+    /// 中まで読んでいない値。中まで読んだ表なら None。
+    pub(crate) fn value(&self) -> Option<&Value> {
+        match self {
+            Node::Value(v) => Some(v),
+            Node::Tab(_) => None,
+        }
+    }
+}
+
+struct Item {
+    key: Key,
+    node: Node,
+    changed: bool,
+}
+
+/// Lua の表 1 つの写し。触った欄だけを読み、変えた欄だけを書き戻す。
+pub(crate) struct Tab {
+    /// None は作り直した表（書き戻しで新しい表になる）
+    orig: Option<Table>,
+    /// 元の表の鍵をすべて `items` に読んだ
+    full: bool,
+    len: Option<usize>,
+    items: Vec<Item>,
+}
+
+impl Tab {
+    /// 作り直した空の表
+    pub(crate) fn new() -> Self {
+        Tab {
+            orig: None,
+            full: true,
+            len: None,
+            items: Vec::new(),
+        }
+    }
+
+    fn of(t: Table) -> Self {
+        Tab {
+            orig: Some(t),
+            full: false,
+            len: None,
+            items: Vec::new(),
+        }
+    }
+
+    fn find(&self, k: &Key) -> Option<usize> {
+        self.items.iter().position(|it| it.key.id == k.id)
+    }
+
+    fn slot(&mut self, k: &Key) -> mlua::Result<usize> {
+        if let Some(i) = self.find(k) {
+            return Ok(i);
+        }
+        let v = match &self.orig {
+            Some(t) if !self.full => t.raw_get(&k.v)?,
+            _ => Value::Nil,
+        };
+        Ok(self.push(k, Node::Value(v), false))
+    }
+
+    fn push(&mut self, k: &Key, node: Node, changed: bool) -> usize {
+        self.items.push(Item {
+            key: k.clone(),
+            node,
+            changed,
+        });
+        self.items.len() - 1
+    }
+
+    fn store(&mut self, k: &Key, node: Node) -> mlua::Result<usize> {
+        match k.id {
+            KeyId::Nil => return Err(mlua::Error::RuntimeError("table index is nil".into())),
+            KeyId::Num(n) if n.is_nan() => {
+                return Err(mlua::Error::RuntimeError("table index is NaN".into()));
+            }
+            _ => {}
+        }
+        Ok(match self.find(k) {
+            Some(i) => {
+                self.items[i].node = node;
+                self.items[i].changed = true;
+                i
+            }
+            None => self.push(k, node, true),
+        })
+    }
+
+    /// `t[k]`
+    pub(crate) fn get(&mut self, k: &Key) -> mlua::Result<&Node> {
+        let i = self.slot(k)?;
+        Ok(&self.items[i].node)
+    }
+
+    /// `t[k]` の表の写し。偽なら None、表でも偽でもなければエラー。
+    pub(crate) fn child(&mut self, k: &Key) -> mlua::Result<Option<&mut Tab>> {
+        let i = self.slot(k)?;
+        let node = &mut self.items[i].node;
+        if let Node::Value(v) = node {
+            match std::mem::replace(v, Value::Nil) {
+                Value::Table(t) => *node = Node::Tab(Tab::of(t)),
+                other => {
+                    let falsy = !truthy(&other);
+                    *v = other;
+                    return if falsy {
+                        Ok(None)
+                    } else {
+                        Err(type_error("index", v))
+                    };
+                }
+            }
+        }
+        match node {
+            Node::Tab(t) => Ok(Some(t)),
+            Node::Value(_) => unreachable!(),
+        }
+    }
+
+    /// `t[k]` の表の写し。表でなければエラー。
+    pub(crate) fn table(&mut self, k: &Key) -> mlua::Result<&mut Tab> {
+        let i = self.slot(k)?;
+        if let Node::Value(v @ (Value::Nil | Value::Boolean(false))) = &self.items[i].node {
+            return Err(type_error("index", v));
+        }
+        Ok(self.child(k)?.expect("truthy"))
+    }
+
+    /// `t[k] = v`。読んである値と同じなら書き戻さない。
+    pub(crate) fn set(&mut self, k: &Key, v: Value) -> mlua::Result<()> {
+        if let Some(i) = self.find(k)
+            && let Node::Value(old) = &self.items[i].node
+            && KeyId::of(old) == KeyId::of(&v)
+        {
+            return Ok(());
+        }
+        self.store(k, Node::Value(v)).map(drop)
+    }
+
+    /// `t[k] = tab`。`Tab::new()` を渡すと、書き戻しでその欄が新しい表になる。
+    pub(crate) fn put(&mut self, k: &Key, tab: Tab) -> mlua::Result<&mut Tab> {
+        let i = self.store(k, Node::Tab(tab))?;
+        match &mut self.items[i].node {
+            Node::Tab(t) => Ok(t),
+            Node::Value(_) => unreachable!(),
+        }
+    }
+
+    /// `pairs(t)`。変えた欄は変えた後の値で、順は決まっていない。
+    pub(crate) fn pairs(&mut self) -> mlua::Result<impl Iterator<Item = (&Value, &Node)>> {
+        if !self.full {
+            let Tab { orig, items, .. } = self;
+            if let Some(t) = orig {
+                t.for_each(|k: Value, v: Value| {
+                    let key = Key::new(k);
+                    if !items.iter().any(|it| it.key.id == key.id) {
+                        items.push(Item {
+                            key,
+                            node: Node::Value(v),
+                            changed: false,
+                        });
+                    }
+                    Ok(())
+                })?;
+            }
+            self.full = true;
+        }
+        Ok(self
+            .items
+            .iter()
+            .filter(|it| !matches!(it.node, Node::Value(Value::Nil)))
+            .map(|it| (&it.key.v, &it.node)))
+    }
+
+    /// `#t`
+    pub(crate) fn seq_len(&mut self) -> usize {
+        let orig = &self.orig;
+        *self
+            .len
+            .get_or_insert_with(|| orig.as_ref().map_or(0, Table::raw_len))
+    }
+
+    /// `table.remove(t, i)`
+    pub(crate) fn seq_remove(&mut self, i: usize) -> mlua::Result<()> {
+        let n = self.seq_len();
+        if i == 0 || i > n {
+            return Ok(());
+        }
+        let mut at = self.slot(&Key::int(i))?;
+        for j in i + 1..=n {
+            let next = self.slot(&Key::int(j))?;
+            let moved = std::mem::replace(&mut self.items[next].node, Node::Value(Value::Nil));
+            self.items[at].node = moved;
+            self.items[at].changed = true;
+            at = next;
+        }
+        self.items[at].node = Node::Value(Value::Nil);
+        self.items[at].changed = true;
+        self.len = Some(n - 1);
+        Ok(())
+    }
+
+    /// `t[#t + 1] = v`
+    pub(crate) fn seq_push(&mut self, v: Value) -> mlua::Result<()> {
+        let n = self.seq_len() + 1;
+        self.store(&Key::int(n), Node::Value(v))?;
+        self.len = Some(n);
+        Ok(())
+    }
+
+    fn flush(&mut self, lua: &Lua) -> mlua::Result<()> {
+        let fresh = self.orig.is_none();
+        let table = match &self.orig {
+            Some(t) => t,
+            None => self.orig.insert(lua.create_table()?),
+        };
+        for it in &mut self.items {
+            if let Node::Tab(child) = &mut it.node {
+                child.flush(lua)?;
+            }
+            if !(it.changed || fresh) {
+                continue;
+            }
+            it.changed = false;
+            match &it.node {
+                Node::Value(Value::Nil) if fresh => {}
+                Node::Value(v) => table.raw_set(&it.key.v, v)?,
+                Node::Tab(child) => table.raw_set(&it.key.v, child.orig.as_ref())?,
+            }
+        }
+        Ok(())
+    }
+}
+
+/// 記録の表の写し。1 回の組み立て（殻は 1 回の呼び出し）の間だけ持つ。
+pub(crate) struct LookMirror {
+    keys: Rc<LookKeys>,
+    root: Tab,
+}
+
+impl LookMirror {
+    /// 記録の表を開く。中は触った時に読む。
+    pub(crate) fn open(state: &Table, keys: &Rc<LookKeys>) -> Self {
+        LookMirror {
+            keys: Rc::clone(keys),
+            root: Tab::of(state.clone()),
+        }
+    }
+
+    /// 変えた欄だけを記録の表へ書き戻す。作り直した表だけが新しい表になる。
+    pub(crate) fn flush(&mut self, lua: &Lua) -> mlua::Result<()> {
+        self.root.flush(lua)
+    }
 }
 
 #[cfg(test)]
@@ -1655,5 +2018,343 @@ end
         let state = new_state(&lua).unwrap();
         f.call::<LuaString>((&state, "D", 0, Value::Nil, 0, &tokens))
             .unwrap();
+    }
+}
+
+#[cfg(test)]
+mod mirror_tests {
+    use super::*;
+
+    fn setup(src: &str) -> (Lua, Table, LookMirror) {
+        let lua = Lua::new();
+        let state: Table = lua.load(src).eval().unwrap();
+        let mirror = LookMirror::open(&state, &look_keys(&lua).unwrap());
+        (lua, state, mirror)
+    }
+
+    fn key(lua: &Lua, s: &str) -> Key {
+        Key::new(Value::String(lua.create_string(s).unwrap()))
+    }
+
+    fn num(n: mlua::Integer) -> Key {
+        Key::new(Value::Integer(n))
+    }
+
+    fn string(lua: &Lua, s: &str) -> Value {
+        Value::String(lua.create_string(s).unwrap())
+    }
+
+    fn check(lua: &Lua, state: &Table, asserts: &str) {
+        lua.load(format!("local s = ...\n{asserts}"))
+            .call::<()>(state)
+            .unwrap();
+    }
+
+    fn ptr(lua: &Lua, state: &Table, path: &str) -> usize {
+        let t: Table = lua.load(format!("return (...){path}")).call(state).unwrap();
+        t.to_pointer() as usize
+    }
+
+    #[test]
+    fn look_keys_are_made_once_per_lua() {
+        let lua = Lua::new();
+        let internal = lua.create_table().unwrap();
+        register_internal(&lua, &internal).unwrap();
+        let made: Rc<LookKeys> = Rc::clone(&lua.app_data_ref::<Rc<LookKeys>>().unwrap());
+        assert!(Rc::ptr_eq(&made, &look_keys(&lua).unwrap()));
+    }
+
+    #[test]
+    fn flush_does_not_write_fields_it_only_read() {
+        let (lua, state, mut m) = setup(
+            r#"return {
+                actors = { A = { surface = "1", binds = {} } },
+                spots = { [1] = { surface = "1", binds = {} } },
+                owners = {}, last_spots = {},
+            }"#,
+        );
+        let k = Rc::clone(&m.keys);
+        let a = m
+            .root
+            .table(&k.actors)
+            .unwrap()
+            .table(&key(&lua, "A"))
+            .unwrap();
+        assert_eq!(a.get(&k.surface).unwrap().value(), Some(&string(&lua, "1")));
+        assert!(a.child(&k.binds).unwrap().is_some());
+        let owners = m.root.table(&k.owners).unwrap();
+        assert_eq!(owners.get(&num(0)).unwrap().value(), Some(&Value::Nil));
+        let sp = m.root.table(&k.spots).unwrap().table(&num(1)).unwrap();
+        sp.set(&k.surface, string(&lua, "5")).unwrap();
+
+        check(
+            &lua,
+            &state,
+            r#"s.actors.A.surface = "9"; s.actors.A.binds = nil; s.owners[0] = "X""#,
+        );
+        m.flush(&lua).unwrap();
+        check(
+            &lua,
+            &state,
+            r#"assert(s.actors.A.surface == "9" and s.actors.A.binds == nil)
+               assert(s.owners[0] == "X")
+               assert(s.spots[1].surface == "5")"#,
+        );
+    }
+
+    #[test]
+    fn only_recreated_tables_become_new_tables() {
+        let (lua, state, mut m) = setup(
+            r#"return {
+                actors = { A = { binds = { c = { p = 1 } } } },
+                spots = { [1] = { surface = "1", binds = { c = { p = 1 } } } },
+                owners = {}, last_spots = {},
+            }"#,
+        );
+        let paths = [
+            ".actors",
+            ".actors.A",
+            ".actors.A.binds",
+            ".actors.A.binds.c",
+            ".spots",
+            ".spots[1]",
+            ".spots[1].binds",
+            ".owners",
+            ".last_spots",
+        ];
+        let before = paths.map(|p| ptr(&lua, &state, p));
+        let k = Rc::clone(&m.keys);
+        let (c, p, q) = (key(&lua, "c"), key(&lua, "p"), key(&lua, "q"));
+
+        let sp = m.root.table(&k.spots).unwrap().table(&num(1)).unwrap();
+        sp.put(&k.binds, Tab::new()).unwrap();
+        let ac = m
+            .root
+            .table(&k.actors)
+            .unwrap()
+            .table(&key(&lua, "A"))
+            .unwrap();
+        ac.put(&k.order, Tab::new())
+            .unwrap()
+            .put(&c, Tab::new())
+            .unwrap()
+            .seq_push(p.value().clone())
+            .unwrap();
+        let cat = ac.table(&k.binds).unwrap().table(&c).unwrap();
+        cat.set(&q, Value::Integer(0)).unwrap();
+        m.flush(&lua).unwrap();
+
+        let after = paths.map(|p| ptr(&lua, &state, p));
+        for (i, path) in paths.iter().enumerate() {
+            assert_eq!(before[i] == after[i], *path != ".spots[1].binds", "{path}");
+        }
+        check(
+            &lua,
+            &state,
+            r#"assert(next(s.spots[1].binds) == nil and s.spots[1].surface == "1")
+               assert(s.actors.A.binds.c.p == 1 and s.actors.A.binds.c.q == 0)
+               assert(#s.actors.A.order.c == 1 and s.actors.A.order.c[1] == "p")"#,
+        );
+
+        let order = ptr(&lua, &state, ".actors.A.order");
+        m.flush(&lua).unwrap();
+        assert_eq!(order, ptr(&lua, &state, ".actors.A.order"));
+        assert_eq!(after[6], ptr(&lua, &state, ".spots[1].binds"));
+
+        m.root.put(&k.spots, Tab::new()).unwrap();
+        m.root.set(&k.detached, Value::Boolean(true)).unwrap();
+        m.flush(&lua).unwrap();
+        assert_ne!(after[4], ptr(&lua, &state, ".spots"));
+        assert_eq!(after[0], ptr(&lua, &state, ".actors"));
+        check(
+            &lua,
+            &state,
+            "assert(next(s.spots) == nil and s.detached == true)",
+        );
+    }
+
+    #[test]
+    fn keys_added_by_the_author_survive() {
+        let (lua, state, mut m) = setup(
+            r#"return {
+                actors = {}, owners = {}, last_spots = {}, custom = { 1, 2 },
+                spots = { [1] = { surface = "1", memo = "x",
+                                  binds = { c = { p = 1, memo = "m" }, note = "n" } } },
+            }"#,
+        );
+        let k = Rc::clone(&m.keys);
+        let sp = m.root.table(&k.spots).unwrap().table(&num(1)).unwrap();
+        sp.set(&k.surface, string(&lua, "2")).unwrap();
+        let cat = sp.table(&k.binds).unwrap().table(&key(&lua, "c")).unwrap();
+        cat.set(&key(&lua, "p"), Value::Integer(0)).unwrap();
+        let n = cat.pairs().unwrap().count();
+        assert_eq!(n, 2);
+        m.flush(&lua).unwrap();
+        check(
+            &lua,
+            &state,
+            r#"local sp = s.spots[1]
+               assert(sp.surface == "2" and sp.memo == "x")
+               assert(sp.binds.note == "n" and sp.binds.c.memo == "m" and sp.binds.c.p == 0)
+               assert(#s.custom == 2 and s.detached == nil)"#,
+        );
+    }
+
+    #[test]
+    fn false_and_absent_and_key_types_round_trip() {
+        let (lua, state, mut m) = setup(
+            r#"return {
+                actors = { A = false, B = { binds = { c = false, d = { p = false, q = 0 } } } },
+                spots = { [2] = { binds = {} }, ["2"] = { binds = {}, surface = "str" } },
+                owners = {}, last_spots = {},
+            }"#,
+        );
+        let k = Rc::clone(&m.keys);
+        let (c, d, e, p, q) = (
+            key(&lua, "c"),
+            key(&lua, "d"),
+            key(&lua, "e"),
+            key(&lua, "p"),
+            key(&lua, "q"),
+        );
+        let actors = m.root.table(&k.actors).unwrap();
+        assert_eq!(
+            actors.get(&key(&lua, "A")).unwrap().value(),
+            Some(&Value::Boolean(false))
+        );
+        assert_eq!(
+            actors.get(&key(&lua, "Z")).unwrap().value(),
+            Some(&Value::Nil)
+        );
+        assert!(actors.child(&key(&lua, "A")).unwrap().is_none());
+        assert!(actors.child(&key(&lua, "Z")).unwrap().is_none());
+
+        let binds = actors
+            .table(&key(&lua, "B"))
+            .unwrap()
+            .table(&k.binds)
+            .unwrap();
+        assert_eq!(binds.get(&c).unwrap().value(), Some(&Value::Boolean(false)));
+        assert!(!binds.get(&c).unwrap().truthy());
+        let cat = binds.table(&d).unwrap();
+        assert_eq!(cat.get(&p).unwrap().value(), Some(&Value::Boolean(false)));
+        assert_eq!(cat.get(&e).unwrap().value(), Some(&Value::Nil));
+        cat.set(&p, Value::Nil).unwrap();
+        cat.set(&q, Value::Boolean(false)).unwrap();
+        binds.set(&c, Value::Nil).unwrap();
+        binds.set(&e, Value::Boolean(false)).unwrap();
+        assert!(binds.get(&d).unwrap().truthy() && binds.get(&d).unwrap().value().is_none());
+
+        let spots = m.root.table(&k.spots).unwrap();
+        spots
+            .table(&Key::new(Value::Number(2.0)))
+            .unwrap()
+            .set(&k.surface, string(&lua, "5"))
+            .unwrap();
+        spots
+            .table(&num(2))
+            .unwrap()
+            .set(&k.empty, Value::Integer(5))
+            .unwrap();
+        m.flush(&lua).unwrap();
+        check(
+            &lua,
+            &state,
+            r#"local b = s.actors.B.binds
+               assert(s.actors.A == false and rawget(s.actors, "Z") == nil)
+               assert(rawget(b, "c") == nil and b.e == false)
+               assert(rawget(b.d, "p") == nil and b.d.q == false)
+               assert(s.spots[2].surface == "5" and s.spots[2][""] == 5)
+               assert(s.spots["2"].surface == "str" and s.spots["2"][""] == nil)
+               local n = 0
+               for _ in pairs(s.spots) do n = n + 1 end
+               assert(n == 2)"#,
+        );
+    }
+
+    #[test]
+    fn pairs_sees_the_table_with_the_pending_changes() {
+        let (lua, _state, mut m) = setup("return { owners = { a = 1, b = 2, c = false } }");
+        let k = Rc::clone(&m.keys);
+        let t = m.root.table(&k.owners).unwrap();
+        t.set(&key(&lua, "b"), Value::Nil).unwrap();
+        t.set(&key(&lua, "d"), Value::Integer(4)).unwrap();
+        let mut seen: Vec<String> = t
+            .pairs()
+            .unwrap()
+            .map(|(k, n)| format!("{}={:?}", k.to_string().unwrap(), n.value().unwrap()))
+            .collect();
+        seen.sort();
+        assert_eq!(seen, ["a=Integer(1)", "c=Boolean(false)", "d=Integer(4)"]);
+    }
+
+    #[test]
+    fn sequence_remove_and_push_keep_the_table() {
+        let (lua, state, mut m) = setup(
+            r#"return { actors = { A = { binds = {}, order = { c = { "a", "b", "c" } } } } }"#,
+        );
+        let before = ptr(&lua, &state, ".actors.A.order.c");
+        let k = Rc::clone(&m.keys);
+        let ac = m
+            .root
+            .table(&k.actors)
+            .unwrap()
+            .table(&key(&lua, "A"))
+            .unwrap();
+        let order = ac.table(&k.order).unwrap().table(&key(&lua, "c")).unwrap();
+        assert_eq!(order.seq_len(), 3);
+        assert_eq!(
+            order.get(&Key::int(2)).unwrap().value(),
+            Some(&string(&lua, "b"))
+        );
+        order.seq_remove(1).unwrap();
+        order.seq_push(string(&lua, "a")).unwrap();
+        order.seq_remove(3).unwrap();
+        assert_eq!(order.seq_len(), 2);
+        order.seq_push(string(&lua, "z")).unwrap();
+        m.flush(&lua).unwrap();
+        assert_eq!(before, ptr(&lua, &state, ".actors.A.order.c"));
+        check(
+            &lua,
+            &state,
+            r#"assert(table.concat(s.actors.A.order.c, ",") == "b,c,z")"#,
+        );
+
+        let order = m
+            .root
+            .table(&k.actors)
+            .unwrap()
+            .table(&key(&lua, "A"))
+            .unwrap();
+        let order = order
+            .table(&k.order)
+            .unwrap()
+            .table(&key(&lua, "c"))
+            .unwrap();
+        order.seq_remove(3).unwrap();
+        order.seq_remove(1).unwrap();
+        m.flush(&lua).unwrap();
+        check(
+            &lua,
+            &state,
+            r#"local o = s.actors.A.order.c
+               assert(#o == 1 and o[1] == "c" and o[2] == nil and o[3] == nil)"#,
+        );
+    }
+
+    #[test]
+    fn wrong_shapes_fail_like_the_lua_version() {
+        let (lua, state, mut m) = setup(r#"return { spots = "x", owners = {} }"#);
+        let k = Rc::clone(&m.keys);
+        let err = |r: mlua::Result<&mut Tab>| r.err().unwrap().to_string();
+        assert!(err(m.root.table(&k.spots)).contains("attempt to index a string value"));
+        assert!(err(m.root.table(&k.actors)).contains("attempt to index a nil value"));
+        let owners = m.root.table(&k.owners).unwrap();
+        let e = owners.set(&Key::new(Value::Nil), string(&lua, "A"));
+        assert!(e.unwrap_err().to_string().contains("table index is nil"));
+        let e = owners.set(&Key::new(Value::Number(f64::NAN)), Value::Nil);
+        assert!(e.unwrap_err().to_string().contains("table index is NaN"));
+        m.flush(&lua).unwrap();
+        check(&lua, &state, "assert(next(s.owners) == nil)");
     }
 }
