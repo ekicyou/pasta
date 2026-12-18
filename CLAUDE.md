@@ -45,6 +45,7 @@ Kiro-style Spec-Driven Development on an agentic SDLC
   - Without task numbers: autonomous mode (subagent per task + independent review + final validation)
   - With task numbers: manual mode (selected tasks in main context, still reviewer-gated before completion)
   - `--review off` skips task-local review; use it intentionally and keep `/kiro-validate-impl {feature}` as the final quality gate
+  - `/kiro-impl2 {feature} [tasks] [--review required|inline|off]` (trial variant): the same flow, but sub-tasks are verified and committed one by one and the independent review runs once per major task (judgment-tier or `unsafe` sub-tasks are still reviewed on their own)
   - `/kiro-validate-impl {feature}` (standalone re-validation)
 - Completion (explicit approval required): `/kiro-complete {feature}` — static DoD gate → archive to `completed/` → one full test run after the archive (docs updated in parallel while it runs) → final commit → **PR create + squash merge** (the only path into `main`). Use only when the developer explicitly approves.
 - Release (only when the developer types it): `/release [X.Y.Z]` — runs one release from the skill's own procedure without approval stops (version bump PR → squash merge → tag `vX.Y.Z` → watch the release CI (`release.yml`) and rerun failed jobs → final report with the highlights). Not `/kiro-complete`.
@@ -61,6 +62,7 @@ Skills are located in `.claude/skills/*/SKILL.md` (mostly `kiro-*`)
 - `kiro-start` — post-discovery single-spec entry (init → requirements → gap analysis (subagent) → requirements discussion (interactive, chat window) on the harness worktree branch; no branch creation, no push)
 - `kiro-design` — post-requirements design-phase entry (design generation (kiro-spec-design -y, subagent) → design validation (kiro-validate-design, subagent, non-interactive, report to disk) → design discussion (kiro-design-discussion, interactive, chat window) on the harness worktree branch; no branch creation, no push)
 - `kiro-complete` — spec completion exit (static DoD gate → archive → one full test run with parallel doc work → PR-based squash merge into `main`; the only path into the default branch)
+- `kiro-impl2` — trial variant of `kiro-impl` that reviews once per major task instead of after every sub-task; `kiro-impl` stays unchanged
 - `kiro-review` — task-local adversarial review protocol used by reviewer subagents
 - `kiro-debug` — root-cause-first debug protocol used by debugger subagents
 - `kiro-verify-completion` — fresh-evidence gate before success or completion claims
