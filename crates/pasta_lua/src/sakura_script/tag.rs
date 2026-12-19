@@ -211,9 +211,12 @@ pub(crate) fn lua_tostring(lua: &Lua, v: &Value) -> mlua::Result<Vec<u8>> {
 
 /// LuaJIT の `string.format("%d", n)` と同じ十進の文字列（数の値）
 pub(crate) fn format_d_num(n: f64) -> String {
-    // LuaJIT は `(int64_t)n` で変換する。x86・x64 の変換は NaN と範囲の外を i64::MIN にする。
+    // LuaJIT は `(int64_t)n` で変換する。x86・x64 は NaN と範囲の外を i64::MIN にし、
+    // ほかの CPU（aarch64 など）は Rust の `as` と同じに飽和させ NaN を 0 にする。
     let limit = 2f64.powi(63);
-    let k = if n.is_nan() || !(-limit..limit).contains(&n) {
+    let k = if cfg!(any(target_arch = "x86", target_arch = "x86_64"))
+        && (n.is_nan() || !(-limit..limit).contains(&n))
+    {
         i64::MIN
     } else {
         n as i64
