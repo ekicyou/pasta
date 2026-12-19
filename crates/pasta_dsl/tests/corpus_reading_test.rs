@@ -37,6 +37,10 @@ fn repo_dictionaries_parse_as_before_without_bare_strings() {
             .unwrap()
             .to_string_lossy()
             .replace('\\', "/");
+        // release/ は release.ps1 が組む写し（.gitignore 済み）で、元の辞書は別に走査している
+        if rel.starts_with("release/") {
+            continue;
+        }
         let source = std::fs::read_to_string(path).unwrap();
         if parse_str(&source, &rel).is_err() {
             failures.push(rel);
