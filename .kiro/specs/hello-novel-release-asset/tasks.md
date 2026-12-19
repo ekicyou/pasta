@@ -79,7 +79,7 @@
   - _Dispatch: standard — zip の中身と homeurl を読む検査を書く_
   - _Requirements: 1.4, 2.5, 2.6, 3.1, 8.5_
 
-- [ ] 6.2 (P) Release の添付を 10 にする
+- [x] 6.2 (P) Release の添付を 10 にする
   - Release の作成のスクリプトの添付の名前に hello-novel.nar を hello-pasta.nar の次に足し、数の文言（添付 10・配布物 9 つ）を直す
   - スクリプトの自己テストの「1 つだけ無い」項目の名前の並びに hello-novel.nar を足し、「hello-novel.nar だけが無いとき、終了コード 1 でその名前を示し、hello-pasta.nar を示さない」項目を足す
   - 完了: 自己テストが全部通る
