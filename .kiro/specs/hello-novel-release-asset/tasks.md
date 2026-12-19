@@ -70,7 +70,7 @@
   - _Requirements: 1.3, 4.1, 4.2, 4.3, 4.4, 4.5, 4.7_
 
 - [ ] 6. リリース CI に hello-novel.nar を通す
-- [ ] 6.1 build で中身を検査して照合し、添付に足す
+- [x] 6.1 build で中身を検査して照合し、添付に足す
   - リリースのワークフローの「Verify release assets」に hello-novel.nar の段落を足す。決まったファイル（ルートの 2 つ、`ghost/master/` の 3 つ、シェルの 2 つ、立ち絵 19 枚）が無いものを 1 件ずつ足し、nar の `descript.txt` の `homeurl` をリポジトリの `descript.txt` の値と比べる。今の、全部を出してから落ちる形のまま
   - hello-pasta の照合の後に、hello-novel の入口のページを付けた置き場所の組み立てで照合する step を足す
   - 「Upload release-assets」に hello-novel.nar の行を hello-pasta.nar の次に足し、冒頭の数と step の名前を直す

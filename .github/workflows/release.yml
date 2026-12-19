@@ -1,6 +1,6 @@
 # .github/workflows/release.yml
 # リリース CI（release-ci）。リリースタグ vX.Y.Z の push だけで起動し、
-# verify（タグと版の検査）→ gate（build.yml の全検査）→ build（8 つの配布物）の順に進める。
+# verify（タグと版の検査）→ gate（build.yml の全検査）→ build（9 つの配布物）の順に進める。
 # 上流の job が失敗したら後続は needs の既定で止まり、どの公開先にも公開しない。
 name: Release
 
@@ -97,7 +97,7 @@ jobs:
             editors/recipe/package-lock.json
 
       # release.ps1 の cargo は --locked を持たないため、後段の Cargo.lock の不変検査で同等にする。
-      - name: Build pasta.dll.zip, hello-pasta.nar, pasta-starter.nar, pasta_check.zip and pasta-skills.zip
+      - name: Build pasta.dll.zip, hello-pasta.nar, hello-novel.nar, pasta-starter.nar, pasta_check.zip and pasta-skills.zip
         run: pwsh -NoProfile -File crates/pasta_sample_ghost/release.ps1
 
       - name: Build VSIX
@@ -190,6 +190,32 @@ jobs:
             }
           }
 
+          # hello-novel.nar: 配置の要のファイルと、シェル一式（descript.txt・surfaces.txt・立ち絵 19 枚）・homeurl がリポジトリの descript.txt と同じ
+          $novelPath = 'release/hello-novel.nar'
+          $novel = Get-ZipEntries $novelPath
+          $novelRequired = @('install.txt', 'updates.txt', 'ghost/master/descript.txt', 'ghost/master/pasta.dll', 'ghost/master/THIRD_PARTY_LICENSES.txt', 'shell/master/descript.txt', 'shell/master/surfaces.txt')
+          foreach ($n in (0..8) + (10..18) + 20) { $novelRequired += "shell/master/surface$n.png" }
+          foreach ($e in $novelRequired) {
+            if ($novel -cnotcontains $e) { $errors.Add("hello-novel.nar に $e が無い") }
+          }
+          function Get-Homeurl([string[]]$Lines) {
+            $line = @($Lines | Where-Object { $_ -match '^\s*homeurl\s*,' })[0]
+            if ($line) { ($line -replace '^\s*homeurl\s*,', '').Trim() } else { '' }
+          }
+          $novelHomeurlExpected = Get-Homeurl (Get-Content -LiteralPath 'crates/pasta_sample_ghost/ghosts/hello-novel/ghost/master/descript.txt')
+          $novelHomeurl = ''
+          if ($novel -ccontains 'ghost/master/descript.txt') {
+            $zip = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $novelPath).Path)
+            try {
+              $reader = [System.IO.StreamReader]::new($zip.GetEntry('ghost/master/descript.txt').Open())
+              try { $novelHomeurl = Get-Homeurl ($reader.ReadToEnd() -split '\r?\n') } finally { $reader.Dispose() }
+            }
+            finally { $zip.Dispose() }
+          }
+          if (-not $novelHomeurlExpected -or $novelHomeurl -cne $novelHomeurlExpected) {
+            $errors.Add("hello-novel.nar の descript.txt の homeurl が $novelHomeurlExpected でない: $novelHomeurl")
+          }
+
           # VSIX: 1 つだけ・名前と package.json の版がタグの版・WASM とそのライセンス表示を同梱
           $vsixes = @(Get-ChildItem -Path 'release' -Filter '*.vsix' -File)
           $expected = "pasta-vscode-$env:VERSION.vsix"
@@ -226,6 +252,9 @@ jobs:
       - name: Check hello-pasta.nar with ghost-site build
         run: node book/tools/ghost-site/ghost-site.mjs build --nar release/hello-pasta.nar --out "$env:RUNNER_TEMP/ghost-site-check" --index book/tools/ghost-site/index.html
 
+      - name: Check hello-novel.nar with ghost-site build
+        run: node book/tools/ghost-site/ghost-site.mjs build --nar release/hello-novel.nar --out "$env:RUNNER_TEMP/ghost-site-check-novel" --index book/tools/ghost-site/hello-novel.html
+
       # release.ps1・wasm-pack・tauri build は --locked を付けないため、lock が書き換わっていないことをここで確かめる。
       - name: Check Cargo.lock is unchanged
         run: git diff --exit-code -- Cargo.lock editors/recipe/src-tauri/Cargo.lock
@@ -237,6 +266,7 @@ jobs:
           path: |
             release/pasta.dll.zip
             release/hello-pasta.nar
+            release/hello-novel.nar
             release/pasta-starter.nar
             release/pasta_check.zip
             release/pasta-skills.zip
