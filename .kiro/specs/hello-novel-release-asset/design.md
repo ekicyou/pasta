@@ -413,7 +413,8 @@ pub fn derived_homeurl_finding(descript: &[u8]) -> Option<Finding>;
 
 - スクリプトに引数を 3 つ足す。既定値では今と同じ振る舞いで、hello-pasta の step の呼び方は変えない。
 - job に hello-novel の step を 2 つ足す（見比べと集約）。hello-pasta の step と集約の step は変えない。
-- outputs を分ける。hello-pasta は今の `status`・`reason`、hello-novel は `hello_novel_status`・`hello_novel_reason`。どちらかの失敗は、もう一方の値を変えない（5.3）。
+- outputs を分ける。hello-pasta は今の `status`・`reason`、hello-novel は `hello_novel_status`・`hello_novel_reason`。hello-novel の失敗は、hello-pasta の値を変えない（5.3）。
+- hello-novel の step を走らせるのは、`manual.yml` の run が完了したときだけ。つまり hello-pasta の集約の結果が `published`、または `failed` で reason が `verify`・`publish` のとき。走らなかったとき（hello-pasta が `skipped`、または `failed` で reason が `dispatch`・`build`・`transient` など）は、hello-novel の集約の step が hello-pasta の status と reason をそのまま写す。原因は同じ 1 回の run なので、同じ reason が正しい読みになる。スクリプトに引数は足さない（2026-12-19 の決定）。
 - `timeout-minutes` を 60 から 80 にする。最悪の場合（run の待ち 30 分＋hello-pasta の見比べ 15 分＋hello-novel の見比べ 15 分）でも、集約の step が走り終える余りを残す。
 
 **Contracts**: Batch [x] / State [x]
@@ -445,13 +446,14 @@ publish-ghost-site:
     # Checkout・Setup Node・Publish hello-pasta ghost site（id: site）・Summarize ghost site result（id: result）は今のまま
     - name: Publish hello-novel ghost site
       id: site_novel
-      if: ${{ !cancelled() && steps.site.outcome != 'skipped' }}   # 仮定。未決 1
+      if: ${{ !cancelled() && (steps.result.outputs.status == 'published' || (steps.result.outputs.status == 'failed' && (steps.result.outputs.reason == 'verify' || steps.result.outputs.reason == 'publish'))) }}
       env: { GH_TOKEN: ${{ github.token }} }
       run: ./.github/scripts/release/publish-ghost-site.ps1 -Tag $env:GITHUB_REF_NAME -DescriptPath crates/pasta_sample_ghost/ghosts/hello-novel/ghost/master/descript.txt -NarName hello-novel.nar -SiteName hello-novel -NoDispatch
     - name: Summarize hello-novel ghost site result
       id: result_novel
       if: always()
-      # 今の集約の step と同じ。値が空なら failed/publish と summary の 1 行「置き場所（hello-novel）…」
+      # site_novel が走らなかったときは steps.result の status・reason を写す。
+      # 走ったときは今の集約の step と同じ。値が空なら failed/publish と summary の 1 行「置き場所（hello-novel）…」
 ```
 
 - `report` に `$lines += Row 'GitHub Pages hello-novel' 'publish-ghost-site' 'hello_novel_' $siteLabel` を hello-pasta の行の次に足す。job が走らなかった（github-release の失敗）ときは、今の `Row` の規則で 2 行とも `not-run` になる。
@@ -517,9 +519,11 @@ publish-ghost-site:
 
 - `download.md`:
   - 表の hello-pasta の行の次に `| [見本のノベルを遊ぶ](#見本のノベル) | [`hello-novel.nar`](https://github.com/ekicyou/pasta/releases/latest/download/hello-novel.nar) |`。
-  - 「サンプルゴースト」の節の次に節「見本のノベル」（仮定。未決 2）。hello-pasta の節と同じ並びで書く: 中身（`pasta.dll` とシェルを含む見本のノベルの一式）・入れ方（SSP に出ているゴーストの上へドロップ）・同梱の `pasta.dll` の版・ネットワーク更新に対応（対応した版を入れた後から）・更新で辞書や `pasta.toml` に手で入れた変更が消えることがある・自分のノベルは写して始める（`novel/sample.md#写して始める`）・入れ方は `novel/sample.md`。紹介のページへのリンクは作らない（8.6）。
+  - 「サンプルゴースト」の節の次に節「見本のノベル」（2026-12-19 の決定。章の題と台詞の言い方にそろえる）。hello-pasta の節と同じ並びで書く: 中身（`pasta.dll` とシェルを含む見本のノベルの一式）・入れ方（SSP に出ているゴーストの上へドロップ）・同梱の `pasta.dll` の版・ネットワーク更新に対応（対応した版を入れた後から）・更新で辞書や `pasta.toml` に手で入れた変更が消えることがある・自分のノベルは写して始める（`novel/sample.md#写して始める`）・入れ方は `novel/sample.md`。紹介のページへのリンクは作らない（8.6）。
 - `novel/sample.md`:
-  - 冒頭の台詞のうち、`.nar` で配られていないという 2 本（5・7 行）を書き換える（仮定の文は未決 3）。
+  - 冒頭の台詞のうち、`.nar` で配られていないという 2 本（5・7 行）を、次の文に書き換える（2026-12-19 の決定）。クローディアの 1 行目は今のまま。
+    - 【アンソニー】お嬢様、hello-novel も `.nar` で配られているのでございますね。
+    - 【したり顔】ええ。hello-pasta と同じく、落としてドロップするだけですわ。
   - 「置く」の手順を 3 つにする: 1. [ダウンロード](../download.md#見本のノベル)のページから `hello-novel.nar` を落とす。2. SSP に出ているゴーストの上へドロップする。3. ゴーストを右クリックして、メニューの「ゴースト切り替え」から hello-novel を選ぶ。`Source code (zip)` とフォルダを写す手順は消す。
   - フォルダの木は残し、「← 3 で入れる」の印を消す（入った後のフォルダの中身を示す）。見出し「置く」は変えない。
   - 「写して始める」に 1 項目足す: 写したフォルダの `ghost/master/descript.txt` から `homeurl` の行を消す。消し忘れると、ネットワーク更新で自分のノベルが見本の中身で上書きされ、`pasta_check validate` が注意を出す（`../debug/validate.md#descripttxt` へのリンク）。
@@ -609,11 +613,8 @@ publish-ghost-site:
 
 ## Open Questions / Risks
 
-設計の議論へ渡す未決（仮定のまま設計に書いてある）:
+設計の議論（2026-12-19）で、未決の 3 件は全部推奨案で決めた（SiteVerify・ManualPages に書いた）。
 
-1. **hello-pasta の step が起動・待ちで失敗したときの hello-novel の step**: 仮定は「hello-pasta の step が走ったなら、hello-novel の step も走らせ、見比べで決める」（`if: !cancelled() && steps.site.outcome != 'skipped'`）。`manual.yml` の run が失敗していれば、hello-novel の行は見比べの上限（30 秒 × 30 回）の後に `failed`・`verify` になる。代わりの案は、hello-pasta の step の reason（`dispatch`・`build`・`transient`）を引数で受け、見比べずに同じ reason で `failed` にする形（待ちが無く reason が正しいが、引数と分岐が増える）。
-2. **download.md の節の名前**: 仮定は「見本のノベル」（表の行「見本のノベルを遊ぶ」とそろえる。hello-pasta の節は「サンプルゴースト」）。節の名前は `hello-novel.html` と `novel/sample.md` のリンク先の見出しになる。
-3. **`novel/sample.md` の冒頭の台詞の書き換え**: 仮定の文は、アンソニー「お嬢様、hello-novel も `.nar` で配られているのでございますね。」、したり顔「ええ。hello-pasta と同じく、落としてドロップするだけですわ。」。
 - リスク: リリース CI の新しい道筋（添付 10・hello-novel の検査と照合・見比べ）は、0.7.1 の本番でだけ全部が通る。自己テストと手元の `release.ps1` で届く所まで確かめる。
 - リスク: `.claude/skills/` の下の編集（`release`・`pasta-check`）は分類器に止められることがある。
 - リスク: main に入れてから 0.7.1 までマニュアルが公開されない。0.7.1 を間を空けずに出すことで短くする。

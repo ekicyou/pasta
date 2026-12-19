@@ -369,3 +369,10 @@ DLL とライセンス表示の元は、スターターと同じく hello-pasta 
 - `main` に入れてから 0.7.1 までマニュアルが公開されない（決定 a2） — 間を空けずに `/release 0.7.1` を出す。
 - `.claude/skills/` の下の編集が分類器に止められる — 入った分と残りを示して開発者に頼む。
 - 数の書き換えの漏れ — 実装の終わりに `git grep` で数と名前の残りを探す（design.md の DocCounts）。
+
+## 12. 設計の議論で決まったこと（2026-12-19）
+
+- hello-novel の見比べの step は、`manual.yml` の run が完了したとき（hello-pasta の行が `published`、または `failed` で reason が `verify`・`publish`）だけ走らせる。走らなければ hello-pasta の status と reason を写す。YAML だけで直し、スクリプトに引数を足さない。検証の指摘 1（15 分待った末に reason が `verify` になり、手順書の道を読み違える）への対処。
+- ダウンロードのページの節の名前は「見本のノベル」。
+- `novel/sample.md` の冒頭の台詞は、設計の仮定の文のとおり。
+- 検証の指摘 2（自己テストの偽の gh が `--pattern` を見ない）は自明な修正として設計に足した。
