@@ -361,6 +361,7 @@ Wave リリース（0.7.0 の spec は 0 本）
 - `novel-areka-output`（2026-11-20 に `cue-command-runtime`・`novel-talk-flow` から分けた）: フェーズ 3（areka 待ち）。
 - `novel-state-reads`（2026-12-11、`hello-novel-sample` の 5.3 で起票）: 見本で見つかった DSL の穴のうち、pasta の側で直しきれなかった 2 つ（どれかのスロットに保存があるか・設定の場面から演劇を取っておいているかを読む）。書く口は要件の議論で決める。同じ日に起票した `save-variable-defaults` と、組み立てを Rust へ移す `appearance-in-rust` は、2026-12-18 に 0.7.0 に入れた（上の「0.7.0 の範囲」）。
 - `actor-enter-contract`（2026-12-15 の discovery で起票）: 取り決めを版 2 に上げ、並びの命令 `play,cast` をデスクトップでも使える `\![actor,enter|leave,…]` に揃える。出し直しと読込で、並びに居ないアクターの外見の記録が巻き戻らない問題も直す。`enter` を出す所は `novel-areka-output` に送った。
+- `hello-novel-release-asset`（2026-12-19 の discovery で起票）: 見本のノベル hello-novel を `hello-novel.nar` にして Release に添え、hello-pasta と同じ作りでネットワーク更新に対応する（`homeurl`・`manual.yml` の置き場所・`pasta_check validate` の写したゴーストへの注意）。配布物は 9 つ、添付は 10 になる。`hello-novel-sample` が範囲の外にした R18.3 を引き受ける。
 
 ## 依存の更新（2026-10-24 起票）
 
