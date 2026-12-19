@@ -21,6 +21,8 @@ hello-pasta と hello-novel の置き場所（GitHub Pages）を足した変更�
 
 `homeurl` を持つ版の `hello-pasta.nar` を入れた利用者から、更新が効きます。それより前の版を入れている利用者には届きません。この版を入れ直してもらうまで、更新は届かないものとして扱います。
 
+`hello-novel.nar` は 0.7.1 から `homeurl` を持ちます。0.7.1 以降の `hello-novel.nar` を入れた利用者から、更新が効きます。
+
 ## リリース手順
 
 ### Step 1: 版を上げたコミットを main に入れる
