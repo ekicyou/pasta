@@ -33,7 +33,7 @@
   - _Dispatch: mechanical — 既存の hello-pasta のテストを写す_
   - _Requirements: 6.3, 6.6, 6.7_
 
-- [ ] 3. (P) hello-novel.nar を組み立てる
+- [x] 3. (P) hello-novel.nar を組み立てる
   - 組み立てのスクリプトの段 4 で、スターターの後に hello-novel.nar を作る。重ね書きのフォルダを毎回作り直して hello-pasta の `ghost/master/` から DLL とライセンス表示を写し、前の nar を消してから `pasta_check release` を `--copy` 付きで呼ぶ。失敗したら nar を作らずに止める
   - 段 8 の 7 MB の上限を hello-pasta.nar と hello-novel.nar の 2 つに当て、超えたら名前・大きさ・上限を出して止める
   - 冒頭の説明・段の表示・完了の一覧に hello-novel.nar と大きさを足す。`release.bat` に作る物の一覧があれば足す
