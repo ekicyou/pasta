@@ -275,3 +275,97 @@ DLL とライセンス表示の元は、スターターと同じく hello-pasta 
 - 項目 7: d1（`hello-novel-homeurl` を足す）。
 - 項目 9: 足さない（範囲の外）。
 - R6.4: 見本どうしの指し違いにも注意を出す。
+
+## 11. 設計の調べ（2026-12-19）
+
+### 11.1 要約
+
+- **調べの種類**: 既存の仕組みを広げる（Extension）。軽い調べ（`design-discovery-light`）を、ギャップ分析の後の差分だけについて行った。外部の新しい依存は無い。
+- **使ったガイド**: `kiro-spec-design` の `design-principles`・`design-discovery-light`・`design-synthesis`・`design-review-gate`、文書の書き方は `japanese-writing`。
+- **分かったこと**:
+  - 今の main から作った `hello-novel.nar` は 35 個・5,597,153 バイト。7 MB まで約 1.66 MiB 余る（Research Needed 2 は解決）。
+  - `ci-result.ps1` は job `publish-ghost-site` の `Publish ` で始まる step を拾うので、step を足しても変えずに済む。
+  - `validate.md`・`download.md`・`novel/sample.md` は `gen-skill-refs.mjs` の生成元に入っていない。マニュアルを直してもスキルの references は作り直さなくてよい。
+
+### 11.2 調べたこと
+
+#### hello-novel.nar の大きさ（Research Needed 2）
+
+- **きっかけ**: 2026-12-11 の後に DLL が変わった。7 MB の上限（決定 b1）との余りを数え直す。
+- **やり方**: スクラッチのフォルダを `CARGO_TARGET_DIR` にして、`cargo build --release --target i686-pc-windows-msvc -p pasta_shiori` と `cargo build --release --target x86_64-pc-windows-msvc -p pasta_check` を作った。`cargo about generate` のライセンス表示と DLL を重ね書きのフォルダに置き、`pasta_check release --target crates/pasta_sample_ghost/ghosts/hello-novel --release <スクラッチ> --nar <スクラッチ> --copy <スクラッチの重ね書き>` を走らせた。リポジトリの作業ツリーは変わらなかった（`git status` で確かめた）。
+- **結果**: 検査は通り、`updates.txt` は 33 行。nar は 35 個・5,597,153 バイト（`pasta.dll` は 3,999,232 バイト、ライセンス表示は 110,118 バイト）。nar の中に `updates.txt` と `ghost/master/updates.txt` の 2 つがある（hello-pasta.nar と同じ）。`descript.txt` に `homeurl` の 1 行を足しても、大きさはほぼ変わらない。
+- **含意**: 7 MB の上限で足りる。BGM を足すと超えうる、というギャップ分析の見立ては変わらない。
+
+#### リリース後の見比べ（Research Needed 3）
+
+- **きっかけ**: `manual.yml` の起動を 1 回にしたまま、hello-novel の見比べを別の行にしたい。
+- **調べた所**: `publish-ghost-site.ps1`（187 行）、`release.yml` の job `publish-ghost-site` と `report`、`.claude/skills/release/scripts/ci-result.ps1`。
+- **分かったこと**: スクリプトの (1) 最新のタグの判定は起動に依らない。(3) 起動と (4) 待ちを飛ばせば、同じスクリプトで「判定・nar の取得・見比べ」だけができる。古いタグの判定は 2 つ目の step でも自分で行えるので、1 つ目の結果を渡さなくても `stale-tag` が出る。`report` の `Row` は接頭辞付きの outputs を読める。
+- **含意**: 引数 `-NarName`・`-SiteName`・`-NoDispatch` を足し、既定値で今と同じにする（案 c1）。1 つ目の step が起動・待ちで失敗したときに 2 つ目を走らせるかは、設計の議論へ渡す（未決 1）。
+
+#### 入口のページのリンク先（Research Needed 4）
+
+- **調べた所**: `book/tools/ghost-site/index.html`・`ghost-site-test.mjs`・`book/src/download.md`。
+- **分かったこと**: 今の `index.html` は `download.html#サンプルゴースト` を指すが、見出しがあることは誰も確かめていない。`ghost-site-test.mjs` は `INDEX` を 1 つの固定のパスで読む。
+- **含意**: 入口のページの項目を 2 つのページで回し、`download.html#<見出し>` の見出しが `download.md` の `## <見出し>` の行にあることを確かめる。
+
+#### その他
+
+- Research Needed 1（`gh api` の権限）は 10 章の決定（a2）で不要になった。Research Needed 5（読み替えの境の版）は 10 章の決定で「0.6.3〜0.7.0 は 9/10」に決まった。
+- job `publish-ghost-site` の `timeout-minutes` は 60。hello-novel の見比べ（最大 15 分）を足すと、最悪の場合（run の待ち 30 分＋見比べ 15 分×2）で 60 分に届く。80 分にする。
+- `FindingKind` を網羅して match しているのは `pasta_check` の中だけ（`report.rs` の `severity()` と `validate_report_test.rs`）。`pasta_lsp` は `Syntax` だけを使う。
+
+### 11.3 作りの案の比べ
+
+| 案 | 内容 | 良い点 | 弱い点 | 判断 |
+|----|------|--------|--------|------|
+| A | hello-pasta の道筋に hello-novel を写して並べる | 前例どおり | `publish-ghost-site.ps1` がほぼ同じ 2 本になる。段 8 と `homeurl.rs` も写しになる | 採らない |
+| B | 見本の nar の組み立てと検査を共通の部品にする | 3 つ目の見本で楽 | hello-pasta の作り方（段 2 で写す）も変えることになり、「hello-pasta を変えない」とぶつかる。3 つ目の予定は無い | 採らない |
+| C | 並べたうえで、段 8・`publish-ghost-site.ps1`・`homeurl.rs` の 3 か所だけ共通にする | 写しが無く、hello-pasta の振る舞いは既定値で今のまま | 共通にした 3 か所は hello-pasta の確かめ（既存のテスト）も通す必要がある | 採る |
+
+### 11.4 設計の決定
+
+#### 決定: hello-novel.nar は重ね書きで作る（N1）
+
+- **きっかけ**: R2.3・R2.8。
+- **比べた案**: N1 `--copy` で重ねる／N2 hello-novel のフォルダに写す／N3 全部を写して組む。
+- **選んだ形**: `release/hello-novel-overlay/ghost/master/` に hello-pasta の `ghost/master/` から DLL とライセンス表示を写し、`pasta_check release --copy` で重ねる。段の数は 8 のまま、段 4 に足す。
+- **理由**: 2026-12-11 に手で確かめた形で、hello-novel のフォルダに何も書かない（R2.8 と `scripts/` が無いことを作りで満たす）。DLL の元がスターターと同じで、`-SkipSetup` でも動く。
+- **その後**: `.gitignore` の hello-novel の 2 行は残す（開発者が手でフォルダに DLL を置いて試すときの誤ったコミットを防ぐ）。
+
+#### 決定: リリース CI の `homeurl` の期待値はリポジトリの `descript.txt` から読む
+
+- **きっかけ**: R1.4・R2.5（ギャップ分析 8 章の項目 8）。
+- **比べた案**: `release.yml` に URL を書き、別のテストで照らす／リポジトリの `descript.txt` から読む。
+- **選んだ形**: 読む。nar の `descript.txt` の値と、タグのコミットの `descript.txt` の値を比べる。
+- **理由**: `publish-ghost-site.ps1` も `homeurl` を `descript.txt` から読んでいる（今の作りと同じ）。3 か所目は作りで同じ値になり、`descript.txt` と `pasta_check` の定数のずれは gate の一致テストが止める。`release.yml` を読むテストを新しく作らずに済む。
+- **弱い点**: CI の検査が見つけるのは nar の作り間違い（古い `descript.txt` が入った等）だけになる。URL 自体の誤りは一致テストに任せる。
+
+#### 決定: 見比べは同じ job の step 2 つ・起動は 1 回（c1）
+
+- **選んだ形**: `publish-ghost-site.ps1` に `-NarName`・`-SiteName`・`-NoDispatch` を足す。hello-pasta の step は今の呼び方のまま。hello-novel の step は `-NoDispatch` で見比べだけを行い、集約の step で `hello_novel_status`・`hello_novel_reason` を outputs に書く。`report` に 1 行足す。
+- **理由**: 起動は 1 回で済み、`ci-result.ps1` は変えなくてよい。step と outputs が分かれるので、片方の失敗が他方の行を変えない（R5.3）。
+- **未決**: 1 つ目の step が起動・待ちで失敗したときの 2 つ目の扱い（design.md の未決 1）。
+
+#### 決定: 注意は見本の置き場所の表で出す（d1）
+
+- **選んだ形**: `homeurl.rs` に（見本の名前・URL・種類・文言）の表を持ち、当たった行の見本の名前と `name` が同じなら出さない。種類 `HelloNovelHomeurl`（`hello-novel-homeurl`）を足す。関数の署名は変えない。
+- **理由**: hello-pasta の行の結果は今と同じで（R6.6）、指し違いにも注意が出る（R6.4）。見比べ方と読み方を 2 つの行で共有できる（R6.5）。
+
+#### 決定: 入口のページは見本ごとに 1 枚
+
+- **選んだ形**: `book/tools/ghost-site/hello-novel.html` を足し、`index.html` は変えない。`ghost-site-test.mjs` で 2 枚を同じ項目で確かめ、リンク先の見出しが `download.md` にあることも確かめる。
+- **理由**: `ghost-site.mjs build --index` が入口のファイルを受けるので、道具は変えずに済む。
+
+### 11.5 合成の結果
+
+- **一般化**: 「見本の置き場所」を (名前・URL・nar の名前) の組として扱う。`homeurl.rs` の表、`publish-ghost-site.ps1` の引数、段 8 の繰り返しが同じ組を使う。作りは今の 2 つの見本だけに絞り、設定ファイルや見本の一覧の共通の置き場は作らない。
+- **作るか使うか**: 新しい道具・依存は無い。`pasta_check release --copy`・`ghost-site.mjs`・`gh`・GitHub の `latest/download` をそのまま使う。
+- **省いた物**: `manual.yml` の「無ければ飛ばす」分岐と `gh api`（10 章の決定）。hello-pasta.nar への `homeurl` の検査（範囲の外）。見本の nar の組み立ての共通の部品（案 B）。`.gitignore` の行の削除。
+
+### 11.6 リスクと手当て
+
+- リリース CI の新しい道筋は 0.7.1 の本番でだけ全部が通る — 自己テスト（偽の gh・node）と、手元の `release.ps1`・`-DryRun` で届く所まで確かめる。
+- `main` に入れてから 0.7.1 までマニュアルが公開されない（決定 a2） — 間を空けずに `/release 0.7.1` を出す。
+- `.claude/skills/` の下の編集が分類器に止められる — 入った分と残りを示して開発者に頼む。
+- 数の書き換えの漏れ — 実装の終わりに `git grep` で数と名前の残りを探す（design.md の DocCounts）。
