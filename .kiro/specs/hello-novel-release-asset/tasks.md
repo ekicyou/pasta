@@ -87,7 +87,7 @@
   - _Dispatch: mechanical — 名前の配列と文言、既存の項目を写したテスト_
   - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6_
 
-- [ ] 6.3 置き場所の見比べのスクリプトを hello-novel にも使えるようにする
+- [x] 6.3 置き場所の見比べのスクリプトを hello-novel にも使えるようにする
   - 見比べのスクリプトに `-NarName`・`-SiteName`・`-NoDispatch` を足す。既定値では今と同じ振る舞い。`-NoDispatch` では最新のタグの判定・nar の取得・`homeurl` の読み取り・実 URL の見比べだけを行い、`main` 以外の参照では見比べずに終え、`-DryRun` では起動しない旨を出す
   - 自己テストの偽の gh が `--pattern` の名前のファイルを書くように直し、既存の項目で `--pattern hello-pasta.nar` が渡ることを確かめる
   - `-NoDispatch -NarName hello-novel.nar` の 3 項目（古いタグで `skipped`・`stale-tag`、起動と待ちを呼ばずに `published` で見出しが「置き場所（hello-novel）」、`-DryRun` の表示）を足す

@@ -376,7 +376,7 @@ if ($a[0] -eq 'release' -and $a[1] -eq 'download') {
     if ($env:FAKE_GH_DOWNLOAD -eq 'fail') { 'release not found'; exit 1 }
     $dir = $a[[array]::IndexOf($a, '--dir') + 1]
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
-    Set-Content -LiteralPath (Join-Path $dir 'hello-pasta.nar') -Value 'nar'
+    Set-Content -LiteralPath (Join-Path $dir $a[[array]::IndexOf($a, '--pattern') + 1]) -Value 'nar'
     exit 0
 }
 if ($a[0] -eq 'api' -and $a -contains 'POST') { $env:FAKE_GH_DISPATCH; exit [int]$env:FAKE_GH_DISPATCH_EXIT }
@@ -436,6 +436,7 @@ if ($a[0] -eq 'run' -and $a[1] -eq 'view') {
             $r = Invoke-Ghost @{ CONCLUSION = $c }
             Get-OutcomeFailure $r published '' $c
             if (-not $r.Node) { "${c}: 見比べに進んでいない" }
+            if ($r.Gh -notmatch '--pattern hello-pasta\.nar') { "${c}: hello-pasta.nar を取っていない: $($r.Gh)" }
         }
         foreach ($c in 'failure', 'timed_out', 'startup_failure', 'action_required') {
             $r = Invoke-Ghost @{ CONCLUSION = $c }
@@ -488,6 +489,7 @@ if ($a[0] -eq 'run' -and $a[1] -eq 'view') {
         if ($r.Gh -notmatch 'dispatches .*ref=feature') { "ref=feature で起動していない: $($r.Gh)" }
         if ($r.Gh -notmatch 'run list .*--branch feature') { "run list を --branch feature で絞っていない: $($r.Gh)" }
         if ($r.Node) { "リハーサルなのに見比べた: $($r.Node)" }
+        if ($r.Gh -notmatch '--pattern hello-pasta\.nar') { "hello-pasta.nar を取っていない: $($r.Gh)" }
         if (-not $r.Output.Contains('rehearsal:')) { "出力にリハーサルの結果（rehearsal:）が無い: $($r.Output)" }
         if ($r.Output.Contains('status=published')) { "リハーサルで published と書いた: $($r.Output)" }
         $r = Invoke-Ghost @{ CONCLUSION = 'failure' } @('-Ref', 'feature')
@@ -515,6 +517,39 @@ if ($a[0] -eq 'run' -and $a[1] -eq 'view') {
         if ($r.Exit -ne 1) { "終了コード $($r.Exit)（1 のはず）: $($r.Output)" }
         if (-not $r.Output.Contains('hello-novel.nar')) { "出力に hello-novel.nar が無い: $($r.Output)" }
         if ($r.Output.Contains('hello-pasta.nar')) { "出力に hello-pasta.nar が出る（無いのは hello-novel.nar だけのはず）: $($r.Output)" }
+    }
+
+    # --- publish-ghost-site.ps1 -NoDispatch（hello-novel。起動と待ちは hello-pasta の step が受け持つ）---
+    $novel = @('-NarName', 'hello-novel.nar', '-SiteName', 'hello-novel', '-NoDispatch')
+    $novelDescript = Join-Path $PSScriptRoot '../../../crates/pasta_sample_ghost/ghosts/hello-novel/ghost/master/descript.txt'
+
+    Test-Item 31 'publish-ghost-site.ps1 -NoDispatch -NarName hello-novel.nar が、最新より古いタグで、status=skipped・reason=stale-tag で終わる' {
+        $r = Invoke-Script publish-ghost-site.ps1 (@('-Tag', 'v0.0.1', '-LatestTag', 'v0.0.2', '-DescriptPath', $novelDescript, '-LatestWaitSeconds', '0') + $novel)
+        Get-OutcomeFailure $r skipped stale-tag '古いタグ'
+        if (-not $r.Output.Contains('置き場所（hello-novel）')) { "summary の見出しが「置き場所（hello-novel）」でない: $($r.Output)" }
+    }
+
+    Test-Item 32 'publish-ghost-site.ps1 -NoDispatch が、hello-novel.nar を取り、起動も run の待ちもせず、hello-novel の homeurl で見比べて published で終わる（ref main 以外では見比べない）' {
+        $r = Invoke-Ghost @{} $novel $novelDescript
+        Get-OutcomeFailure $r published '' '一致'
+        if ($r.Gh -notmatch 'release download v0\.0\.2 .*--pattern hello-novel\.nar') { "Release の hello-novel.nar を取っていない: $($r.Gh)" }
+        if ($r.Gh -match 'dispatches') { "manual.yml を起動した: $($r.Gh)" }
+        if ($r.Gh -match 'run (view|list)') { "run を待った: $($r.Gh)" }
+        if ($r.Node -notmatch 'verify-live --nar .*hello-novel\.nar --base https://ekicyou\.github\.io/pasta/hello-novel/ ') { "verify-live の引数が違う: $($r.Node)" }
+        if (-not $r.Output.Contains('置き場所（hello-novel）')) { "summary の見出しが「置き場所（hello-novel）」でない: $($r.Output)" }
+        $r = Invoke-Ghost @{} ($novel + @('-Ref', 'feature')) $novelDescript
+        if ($r.Exit -ne 0) { "ref feature: 終了コード $($r.Exit)（0 のはず）: $($r.Output)" }
+        if ($r.Node) { "ref feature なのに見比べた: $($r.Node)" }
+        if ($r.Gh -match 'dispatches|run (view|list)') { "ref feature で起動か待ちをした: $($r.Gh)" }
+        if ($r.Output.Contains('status=published')) { "ref feature で published と書いた: $($r.Output)" }
+    }
+
+    Test-Item 33 'publish-ghost-site.ps1 -NoDispatch -DryRun が、hello-novel.nar を取る計画と「起動しない」を出し、manual.yml の起動を出さない' {
+        $r = Invoke-Script publish-ghost-site.ps1 (@('-Tag', 'v0.0.2', '-LatestTag', 'v0.0.2', '-DescriptPath', $novelDescript, '-LatestWaitSeconds', '0', '-DryRun') + $novel)
+        if ($r.Exit -ne 0) { "終了コード $($r.Exit)（0 のはず）: $($r.Output)" }
+        if (-not $r.Output.Contains('--pattern hello-novel.nar')) { "計画に hello-novel.nar が無い: $($r.Output)" }
+        if (-not $r.Output.Contains('起動しない')) { "計画に「起動しない」が無い: $($r.Output)" }
+        if ($r.Output.Contains('dispatches')) { "計画に manual.yml の起動がある: $($r.Output)" }
     }
 }
 finally {

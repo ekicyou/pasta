@@ -1,21 +1,24 @@
 #Requires -Version 7
 <#
 .SYNOPSIS
-  リリースタグが最新の Release かを判定し、最新なら hello-pasta の置き場所（manual.yml の公開）の更新に進む。結果を status/reason で出す。
+  リリースタグが最新の Release かを判定し、最新ならゴースト（既定 hello-pasta）の置き場所（manual.yml の公開）の更新に進む。結果を status/reason で出す。
 .DESCRIPTION
   最新のタグは gh api repos/$GITHUB_REPOSITORY/releases/latest（-LatestTag で上書き）。認証は環境変数 GH_TOKEN。
   -Tag が最新より古ければ何も起こさず skipped（reason stale-tag）。最新より新しければ 10 秒おきに取り直し（-LatestWaitSeconds まで）、
   それでも新しいままなら failed（reason transient）。最新のタグが vX.Y.Z の形でなければ failed（reason publish。再実行では直らない）。
-  最新なら、Release の hello-pasta.nar を取り（見比べの正本。失敗は transient）、manual.yml を -Ref で起動する（REST の dispatch・return_run_details）。
+  最新なら、Release の -NarName（既定 hello-pasta.nar）を取り（見比べの正本。失敗は transient）、manual.yml を -Ref で起動する（REST の dispatch・return_run_details）。
   応答に workflow_run_id が無い・API が拒否したときは、起動前の時刻より後に作られた最新の run を gh run list（--branch は -Ref）から探す。無ければ dispatch。
   run の完了を -RunPollSeconds おきに待ち（上限 -RunTimeoutMinutes。過ぎたら transient）、結論が success・cancelled なら見比べへ、それ以外は build。
   -DescriptPath の homeurl は、古いタグの判定と run の完了を終えた後・見比べの直前にだけ読む（無いときは publish）。
   見比べは ghost-site.mjs verify-live（一致で published、合わなければ verify）。Release には触れない（読むだけ）。再実行は最初からやり直す。
   -Ref が main 以外（リハーサル）では、deploy が main 限定なので見比べず、結論の判定までで終える（status を書かない）。
+  -NoDispatch では manual.yml を起動せず run も待たず、nar の取得の後すぐ homeurl を読んで見比べる（起動と待ちは同じ job の hello-pasta の step が受け持つ）。-Ref が main 以外なら見比べずに終える。
   -DryRun では判定だけを行い、起動の手前で行うはずの操作を表示して終える。
   skipped のときも reason を出す（置き場所の行に理由を表に出すため）。summary にはタグ・最新タグ・run の URL・見比べの回数を出す。
 .EXAMPLE
   pwsh -NoProfile -File .github/scripts/release/publish-ghost-site.ps1 -Tag v0.6.2 -DescriptPath crates/pasta_sample_ghost/ghosts/hello-pasta/ghost/master/descript.txt -DryRun
+.EXAMPLE
+  pwsh -NoProfile -File .github/scripts/release/publish-ghost-site.ps1 -Tag v0.7.0 -DescriptPath crates/pasta_sample_ghost/ghosts/hello-novel/ghost/master/descript.txt -NarName hello-novel.nar -SiteName hello-novel -NoDispatch -DryRun
 #>
 param(
     [Parameter(Mandatory)][string]$Tag,
@@ -24,6 +27,12 @@ param(
     [string]$LatestTag,
     # 起動する manual.yml の ref（リハーサルではブランチを渡す。deploy は main 限定なので組み立てまで走る）
     [string]$Ref = 'main',
+    # Release から取る nar（gh release download --pattern と保存のファイル名）
+    [string]$NarName = 'hello-pasta.nar',
+    # summary の見出し「置き場所（<名前>）」に出す名前
+    [string]$SiteName = 'hello-pasta',
+    # manual.yml を起動せず run も待たない（同じ job の別の step が起動して待つ）
+    [switch]$NoDispatch,
     [int]$LatestWaitSeconds = 60,
     [int]$RunTimeoutMinutes = 30,
     [int]$RunPollSeconds = 20,
@@ -63,7 +72,7 @@ function Complete([string]$Status, [string]$Reason, [string]$Message) {
     if ($env:GITHUB_OUTPUT) { Write-Host "status=$Status$(if ($Reason) { " reason=$Reason" })" }
     $secs = [int]((Get-Date) - $started).TotalSeconds
     $detail = @(if ($runUrl) { "run $runUrl" }) + @(if ($verifyCount) { "見比べ $verifyCount 回目で一致" }) + "所要 $secs 秒"
-    Write-To GITHUB_STEP_SUMMARY "- 置き場所（hello-pasta）``$Tag``（最新 ``$(if ($latest) { $latest } else { '(未取得)' })``）: **$Status**$(if ($Reason) { "（reason=$Reason）" }) — $Message（$($detail -join '・')）"
+    Write-To GITHUB_STEP_SUMMARY "- 置き場所（$SiteName）``$Tag``（最新 ``$(if ($latest) { $latest } else { '(未取得)' })``）: **$Status**$(if ($Reason) { "（reason=$Reason）" }) — $Message（$($detail -join '・')）"
     exit $(if ($Status -eq 'failed') { 1 } else { 0 })
 }
 
@@ -111,10 +120,13 @@ try {
 
     if ($DryRun) {
         Write-Output "dry-run: ``$Tag`` は最新の Release。行うはずの操作:"
-        Write-Output "  gh release download $Tag --pattern hello-pasta.nar（見比べの正本）"
-        Write-Output "  POST repos/$env:GITHUB_REPOSITORY/actions/workflows/manual.yml/dispatches ref=$Ref return_run_details=true"
-        Write-Output "  run の完了を待つ（$RunPollSeconds 秒おき・最大 $RunTimeoutMinutes 分）"
-        if ($Ref -ne 'main') { Write-Output "  リハーサル（ref $Ref）なので結論の判定までで終え、見比べない" }
+        Write-Output "  gh release download $Tag --pattern $NarName（見比べの正本）"
+        if ($NoDispatch) { Write-Output '  起動しない（同じ job の hello-pasta の step が起動して待つ）' }
+        else {
+            Write-Output "  POST repos/$env:GITHUB_REPOSITORY/actions/workflows/manual.yml/dispatches ref=$Ref return_run_details=true"
+            Write-Output "  run の完了を待つ（$RunPollSeconds 秒おき・最大 $RunTimeoutMinutes 分）"
+        }
+        if ($Ref -ne 'main') { Write-Output "  リハーサル（ref $Ref）なので$(if (-not $NoDispatch) { '結論の判定までで終え、' })見比べない" }
         else { Write-Output "  ``$DescriptPath`` の homeurl を読み、verify-live で updates.txt を見比べる（$VerifyIntervalSeconds 秒 × $VerifyAttempts 回）" }
         exit 0
     }
@@ -125,48 +137,56 @@ try {
     # (2) Release の nar（見比べの正本）。毎回新しいフォルダに取る（再実行でも前の nar を使わない）。
     $tempRoot = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath() }
     $narDir = Join-Path $tempRoot "ghost-site-$([guid]::NewGuid().ToString('N'))"
-    $nar = Join-Path $narDir 'hello-pasta.nar'
-    $r = Invoke-Gh @('release', 'download', $Tag, '-R', $repo, '--pattern', 'hello-pasta.nar', '--dir', $narDir)
-    if ($r.Code -ne 0 -or -not (Test-Path -LiteralPath $nar -PathType Leaf)) { Complete failed transient "Release ``$Tag`` の hello-pasta.nar を取れない（終了コード $($r.Code): $($r.Text)）。再実行で続く" }
+    $nar = Join-Path $narDir $NarName
+    $r = Invoke-Gh @('release', 'download', $Tag, '-R', $repo, '--pattern', $NarName, '--dir', $narDir)
+    if ($r.Code -ne 0 -or -not (Test-Path -LiteralPath $nar -PathType Leaf)) { Complete failed transient "Release ``$Tag`` の $NarName を取れない（終了コード $($r.Code): $($r.Text)）。再実行で続く" }
 
-    # (3) 起動。応答に run の id が無い・拒否されたときは、起動前の時刻より後に作られた最新の run を探す。
-    $since = [DateTimeOffset]::UtcNow
-    $r = Invoke-Gh @('api', '-X', 'POST', "repos/$repo/actions/workflows/manual.yml/dispatches", '-f', "ref=$Ref", '-F', 'return_run_details=true')
-    $runId = $null
-    if ($r.Code -eq 0 -and $r.Out.Trim()) {
-        try { $runId = ($r.Out | ConvertFrom-Json).PSObject.Properties['workflow_run_id']?.Value } catch { $runId = $null }
-    }
-    if ($r.Code -ne 0) { Write-Host "manual.yml の起動の API が拒否した（終了コード $($r.Code): $($r.Text)）。run の一覧から探す" }
-    elseif (-not $runId) { Write-Host '起動の応答に workflow_run_id が無い。run の一覧から探す' }
-    for ($i = 0; -not $runId -and $i -lt $RunListAttempts; $i++) {
-        if ($i) { Start-Sleep -Seconds $RunPollSeconds }
-        $l = Invoke-Gh @('run', 'list', '-R', $repo, '--workflow', 'manual.yml', '--branch', $Ref, '--event', 'workflow_dispatch', '--json', 'databaseId,createdAt,url')
-        if ($l.Code -ne 0) { continue }
-        $pick = @($l.Out | ConvertFrom-Json) | Where-Object { [DateTimeOffset]$_.createdAt -ge $since.AddSeconds(-$ClockSkewSeconds) } |
-            Sort-Object { [DateTimeOffset]$_.createdAt } -Descending | Select-Object -First 1
-        if ($pick) { $runId = $pick.databaseId; $runUrl = $pick.url }
-    }
-    if (-not $runId) { Complete failed dispatch "manual.yml（ref $Ref）の起動後の run を特定できない。権限（actions: write）と API の応答をログで確かめる" }
-    Write-Host "起動した run: $runId"
-
-    # (4) 完了を待つ。gh run view の一時的な失敗は待ちの中で取り直す。
-    $deadline = (Get-Date).AddMinutes($RunTimeoutMinutes)
-    while ($true) {
-        $v = Invoke-Gh @('run', 'view', "$runId", '-R', $repo, '--json', 'status,conclusion,url')
-        if ($v.Code -eq 0) {
-            $run = $v.Out | ConvertFrom-Json
-            if ($run.url) { $runUrl = $run.url }
-            if ($run.status -eq 'completed') { break }
+    if ($NoDispatch) {
+        if ($Ref -ne 'main') {
+            Write-Output "rehearsal: ref $Ref は deploy が main 限定なので見比べない"
+            exit 0
         }
-        if ((Get-Date) -ge $deadline) { Complete failed transient "$RunTimeoutMinutes 分待っても run $runId が完了しない。再実行で続く" }
-        Start-Sleep -Seconds $RunPollSeconds
     }
-    # success と cancelled だけ見比べへ（cancelled は concurrency の取り消しで、後続の run が同じ最新 Release から作る。見比べが最終の判定者）。
-    # それ以外（failure・timed_out・startup_failure・action_required・neutral・skipped・stale など）は組み立てが通っていないので build。
-    if ($run.conclusion -notin 'success', 'cancelled') { Complete failed build "manual.yml の run の結論が $($run.conclusion)。run のログを読む" }
-    if ($Ref -ne 'main') {
-        Write-Output "rehearsal: ref $Ref の run $runUrl の結論は $($run.conclusion)。deploy は main 限定なので見比べない"
-        exit 0
+    else {
+        # (3) 起動。応答に run の id が無い・拒否されたときは、起動前の時刻より後に作られた最新の run を探す。
+        $since = [DateTimeOffset]::UtcNow
+        $r = Invoke-Gh @('api', '-X', 'POST', "repos/$repo/actions/workflows/manual.yml/dispatches", '-f', "ref=$Ref", '-F', 'return_run_details=true')
+        $runId = $null
+        if ($r.Code -eq 0 -and $r.Out.Trim()) {
+            try { $runId = ($r.Out | ConvertFrom-Json).PSObject.Properties['workflow_run_id']?.Value } catch { $runId = $null }
+        }
+        if ($r.Code -ne 0) { Write-Host "manual.yml の起動の API が拒否した（終了コード $($r.Code): $($r.Text)）。run の一覧から探す" }
+        elseif (-not $runId) { Write-Host '起動の応答に workflow_run_id が無い。run の一覧から探す' }
+        for ($i = 0; -not $runId -and $i -lt $RunListAttempts; $i++) {
+            if ($i) { Start-Sleep -Seconds $RunPollSeconds }
+            $l = Invoke-Gh @('run', 'list', '-R', $repo, '--workflow', 'manual.yml', '--branch', $Ref, '--event', 'workflow_dispatch', '--json', 'databaseId,createdAt,url')
+            if ($l.Code -ne 0) { continue }
+            $pick = @($l.Out | ConvertFrom-Json) | Where-Object { [DateTimeOffset]$_.createdAt -ge $since.AddSeconds(-$ClockSkewSeconds) } |
+                Sort-Object { [DateTimeOffset]$_.createdAt } -Descending | Select-Object -First 1
+            if ($pick) { $runId = $pick.databaseId; $runUrl = $pick.url }
+        }
+        if (-not $runId) { Complete failed dispatch "manual.yml（ref $Ref）の起動後の run を特定できない。権限（actions: write）と API の応答をログで確かめる" }
+        Write-Host "起動した run: $runId"
+
+        # (4) 完了を待つ。gh run view の一時的な失敗は待ちの中で取り直す。
+        $deadline = (Get-Date).AddMinutes($RunTimeoutMinutes)
+        while ($true) {
+            $v = Invoke-Gh @('run', 'view', "$runId", '-R', $repo, '--json', 'status,conclusion,url')
+            if ($v.Code -eq 0) {
+                $run = $v.Out | ConvertFrom-Json
+                if ($run.url) { $runUrl = $run.url }
+                if ($run.status -eq 'completed') { break }
+            }
+            if ((Get-Date) -ge $deadline) { Complete failed transient "$RunTimeoutMinutes 分待っても run $runId が完了しない。再実行で続く" }
+            Start-Sleep -Seconds $RunPollSeconds
+        }
+        # success と cancelled だけ見比べへ（cancelled は concurrency の取り消しで、後続の run が同じ最新 Release から作る。見比べが最終の判定者）。
+        # それ以外（failure・timed_out・startup_failure・action_required・neutral・skipped・stale など）は組み立てが通っていないので build。
+        if ($run.conclusion -notin 'success', 'cancelled') { Complete failed build "manual.yml の run の結論が $($run.conclusion)。run のログを読む" }
+        if ($Ref -ne 'main') {
+            Write-Output "rehearsal: ref $Ref の run $runUrl の結論は $($run.conclusion)。deploy は main 限定なので見比べない"
+            exit 0
+        }
     }
 
     # (5) homeurl はここで初めて読む（古いタグ・失敗した run では要求しない）。
