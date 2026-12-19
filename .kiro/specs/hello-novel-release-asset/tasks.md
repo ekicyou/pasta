@@ -8,7 +8,7 @@
   - _Requirements: 1.1, 1.2_
 
 - [ ] 2. 写したゴーストへの注意を hello-novel の置き場所に広げる
-- [ ] 2.1 (P) 注意の種類 `hello-novel-homeurl` と文言を足す
+- [x] 2.1 (P) 注意の種類 `hello-novel-homeurl` と文言を足す
   - 検査の結果の種類に hello-novel の置き場所の注意を足し、severity を注意に固定する。code は `hello-novel-homeurl`
   - 文言は設計の文（hello-pasta の文の見本の名前を替えた物）にする
   - 種類と文言の結合テストを、種類 47 個・文言の表 1 行増に直す

@@ -270,6 +270,7 @@ fn expected(kind: FindingKind) -> (Severity, &'static str) {
         RecommendItemInvalid => (Warning, "recommend-item-invalid"),
         RecommendMenuTalk => (Warning, "recommend-menu-talk"),
         HelloPastaHomeurl => (Warning, "hello-pasta-homeurl"),
+        HelloNovelHomeurl => (Warning, "hello-novel-homeurl"),
     }
 }
 
@@ -324,11 +325,12 @@ fn every_kind_has_fixed_severity_and_code() {
         RecommendItemInvalid,
         RecommendMenuTalk,
         HelloPastaHomeurl,
+        HelloNovelHomeurl,
     ];
     let mut codes: Vec<&str> = kinds.iter().map(|k| expected(*k).1).collect();
     codes.sort();
     codes.dedup();
-    assert_eq!(codes.len(), 46);
+    assert_eq!(codes.len(), 47);
     for kind in kinds {
         let (sev, code) = expected(kind);
         assert_eq!(kind.severity(), sev, "{code}");
@@ -345,6 +347,10 @@ fn messages_follow_wording_table() {
     assert_eq!(
         msg::hello_pasta_homeurl(),
         "homeurl が hello-pasta の更新の置き場所を指しています。ネットワーク更新のたびに、このゴーストの辞書が hello-pasta のもので上書きされます。homeurl の行を消すか、自分の更新の置き場所に直してください"
+    );
+    assert_eq!(
+        msg::hello_novel_homeurl(),
+        "homeurl が hello-novel の更新の置き場所を指しています。ネットワーク更新のたびに、このゴーストの辞書が hello-novel のもので上書きされます。homeurl の行を消すか、自分の更新の置き場所に直してください"
     );
     assert_eq!(
         msg::folder_matches_pattern(),

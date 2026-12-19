@@ -71,6 +71,7 @@ pub enum FindingKind {
     RecommendItemInvalid,
     RecommendMenuTalk,
     HelloPastaHomeurl,
+    HelloNovelHomeurl,
 }
 
 impl FindingKind {
@@ -94,7 +95,8 @@ impl FindingKind {
             | ChoiceTimeoutTargetMissing
             | RecommendItemInvalid
             | RecommendMenuTalk
-            | HelloPastaHomeurl => Severity::Warning,
+            | HelloPastaHomeurl
+            | HelloNovelHomeurl => Severity::Warning,
             _ => Severity::Error,
         }
     }
@@ -634,5 +636,8 @@ pub mod msg {
     }
     pub fn hello_pasta_homeurl() -> String {
         "homeurl が hello-pasta の更新の置き場所を指しています。ネットワーク更新のたびに、このゴーストの辞書が hello-pasta のもので上書きされます。homeurl の行を消すか、自分の更新の置き場所に直してください".into()
+    }
+    pub fn hello_novel_homeurl() -> String {
+        "homeurl が hello-novel の更新の置き場所を指しています。ネットワーク更新のたびに、このゴーストの辞書が hello-novel のもので上書きされます。homeurl の行を消すか、自分の更新の置き場所に直してください".into()
     }
 }
