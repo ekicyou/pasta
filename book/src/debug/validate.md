@@ -100,11 +100,11 @@ ghost/master/pasta.toml:6: 誤り: [scene.alias] の別名「会話」が OnBoot
 8. **飛び先**: 静的な飛び先の Call（`＞名前`・`＞「名前」`・`＞＞名前`）と選択肢行のジャンプ先（`＠？名前`）が、辞書のシーンか組み込みの飛び先に見つかるかを確かめる。探し方は実行時の検索（[スコープ解決アルゴリズム](../grammar/call-jump.md#スコープ解決アルゴリズム)）と同じで、別名表（[シーン名の別名](../grammar/call-jump.md#シーン名の別名)）による置き換えと、名前の比べ方（`＞＞` と `[scene] match`。[完全一致の Call](../grammar/call-jump.md#完全一致の-call)）も同じように効く。名前が決まった Call の候補に `＆順番` の有るものと無いものが混ざっていないかも確かめる。
 9. **おすすめメニュー**: `＞おすすめ項目` の引数の数と 3 つ目の引数のシーン、メニューのシーンの本体の台詞を確かめる（[おすすめメニュー](../grammar/call-jump.md#おすすめメニュー)）。
 10. **条件と優先**: 条件・フラグに書いたグローバル変数に辞書のどこかで代入しているかと、条件の無い `＆優先` の場面に塞がれて選ばれない場面が無いかを確かめる（[条件で候補を絞る](../grammar/block-structure.md#条件で候補を絞る)・[優先](../grammar/block-structure.md#優先)）。
-11. **`descript.txt`**: `ghost/master/descript.txt` の `homeurl` が、hello-pasta の更新の置き場所を指していないかを確かめる。`descript.txt` が無い・読めないときは何も出さない。この検査は `pasta_check validate` と `release` だけが行い、エディタの診断には出ない。
+11. **`descript.txt`**: `ghost/master/descript.txt` の `homeurl` が、hello-pasta と hello-novel の更新の置き場所を指していないかを確かめる。`descript.txt` が無い・読めないときは何も出さない。この検査は `pasta_check validate` と `release` だけが行い、エディタの診断には出ない。
 
 ## 報告の意味と直し方
 
-診断の code は、VSCode の問題パネルに出る報告の種類の名前である（[エディタの診断](#エディタの診断)。コマンドにしか無い `hello-pasta-homeurl` は除く）。コマンドの出力には code は出ず、理由の文で見分ける。
+診断の code は、VSCode の問題パネルに出る報告の種類の名前である（[エディタの診断](#エディタの診断)。コマンドにしか無い `hello-pasta-homeurl`・`hello-novel-homeurl` は除く）。コマンドの出力には code は出ず、理由の文で見分ける。
 
 ### pasta.toml と辞書の集め方
 
@@ -233,6 +233,7 @@ ghost/master/pasta.toml:6: 誤り: [scene.alias] の別名「会話」が OnBoot
 | code | 分類 | 意味 | 直し方 |
 | ---- | ---- | ---- | ------ |
 | `hello-pasta-homeurl` | 注意 | `descript.txt` の `name` が `hello-pasta` でない（無いときも）のに、`homeurl` が hello-pasta の更新の置き場所（`https://ekicyou.github.io/pasta/hello-pasta/` かその下）を指している。ネットワーク更新のたびに、このゴーストの辞書が hello-pasta のもので上書きされる。行は `homeurl` の行 | `homeurl` の行を消すか、自分の更新の置き場所に直す |
+| `hello-novel-homeurl` | 注意 | `descript.txt` の `name` が `hello-novel` でない（無いときも）のに、`homeurl` が hello-novel の更新の置き場所（`https://ekicyou.github.io/pasta/hello-novel/` かその下）を指している。ネットワーク更新のたびに、このゴーストの辞書が hello-novel のもので上書きされる。行は `homeurl` の行 | `homeurl` の行を消すか、自分の更新の置き場所に直す |
 
 この報告は `ghost/master/descript.txt` に付く（`ghost/master/descript.txt:5: 注意: …` の形）。`pasta_check validate` と `release` だけが出し、エディタの診断には出ない。
 
