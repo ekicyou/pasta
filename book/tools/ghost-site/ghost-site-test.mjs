@@ -352,14 +352,43 @@ test('buildSite: 空でない出力先を拒否する', () => {
   });
 });
 
-test('index.html: 版や nar に依らない静的な案内で、ダウンロードのページへリンクする', () => {
-  const html = fs.readFileSync(INDEX, 'utf8');
-  assert.match(html, /<html lang="ja">/);
-  assert.match(html, /<meta charset="utf-8">/);
-  assert.match(html, /<meta name="viewport"/);
-  assert.match(html, /<title>[^<]+<\/title>/);
-  assert.match(html, /href="https:\/\/ekicyou\.github\.io\/pasta\/download\.html[^"]*"/);
-  assert.doesNotMatch(html, /<script|http-equiv="refresh"|\d+\.\d+\.\d+/i);
+const NOVEL_INDEX = fileURLToPath(new URL('./hello-novel.html', import.meta.url));
+const DOWNLOAD_MD = fileURLToPath(new URL('../../src/download.md', import.meta.url));
+
+for (const [label, page] of [['index.html', INDEX], ['hello-novel.html', NOVEL_INDEX]]) {
+  test(`${label}: 版や nar に依らない静的な案内で、ダウンロードのページへリンクする`, () => {
+    const html = fs.readFileSync(page, 'utf8');
+    assert.match(html, /<html lang="ja">/);
+    assert.match(html, /<meta charset="utf-8">/);
+    assert.match(html, /<meta name="viewport"/);
+    assert.match(html, /<title>[^<]+<\/title>/);
+    assert.match(html, /href="https:\/\/ekicyou\.github\.io\/pasta\/download\.html[^"]*"/);
+    assert.doesNotMatch(html, /<script|http-equiv="refresh"|\d+\.\d+\.\d+/i);
+  });
+
+  test(`${label}: download.html# の見出しが download.md に実在する`, () => {
+    const html = fs.readFileSync(page, 'utf8');
+    const md = fs.readFileSync(DOWNLOAD_MD, 'utf8');
+    const heading = html.match(/download\.html#([^"]+)"/)?.[1];
+    assert.ok(heading, 'download.html# のリンクが無い');
+    assert.ok(md.split(/\r?\n/).includes(`## ${decodeURIComponent(heading)}`), heading);
+  });
+}
+
+test('hello-novel.html: novel/sample.html へリンクし、hello-pasta.html へはリンクしない', () => {
+  const html = fs.readFileSync(NOVEL_INDEX, 'utf8');
+  assert.match(html, /href="https:\/\/ekicyou\.github\.io\/pasta\/novel\/sample\.html"/);
+  assert.doesNotMatch(html, /hello-pasta\.html/);
+});
+
+test('buildSite: hello-novel.html は index.html として書かれ、updates.txt に載らない', () => {
+  withTmp((tmp) => {
+    const out = path.join(tmp, 'out');
+    buildSite({ narPath: writeNar(tmp, goodFiles()), outDir: out, indexPath: NOVEL_INDEX });
+    assert.deepEqual(fs.readFileSync(path.join(out, 'index.html')), fs.readFileSync(NOVEL_INDEX));
+    assert.ok(!fs.existsSync(path.join(out, 'hello-novel.html')));
+    assert.ok(!fs.readFileSync(path.join(out, 'updates.txt'), 'utf8').includes('index.html'));
+  });
 });
 
 const cli = (args, env = {}) =>
