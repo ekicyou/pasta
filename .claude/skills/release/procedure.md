@@ -149,7 +149,7 @@ pasta のリリース 1 回分の手順（段 1〜9）。段・コマンド・�
 | S8 | 無し | 0/7、かつ `GitHub Release` が `無し` | — | `VREQ` が `V_MAIN` と違う | main に未リリースの版があるのに、別の版が指定された | 止まる。`V_MAIN` を先に出すか、飛ばすかを開発者に確かめる |
 | S9 | 無し | 上以外 | — | — | タグが無いのに公開済みのものがある | 止まる。公開済みの行を示し、開発者に確かめる |
 
-- `V_MAIN` が 0.6.2 以下で、`GitHub Release` だけが `添付不足`（0.4.1 以下は `公開・添付 3/9`、0.4.2〜0.5.2 は `公開・添付 5/9`、0.6.0〜0.6.2 は `公開・添付 8/9`。5 クレートと Marketplace は `あり`）のときは、`集計` の公開済みを 7/7 と読み替えて表に当てる（S1・S3 に入る）。0.4.1 までの配布物は 3 つで、`pasta_check.zip`・`pasta-skills.zip` は 0.4.2 から、`pasta-recipe.x64.zip`・`pasta-recipe.arm64.zip` は 0.6.0 から、`pasta-starter.nar` は 0.6.2 の次の版から添付する。
+- `V_MAIN` が 0.7.0 以下で、`GitHub Release` だけが `添付不足`（0.4.1 以下は `公開・添付 3/10`、0.4.2〜0.5.2 は `公開・添付 5/10`、0.6.0〜0.6.2 は `公開・添付 8/10`、0.6.3〜0.7.0 は `公開・添付 9/10`。5 クレートと Marketplace は `あり`）のときは、`集計` の公開済みを 7/7 と読み替えて表に当てる（S1・S3 に入る）。0.4.1 までの配布物は 3 つで、`pasta_check.zip`・`pasta-skills.zip` は 0.4.2 から、`pasta-recipe.x64.zip`・`pasta-recipe.arm64.zip` は 0.6.0 から、`pasta-starter.nar` は 0.6.2 の次の版から、`hello-novel.nar` は 0.7.1 から添付する。
 - S4・S5 で `VREQ` が `V_MAIN` と違うときは、`V_MAIN` のリリースが未完了なので先に続きを行うこと、`VREQ` は始めていないことを開発者に示す。
 - 段 3 を飛ばす行（S4・S5・S7）では、`V` を `V_MAIN` とし、開発者に示す。段 6 も飛ばす行（S4・S5）では、`RUN` と `ATTEMPT` を、定型コマンド A の `run` の行の ID と `attempt` から取る。
 - 判定は毎回やり直す。前回の実行の会話の記録を使わない（8.4）。
@@ -411,16 +411,16 @@ pasta のリリース 1 回分の手順（段 1〜9）。段・コマンド・�
 
    **再実行の後の追い方**: `gh run rerun {RUN} --failed` は、同じ `RUN` のまま試行を 1 つ足す。`ATTEMPT` を 1 増やして上の 1 行を掛け直す。頭の `until` が、新しい試行が立つまで待つので、終わった前の試行を読み違えない。`gh run watch` は実行のいちばん新しい試行を追う。
 
-3. **読み取り**（6.4・6.6）。定型コマンド B を `-Run {RUN}` で実行し、下の「結果表の作り方」で、8 つの公開先（5 クレート・Marketplace・GitHub Release・GitHub Pages hello-pasta）の `status`・`reason` と、GitHub Release の URL（`url=` の値）を決める。
+3. **読み取り**（6.4・6.6）。定型コマンド B を `-Run {RUN}` で実行し、下の「結果表の作り方」で、9 つの公開先（5 クレート・Marketplace・GitHub Release・GitHub Pages hello-pasta・GitHub Pages hello-novel）の `status`・`reason` と、GitHub Release の URL（`url=` の値）を決める。
 
 4. **完了の判定**（6.5・9.1）。次のすべてを満たせば完了で、段 9 へ進む。
    - 定型コマンド B の `run` の行の結論が `success`
-   - 結果表の 8 つがすべて `published` か `skipped`
+   - 結果表の 9 つがすべて `published` か `skipped`
    - 定型コマンド A（`-Version {V}`）の `集計` が、公開済み 7/7・`不明` 0（`GitHub Release` の行の URL を、報告の URL とする）
 
    1 つ目と 2 つ目を満たすのに 3 つ目が 7/7 でないときは、1 分後に定型コマンド A を 1 度だけ実行し直す。それでも 7/7 でなければ、未完了として止まる。1 つ目か 2 つ目を満たさないときは、段 8 へ進む。
 
-   GitHub Pages hello-pasta（置き場所）は定型コマンド A の 7 つに入らない。置き場所の状態は、リリース CI の見比べ（結果表の 8 行目）を正とし、手元で照会しない。
+   GitHub Pages hello-pasta・hello-novel（置き場所）は定型コマンド A の 7 つに入らない。置き場所の状態は、リリース CI の見比べ（結果表の 8 行目と 9 行目）を正とし、手元で照会しない。
 
 ### 結果表の作り方
 
@@ -432,6 +432,7 @@ pasta のリリース 1 回分の手順（段 1〜9）。段・コマンド・�
 | Marketplace `ekicyou.pasta-vscode` | `Azure login (OIDC)` | `Publish VSIX to Marketplace` |
 | GitHub Release | なし | `Create GitHub Release` |
 | GitHub Pages hello-pasta（job `publish-ghost-site`） | なし | `Publish hello-pasta ghost site` |
+| GitHub Pages hello-novel（job `publish-ghost-site`） | なし | `Publish hello-novel ghost site` |
 
 規則は上から当て、最初に当てはまったものを使う。リリース CI の集約の step（`Summarize ...`）と同じ読み方である。
 
@@ -444,7 +445,8 @@ pasta のリリース 1 回分の手順（段 1〜9）。段・コマンド・�
 
 - 「区別できない」は、完了の判定では `published` か `skipped` として扱う。報告には「区別できない」と書く。
 - `not-run` は、上流の失敗の結果である。それ自体は対応の対象にしない。
-- GitHub Pages hello-pasta の `published` は「今回更新した」、`skipped` は「最新ではないタグのため飛ばした」（`reason=stale-tag`。古いタグの再実行で、何も起こしていない）である。どちらも完了の判定では他の行と同じに扱う。
+- GitHub Pages hello-pasta・hello-novel の `published` は「今回更新した」、`skipped` は「最新ではないタグのため飛ばした」（`reason=stale-tag`。古いタグの再実行で、何も起こしていない）である。どちらも完了の判定では他の行と同じに扱う。
+- hello-novel の行は、hello-pasta の行が次のときだけ見比べる（hello-pasta が `published`、または `failed` で `reason` が `verify`・`publish`）。それ以外（hello-pasta が `skipped`、または `failed` で `reason` が `dispatch`・`build`・`transient` など）のときは、hello-novel の行に hello-pasta の `status` と `reason` を写す。同じ 1 回の run が原因なので、`reason` ごとの次の手は hello-pasta と同じに読む。
 
 ## 段 8: 失敗への対応
 
@@ -463,8 +465,8 @@ pasta のリリース 1 回分の手順（段 1〜9）。段・コマンド・�
 | F4 | どれかが `failed`・`not-registered` | セットアップ（7.3） | 再実行しない。手順書 11 節「新しいクレートの初回公開」を示して止まる。続きは F3 と同じ |
 | F5 | GitHub Release が `failed`・`immutable` | 手作業（7.9） | 再実行しない。公開済みの Release に足りない配布物（定型コマンド A の `添付不足` の行）を、実行の artifact `release-assets` から手で添付する必要があることを案内して止まる |
 | F6 | どれかが `failed`・`transient` | 一時的な失敗（7.1） | `N_AUTO` が 3 未満なら、失敗した job を再実行する。3 なら、自動の再実行をやめ、未完了として止まる（7.2） |
-| F8 | `failed` が GitHub Pages hello-pasta だけで、その `reason` が `dispatch` か `build` | 置き場所の失敗 | 再実行しない。crates.io・Marketplace・GitHub Release は公開済みで、版を上げる必要が無いことと、`crates/pasta_sample_ghost/RELEASE.md` の「失敗したときの回復」3 と、`reason` ごとの次の手の表を示して止まる。ただし `build` が、壊れた `latest` の nar で `Manual` の照合に止まったときは、同じ 3 の「`latest` の nar が壊れていたとき」のとおり、直す PR を `main` へ入れて新しい版を切る必要があることを示す |
-| F7 | どれかが `failed`・`publish`、または `failed`・`不明`、または GitHub Pages hello-pasta が `failed`・`verify` | 切り分け | `F7_DONE` が「いいえ」で `N_AUTO` が 3 未満なら、`F7_DONE` を「はい」にして、失敗した job を 1 度だけ再実行する。そうでなければ「再実行では直らない失敗」 |
+| F8 | `failed` が置き場所の行（GitHub Pages hello-pasta・hello-novel）だけで、その `reason` が `dispatch` か `build` | 置き場所の失敗 | 再実行しない。crates.io・Marketplace・GitHub Release は公開済みで、版を上げる必要が無いことと、`crates/pasta_sample_ghost/RELEASE.md` の「失敗したときの回復」3 と、`reason` ごとの次の手の表を示して止まる。回復は、失敗した job の再実行か、`manual.yml` を `main` で手動実行する。どちらも 2 つの置き場所を作り直す。ただし `build` が、壊れた `latest` の nar で `Manual` の照合に止まったときは、同じ 3 の「`latest` の nar が壊れていたとき」のとおり、直す PR を `main` へ入れて新しい版を切る必要があることを示す |
+| F7 | どれかが `failed`・`publish`、または `failed`・`不明`、または置き場所の行（GitHub Pages hello-pasta・hello-novel）が `failed`・`verify` | 切り分け | `F7_DONE` が「いいえ」で `N_AUTO` が 3 未満なら、`F7_DONE` を「はい」にして、失敗した job を 1 度だけ再実行する。そうでなければ「再実行では直らない失敗」 |
 
 F2 は欠番である（CI での初回のリリースだけの行だった）。F8 は後から足した行で、F7 より先に当てる。
 
@@ -485,7 +487,7 @@ gh run view {RUN} --log-failed | tail -n 60
 **再実行では直らない失敗**（F7 の 2 度目）。定型コマンド A（`-Version {V}`）を実行する。
 
 - 公開済みが 0/7 で、`GitHub Release` が `無し`: F1 と同じ報告をして止まる（何も公開していない。修正の後にタグを付け直せる）。
-- 公開済みが 7/7 で、`failed` が GitHub Pages hello-pasta だけ: 版を上げず、F8 と同じ報告をして止まる。
+- 公開済みが 7/7 で、`failed` が置き場所の行（GitHub Pages hello-pasta・hello-novel）だけ: 版を上げず、F8 と同じ報告をして止まる。
 - それ以外: タグを付け直さない。公開済みの公開先と未公開の公開先を示し、版を上げて出し直す必要があることを報告して止まる（7.7）。
 
 **セットアップを直した後の続き**（7.4）。開発者が設定を直したと伝えたら、同じ会話なら上の「失敗した job の再実行」から続ける。新しい会話なら、`/release` の再実行で段 2 の S5 に入り、同じ失敗が残っていれば、また F3・F4 で止まる。そのときは、開発者の「直した」という指示を受けて、失敗した job を再実行する。
@@ -523,6 +525,7 @@ gh run view {RUN} --log-failed | tail -n 60
 - VSCode Marketplace（ekicyou.pasta-vscode）: <status>
 - GitHub Release: <URL>
 - GitHub Pages hello-pasta（置き場所）: <status>（skipped なら「最新ではないタグのため飛ばした」）
+- GitHub Pages hello-novel（置き場所）: <status>（skipped なら「最新ではないタグのため飛ばした」）
 - リリース CI の実行: <URL>
 - 再実行の回数: <最後の attempt から 1 を引いた数>
 - 途中で main を取り込んだ回: <取り込んだ件名と、見どころに足したかどうか / なし>
@@ -590,13 +593,13 @@ gh run view {RUN} --log-failed | tail -n 60
 | `tag` | `tag \| 最大 <版> \| v{V} <状態>` | `あり <コミットの SHA>`・`無し`。照会できなければ `tag \| 不明` |
 | `crates.io` | `crates.io \| <クレート> \| 最大 <版> \| {V} <状態>`（5 行） | `あり`・`無し`・`不明（HTTP <コード>）` |
 | `Marketplace` | `Marketplace \| ekicyou.pasta-vscode \| 最大 <版> \| {V} <状態>` | `あり`・`無し`。照会できなければ `不明` |
-| `GitHub Release` | `GitHub Release \| 最大 <版> \| v{V} <状態>` | `あり（公開・添付 9/9） <URL>`・`下書き（添付 n/9）`・`添付不足（公開・添付 n/9） <URL>`・`無し`・`不明` |
+| `GitHub Release` | `GitHub Release \| 最大 <版> \| v{V} <状態>` | `あり（公開・添付 10/10） <URL>`・`下書き（添付 n/10）`・`添付不足（公開・添付 n/10） <URL>`・`無し`・`不明` |
 | `run` | `run \| <ID> \| <status> \| <conclusion> \| attempt <n> \| <URL>` | 無ければ `run \| 無し`。照会できなければ `run \| 不明` |
 | `PR` | `PR \| 未統合 \| #<番号> \| <ブランチ> \| <URL>` | 無ければ `PR \| 無し` |
 | `集計` | `集計 \| {V} の公開済み <n>/7 \| 不明 <m>` | 7 = 5 クレート + Marketplace + GitHub Release |
 | `提案` | `提案 \| <版>（すべての出どころの最大 <版> の PATCH + 1）` | `不明` があれば `提案 \| 出せない（不明がある）` |
 
-「公開済み」に数えるのは、crates.io と Marketplace の `あり`、GitHub Release の `あり（公開・添付 9/9）` だけである。下書きと添付不足は数えない。添付は配布物の `pasta.dll.zip`・`hello-pasta.nar`・`pasta-starter.nar`・`pasta-vscode-{V}.vsix`・`pasta_check.zip`・`pasta-skills.zip`・`pasta-recipe.x64.zip`・`pasta-recipe.arm64.zip` の 8 つと、詳しいリリースノート `release-notes-v{V}.md` の 9 つで、`pasta-starter.nar` を添付していない 0.6.0〜0.6.2 の版は `添付不足（公開・添付 8/9）`、`pasta-recipe.x64.zip`・`pasta-recipe.arm64.zip` も添付していない 0.4.2〜0.5.2 の版は `添付不足（公開・添付 5/9）`、さらに `pasta_check.zip`・`pasta-skills.zip` も添付していない 0.4.1 までの版は `添付不足（公開・添付 3/9）` と出る。
+「公開済み」に数えるのは、crates.io と Marketplace の `あり`、GitHub Release の `あり（公開・添付 10/10）` だけである。下書きと添付不足は数えない。添付は配布物の `pasta.dll.zip`・`hello-pasta.nar`・`hello-novel.nar`・`pasta-starter.nar`・`pasta-vscode-{V}.vsix`・`pasta_check.zip`・`pasta-skills.zip`・`pasta-recipe.x64.zip`・`pasta-recipe.arm64.zip` の 9 つと、詳しいリリースノート `release-notes-v{V}.md` を合わせた 10 で、`hello-novel.nar` を添付していない 0.6.3〜0.7.0 の版は `添付不足（公開・添付 9/10）`、`pasta-starter.nar` も添付していない 0.6.0〜0.6.2 の版は `添付不足（公開・添付 8/10）`、`pasta-recipe.x64.zip`・`pasta-recipe.arm64.zip` も添付していない 0.4.2〜0.5.2 の版は `添付不足（公開・添付 5/10）`、さらに `pasta_check.zip`・`pasta-skills.zip` も添付していない 0.4.1 までの版は `添付不足（公開・添付 3/10）` と出る。
 
 ## 定型コマンド B の出力（リリース CI の結果）
 
@@ -646,7 +649,7 @@ gh run view {RUN} --log-failed | tail -n 60
 - 版の表記の置き場所（`Cargo.toml` の節の構成、`package.json`、マニュアルの対象バージョン行の書式）と、版の更新のコミットに入るファイル（段 4 の「7 ファイル」。段 1 の手順 3・4、段 5 の手順 1 にも出る）。
 - 見どころのファイルの置き場所と名前、書き方の決まり（`doc/release-notes/README.md`）、詳しいリリースノートの見出し「動きが変わる変更」（定型コマンド C・D と、段 4 の節「見どころを書く」）。
 - リリース CI の「Generate release notes」の引数（「公開の後に見どころの直しを頼まれたら」の手順 3 が同じ引数で本文を作る）。
-- 配布物の名前・個数（定型コマンド A の「添付 9/9」の判定）。
+- 配布物の名前・個数（定型コマンド A の「添付 10/10」の判定）。
 - main のブランチ保護・統合方式（squash）、`gh` の `run`・`pr` サブコマンドの出力の形。
 - この文書の節の名前（「止まり方」「タグの付け直し」「公開の後に見どころの直しを頼まれたら」「開発者の設定」「定型コマンドの呼び出し方」）。`SKILL.md` が名前で指している。
 

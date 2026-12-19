@@ -43,7 +43,7 @@ crates/pasta_sample_ghost/
 │   │   ├── install.txt
 │   │   ├── ghost/master/   # descript.txt, pasta.toml, dic/*.pasta, calendar.csv（手書きSSOT）＋ pasta.dll, THIRD_PARTY_LICENSES.txt, scripts/（生成物・コミットしない）
 │   │   └── shell/master/   # descript.txt, surfaces.txt（手書きSSOT）＋ surface*.png（コミットした素材）
-│   └── hello-novel/        # 見本のノベル（配布物ではない）
+│   └── hello-novel/        # 見本のノベル（配布物。`hello-novel.nar`）
 ├── release.ps1             # ビルド＋セットアップ＋pasta_check.zip・.nar・pasta.dll.zip・pasta-skills.zip 作成（動作確認用）
 └── tests/
     ├── common/mod.rs                 # テストヘルパー
@@ -76,11 +76,11 @@ crates/pasta_sample_ghost/
 1. `pasta_shiori` DLL（32bit Windows）をビルド
 2. `pasta.dll`・第三者ライセンス表示（`THIRD_PARTY_LICENSES.txt`）・`scripts/`（利用者向けの説明 1 枚）を `ghosts/hello-pasta/ghost/master/` に配置
 3. `release/pasta_check.zip` を作成して中身を検査（64 ビット版の `pasta_check.exe` と、その依存の `THIRD_PARTY_LICENSES.txt`）
-4. 手順 3 の `pasta_check.exe` で `pasta_check release` を実行（updates.txt / `release/hello-pasta.nar` 作成）。続けて、入門の出発点 `release/pasta-starter.nar`（`my-ghost`）を同じ `pasta_check release` で作る。`starter/` の 3 ファイル（`install.txt`・`ghost/master/descript.txt`・`ghost/master/pasta.toml`）に、hello-pasta の `dic/01-boot.pasta`・`shell/`・`pasta.dll`・`THIRD_PARTY_LICENSES.txt` を足して `release/pasta-starter-src/` に組み、ネットワーク更新をしないので `updates.txt` を nar から除き、中身がちょうど組んだファイルだけかを検査する
+4. 手順 3 の `pasta_check.exe` で `pasta_check release` を実行（updates.txt / `release/hello-pasta.nar` 作成）。続けて、入門の出発点 `release/pasta-starter.nar`（`my-ghost`）を同じ `pasta_check release` で作る。`starter/` の 3 ファイル（`install.txt`・`ghost/master/descript.txt`・`ghost/master/pasta.toml`）に、hello-pasta の `dic/01-boot.pasta`・`shell/`・`pasta.dll`・`THIRD_PARTY_LICENSES.txt` を足して `release/pasta-starter-src/` に組み、ネットワーク更新をしないので `updates.txt` を nar から除き、中身がちょうど組んだファイルだけかを検査する。最後に `release/hello-novel.nar` を作る。重ね書きのフォルダ `release/hello-novel-overlay` に hello-pasta の `ghost/master` から `pasta.dll` と `THIRD_PARTY_LICENSES.txt` を写し、`pasta_check release --copy` に渡す。`updates.txt` は残し、ネットワーク更新に使う
 5. `release/pasta.dll.zip` を作成（`pasta.dll` と `THIRD_PARTY_LICENSES.txt`）
 6. `release/pasta-skills.zip` を作成して中身を検査（pasta のスキル 3 つと `LICENSE`）
 7. バージョン整合チェック
-8. `.nar` の大きさを確認（7 MB を超えたらエラーで停止）し、リリース手順を表示
+8. `hello-pasta.nar` と `hello-novel.nar` の大きさを確認（どちらも 7 MB を超えたらエラーで停止）し、リリース手順を表示
 
 `-SkipSetup` は手順 1〜2 を、`-SkipDllBuild` は手順 1 だけを飛ばします。手順 3〜8 はどちらの指定でも毎回走ります。
 

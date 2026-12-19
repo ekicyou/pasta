@@ -1,5 +1,5 @@
 ﻿# release.ps1 - hello-pasta Build, Setup & Release Script
-# Builds ghost distribution and creates hello-pasta.nar, pasta-starter.nar, pasta.dll.zip, pasta_check.zip and pasta-skills.zip release packages
+# Builds ghost distribution and creates hello-pasta.nar, pasta-starter.nar, hello-novel.nar, pasta.dll.zip, pasta_check.zip and pasta-skills.zip release packages
 # (also run by the release CI: .github/workflows/release.yml)
 #
 # Usage (PowerShell 7):
@@ -28,6 +28,10 @@ $StarterSrcDir = Join-Path $ScriptDir "starter"
 $StarterStageDir = Join-Path $WorkspaceRoot "release\pasta-starter-src"
 $StarterReleaseDir = Join-Path $WorkspaceRoot "release\pasta-starter"
 $StarterNarPath = Join-Path $WorkspaceRoot "release\pasta-starter.nar"
+$NovelGhostDir = Join-Path $ScriptDir "ghosts\hello-novel"
+$NovelOverlayDir = Join-Path $WorkspaceRoot "release\hello-novel-overlay"
+$NovelReleaseDir = Join-Path $WorkspaceRoot "release\hello-novel"
+$NovelNarPath = Join-Path $WorkspaceRoot "release\hello-novel.nar"
 $DllZipPath = Join-Path $WorkspaceRoot "release\pasta.dll.zip"
 $CheckZipPath = Join-Path $WorkspaceRoot "release\pasta_check.zip"
 $SkillsZipPath = Join-Path $WorkspaceRoot "release\pasta-skills.zip"
@@ -42,6 +46,7 @@ Write-Host "Ghost Dir:   $GhostDir"
 Write-Host "Release Dir: $ReleaseDir"
 Write-Host "NAR File:    $NarFilePath"
 Write-Host "Starter NAR: $StarterNarPath"
+Write-Host "Novel NAR:   $NovelNarPath"
 Write-Host "DLL Zip:     $DllZipPath"
 Write-Host "Check Zip:   $CheckZipPath"
 Write-Host "Skills Zip:  $SkillsZipPath"
@@ -234,7 +239,7 @@ Write-Host "  Created pasta_check.zip ($($zipEntries -join ', '))" -ForegroundCo
 Write-Host ""
 
 # --- Step 4: Run pasta_check release (x64 exe built in step 3) ---
-Write-Host "[4/8] Running pasta_check release..."
+Write-Host "[4/8] Running pasta_check release (hello-pasta, pasta-starter, hello-novel)..."
 
 Push-Location $WorkspaceRoot
 try {
@@ -309,6 +314,33 @@ if (($zipEntries -join "|") -cne ($expectedEntries -join "|")) {
     exit 1
 }
 Write-Host "  Created pasta-starter.nar ($($zipEntries.Count) files)" -ForegroundColor Green
+
+# --- Step 4 (cont.): hello-novel.nar ---
+# DLL and licences come from hello-pasta through an overlay, so nothing is written into the tracked hello-novel folder.
+Write-Host "  Building hello-novel.nar..."
+if (Test-Path $NovelOverlayDir) {
+    Remove-Item -Path $NovelOverlayDir -Recurse -Force
+}
+$NovelOverlayMaster = Join-Path $NovelOverlayDir "ghost\master"
+New-Item -ItemType Directory -Path $NovelOverlayMaster -Force | Out-Null
+Copy-Item -Path (Join-Path $HelloMaster "pasta.dll"), (Join-Path $HelloMaster "THIRD_PARTY_LICENSES.txt") -Destination $NovelOverlayMaster
+if (Test-Path $NovelNarPath) {
+    Remove-Item -Path $NovelNarPath -Force
+}
+
+Push-Location $WorkspaceRoot
+try {
+    & $PastaCheckExe release --target $NovelGhostDir --release $NovelReleaseDir --nar $NovelNarPath --copy $NovelOverlayDir
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host ""
+        Write-Host "ERROR: pasta_check release failed for hello-novel" -ForegroundColor Red
+        exit 1
+    }
+}
+finally {
+    Pop-Location
+}
+Write-Host "  Created hello-novel.nar" -ForegroundColor Green
 Write-Host ""
 
 # --- Step 5: Create pasta.dll.zip (pasta.dll + THIRD_PARTY_LICENSES.txt) ---
@@ -440,24 +472,28 @@ Write-Host "  Tag:     $TagName"
 Write-Host ""
 
 # --- Step 8: Size Check & Release Instructions ---
-$narSize = (Get-Item $NarFilePath).Length
-$narSizeMB = [math]::Round($narSize / 1MB, 2)
-
 Write-Host "[8/8] Size check and release instructions"
 
 $NarMaxBytes = 7MB  # 7,340,032 bytes
-if ($narSize -gt $NarMaxBytes) {
-    Write-Host ""
-    Write-Host "ERROR: hello-pasta.nar is $narSizeMB MB ($narSize bytes), over the 7 MB limit ($NarMaxBytes bytes)" -ForegroundColor Red
-    exit 1
+$NarSizesMB = @{}
+foreach ($narPath in $NarFilePath, $NovelNarPath) {
+    $narName = Split-Path -Leaf $narPath
+    $narSize = (Get-Item $narPath).Length
+    $NarSizesMB[$narName] = [math]::Round($narSize / 1MB, 2)
+    if ($narSize -gt $NarMaxBytes) {
+        Write-Host ""
+        Write-Host "ERROR: $narName is $($NarSizesMB[$narName]) MB ($narSize bytes), over the 7 MB limit ($NarMaxBytes bytes)" -ForegroundColor Red
+        exit 1
+    }
 }
 Write-Host ""
 Write-Host "========================================"
 Write-Host "  Release Packages Ready!"
 Write-Host "========================================"
 Write-Host ""
-Write-Host "  NAR:        $NarFilePath ($narSizeMB MB)"
+Write-Host "  NAR:        $NarFilePath ($($NarSizesMB['hello-pasta.nar']) MB)"
 Write-Host "  Starter:    $StarterNarPath"
+Write-Host "  Novel NAR:  $NovelNarPath ($($NarSizesMB['hello-novel.nar']) MB)"
 Write-Host "  DLL Zip:    $DllZipPath"
 Write-Host "  Check Zip:  $CheckZipPath"
 Write-Host "  Skills Zip: $SkillsZipPath"

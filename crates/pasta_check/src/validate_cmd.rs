@@ -178,6 +178,33 @@ homeurl,https://ekicyou.github.io/pasta/hello-pasta/
         assert_eq!(outcome.exit_code(), 0);
     }
 
+    /// 派生ゴーストの homeurl が hello-novel の置き場所を指すと注意だけで終了コード 0
+    #[test]
+    fn test_run_derived_novel_homeurl_warns_exit_0() {
+        let (_t, target, master) = ghost();
+        fs::write(master.join("pasta.toml"), "").unwrap();
+        fs::write(master.join("dic/a.pasta"), OK_SCENE).unwrap();
+        fs::write(
+            master.join("descript.txt"),
+            DERIVED.replace(
+                "https://ekicyou.github.io/pasta/hello-pasta/",
+                pasta_check::validate::HELLO_NOVEL_UPDATE_URL,
+            ),
+        )
+        .unwrap();
+        let report = check_master(&master).unwrap();
+        assert!(
+            report.findings.iter().any(|f| f.path == "descript.txt"
+                && f.code == pasta_check::validate::FindingKind::HelloNovelHomeurl),
+            "{:?}",
+            report.findings
+        );
+        assert_eq!(report.stats.warnings, 1);
+        let outcome = run(&target).unwrap();
+        assert_eq!(outcome, ValidateOutcome::WarningsOnly);
+        assert_eq!(outcome.exit_code(), 0);
+    }
+
     /// hello-pasta 自身・descript.txt が無い・フォルダのときは注意を出さない
     #[test]
     fn test_run_homeurl_no_warning_cases() {

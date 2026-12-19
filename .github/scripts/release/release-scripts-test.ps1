@@ -246,19 +246,19 @@ try {
         Write-Utf8 $hlPath $Highlights
     }
 
-    Test-Item 10 'github-release.ps1 が、添付 9 つのうち pasta_check.zip だけが無いとき、終了コード 1 で、出力にその名前を示す' {
+    Test-Item 10 'github-release.ps1 が、添付 10 のうち pasta_check.zip だけが無いとき、終了コード 1 で、出力にその名前を示す' {
         # 添付の有無は gh の呼び出しより前に検査されるので、ネットワークと gh を使わない
         $dir = Join-Path $tmp 'assets'
-        foreach ($n in 'pasta.dll.zip', 'hello-pasta.nar', 'pasta-starter.nar', 'pasta-vscode-0.0.2.vsix', 'pasta-skills.zip', 'pasta-recipe.x64.zip', 'pasta-recipe.arm64.zip', 'release-notes-v0.0.2.md') { Write-Utf8 (Join-Path $dir $n) '' }
+        foreach ($n in 'pasta.dll.zip', 'hello-pasta.nar', 'hello-novel.nar', 'pasta-starter.nar', 'pasta-vscode-0.0.2.vsix', 'pasta-skills.zip', 'pasta-recipe.x64.zip', 'pasta-recipe.arm64.zip', 'release-notes-v0.0.2.md') { Write-Utf8 (Join-Path $dir $n) '' }
         $r = Invoke-Script github-release.ps1 @('-Tag', 'v0.0.2', '-NotesFile', $notesPath, '-AssetDir', $dir)
         if ($r.Exit -ne 1) { "終了コード $($r.Exit)（1 のはず）: $($r.Output)" }
         if (-not $r.Output.Contains('pasta_check.zip')) { "出力に pasta_check.zip が無い: $($r.Output)" }
         if ($r.Output.Contains('pasta-skills.zip')) { "出力に pasta-skills.zip が出る（無いのは pasta_check.zip だけのはず）: $($r.Output)" }
     }
 
-    Test-Item 11 'github-release.ps1 が、添付 9 つのうち pasta-skills.zip だけが無いとき、終了コード 1 で、出力にその名前を示す' {
+    Test-Item 11 'github-release.ps1 が、添付 10 のうち pasta-skills.zip だけが無いとき、終了コード 1 で、出力にその名前を示す' {
         $dir = Join-Path $tmp 'assets-skills'
-        foreach ($n in 'pasta.dll.zip', 'hello-pasta.nar', 'pasta-starter.nar', 'pasta-vscode-0.0.2.vsix', 'pasta_check.zip', 'pasta-recipe.x64.zip', 'pasta-recipe.arm64.zip', 'release-notes-v0.0.2.md') { Write-Utf8 (Join-Path $dir $n) '' }
+        foreach ($n in 'pasta.dll.zip', 'hello-pasta.nar', 'hello-novel.nar', 'pasta-starter.nar', 'pasta-vscode-0.0.2.vsix', 'pasta_check.zip', 'pasta-recipe.x64.zip', 'pasta-recipe.arm64.zip', 'release-notes-v0.0.2.md') { Write-Utf8 (Join-Path $dir $n) '' }
         $r = Invoke-Script github-release.ps1 @('-Tag', 'v0.0.2', '-NotesFile', $notesPath, '-AssetDir', $dir)
         if ($r.Exit -ne 1) { "終了コード $($r.Exit)（1 のはず）: $($r.Output)" }
         if (-not $r.Output.Contains('pasta-skills.zip')) { "出力に pasta-skills.zip が無い: $($r.Output)" }
@@ -275,18 +275,18 @@ try {
         if (-not $r.Output.Contains('status=skipped')) { "出力に status=skipped が無い: $($r.Output)" }
     }
 
-    Test-Item 13 'github-release.ps1 が、添付 9 つのうち pasta-recipe.x64.zip だけが無いとき、終了コード 1 で、出力にその名前を示す' {
+    Test-Item 13 'github-release.ps1 が、添付 10 のうち pasta-recipe.x64.zip だけが無いとき、終了コード 1 で、出力にその名前を示す' {
         $dir = Join-Path $tmp 'assets-recipe-x64'
-        foreach ($n in 'pasta.dll.zip', 'hello-pasta.nar', 'pasta-starter.nar', 'pasta-vscode-0.0.2.vsix', 'pasta_check.zip', 'pasta-skills.zip', 'pasta-recipe.arm64.zip', 'release-notes-v0.0.2.md') { Write-Utf8 (Join-Path $dir $n) '' }
+        foreach ($n in 'pasta.dll.zip', 'hello-pasta.nar', 'hello-novel.nar', 'pasta-starter.nar', 'pasta-vscode-0.0.2.vsix', 'pasta_check.zip', 'pasta-skills.zip', 'pasta-recipe.arm64.zip', 'release-notes-v0.0.2.md') { Write-Utf8 (Join-Path $dir $n) '' }
         $r = Invoke-Script github-release.ps1 @('-Tag', 'v0.0.2', '-NotesFile', $notesPath, '-AssetDir', $dir)
         if ($r.Exit -ne 1) { "終了コード $($r.Exit)（1 のはず）: $($r.Output)" }
         if (-not $r.Output.Contains('pasta-recipe.x64.zip')) { "出力に pasta-recipe.x64.zip が無い: $($r.Output)" }
         if ($r.Output.Contains('pasta-recipe.arm64.zip')) { "出力に pasta-recipe.arm64.zip が出る（無いのは pasta-recipe.x64.zip だけのはず）: $($r.Output)" }
     }
 
-    Test-Item 14 'github-release.ps1 が、添付 9 つのうち pasta-recipe.arm64.zip だけが無いとき、終了コード 1 で、出力にその名前を示す' {
+    Test-Item 14 'github-release.ps1 が、添付 10 のうち pasta-recipe.arm64.zip だけが無いとき、終了コード 1 で、出力にその名前を示す' {
         $dir = Join-Path $tmp 'assets-recipe-arm64'
-        foreach ($n in 'pasta.dll.zip', 'hello-pasta.nar', 'pasta-starter.nar', 'pasta-vscode-0.0.2.vsix', 'pasta_check.zip', 'pasta-skills.zip', 'pasta-recipe.x64.zip', 'release-notes-v0.0.2.md') { Write-Utf8 (Join-Path $dir $n) '' }
+        foreach ($n in 'pasta.dll.zip', 'hello-pasta.nar', 'hello-novel.nar', 'pasta-starter.nar', 'pasta-vscode-0.0.2.vsix', 'pasta_check.zip', 'pasta-skills.zip', 'pasta-recipe.x64.zip', 'release-notes-v0.0.2.md') { Write-Utf8 (Join-Path $dir $n) '' }
         $r = Invoke-Script github-release.ps1 @('-Tag', 'v0.0.2', '-NotesFile', $notesPath, '-AssetDir', $dir)
         if ($r.Exit -ne 1) { "終了コード $($r.Exit)（1 のはず）: $($r.Output)" }
         if (-not $r.Output.Contains('pasta-recipe.arm64.zip')) { "出力に pasta-recipe.arm64.zip が無い: $($r.Output)" }
@@ -376,7 +376,7 @@ if ($a[0] -eq 'release' -and $a[1] -eq 'download') {
     if ($env:FAKE_GH_DOWNLOAD -eq 'fail') { 'release not found'; exit 1 }
     $dir = $a[[array]::IndexOf($a, '--dir') + 1]
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
-    Set-Content -LiteralPath (Join-Path $dir 'hello-pasta.nar') -Value 'nar'
+    Set-Content -LiteralPath (Join-Path $dir $a[[array]::IndexOf($a, '--pattern') + 1]) -Value 'nar'
     exit 0
 }
 if ($a[0] -eq 'api' -and $a -contains 'POST') { $env:FAKE_GH_DISPATCH; exit [int]$env:FAKE_GH_DISPATCH_EXIT }
@@ -436,6 +436,7 @@ if ($a[0] -eq 'run' -and $a[1] -eq 'view') {
             $r = Invoke-Ghost @{ CONCLUSION = $c }
             Get-OutcomeFailure $r published '' $c
             if (-not $r.Node) { "${c}: 見比べに進んでいない" }
+            if ($r.Gh -notmatch '--pattern hello-pasta\.nar') { "${c}: hello-pasta.nar を取っていない: $($r.Gh)" }
         }
         foreach ($c in 'failure', 'timed_out', 'startup_failure', 'action_required') {
             $r = Invoke-Ghost @{ CONCLUSION = $c }
@@ -488,6 +489,7 @@ if ($a[0] -eq 'run' -and $a[1] -eq 'view') {
         if ($r.Gh -notmatch 'dispatches .*ref=feature') { "ref=feature で起動していない: $($r.Gh)" }
         if ($r.Gh -notmatch 'run list .*--branch feature') { "run list を --branch feature で絞っていない: $($r.Gh)" }
         if ($r.Node) { "リハーサルなのに見比べた: $($r.Node)" }
+        if ($r.Gh -notmatch '--pattern hello-pasta\.nar') { "hello-pasta.nar を取っていない: $($r.Gh)" }
         if (-not $r.Output.Contains('rehearsal:')) { "出力にリハーサルの結果（rehearsal:）が無い: $($r.Output)" }
         if ($r.Output.Contains('status=published')) { "リハーサルで published と書いた: $($r.Output)" }
         $r = Invoke-Ghost @{ CONCLUSION = 'failure' } @('-Ref', 'feature')
@@ -499,13 +501,55 @@ if ($a[0] -eq 'run' -and $a[1] -eq 'view') {
         Get-OutcomeFailure $r failed publish '形の違う最新のタグ'
     }
 
-    Test-Item 29 'github-release.ps1 が、添付 9 つのうち pasta-starter.nar だけが無いとき、終了コード 1 で、出力にその名前を示す' {
+    Test-Item 29 'github-release.ps1 が、添付 10 のうち pasta-starter.nar だけが無いとき、終了コード 1 で、出力にその名前を示す' {
         $dir = Join-Path $tmp 'assets-starter'
-        foreach ($n in 'pasta.dll.zip', 'hello-pasta.nar', 'pasta-vscode-0.0.2.vsix', 'pasta_check.zip', 'pasta-skills.zip', 'pasta-recipe.x64.zip', 'pasta-recipe.arm64.zip', 'release-notes-v0.0.2.md') { Write-Utf8 (Join-Path $dir $n) '' }
+        foreach ($n in 'pasta.dll.zip', 'hello-pasta.nar', 'hello-novel.nar', 'pasta-vscode-0.0.2.vsix', 'pasta_check.zip', 'pasta-skills.zip', 'pasta-recipe.x64.zip', 'pasta-recipe.arm64.zip', 'release-notes-v0.0.2.md') { Write-Utf8 (Join-Path $dir $n) '' }
         $r = Invoke-Script github-release.ps1 @('-Tag', 'v0.0.2', '-NotesFile', $notesPath, '-AssetDir', $dir)
         if ($r.Exit -ne 1) { "終了コード $($r.Exit)（1 のはず）: $($r.Output)" }
         if (-not $r.Output.Contains('pasta-starter.nar')) { "出力に pasta-starter.nar が無い: $($r.Output)" }
         if ($r.Output.Contains('hello-pasta.nar')) { "出力に hello-pasta.nar が出る（無いのは pasta-starter.nar だけのはず）: $($r.Output)" }
+    }
+
+    Test-Item 30 'github-release.ps1 が、添付 10 のうち hello-novel.nar だけが無いとき、終了コード 1 で、出力にその名前を示し、hello-pasta.nar を示さない' {
+        $dir = Join-Path $tmp 'assets-novel'
+        foreach ($n in 'pasta.dll.zip', 'hello-pasta.nar', 'pasta-starter.nar', 'pasta-vscode-0.0.2.vsix', 'pasta_check.zip', 'pasta-skills.zip', 'pasta-recipe.x64.zip', 'pasta-recipe.arm64.zip', 'release-notes-v0.0.2.md') { Write-Utf8 (Join-Path $dir $n) '' }
+        $r = Invoke-Script github-release.ps1 @('-Tag', 'v0.0.2', '-NotesFile', $notesPath, '-AssetDir', $dir)
+        if ($r.Exit -ne 1) { "終了コード $($r.Exit)（1 のはず）: $($r.Output)" }
+        if (-not $r.Output.Contains('hello-novel.nar')) { "出力に hello-novel.nar が無い: $($r.Output)" }
+        if ($r.Output.Contains('hello-pasta.nar')) { "出力に hello-pasta.nar が出る（無いのは hello-novel.nar だけのはず）: $($r.Output)" }
+    }
+
+    # --- publish-ghost-site.ps1 -NoDispatch（hello-novel。起動と待ちは hello-pasta の step が受け持つ）---
+    $novel = @('-NarName', 'hello-novel.nar', '-SiteName', 'hello-novel', '-NoDispatch')
+    $novelDescript = Join-Path $PSScriptRoot '../../../crates/pasta_sample_ghost/ghosts/hello-novel/ghost/master/descript.txt'
+
+    Test-Item 31 'publish-ghost-site.ps1 -NoDispatch -NarName hello-novel.nar が、最新より古いタグで、status=skipped・reason=stale-tag で終わる' {
+        $r = Invoke-Script publish-ghost-site.ps1 (@('-Tag', 'v0.0.1', '-LatestTag', 'v0.0.2', '-DescriptPath', $novelDescript, '-LatestWaitSeconds', '0') + $novel)
+        Get-OutcomeFailure $r skipped stale-tag '古いタグ'
+        if (-not $r.Output.Contains('置き場所（hello-novel）')) { "summary の見出しが「置き場所（hello-novel）」でない: $($r.Output)" }
+    }
+
+    Test-Item 32 'publish-ghost-site.ps1 -NoDispatch が、hello-novel.nar を取り、起動も run の待ちもせず、hello-novel の homeurl で見比べて published で終わる（ref main 以外では見比べない）' {
+        $r = Invoke-Ghost @{} $novel $novelDescript
+        Get-OutcomeFailure $r published '' '一致'
+        if ($r.Gh -notmatch 'release download v0\.0\.2 .*--pattern hello-novel\.nar') { "Release の hello-novel.nar を取っていない: $($r.Gh)" }
+        if ($r.Gh -match 'dispatches') { "manual.yml を起動した: $($r.Gh)" }
+        if ($r.Gh -match 'run (view|list)') { "run を待った: $($r.Gh)" }
+        if ($r.Node -notmatch 'verify-live --nar .*hello-novel\.nar --base https://ekicyou\.github\.io/pasta/hello-novel/ ') { "verify-live の引数が違う: $($r.Node)" }
+        if (-not $r.Output.Contains('置き場所（hello-novel）')) { "summary の見出しが「置き場所（hello-novel）」でない: $($r.Output)" }
+        $r = Invoke-Ghost @{} ($novel + @('-Ref', 'feature')) $novelDescript
+        if ($r.Exit -ne 0) { "ref feature: 終了コード $($r.Exit)（0 のはず）: $($r.Output)" }
+        if ($r.Node) { "ref feature なのに見比べた: $($r.Node)" }
+        if ($r.Gh -match 'dispatches|run (view|list)') { "ref feature で起動か待ちをした: $($r.Gh)" }
+        if ($r.Output.Contains('status=published')) { "ref feature で published と書いた: $($r.Output)" }
+    }
+
+    Test-Item 33 'publish-ghost-site.ps1 -NoDispatch -DryRun が、hello-novel.nar を取る計画と「起動しない」を出し、manual.yml の起動を出さない' {
+        $r = Invoke-Script publish-ghost-site.ps1 (@('-Tag', 'v0.0.2', '-LatestTag', 'v0.0.2', '-DescriptPath', $novelDescript, '-LatestWaitSeconds', '0', '-DryRun') + $novel)
+        if ($r.Exit -ne 0) { "終了コード $($r.Exit)（0 のはず）: $($r.Output)" }
+        if (-not $r.Output.Contains('--pattern hello-novel.nar')) { "計画に hello-novel.nar が無い: $($r.Output)" }
+        if (-not $r.Output.Contains('起動しない')) { "計画に「起動しない」が無い: $($r.Output)" }
+        if ($r.Output.Contains('dispatches')) { "計画に manual.yml の起動がある: $($r.Output)" }
     }
 }
 finally {

@@ -2,18 +2,17 @@
 
 > 【クローディア】まずは見本のノベルを、あなたの SSP で最後まで遊んでいただきますわ。
 
-> 【アンソニー】お嬢様、hello-novel は、`.nar` では配られていないのでございますね。
+> 【アンソニー】お嬢様、hello-novel も `.nar` で配られているのでございますね。
 
-> 【したり顔】ええ。リポジトリのフォルダを写して、`pasta.dll` を 1 つ入れるだけですわ。手間は hello-pasta とほとんど変わりませんのよ。
+> 【したり顔】ええ。hello-pasta と同じく、落としてドロップするだけですわ。
 
 ---
 
 ## 置く
 
-1. [最新のリリース](https://github.com/ekicyou/pasta/releases/latest) の Assets から `Source code (zip)` を落として、展開する。
-2. 展開した中の [`crates/pasta_sample_ghost/ghosts/hello-novel`](https://github.com/ekicyou/pasta/tree/main/crates/pasta_sample_ghost/ghosts/hello-novel) フォルダを、SSP を入れたフォルダの中の `ghost` の下へ写す。
-3. [ダウンロード](../download.md#shiori-の本体) のページから `pasta.dll.zip` を落として展開し、`pasta.dll` と `THIRD_PARTY_LICENSES.txt` を、写した `hello-novel\ghost\master\` に入れる。
-4. SSP を起動し直し、ゴーストを右クリックして、メニューの「ゴースト切り替え」から hello-novel を選ぶ。
+1. [ダウンロード](../download.md#見本のノベル)のページから `hello-novel.nar` を落とす。
+2. SSP に出ているゴーストの上へドロップする。
+3. ゴーストを右クリックして、メニューの「ゴースト切り替え」から hello-novel を選ぶ。
 
 ```text
 ghost/
@@ -23,8 +22,8 @@ ghost/
     │   └── master/
     │       ├── descript.txt
     │       ├── pasta.toml
-    │       ├── pasta.dll                  ← 3 で入れる
-    │       ├── THIRD_PARTY_LICENSES.txt   ← 3 で入れる
+    │       ├── pasta.dll
+    │       ├── THIRD_PARTY_LICENSES.txt
     │       ├── dic/
     │       └── sound/
     └── shell/
@@ -53,6 +52,7 @@ ghost/
 
 - 自分のノベルを始めるときは、`hello-novel` フォルダを丸ごと写し、[名前を付け替える](../getting-started/prerequisites.md#名前を付け替える) の手順で名前を変える。
 - 物語は `ghost/master/dic/10-story.pasta`、画面は `ghost/master/dic/20-system.pasta` にある。書き方は、この部の次の章から読む。
+- 写したフォルダの `ghost/master/descript.txt` から `homeurl` の行を消す。消し忘れると、ネットワーク更新で自分のノベルが見本の中身で上書きされ、`pasta_check validate` が[注意](../debug/validate.md#descripttxt)を出す。
 
 ---
 

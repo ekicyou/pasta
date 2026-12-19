@@ -165,7 +165,15 @@ fn ghost_definition_files_match_the_design() {
     assert_eq!(install.lines().next(), Some("charset,UTF-8"));
 
     let descript = read_text(&master_dir().join("descript.txt"));
-    assert!(!descript.contains("homeurl"), "homeurl がある");
+    let homeurls: Vec<&str> = descript
+        .lines()
+        .filter(|l| l.starts_with("homeurl,"))
+        .collect();
+    assert_eq!(
+        homeurls,
+        ["homeurl,https://ekicyou.github.io/pasta/hello-novel/"],
+        "homeurl の行が想定と違う"
+    );
 
     let toml = read_text(&master_dir().join("pasta.toml"));
     assert!(

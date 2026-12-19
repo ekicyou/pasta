@@ -5,8 +5,33 @@ use super::report::{Finding, FindingKind, msg};
 /// hello-pasta の更新の置き場所（descript.txt の homeurl の SSOT と同じ値。一致テストで守る）
 pub const HELLO_PASTA_UPDATE_URL: &str = "https://ekicyou.github.io/pasta/hello-pasta/";
 
+/// hello-novel の更新の置き場所（descript.txt の homeurl の SSOT と同じ値。一致テストで守る）
+pub const HELLO_NOVEL_UPDATE_URL: &str = "https://ekicyou.github.io/pasta/hello-novel/";
+
+struct SampleSite {
+    name: &'static str,
+    url: &'static str,
+    kind: FindingKind,
+    message: fn() -> String,
+}
+
+const SAMPLE_SITES: [SampleSite; 2] = [
+    SampleSite {
+        name: "hello-pasta",
+        url: HELLO_PASTA_UPDATE_URL,
+        kind: FindingKind::HelloPastaHomeurl,
+        message: msg::hello_pasta_homeurl,
+    },
+    SampleSite {
+        name: "hello-novel",
+        url: HELLO_NOVEL_UPDATE_URL,
+        kind: FindingKind::HelloNovelHomeurl,
+        message: msg::hello_novel_homeurl,
+    },
+];
+
 /// `descript.txt` の bytes から、派生ゴーストの homeurl の注意を作る。
-/// 出さないとき（name が hello-pasta、homeurl が無い、置き場所を指さない）は None。
+/// 出さないとき（homeurl が無い、見本の置き場所を指さない、指した先の見本自身）は None。
 pub fn derived_homeurl_finding(descript: &[u8]) -> Option<Finding> {
     let descript = descript.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(descript);
     // charset が UTF-8 でなくても、キーと URL は ASCII なので読める
@@ -23,9 +48,6 @@ pub fn derived_homeurl_finding(descript: &[u8]) -> Option<Finding> {
             _ => {}
         }
     }
-    if name == Some("hello-pasta") {
-        return None;
-    }
     let (line, url) = homeurl?;
     let normalize = |u: &str| {
         let u = u.to_lowercase();
@@ -35,16 +57,18 @@ pub fn derived_homeurl_finding(descript: &[u8]) -> Option<Finding> {
             .unwrap_or(&u);
         u.trim_end_matches('/').to_string()
     };
-    let site = normalize(HELLO_PASTA_UPDATE_URL);
     let url = normalize(url);
-    let points = url == site || url.starts_with(&format!("{site}/"));
-    points.then(|| {
+    let sample = SAMPLE_SITES.iter().find(|s| {
+        let site = normalize(s.url);
+        url == site || url.starts_with(&format!("{site}/"))
+    })?;
+    (name != Some(sample.name)).then(|| {
         Finding::new(
-            FindingKind::HelloPastaHomeurl,
+            sample.kind,
             "descript.txt",
             Some(line as u32),
             None,
-            msg::hello_pasta_homeurl(),
+            (sample.message)(),
         )
     })
 }
@@ -152,6 +176,111 @@ mod tests {
             .map(str::trim);
         assert_eq!(homeurl, Some(HELLO_PASTA_UPDATE_URL));
         // hello-pasta 自身には出さない
+        assert!(derived_homeurl_finding(text.as_bytes()).is_none());
+    }
+
+    fn novel_kind(text: &str) -> Option<FindingKind> {
+        check(text).map(|f| f.code)
+    }
+
+    fn novel_warns(homeurl: &str) -> bool {
+        novel_kind(&format!("name,my-ghost\nhomeurl,{homeurl}\n"))
+            == Some(FindingKind::HelloNovelHomeurl)
+    }
+
+    #[test]
+    fn hello_novel_finding_fields() {
+        let f = check(&format!(
+            "charset,UTF-8\nname,my-ghost\nhomeurl,{HELLO_NOVEL_UPDATE_URL}\n"
+        ))
+        .unwrap();
+        assert_eq!(f.code, FindingKind::HelloNovelHomeurl);
+        assert_eq!(f.path, "descript.txt");
+        assert_eq!(f.line, Some(3));
+        assert_eq!(f.column, None);
+        assert_eq!(f.message, msg::hello_novel_homeurl());
+    }
+
+    #[test]
+    fn hello_novel_homeurl_normalization() {
+        assert!(novel_warns(HELLO_NOVEL_UPDATE_URL));
+        assert!(novel_warns("http://ekicyou.github.io/pasta/hello-novel/"));
+        assert!(novel_warns("HTTPS://EkiCyou.GitHub.io/Pasta/Hello-Novel"));
+        assert!(novel_warns("https://ekicyou.github.io/pasta/hello-novel"));
+        assert!(novel_warns(
+            "https://ekicyou.github.io/pasta/hello-novel/sub/dir/"
+        ));
+        assert!(!warns("https://ekicyou.github.io/pasta/hello-novel-foo/"));
+        assert!(!warns("https://ekicyou.github.io/pasta/"));
+    }
+
+    #[test]
+    fn hello_novel_name_rules() {
+        let url = HELLO_NOVEL_UPDATE_URL;
+        assert!(check(&format!("name,hello-novel\nhomeurl,{url}\n")).is_none());
+        assert!(check(&format!("name , hello-novel \nhomeurl,{url}\n")).is_none());
+        assert_eq!(
+            novel_kind(&format!("name,Hello-Novel\nhomeurl,{url}\n")),
+            Some(FindingKind::HelloNovelHomeurl)
+        );
+        assert_eq!(
+            novel_kind(&format!("homeurl,{url}\n")),
+            Some(FindingKind::HelloNovelHomeurl)
+        );
+    }
+
+    #[test]
+    fn samples_pointing_at_each_other() {
+        assert_eq!(
+            novel_kind(&format!(
+                "name,hello-pasta\nhomeurl,{HELLO_NOVEL_UPDATE_URL}\n"
+            )),
+            Some(FindingKind::HelloNovelHomeurl)
+        );
+        assert_eq!(
+            novel_kind(&format!(
+                "name,hello-novel\nhomeurl,{HELLO_PASTA_UPDATE_URL}\n"
+            )),
+            Some(FindingKind::HelloPastaHomeurl)
+        );
+    }
+
+    #[test]
+    fn hello_novel_bom_crlf_and_duplicates() {
+        let url = HELLO_NOVEL_UPDATE_URL;
+        let mut bytes = b"\xEF\xBB\xBFname,my-ghost\r\n".to_vec();
+        bytes.extend(format!("HomeURL , {url} \r\n").as_bytes());
+        let f = derived_homeurl_finding(&bytes).unwrap();
+        assert_eq!((f.code, f.line), (FindingKind::HelloNovelHomeurl, Some(2)));
+        let mut hn = b"\xEF\xBB\xBFname,hello-novel\r\n".to_vec();
+        hn.extend(format!("homeurl,{url}\r\n").as_bytes());
+        assert!(derived_homeurl_finding(&hn).is_none());
+        assert!(check(&format!("name,hello-novel\nname,my-ghost\nhomeurl,{url}\n")).is_none());
+        assert!(check(&format!("name,my-ghost\nname,hello-novel\nhomeurl,{url}\n")).is_some());
+        assert!(
+            check(&format!(
+                "name,my-ghost\nhomeurl,https://example.com/\nhomeurl,{url}\n"
+            ))
+            .is_none()
+        );
+        let f = check(&format!(
+            "name,my-ghost\nhomeurl,{url}\nhomeurl,{HELLO_PASTA_UPDATE_URL}\n"
+        ))
+        .unwrap();
+        assert_eq!((f.code, f.line), (FindingKind::HelloNovelHomeurl, Some(2)));
+    }
+
+    /// SSOT は hello-novel の descript.txt。定数がそれと同じ値であること
+    #[test]
+    fn constant_matches_hello_novel_descript() {
+        let text = include_str!(
+            "../../../pasta_sample_ghost/ghosts/hello-novel/ghost/master/descript.txt"
+        );
+        let homeurl = text
+            .lines()
+            .find_map(|l| l.trim_start_matches('\u{FEFF}').strip_prefix("homeurl,"))
+            .map(str::trim);
+        assert_eq!(homeurl, Some(HELLO_NOVEL_UPDATE_URL));
         assert!(derived_homeurl_finding(text.as_bytes()).is_none());
     }
 }

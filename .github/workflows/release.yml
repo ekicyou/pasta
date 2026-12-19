@@ -1,6 +1,6 @@
 # .github/workflows/release.yml
 # リリース CI（release-ci）。リリースタグ vX.Y.Z の push だけで起動し、
-# verify（タグと版の検査）→ gate（build.yml の全検査）→ build（8 つの配布物）の順に進める。
+# verify（タグと版の検査）→ gate（build.yml の全検査）→ build（9 つの配布物）の順に進める。
 # 上流の job が失敗したら後続は needs の既定で止まり、どの公開先にも公開しない。
 name: Release
 
@@ -97,7 +97,7 @@ jobs:
             editors/recipe/package-lock.json
 
       # release.ps1 の cargo は --locked を持たないため、後段の Cargo.lock の不変検査で同等にする。
-      - name: Build pasta.dll.zip, hello-pasta.nar, pasta-starter.nar, pasta_check.zip and pasta-skills.zip
+      - name: Build pasta.dll.zip, hello-pasta.nar, hello-novel.nar, pasta-starter.nar, pasta_check.zip and pasta-skills.zip
         run: pwsh -NoProfile -File crates/pasta_sample_ghost/release.ps1
 
       - name: Build VSIX
@@ -190,6 +190,32 @@ jobs:
             }
           }
 
+          # hello-novel.nar: 配置の要のファイルと、シェル一式（descript.txt・surfaces.txt・立ち絵 19 枚）・homeurl がリポジトリの descript.txt と同じ
+          $novelPath = 'release/hello-novel.nar'
+          $novel = Get-ZipEntries $novelPath
+          $novelRequired = @('install.txt', 'updates.txt', 'ghost/master/descript.txt', 'ghost/master/pasta.dll', 'ghost/master/THIRD_PARTY_LICENSES.txt', 'shell/master/descript.txt', 'shell/master/surfaces.txt')
+          foreach ($n in (0..8) + (10..18) + 20) { $novelRequired += "shell/master/surface$n.png" }
+          foreach ($e in $novelRequired) {
+            if ($novel -cnotcontains $e) { $errors.Add("hello-novel.nar に $e が無い") }
+          }
+          function Get-Homeurl([string[]]$Lines) {
+            $line = @($Lines | Where-Object { $_ -match '^\s*homeurl\s*,' })[0]
+            if ($line) { ($line -replace '^\s*homeurl\s*,', '').Trim() } else { '' }
+          }
+          $novelHomeurlExpected = Get-Homeurl (Get-Content -LiteralPath 'crates/pasta_sample_ghost/ghosts/hello-novel/ghost/master/descript.txt')
+          $novelHomeurl = ''
+          if ($novel -ccontains 'ghost/master/descript.txt') {
+            $zip = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $novelPath).Path)
+            try {
+              $reader = [System.IO.StreamReader]::new($zip.GetEntry('ghost/master/descript.txt').Open())
+              try { $novelHomeurl = Get-Homeurl ($reader.ReadToEnd() -split '\r?\n') } finally { $reader.Dispose() }
+            }
+            finally { $zip.Dispose() }
+          }
+          if (-not $novelHomeurlExpected -or $novelHomeurl -cne $novelHomeurlExpected) {
+            $errors.Add("hello-novel.nar の descript.txt の homeurl が $novelHomeurlExpected でない: $novelHomeurl")
+          }
+
           # VSIX: 1 つだけ・名前と package.json の版がタグの版・WASM とそのライセンス表示を同梱
           $vsixes = @(Get-ChildItem -Path 'release' -Filter '*.vsix' -File)
           $expected = "pasta-vscode-$env:VERSION.vsix"
@@ -226,6 +252,9 @@ jobs:
       - name: Check hello-pasta.nar with ghost-site build
         run: node book/tools/ghost-site/ghost-site.mjs build --nar release/hello-pasta.nar --out "$env:RUNNER_TEMP/ghost-site-check" --index book/tools/ghost-site/index.html
 
+      - name: Check hello-novel.nar with ghost-site build
+        run: node book/tools/ghost-site/ghost-site.mjs build --nar release/hello-novel.nar --out "$env:RUNNER_TEMP/ghost-site-check-novel" --index book/tools/ghost-site/hello-novel.html
+
       # release.ps1・wasm-pack・tauri build は --locked を付けないため、lock が書き換わっていないことをここで確かめる。
       - name: Check Cargo.lock is unchanged
         run: git diff --exit-code -- Cargo.lock editors/recipe/src-tauri/Cargo.lock
@@ -237,6 +266,7 @@ jobs:
           path: |
             release/pasta.dll.zip
             release/hello-pasta.nar
+            release/hello-novel.nar
             release/pasta-starter.nar
             release/pasta_check.zip
             release/pasta-skills.zip
@@ -560,8 +590,8 @@ jobs:
             ''
           ) | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding utf8
 
-  # hello-pasta の置き場所（GitHub Pages）の更新。Release の公開後に manual.yml を main で起動して待ち、
-  # 公開後の実 URL の updates.txt を Release の nar と見比べる（4.1・5.1）。github-release が成功したときだけ走る。
+  # hello-pasta と hello-novel の置き場所（GitHub Pages）の更新。Release の公開後に manual.yml を main で起動して待ち、
+  # 公開後の実 URL の updates.txt を Release の nar とゴーストごとに見比べる（4.1・5.1）。github-release が成功したときだけ走る。
   # 追加の権限（actions: write）はこの job だけ（4.5）。Release には触れない（読むだけ）。
   # 末尾の集約 step は常に動き、status・reason を job outputs に書く（skipped でも reason を残す）。
   publish-ghost-site:
@@ -569,7 +599,7 @@ jobs:
     needs: [verify, github-release]
     if: needs.github-release.result == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 80
     permissions:
       actions: write
       contents: read
@@ -579,6 +609,8 @@ jobs:
     outputs:
       status: ${{ steps.result.outputs.status }}
       reason: ${{ steps.result.outputs.reason }}
+      hello_novel_status: ${{ steps.result_novel.outputs.status }}
+      hello_novel_reason: ${{ steps.result_novel.outputs.reason }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
@@ -609,6 +641,39 @@ jobs:
             $status, $reason = 'failed', 'publish'
             "- 置き場所（hello-pasta）``$env:GITHUB_REF_NAME``: **failed**（reason=publish） — スクリプトが結果を書かずに終えた。ログを読む" |
               Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding utf8
+          }
+          "status=$status", "reason=$reason" | Add-Content -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8
+
+      # manual.yml の run が完了したとき（hello-pasta が published、または failed で reason が verify・publish）だけ走る。
+      # 起動と待ちは hello-pasta の step が済ませているので、ここでは見比べだけを行う。
+      - name: Publish hello-novel ghost site
+        id: site_novel
+        if: ${{ !cancelled() && (steps.result.outputs.status == 'published' || (steps.result.outputs.status == 'failed' && (steps.result.outputs.reason == 'verify' || steps.result.outputs.reason == 'publish'))) }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./.github/scripts/release/publish-ghost-site.ps1 -Tag $env:GITHUB_REF_NAME -DescriptPath crates/pasta_sample_ghost/ghosts/hello-novel/ghost/master/descript.txt -NarName hello-novel.nar -SiteName hello-novel -NoDispatch
+
+      # 見比べが走らなかったときは、原因が同じ 1 回の run なので hello-pasta の status・reason を写す。
+      # 走ったときの status 契約は hello-pasta の集約と同じ。
+      - name: Summarize hello-novel ghost site result
+        id: result_novel
+        if: always()
+        env:
+          OUTCOME: ${{ steps.site_novel.outcome }}
+          STATUS: ${{ steps.site_novel.outputs.status }}
+          REASON: ${{ steps.site_novel.outputs.reason }}
+          SITE_STATUS: ${{ steps.result.outputs.status }}
+          SITE_REASON: ${{ steps.result.outputs.reason }}
+        run: |
+          if ($env:OUTCOME -eq 'skipped') {
+            $status, $reason = $env:SITE_STATUS, $env:SITE_REASON
+          } else {
+            $status, $reason = $env:STATUS, $env:REASON
+            if (-not $status) {
+              $status, $reason = 'failed', 'publish'
+              "- 置き場所（hello-novel）``$env:GITHUB_REF_NAME``: **failed**（reason=publish） — スクリプトが結果を書かずに終えた。ログを読む" |
+                Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding utf8
+            }
           }
           "status=$status", "reason=$reason" | Add-Content -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8
 
@@ -676,6 +741,7 @@ jobs:
           $lines += Row 'Marketplace `ekicyou.pasta-vscode`' 'publish-vsce' ''
           $lines += Row 'GitHub Release' 'github-release' ''
           $lines += Row 'GitHub Pages hello-pasta' 'publish-ghost-site' '' $siteLabel
+          $lines += Row 'GitHub Pages hello-novel' 'publish-ghost-site' 'hello_novel_' $siteLabel
           $lines += ''
           $lines += if ($url) { "GitHub Release の URL: $url" } else { 'GitHub Release の URL: なし' }
           $lines += ''

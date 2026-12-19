@@ -3,6 +3,7 @@
 | やりたいこと | ファイル |
 | ------------ | -------- |
 | [まずゴーストを動かしてみる](#サンプルゴースト) | [`hello-pasta.nar`](https://github.com/ekicyou/pasta/releases/latest/download/hello-pasta.nar) |
+| [見本のノベルを遊ぶ](#見本のノベル) | [`hello-novel.nar`](https://github.com/ekicyou/pasta/releases/latest/download/hello-novel.nar) |
 | [自分のゴーストを作り始める](#スターター) | [`pasta-starter.nar`](https://github.com/ekicyou/pasta/releases/latest/download/pasta-starter.nar) |
 | [自分のゴーストの `pasta.dll` を差し替える](#shiori-の本体) | [`pasta.dll.zip`](https://github.com/ekicyou/pasta/releases/latest/download/pasta.dll.zip) |
 | [pasta-recipe で書く](#pasta-recipe) | [`pasta-recipe.x64.zip`](https://github.com/ekicyou/pasta/releases/latest/download/pasta-recipe.x64.zip)・[`pasta-recipe.arm64.zip`](https://github.com/ekicyou/pasta/releases/latest/download/pasta-recipe.arm64.zip) |
@@ -20,6 +21,14 @@
 hello-pasta は SSP のネットワーク更新に対応している（更新が届くのは、対応した版を入れた後から）。
 更新で変わったファイルは新しい版で上書きされ、hello-pasta の辞書や `pasta.toml` に手で入れた変更は消えることがあるので、自分のゴーストは[スターター](#スターター)から作る。
 入れ方は[まず会ってみる](getting-started/hello.md)を見る。
+
+## 見本のノベル
+
+`hello-novel.nar` は、`pasta.dll` とシェルを含む見本のノベルの一式である。SSP に出ているゴーストの上へドロップして入れる。
+同梱の `pasta.dll` の版は、マニュアルの対象バージョンと同じである。
+hello-novel は SSP のネットワーク更新に対応している（更新が届くのは、対応した版を入れた後から）。
+更新で変わったファイルは新しい版で上書きされ、hello-novel の辞書や `pasta.toml` に手で入れた変更は消えることがあるので、自分のノベルは[写して始める](novel/sample.md#写して始める)の手順で作る。
+入れ方は[見本を置いて動かす](novel/sample.md)を見る。
 
 ## スターター
 

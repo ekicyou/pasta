@@ -3,7 +3,7 @@
 > このドキュメントは AI と相談しながらリリースを進めるためのガイドです。
 
 リリースは、リリースタグ `vX.Y.Z` の push を契機にリリース CI（`.github/workflows/release.yml`）が行います。
-ビルド・crates.io への公開・VSCode Marketplace への公開・GitHub Release の作成（`pasta.dll.zip`・`hello-pasta.nar`・`pasta-starter.nar`・`pasta-vscode-X.Y.Z.vsix`・`pasta_check.zip`・`pasta-skills.zip`・`pasta-recipe.x64.zip`・`pasta-recipe.arm64.zip` の添付）は、すべて CI の中で行われます。手元で公開や Release の作成をする必要はありません。
+ビルド・crates.io への公開・VSCode Marketplace への公開・GitHub Release の作成（`pasta.dll.zip`・`hello-pasta.nar`・`hello-novel.nar`・`pasta-starter.nar`・`pasta-vscode-X.Y.Z.vsix`・`pasta_check.zip`・`pasta-skills.zip`・`pasta-recipe.x64.zip`・`pasta-recipe.arm64.zip` の添付）は、すべて CI の中で行われます。手元で公開や Release の作成をする必要はありません。
 
 ## 前提条件
 
@@ -12,14 +12,16 @@
 
 ### リリース前の確認
 
-hello-pasta の置き場所（GitHub Pages）を足した変更を入れた後の最初のリリースの前に、次を確かめます。
+hello-pasta と hello-novel の置き場所（GitHub Pages）を足した変更を入れた後の最初のリリースの前に、次を確かめます。
 
-- 置き場所の変更を `main` へ入れた直後の公開について、実 URL での確認（`ghost-site.mjs verify-live --full`）が通っている（`.dll`・`.pasta`・`.png` などが変換されずに返ること）
+- 置き場所の変更を `main` へ入れた直後の公開について、実 URL での確認（`ghost-site.mjs verify-live --full`）が通っている（`.dll`・`.pasta`・`.png` などが変換されずに返ること。hello-pasta と hello-novel の両方）
 - 通っていないときは、リリースを出さず、直す PR を先に `main` へ入れる
 
 ### 利用者に更新が届く条件
 
 `homeurl` を持つ版の `hello-pasta.nar` を入れた利用者から、更新が効きます。それより前の版を入れている利用者には届きません。この版を入れ直してもらうまで、更新は届かないものとして扱います。
+
+`hello-novel.nar` は 0.7.1 から `homeurl` を持ちます。0.7.1 以降の `hello-novel.nar` を入れた利用者から、更新が効きます。
 
 ## リリース手順
 
@@ -50,11 +52,11 @@ GitHub の「Actions」→「Release」の実行を開きます。job は次の�
 |-----|------|
 | verify | タグの形・版の一致・`main` からの到達・見どころのファイルの有無を検査 |
 | gate | `build.yml` の検査（test・clippy・deny・luacheck・WASM）をタグのコミットで実行 |
-| build | 配る pasta のスキルに入れたマニュアルの写しが最新かを照合して、`pasta.dll.zip`・`hello-pasta.nar`・`pasta-starter.nar`・VSIX・`pasta_check.zip`・`pasta-skills.zip`・`pasta-recipe.x64.zip`・`pasta-recipe.arm64.zip` を作る |
+| build | 配る pasta のスキルに入れたマニュアルの写しが最新かを照合して、`pasta.dll.zip`・`hello-pasta.nar`・`hello-novel.nar`・`pasta-starter.nar`・VSIX・`pasta_check.zip`・`pasta-skills.zip`・`pasta-recipe.x64.zip`・`pasta-recipe.arm64.zip` を作る |
 | publish-crates | crates.io へ 5 クレートを公開 |
 | publish-vsce | VSCode Marketplace へ拡張を公開 |
-| github-release | 詳しいリリースノートを作り、見どころを本文とする GitHub Release `pasta vX.Y.Z` を作成して、配布物 8 つと詳しいリリースノートの 9 つを添付 |
-| publish-ghost-site | 最新のタグのときだけ、Actions の `Manual`（`manual.yml`）を `main` で起動して待ち、公開後の実 URL の `updates.txt` が Release の nar と一致するかを見比べる（`github-release` が成功したときだけ走る） |
+| github-release | 詳しいリリースノートを作り、見どころを本文とする GitHub Release `pasta vX.Y.Z` を作成して、配布物 9 つと詳しいリリースノートの、合わせて 10 を添付 |
+| publish-ghost-site | 最新のタグのときだけ、Actions の `Manual`（`manual.yml`）を `main` で起動して待ち、公開後の実 URL の `updates.txt` が Release の nar（hello-pasta・hello-novel）と一致するかを 2 つとも見比べる（`github-release` が成功したときだけ走る） |
 | report | 公開先ごとの結果と Release の URL を表にまとめる |
 
 report job の Summary の表で、公開先ごとの結果を確かめます。
@@ -63,8 +65,10 @@ report job の Summary の表で、公開先ごとの結果を確かめます。
 - `skipped`: 公開済みのため飛ばした
 - `failed`: 失敗した（`reason` に原因の区分）
 - `not-run`: 前の段の失敗で行わなかった
-- 置き場所（`GitHub Pages hello-pasta`）の行だけ、ラベルが違う。`published` は「今回更新した」、`skipped` は「最新ではないタグのため飛ばした」（`reason` は `stale-tag`。古いタグの再実行で、何も起こしていない）
+- 置き場所（`GitHub Pages hello-pasta`・`GitHub Pages hello-novel`）の行だけ、ラベルが違う。`published` は「今回更新した」、`skipped` は「最新ではないタグのため飛ばした」（`reason` は `stale-tag`。古いタグの再実行で、何も起こしていない）
 - 「job の summary を参照（… の結果: failure）」: その job が結果を書く前に失敗した。その job の Summary とログを見る
+
+`GitHub Pages hello-novel` の行は、hello-pasta の step が起動した `Manual` の run を使い、自分では起動しません。hello-pasta が `skipped` のとき、または `failed` で `reason` が `dispatch`・`build`・`transient` などのときは、その `status` と `reason` を写します。同じ 1 回の run が原因なので、次の手も hello-pasta と同じです。
 
 置き場所の行が `failed` のときの次の手は、`reason` ごとに次のとおりです。
 
@@ -117,12 +121,12 @@ git push -f origin v{VERSION}
 
 1 つでも公開先にその版が出ている（`published`・`skipped` がある、または `failed` でも公開先に版が出ている）ときは、タグを付け直しません。Step 1 から、版を上げて出し直します。前の版で公開済みのものは、取り消したり上書きしたりしません。
 
-### 3. hello-pasta の置き場所（GitHub Pages）の失敗
+### 3. hello-pasta・hello-novel の置き場所（GitHub Pages）の失敗
 
-置き場所は、Release を作った後の最後の段です。ここが `failed` でも、crates.io・Marketplace・GitHub Release の公開は済んでいます。版を上げて出し直す必要はありません。
+置き場所は、Release を作った後の最後の段で、2 つあります。ここが `failed` でも、crates.io・Marketplace・GitHub Release の公開は済んでいます。版を上げて出し直す必要はありません。
 
 - 失敗した job（`publish-ghost-site`）を再実行します。最新ではないタグなら `skipped` で飛ばされます。
-- 再実行で直らないときは、Actions の `Manual` を `main` で手動実行します。`Manual` は最新の Release の nar を取って公開するので、何度実行しても同じ結果になります。
+- 再実行で直らないときは、Actions の `Manual` を `main` で手動実行します。どちらの回復も 2 つの置き場所を作り直します。`Manual` は最新の Release の nar を取って公開するので、何度実行しても同じ結果になります。
 - 初回の実リリースで `dispatch` になったときは、権限（`actions: write`）と、`manual.yml` が `main` にあることを確かめます。
 - リリースの実行中は、`release.yml` を `main` へ入れません。起動した `Manual` が `main` の定義で動くためです。
 
@@ -144,4 +148,4 @@ pwsh -File release.ps1
 ```
 
 - `cargo-about` がインストール済みであること（`cargo install cargo-about`）。`release.ps1` が第三者ライセンス表示 `THIRD_PARTY_LICENSES.txt` を `pasta.dll` の隣に生成します
-- `pasta.dll` のビルド、DLL と `scripts/` のコピー、`pasta_check.zip` の作成（64 ビット版の `pasta_check.exe` とそのライセンス表示）と中身の検査、その `pasta_check.exe` での `pasta_check release`（検査と `.nar` の作成）、`pasta.dll.zip` の作成、`pasta-skills.zip` の作成（pasta のスキル 3 つと `LICENSE`）と中身の検査、版の確認、`.nar` の大きさの検査までの 8 段を一括で実行します
+- `pasta.dll` のビルド、DLL と `scripts/` のコピー、`pasta_check.zip` の作成（64 ビット版の `pasta_check.exe` とそのライセンス表示）と中身の検査、その `pasta_check.exe` での `pasta_check release`（検査と `hello-pasta.nar`・`pasta-starter.nar`・`hello-novel.nar` の作成）、`pasta.dll.zip` の作成、`pasta-skills.zip` の作成（pasta のスキル 3 つと `LICENSE`）と中身の検査、版の確認、`hello-pasta.nar` と `hello-novel.nar` の大きさの検査（どちらも 7 MB 以下）までの 8 段を一括で実行します

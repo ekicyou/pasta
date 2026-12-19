@@ -1,0 +1,22 @@
+{
+  "feature_name": "hello-novel-release-asset",
+  "created_at": "2026-12-19T07:34:38Z",
+  "updated_at": "2026-12-19T12:31:28Z",
+  "language": "ja",
+  "phase": "completed",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  },
+  "ready_for_implementation": true
+}

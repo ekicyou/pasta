@@ -23,7 +23,7 @@ use std::collections::BTreeMap;
 
 use pasta_dsl::parser::Span;
 
-pub use homeurl::{HELLO_PASTA_UPDATE_URL, derived_homeurl_finding};
+pub use homeurl::{HELLO_NOVEL_UPDATE_URL, HELLO_PASTA_UPDATE_URL, derived_homeurl_finding};
 pub use input::{FileText, GhostInput, TomlSource};
 pub use report::{Finding, FindingKind, Report, Severity, SkipReason, Stats, msg};
 pub use syntax::syntax_finding;
