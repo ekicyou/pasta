@@ -459,6 +459,7 @@ publish-ghost-site:
 
 **Implementation Notes**
 
+- 自己テストの偽の gh（`release-scripts-test.ps1` の `release download` の分岐）は、今はいつも `hello-pasta.nar` を書く。`--pattern` で渡された名前のファイルを書くように直す（そのままでは下の (b) が `failed`・`transient` で落ちる）。引数なしの既存の項目 18〜28 では `--pattern hello-pasta.nar` が渡ることも確かめる。
 - 自己テスト（`release-scripts-test.ps1`）に足す項目: `-NoDispatch -NarName hello-novel.nar` で、(a) 古いタグで `skipped`・`stale-tag`、(b) 偽の gh と node で、`release download … --pattern hello-novel.nar` を呼び、`dispatches` と `run view` を呼ばず、`verify-live` に hello-novel の `homeurl` を渡して `published`、summary の見出しが「置き場所（hello-novel）」、(c) `-DryRun` の表示に `hello-novel.nar` と「起動しない」が出る。今の項目 18〜28 は引数なしのまま通る（既定値で振る舞いが変わらないことの確かめ）。
 - リスク: 新しい step は本番のリリースでだけ全部が通る。`-DryRun` と偽の gh・node の自己テストで届く所まで確かめる。
 
@@ -585,7 +586,7 @@ publish-ghost-site:
 
 - `validate_cli_test.rs` の `test_validate_hello_novel_clean`: `homeurl` を足した後も hello-novel は誤り 0・注意 0（6.3 を実物で確かめる）。今の `test_validate_hello_pasta_clean` も通る（6.6）。
 - `validate_cmd.rs` の単体テスト: hello-novel の置き場所を指す写したゴーストで、注意 1 件・終了コード 0（6.7）。
-- `release-scripts-test.ps1`: 項目 30（`hello-novel.nar` だけが無い。3.5）と、`-NoDispatch` の 3 項目（5.1・5.4）。既存の 18〜29 が引数なしで通る（hello-pasta の行が変わらない）。
+- `release-scripts-test.ps1`: 項目 30（`hello-novel.nar` だけが無い。3.5）と、`-NoDispatch` の 3 項目（5.1・5.4）。偽の gh は `--pattern` の名前のファイルを書く。既存の 18〜29 が引数なしで通り、`--pattern hello-pasta.nar` が渡る（hello-pasta の行が変わらない）。
 - `ghost-site-test.mjs`: 2 つの入口のページの形とリンク先の見出し（4.6）。
 
 ### 手での確かめ（実装の中）
