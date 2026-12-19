@@ -124,7 +124,7 @@
   - _Dispatch: mechanical — 数と名前の書き換え_
   - _Requirements: 7.4, 7.5_
 
-- [ ] 8. 全体を確かめる
+- [x] 8. 全体を確かめる
   - `cargo test -p pasta_check -p pasta_sample_ghost` と clippy、見比べのスクリプトの自己テスト、置き場所の道具のテスト、`mdbook build` とリンクの検査を通す
   - 手元で組み立てのスクリプトを通し、hello-novel.nar に build の検査の段落と置き場所の照合を当て、`git status` が汚れないことを見る
   - 見比べのスクリプトを `-Tag v0.7.0 … -NarName hello-novel.nar -SiteName hello-novel -NoDispatch -DryRun` で走らせ、表示を確かめる
@@ -133,3 +133,7 @@
   - 完了: 上の確かめが全部通り、結果を記録している
   - _Dispatch: mechanical — 決まったコマンドを走らせて結果を読む_
   - _Requirements: 1.3, 1.4, 2.1, 2.5, 2.6, 2.7, 2.8, 3.6, 4.5, 4.6, 5.1, 8.5_
+
+## Implementation Notes
+- 2026-12-19 タスク 8 の結果: `cargo test -p pasta_check -p pasta_sample_ghost`・clippy（`-D warnings`）・`cargo fmt --check` が通った。`release-scripts-test.ps1` 33/33、`ghost-site-test.mjs` 62/0、`mdbook build`・着色・台詞の変換・`link-check.mjs`・`link-check-test.mjs` 166/0 が通った。`release.ps1 -SkipSetup` で `hello-novel.nar` 5,597,201 バイト、build の検査の段落で問題 0、置き場所の照合も通った。`publish-ghost-site.ps1 -NoDispatch -DryRun` は起動しない計画を出した。古い数の掃き出しで `structure.md` の一覧を 1 つ直した
+- 本番でだけ確かめられること（10 の添付・hello-novel の行の `published`・`releases/latest/download/hello-novel.nar`・置き場所の入口）は `/release 0.7.1` の最終報告で確かめる。main に入れてから 0.7.1 までは `manual.yml` が hello-novel.nar の取得で失敗する（設計どおり）
