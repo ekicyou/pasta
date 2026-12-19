@@ -656,8 +656,14 @@ mod tests {
         assert_eq!(line_newline_tag(1.0), r"\n");
         assert_eq!(line_newline_tag(0.009), "");
         assert_eq!(line_newline_tag(-1.0), "");
-        assert_eq!(line_newline_tag(f64::NAN), r"\n[-9223372036854775808]");
-        assert_eq!(newline_tag(1e300), r"\n[-9223372036854775808]");
+        // LuaJIT の `(int64_t)n` は x86・x64 で NaN と範囲の外を最小値に、ほかの CPU で飽和と 0 にする
+        let (nan, huge) = if cfg!(any(target_arch = "x86", target_arch = "x86_64")) {
+            (i64::MIN, i64::MIN)
+        } else {
+            (0, i64::MAX)
+        };
+        assert_eq!(line_newline_tag(f64::NAN), format!(r"\n[{nan}]"));
+        assert_eq!(newline_tag(1e300), format!(r"\n[{huge}]"));
     }
 
     #[test]
