@@ -137,3 +137,8 @@
 ## Implementation Notes
 - 2026-12-19 タスク 8 の結果: `cargo test -p pasta_check -p pasta_sample_ghost`・clippy（`-D warnings`）・`cargo fmt --check` が通った。`release-scripts-test.ps1` 33/33、`ghost-site-test.mjs` 62/0、`mdbook build`・着色・台詞の変換・`link-check.mjs`・`link-check-test.mjs` 166/0 が通った。`release.ps1 -SkipSetup` で `hello-novel.nar` 5,597,201 バイト、build の検査の段落で問題 0、置き場所の照合も通った。`publish-ghost-site.ps1 -NoDispatch -DryRun` は起動しない計画を出した。古い数の掃き出しで `structure.md` の一覧を 1 つ直した
 - 本番でだけ確かめられること（10 の添付・hello-novel の行の `published`・`releases/latest/download/hello-novel.nar`・置き場所の入口）は `/release 0.7.1` の最終報告で確かめる。main に入れてから 0.7.1 までは `manual.yml` が hello-novel.nar の取得で失敗する（設計どおり）
+- 完了時の棚卸（2026-12-19）: その場で解決 3 件・申し送り 1 件・起票 0 件
+  - 完了時にその場で解決: `corpus_reading_test` が `release.ps1` の組み立て物 `release/hello-novel/` を辞書として読み、「」なしの文字列で落ちた。`release/` を走査から外した（00aeca4d。最終検証で見つけた）
+  - 完了時にその場で解決: `procedure.md` の hello-novel の行の条件を「run が完了したとき」から step の `if:` と同じ言い方に直した
+  - 完了時にその場で解決: `RELEASE.md` の「利用者に更新が届く条件」に hello-novel.nar（0.7.1 から）を足した
+  - 申し送り: roadmap の 0.7.1 の行に、`/release 0.7.1` の最終報告で本番でだけ確かめられること（10 の添付・hello-novel の行の `published`・固定のリンク・置き場所の入口）を確かめる、と足す
