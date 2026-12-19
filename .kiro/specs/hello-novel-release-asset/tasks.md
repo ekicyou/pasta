@@ -7,7 +7,7 @@
   - _Dispatch: mechanical — 設計が行の値と位置、テストの条件を与える_
   - _Requirements: 1.1, 1.2_
 
-- [ ] 2. 写したゴーストへの注意を hello-novel の置き場所に広げる
+- [x] 2. 写したゴーストへの注意を hello-novel の置き場所に広げる
 - [x] 2.1 (P) 注意の種類 `hello-novel-homeurl` と文言を足す
   - 検査の結果の種類に hello-novel の置き場所の注意を足し、severity を注意に固定する。code は `hello-novel-homeurl`
   - 文言は設計の文（hello-pasta の文の見本の名前を替えた物）にする
@@ -26,7 +26,7 @@
   - _Dispatch: standard — 判定の分岐を表に組み替える_
   - _Requirements: 1.4, 6.1, 6.3, 6.4, 6.5, 6.6_
 
-- [ ] 2.3 検査のコマンドで注意が誤りにならないことを確かめる
+- [x] 2.3 検査のコマンドで注意が誤りにならないことを確かめる
   - 検査のコマンドの単体テストに「hello-novel の置き場所を指す写したゴーストは注意 1 件で終了コード 0」を足す（本体は変えない）
   - 完了: 足したテストと、hello-novel と hello-pasta の見本が誤り 0・注意 0 になる既存の CLI テストが通る
   - _Depends: 2.2_
