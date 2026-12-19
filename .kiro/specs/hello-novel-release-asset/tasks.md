@@ -69,7 +69,7 @@
   - _Dispatch: mechanical — 設計が 2 step の中身を与える_
   - _Requirements: 1.3, 4.1, 4.2, 4.3, 4.4, 4.5, 4.7_
 
-- [ ] 6. リリース CI に hello-novel.nar を通す
+- [x] 6. リリース CI に hello-novel.nar を通す
 - [x] 6.1 build で中身を検査して照合し、添付に足す
   - リリースのワークフローの「Verify release assets」に hello-novel.nar の段落を足す。決まったファイル（ルートの 2 つ、`ghost/master/` の 3 つ、シェルの 2 つ、立ち絵 19 枚）が無いものを 1 件ずつ足し、nar の `descript.txt` の `homeurl` をリポジトリの `descript.txt` の値と比べる。今の、全部を出してから落ちる形のまま
   - hello-pasta の照合の後に、hello-novel の入口のページを付けた置き場所の組み立てで照合する step を足す
@@ -96,7 +96,7 @@
   - _Dispatch: standard — 起動を飛ばす分岐と出力の名前を足す_
   - _Requirements: 5.1, 5.4_
 
-- [ ] 6.4 リリースの job に hello-novel の見比べと報告の行をつなぐ
+- [x] 6.4 リリースの job に hello-novel の見比べと報告の行をつなぐ
   - job `publish-ghost-site` に hello-novel の見比べの step（`manual.yml` の run が完了したときだけ走る条件）と集約の step（走らなかったときは hello-pasta の status と reason を写す）を足し、outputs に `hello_novel_status`・`hello_novel_reason` を足し、`timeout-minutes` を 80 にする。hello-pasta の step と outputs は変えない
   - 報告の job に「GitHub Pages hello-novel」の行を hello-pasta の行の次に足す
   - 完了: ワークフローの YAML が読め、step の名前が `Publish ` で始まり、報告の表の作りが 9 行の公開先を出す（`-DryRun` で見比べのスクリプトの呼び方を確かめる）
