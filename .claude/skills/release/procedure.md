@@ -446,7 +446,7 @@ pasta のリリース 1 回分の手順（段 1〜9）。段・コマンド・�
 - 「区別できない」は、完了の判定では `published` か `skipped` として扱う。報告には「区別できない」と書く。
 - `not-run` は、上流の失敗の結果である。それ自体は対応の対象にしない。
 - GitHub Pages hello-pasta・hello-novel の `published` は「今回更新した」、`skipped` は「最新ではないタグのため飛ばした」（`reason=stale-tag`。古いタグの再実行で、何も起こしていない）である。どちらも完了の判定では他の行と同じに扱う。
-- hello-novel の行は、hello-pasta の step が起動した `manual.yml` の run が完了したときだけ見比べる（hello-pasta が `published`、または `failed` で `reason` が `verify`・`publish`）。それ以外（hello-pasta が `skipped`、または `failed` で `reason` が `dispatch`・`build`・`transient` など）のときは、hello-novel の行に hello-pasta の `status` と `reason` を写す。同じ 1 回の run が原因なので、`reason` ごとの次の手は hello-pasta と同じに読む。
+- hello-novel の行は、hello-pasta の行が次のときだけ見比べる（hello-pasta が `published`、または `failed` で `reason` が `verify`・`publish`）。それ以外（hello-pasta が `skipped`、または `failed` で `reason` が `dispatch`・`build`・`transient` など）のときは、hello-novel の行に hello-pasta の `status` と `reason` を写す。同じ 1 回の run が原因なので、`reason` ごとの次の手は hello-pasta と同じに読む。
 
 ## 段 8: 失敗への対応
 
