@@ -17,7 +17,7 @@
   - _Dispatch: mechanical — 既存の hello-pasta の種類に並べて足す_
   - _Requirements: 6.2, 6.7, 6.8_
 
-- [ ] 2.2 見本の置き場所の表で注意を出し分ける
+- [x] 2.2 見本の置き場所の表で注意を出し分ける
   - hello-novel の置き場所の定数を足して公開し、見本の名前・URL・種類・文言の 4 つを持つ表を 2 行で持つ
   - 名前の判定を「当たった行の見本の名前と `name` が同じなら出さない」に変え、`descript.txt` の読み方と URL の見比べ方は今の物を両方の行で使う
   - 単体テストを足す: hello-novel の URL の正規化（`http`・大文字・末尾の `/`・下のパスは指す、`hello-novel-foo/` と `/pasta/` は指さない）、`name` の判定（`hello-novel` で出さない、`Hello-Novel` と `name` 無しで出す）、見本どうしの指し違い 2 通り、BOM・CRLF・重複したキーの先勝ち、hello-novel の `descript.txt` と定数の一致テスト
