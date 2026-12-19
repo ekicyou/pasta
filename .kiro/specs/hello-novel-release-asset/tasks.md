@@ -52,7 +52,7 @@
   - _Dispatch: standard — 設計の並びに沿って節の文を書く_
   - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.6_
 
-- [ ] 5. hello-novel の置き場所の入口を作る
+- [x] 5. hello-novel の置き場所の入口を作る
 - [x] 5.1 入口のページとそのテストを足す
   - hello-pasta の入口と同じ形の静的なページを足す。本文は置き場所の説明と、ダウンロードのページの「見本のノベル」の節と見本の章へのリンクだけ。紹介のページ・スクリプト・自動の移動・版の数字は持たない
   - 置き場所の道具のテストの入口のページの項目を 2 つのページで回し、hello-novel のページが見本の章にリンクして hello-pasta の紹介のページにリンクしないこと、両ページのリンク先の見出しがダウンロードのページの `##` の行にあることを確かめる
@@ -61,7 +61,7 @@
   - _Dispatch: mechanical — 既存の入口のページとテストを写す_
   - _Requirements: 4.6_
 
-- [ ] 5.2 マニュアルの公開で hello-novel の置き場所を組み立てる
+- [x] 5.2 マニュアルの公開で hello-novel の置き場所を組み立てる
   - マニュアル公開のワークフローで、hello-pasta の 2 step の後に、最新 Release の hello-novel.nar を `curl -f` で取る step と、入口のページを付けて置き場所を組み立てる step を足す。無いときに飛ばす分岐は作らない
   - 冒頭の説明に hello-novel の置き場所を足し、hello-pasta の step と `on.paths` は変えない
   - 完了: ワークフローの YAML が読め、hello-novel の 2 step が hello-pasta の 2 step の後、deploy の前に並ぶ
