@@ -1,6 +1,6 @@
 # Implementation Plan
 
-- [ ] 1. 見本の置き場所の値を書く
+- [x] 1. 見本の置き場所の値を書く
   - hello-novel の `ghost/master/descript.txt` の最後の行（`shiori,pasta.dll`）の後に `homeurl,https://ekicyou.github.io/pasta/hello-novel/` を 1 行足す。改行と文字コードは今のファイルに合わせ、他の行は変えない
   - 見本の静的テストの「`homeurl` が無い」の確かめを、「`homeurl,` で始まる行がちょうど 1 つで、値が置き場所の URL」に変える。`name` が hello-pasta と違うことの確かめは残す
   - 完了: `cargo test -p pasta_sample_ghost` の見本の静的テストが新しい確かめで通る

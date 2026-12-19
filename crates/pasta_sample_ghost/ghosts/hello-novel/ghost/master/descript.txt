@@ -7,3 +7,4 @@ char2.name,メニュー
 craftman,ekicyou
 craftmanw,えちょ
 shiori,pasta.dll
+homeurl,https://ekicyou.github.io/pasta/hello-novel/
