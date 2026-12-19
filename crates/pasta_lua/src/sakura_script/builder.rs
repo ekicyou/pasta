@@ -431,12 +431,14 @@ fn head2(b: &[u8]) -> &[u8] {
 /// LuaJIT が文字列に許す長さの上限
 const LUA_MAX_STR: u64 = 0x7fff_ff00;
 
-/// `string.rep("\\n", n)` と同じ。回数は LuaJIT と同じに 32 ビットの整数へ切り捨て、収まらない数は 0 回
+/// `string.rep("\\n", n)` と同じ。回数は LuaJIT と同じ `(int32_t)n` で 32 ビットの整数へ切り捨てる
 fn newlines(n: f64) -> mlua::Result<Vec<u8>> {
-    let count = if n > -2147483649.0 && n < 2147483648.0 {
-        (n as i32).max(0) as u64
-    } else {
+    // x86・x64 の変換は NaN と範囲の外を i32::MIN（0 回）にし、ほかの CPU は Rust の `as` と同じに飽和させる
+    let x86 = cfg!(any(target_arch = "x86", target_arch = "x86_64"));
+    let count = if x86 && !(n > -2147483649.0 && n < 2147483648.0) {
         0
+    } else {
+        (n as i32).max(0) as u64
     };
     let len = count * 2;
     let mut s = Vec::new();
@@ -1768,17 +1770,34 @@ mod tests {
             end"#,
         );
         assert!(cols.contains("string:line=number:4.5"), "{cols}");
-        same_as_legacy(
-            &lua,
-            r#"return function()
-                local tokens = {}
-                for i, n in ipairs({ 2.9, -1.5, "2", 3e9, 2 ^ 32 + 2, -2 ^ 32 - 2, 1e300, -1e300, 0 / 0 }) do
-                    tokens[i] = { type = "newline", n = n }
+        let newlines = |ns: &str| {
+            format!(
+                r#"return function()
+                local tokens = {{}}
+                for i, n in ipairs({{ {ns} }}) do
+                    tokens[i] = {{ type = "newline", n = n }}
                 end
-                return { { type = "actor", actor = { name = "a" }, tokens = tokens } },
-                    nil, { a = 0 }, NEW_LOOK()
-            end"#,
-        );
+                return {{ {{ type = "actor", actor = {{ name = "a" }}, tokens = tokens }} }},
+                    nil, {{ a = 0 }}, NEW_LOOK()
+            end"#
+            )
+        };
+        // 32 ビットに収まらない正の回数は、x86・x64 の LuaJIT では 0 回、ほかの CPU では飽和して長すぎる
+        let huge = ["3e9", "2 ^ 32 + 2", "1e300"];
+        if cfg!(any(target_arch = "x86", target_arch = "x86_64")) {
+            same_as_legacy(
+                &lua,
+                &newlines(r#"2.9, -1.5, "2", 3e9, 2 ^ 32 + 2, -2 ^ 32 - 2, 1e300, -1e300, 0 / 0"#),
+            );
+        } else {
+            same_as_legacy(
+                &lua,
+                &newlines(r#"2.9, -1.5, "2", -2 ^ 32 - 2, -1e300, 0 / 0"#),
+            );
+            for n in huge {
+                both_fail(&lua, &newlines(n));
+            }
+        }
 
         lua.load("USE_REAL_TALK()").exec().unwrap();
         // 4 列目からだけ幅が広い。列を 3 と読むと最初の台詞が折れる
