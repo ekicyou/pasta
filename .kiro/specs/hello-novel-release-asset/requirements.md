@@ -18,6 +18,8 @@ hello-pasta と同じ作りに hello-novel を 1 本足す（2026-12-19 に開�
 - **リリース手順書**: `release` スキル（`procedure.md`・`release-state.ps1`）と `RELEASE.md`。
 - **マニュアル**: `book/src/` の利用者マニュアル。
 
+この spec の版は 0.7.1 とする。spec の完了の後、すぐに `/release 0.7.1` を出す（2026-12-19 開発者の決定）。`hello-novel.nar` を添える最初の版は 0.7.1 である。0.7.0 のタグの組み直しは採らない。この spec は `pasta_check` を変え、crates.io の 0.7.0 は上書きできないため。
+
 ## Boundary Context
 
 - **In scope**:
@@ -34,6 +36,7 @@ hello-pasta と同じ作りに hello-novel を 1 本足す（2026-12-19 に開�
   - スターターの `pasta-starter.nar`（ネットワーク更新をしない決まりのまま）
   - ネットワーク更新の仕組み自体の変更。置き場所は最新 Release の nar そのままで、利用者に更新が届くのはリリースのときだけ、という方針（2026-11-21）は変えない
   - 作者がノベルを配るための `pasta_check release` の機能追加
+  - `hello-pasta.nar` の CI の検査に `homeurl` の値の検査を足すこと（hello-pasta の振る舞いを変えない。hello-pasta の `homeurl` は一致テストが守る）
 - **Adjacent expectations**:
   - `hello-novel-sample` が決めた見本の形（`type,ghost`・`name,hello-novel`・`directory,hello-novel`・`scripts/` を作らない）をそのまま使う。
   - `hello-pasta-network-update` が作った置き場所の作り（nar を展開して `updates.txt` と照合する道具、リリース後の見比べ、報告の表）を使い回す。hello-pasta の置き場所の振る舞いは変えない。
@@ -64,8 +67,7 @@ hello-pasta と同じ作りに hello-novel を 1 本足す（2026-12-19 に開�
 4. The `hello-novel.nar` shall ルートに `install.txt` と `updates.txt` を持ち、`install.txt` は `name,hello-novel`・`directory,hello-novel` のままとする。
 5. When `hello-novel.nar` ができる, the リリース CI shall 中身を検査し、決まったファイル（`install.txt`・`updates.txt`・`ghost/master/descript.txt`・`ghost/master/pasta.dll`・`ghost/master/THIRD_PARTY_LICENSES.txt`・シェルの `descript.txt`・`surfaces.txt`・立ち絵の画像）が無いとき、または `descript.txt` の `homeurl` が Requirement 1 の置き場所を指さないときは、足りないものと違うものを全部示してから失敗する。
 6. When `hello-novel.nar` ができる, the リリース CI shall Release を作る前に、nar を展開して `updates.txt` の全行と中身を照合し（hello-pasta.nar と同じ照合）、合わないときは Release を作らずに失敗する。
-7. If `hello-novel.nar` が 7 MB（7,340,032 バイト）を超える, then the リリースの組み立て shall 大きさと上限を示して失敗する。
-   - 仮定（OQ-2）: hello-pasta.nar と同じ 7 MB の上限を置く。今の大きさは 5,536,004 バイト。
+7. If `hello-novel.nar` が 7 MB（7,340,032 バイト）を超える, then the リリースの組み立て shall 大きさと上限を示して失敗する。上限は hello-pasta.nar と同じで、置き間違いや無圧縮のファイルを捕まえる歯止めである。
 8. The リリースの組み立て shall hello-novel のフォルダに置いた生成物（`pasta.dll`・`THIRD_PARTY_LICENSES.txt`）を、git の変更として残さない。
 
 ### Requirement 3: Release に添える
@@ -79,7 +81,7 @@ hello-pasta と同じ作りに hello-novel を 1 本足す（2026-12-19 に開�
 3. When 公開済みの Release に 10 の添付がそろっている状態で再実行される, the リリース CI shall 添付を飛ばす。
 4. If 公開済みの Release に `hello-novel.nar` だけが無い, then the リリース CI shall 他の添付が 1 つだけ無いときと同じ振る舞いをする。
 5. The リリース CI のスクリプトのテスト shall 添付の名前の一覧に `hello-novel.nar` を含め、「`hello-novel.nar` だけが無い」場合を 1 つの項目として確かめる。
-6. The `https://github.com/ekicyou/pasta/releases/latest/download/hello-novel.nar` shall `hello-novel.nar` を添えた最初のリリースの後、最新の `hello-novel.nar` を返す。
+6. The `https://github.com/ekicyou/pasta/releases/latest/download/hello-novel.nar` shall 0.7.1 のリリースの後、最新の `hello-novel.nar` を返す。
 
 ### Requirement 4: 更新の置き場所を公開する
 
@@ -90,9 +92,9 @@ hello-pasta と同じ作りに hello-novel を 1 本足す（2026-12-19 に開�
 1. When マニュアル公開 CI が走る, the マニュアル公開 CI shall 最新 Release の `hello-novel.nar` を取り、展開して `updates.txt` と照合し、`https://ekicyou.github.io/pasta/hello-novel/` に置く。
 2. The 置き場所の中身 shall 最新 Release の `hello-novel.nar` の中身そのものとし、`main` の辞書を重ねない。マニュアルの更新だけでは置き場所の中身は変わらない。
 3. If 最新 Release の `hello-novel.nar` の照合が合わない, then the マニュアル公開 CI shall 合わないファイルと理由を 1 件 1 行で示し、マニュアルを公開せずに失敗する。PR とブランチの実行でも失敗する。
-4. While 最新 Release に `hello-novel.nar` が添付されていない, the マニュアル公開 CI shall hello-novel の置き場所を作らずに、マニュアルと hello-pasta の置き場所の公開を続け、飛ばしたことをログに出す。
-   - 仮定（OQ-1）: `hello-novel.nar` を添えた最初のリリースの前でも、マニュアルの公開を止めない。この間は `homeurl` を持つ hello-novel を入れた利用者がいないので、置き場所が無くても誰の更新も壊れない。最初のリリースの後は、Requirement 3 によって最新 Release に必ず `hello-novel.nar` がある。
-5. If 最新 Release の一覧の取得、または添付されている `hello-novel.nar` の取得が失敗する, then the マニュアル公開 CI shall 「添付されていない」とは扱わず、マニュアルを公開せずに失敗する。
+4. If 最新 Release の `hello-novel.nar` が取れない（添付されていないときも）, then the マニュアル公開 CI shall hello-pasta.nar が取れないときと同じく、マニュアルを公開せずに失敗する。PR とブランチの実行でも失敗する。無いときに置き場所だけを飛ばす分岐は作らない。
+   - この spec を `main` に入れてから 0.7.1 のリリースまでは、最新 Release（v0.7.0）に `hello-novel.nar` が無いので失敗する。その間は公開済みのマニュアルが前のまま残り、利用者がまだ無い nar へのリンクを見ることはない。リリースの手順は `main` の CI を見ないので、リリースは止まらない。
+5. When 0.7.1 のリリース CI がマニュアル公開 CI を起動する, the マニュアル公開 CI shall 同じ実行で、新しいマニュアルと hello-novel の置き場所を公開する。
 6. When ブラウザが `https://ekicyou.github.io/pasta/hello-novel/` を開く, the 置き場所 shall 404 でなく、ここが hello-novel の更新の置き場所であることと、マニュアルのダウンロードのページ（hello-novel の節）と見本の章（`novel/sample.html`）へのリンクだけを載せた静的なページを返す。このページは `updates.txt` に載らず、照合の結果に影響しない。
 7. The hello-pasta の置き場所 shall この spec の前と同じ中身と振る舞いのままとする。
 
@@ -100,7 +102,7 @@ hello-pasta と同じ作りに hello-novel を 1 本足す（2026-12-19 に開�
 
 **Objective:** As a 開発者, I want リリースの後、hello-novel の置き場所が Release の nar と同じになったことを CI が確かめて報告すること, so that 利用者の更新が壊れていないと分かる
 
-- 仮定（OQ-3）: リリース後の見比べを hello-novel にも広げ、報告の表に行を 1 つ足す（公開先は 8 つから 9 つになる）。
+リリース後の見比べを hello-novel にも広げ、報告の表に行を 1 つ足す（公開先は 8 つから 9 つになる）。マニュアル公開 CI の起動は 1 回のままで、見比べだけを置き場所ごとに行う。
 
 #### Acceptance Criteria
 
@@ -119,10 +121,11 @@ hello-pasta と同じ作りに hello-novel を 1 本足す（2026-12-19 に開�
 2. The 注意の文 shall どの見本（hello-novel）の置き場所を指しているかと、`homeurl` の行を消すか自分の置き場所に直せばよいことを示す。
 3. When ゴーストの `name` が `hello-novel` で、`homeurl` が hello-novel の置き場所を指している, the pasta_check shall 注意を出さない。
 4. If ゴーストの `name` が `hello-pasta` で、`homeurl` が hello-novel の置き場所を指している（またはその逆）, then the pasta_check shall 注意を出す。
-   - 仮定（OQ-4）: 注意を出さない名前は、指している置き場所の見本の名前だけとする。
+   - 注意を出さない名前は、指している置き場所の見本の名前だけとする。
 5. The pasta_check shall URL の見比べ方（`http`/`https`・大文字小文字・末尾の `/` の違いを同じとみなし、`hello-novel-foo/` のような別のパスは指さないとみなす）と、`descript.txt` の読み方（BOM・改行・重複したキーは先の行が勝つ・読めないときは何も出さない）を、hello-pasta の注意と同じにする。
 6. The pasta_check shall hello-pasta の置き場所への注意の振る舞いを変えない。
 7. The pasta_check の注意 shall 注意であって誤りではなく、検査の結果を失敗にしない（hello-pasta の注意と同じ）。
+8. The pasta_check shall hello-novel の置き場所への注意を、hello-pasta の注意（code `hello-pasta-homeurl`）とは別の種類（code `hello-novel-homeurl`）として出す。今の code は変えない。
 
 ### Requirement 7: リリース手順書と記述の数
 
@@ -131,7 +134,7 @@ hello-pasta と同じ作りに hello-novel を 1 本足す（2026-12-19 に開�
 #### Acceptance Criteria
 
 1. The リリース手順書 shall 添付の判定を 10 の名前で行い、`あり（公開・添付 10/10）`・`下書き（添付 n/10）`・`添付不足（公開・添付 n/10）` で示す。
-2. The リリース手順書 shall `hello-novel.nar` を持たない古い版の Release を添付不足と読み違えないよう、版ごとの添付の数の読み替え（0.4.1 以前は 3/10、0.4.2〜0.5.2 は 5/10、0.6.0〜0.6.2 は 8/10、0.6.3 から `hello-novel.nar` を添える前の版までは 9/10）を載せる。
+2. The リリース手順書 shall `hello-novel.nar` を持たない古い版の Release を添付不足と読み違えないよう、版ごとの添付の数の読み替え（0.4.1 以前は 3/10、0.4.2〜0.5.2 は 5/10、0.6.0〜0.6.2 は 8/10、0.6.3〜0.7.0 は 9/10、0.7.1 から 10/10）を載せる。
 3. The リリース手順書 shall hello-novel の置き場所の行の読み方（`published`・`skipped`・`failed` と reason ごとの次の手）と、回復の手順（失敗した job の再実行、または `manual.yml` を `main` で手動実行）を、hello-pasta の行と同じ形で載せ、公開先の数（Requirement 5 で 8 つから 9 つ）を直す。
 4. The `pasta-check` スキル・サンプルゴーストの `README.md`・`RELEASE.md`・steering（`tech.md`・`structure.md`・`roadmap.md`）shall 配布物を 9 つ、添付を 10 と書き、hello-novel を「配布物ではない」と書いた所を直す。
 5. The リリースの組み立ての段の表示と説明 shall `hello-novel.nar` を作ることと、その大きさの上限（Requirement 2.7）を書く。
