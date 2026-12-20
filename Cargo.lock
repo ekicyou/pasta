@@ -686,7 +686,7 @@ dependencies = [
  "tracing-test",
  "unicode-segmentation",
  "unicode-width",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "zip",
 ]
 
@@ -719,7 +719,7 @@ dependencies = [
  "time",
  "tracing",
  "tracing-test",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]

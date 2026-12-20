@@ -86,7 +86,7 @@ println!("Response: {}", response);
 
 | クレート    | バージョン | 用途                              |
 | ----------- | ---------- | --------------------------------- |
-| windows-sys | 0.61       | Windows API（メモリ、文字コード、ハンドル数の計測） |
+| windows-sys | 0.101      | Windows API（メモリ、文字コード、ハンドル数の計測） |
 
 ### ビルド用（build-dependencies）
 
