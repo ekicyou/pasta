@@ -42,7 +42,7 @@
 - **unicode-width 0.2.2**: Unicode文字幅計算
 - **unicode-segmentation 1.13.3**: 書記素クラスタの切り出し（トークの文字の単位）
 - **tracing 0.1 / tracing-subscriber 0.3**: ロギング・診断（ログファイルの日ごとのローテートは自前）
-- **windows-sys 0.61**: Windows API（Shift_JISエンコーディング等、cfg(windows)・features: Win32_System_LibraryLoader, Win32_System_Diagnostics_Debug（ffi.load の置き換え）。dev-dependency では Win32_Storage_FileSystem, Win32_System_Registry（8.3 名・長いパスの設定の確かめ））
+- **windows-sys 0.101**: Windows API（Shift_JISエンコーディング等、cfg(windows)・features: Win32_System_LibraryLoader, Win32_System_Diagnostics_Debug（ffi.load の置き換え）。dev-dependency では Win32_Storage_FileSystem, Win32_System_Registry（8.3 名・長いパスの設定の確かめ））
 - **cc 1**（dev-dependency）: FFI テスト用の DLL をテスト中にビルドする
 - **luacheck v1.2.0**: 静的解析ツール（scriptlibs/）
 - **lua_test**: BDDスタイルテストフレームワーク（scriptlibs/）
@@ -53,7 +53,7 @@
 - **time 0.3**: 時刻処理
 - **tracing 0.1**: ロギング（subscriber/appenderはpasta_luaに移管）
 - **thiserror 2**: エラー型定義
-- **windows-sys 0.61**: Windows DLL API（cfg(windows)・Win32_System_LibraryLoader。Threading は dev-dependencies だけ）
+- **windows-sys 0.101**: Windows DLL API（cfg(windows)・Win32_System_LibraryLoader。Threading は dev-dependencies だけ）
 - **flume 0.12**: アクター mailbox（アクタースレッドは同期 `recv()` のループ・応答待ちは `recv_timeout`・`Sender: Send+Sync+Clone`）
 - **arc-swap 1**: 旧来の入口の置き場 `static LEGACY` の lock-free スロット（送信パスに Mutex を置かない）
 - **shiori4_abi 0.1**: 版 3 の口（`shiori_get_api`）の ABI の検査（バッファの写し・UTF-8・パニックの捕捉）
