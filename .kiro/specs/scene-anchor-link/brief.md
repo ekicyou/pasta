@@ -196,21 +196,6 @@
 - **変わった事実（出力）**: `sakura_builder.lua` の列の状態に `joinable`・`line_pending` が加わった。継ぎ目の改行（`\n[N]`、N = floor(値×100)）は、トークンの字の中の継ぎ目の位置に `join_lines` が差し込む（`put_break` は通らない）。`next_column`・`first_column` がこの状態を消し、話し手の切り替え（S1）では `break_line` が切り替え先の状態を消す。詳細は `.kiro/specs/completed/actor-line-newlines/design.md` と `book/src/internals/talk-output.md`。
 - 見直しが要る論点: この spec で、字を出すトークンを足すなら `take_seam` で継ぎ目を取るか。改行・区切りを出す場所を足すなら、その後に `joinable`・`line_pending` を消すか（`next_column` を通せば消える）。行の頭の生成（`element_gen.rs`）を触るなら、`act:line()` の位置（呼び出しの前）を保つか。
 
-## 2026-11-20 棚卸の再測定（main 58aba27c）
-
-- **前提の変化**（前回 2026-11-12・`2381bf52` から）: 持ち場のソース（`grammar.pest`・`parse_action.rs`・`ast/action.rs`・`partial.rs`・`element_gen.rs`・`act.lua`・`sakura_builder.lua`・`choice_select.lua`・`visit_action.rs`・`pasta.tmLanguage.json`・`references.rs`・`line_breaker.rs`）は動いていない。前回の行番号はそのまま使える。`validate/mod.rs` は 274 行になり、飛び先の検査は 130〜133 行（`skip_reasons` が空のとき）。`event/init.lua` の読み込みの末尾は 92 行の `sys_resume`（受け口を `choice_select.lua` に置けば触らない）。`manual-reader-first` が文法の部を「台本である」の全体像から並べ直した（`grammar/index.md`。選択肢 `＠？` はト書きの一種と説明する）。アンカーの説明は、台詞の章 `grammar/action-line.md` と記号の章 `grammar/markers.md` が主になる見込み。`novel-talk-flow` が `shell-element-click` を入れ（2026-11-20）、選択肢の行に条件を足す（`choice_line` に `s ~ attrs?`）ことと、選択肢の振り分けを関数に取り出すこと（先に入る側が取り出す）を持った。
-- **触るファイル**: 前回のまま（`grammar.pest` 285・`parse_action.rs` 499・`ast/action.rs` 371・`partial.rs` 335・`element_gen.rs` 570・`act.lua` 857・`sakura_builder.lua` 690・`choice_select.lua` 73・`visit_action.rs` 463・`pasta.tmLanguage.json` 408・`validate/references.rs` 197・`report.rs` 558・`validate/mod.rs` 274、マニュアルと生成スキル。budoux に手を入れるなら `line_breaker.rs` 1,155）。`act.lua` は 1,000 行に近い。
-- **規模**: 17〜19 のまま。`novel-talk-flow` が先に入って振り分けを取り出していれば、少し減る。
-- **先に要るもの**: 働きの上では無い。ファイルの重なり（未完了）: `scene-exact-match`（文法・`parse_action.rs`・`element_gen.rs`・`act.lua`・`choice_select.lua`・`references.rs`）、`novel-talk-flow`（`grammar.pest` の `choice_line`・`element_gen.rs`・`act.lua`・`sakura_builder.lua`・`choice_select.lua`・`visit_action.rs`・`pasta.tmLanguage.json`・`line_breaker.rs`。前回より広がった）、`cue-command-runtime`（`grammar.pest`・`element_gen.rs`・`act.lua`・`sakura_builder.lua`・`choice_select.lua`・`pasta.tmLanguage.json`）、`novel-checkpoint-rollback`（`element_gen.rs`・`act.lua`・`sakura_builder.lua`）。`act.lua`・`element_gen.rs` は 1 ウェーブに 1 本。前回の `shell-element-click`・`novel-variable-scope` は閉じた。
-- **フェーズ**: ノベルではない。
-- **種別**: 機能（台詞の途中の `＠？` は今も構文エラー）。起票のときに開発者が決めたこと 3 つ（`\_a`・`＠？`・飛び先が無ければ 204）は前のまま。
-- **要件定義のモデル**: Opus のまま（条件漏れの扱いも、選択肢に揃えるか 204 にするかの 2 案）。
-- **分割の案**: 分けない。20 を超えたら、エディタの分（`visit_action.rs`・`pasta.tmLanguage.json`・`book/tools/highlight/`）を `scene-anchor-link-editor` として後ろに出す。hello-pasta への作例は Scope から外す（どちらも前のまま）。
-- **見つけた穴・古くなった記述**:
-  - 前回から残る議題: 名前はあるが条件に合う候補が無いアンカーのクリックを、選択肢と同じ止まるエラー（`SCENE_UNMET`）にするか、決めたとおり 204 にするか。選択肢の行に条件が入っても、アンカーには条件を書かない（Out of Boundary のまま）。振り分けを共有するので、取り出した関数の引数の形は `novel-talk-flow` と揃える。
-  - 古い（前回から残る）: Current State の行番号、「`inline-word-ref` が `＠？` を単語参照として塗る」「LSP は将来実装」、Constraints の「`mod.rs:145`」、`call-attribute-filter`（入った `scene-condition-attributes` と読み、順番の待ちは無い）・`failure-output-unification`（完了）。申し送りの「12 種」は 14 種、読み込みの行の末尾は `sys_resume`。
-  - 前から残るもの: `OnAnchorSelectEx` に 204 を返すと SSP は続けて `OnAnchorSelect` を送る（UKADOC。要件に書く）。`script:` で始まる ID を `\_a` がどう扱うかは確かめていない。マニュアルの色付けは VSCode の文法定義を読む（`book/tools/highlight/highlight-html.mjs` 39 行）。テストは `lua_specs/choice_select_test.lua`・`tests/shiori/event_dispatch_test.rs` に置ける。
-
 ## 申し送り（line-end-wait より、2026-11-26）
 
 - **変わった事実（トークン）**: `act:line()` は `[ghost] line_newlines` によらず、いつも印 `_seam_next` を立てる。`act:build()` の `talk`・`sakura_script` のトークンの表には `seams` の欄がいつも付く（意味とずらし方は今のまま）。上の「`line_newlines` が 0 でないときだけ印を立てる」は古い。
@@ -235,3 +220,17 @@
 - **変わった事実**: さくらスクリプトの組み立ては Rust（`crates/pasta_lua/src/sakura_script/`）へ丸ごと移った。`sakura_builder.lua`・`appearance.lua`・`actor_style.lua`・`tag.lua`・`cue_render.lua` は名前と引数を保った殻で、計算は持たない。組み立ては `_internal.build` を 1 回呼ぶだけで、その間に Lua の関数を呼ばない（作者の `CUE.define_format` の関数だけが例外）。
 - **この spec に効く所**: `\_a` や選択肢の出力（旧 `sakura_builder.lua:29-37`）、列の状態・区切り（旧 `put_break`・`tracking_buffer`・`join_lines`）は `builder.rs`・`builder_text.rs` に移った。`On`・`script:` の判定は `builder.rs` にある。
 - **見直しが要る論点**: アンカーの出力を足す所は Rust の組み立てになる。`sakura_builder.lua` に入口を足す形は使えない（殻は計算を持たない決まり。`.kiro/steering/tech.md` の「Rust への移し方」）。参照先は `.kiro/specs/completed/appearance-in-rust/design.md`。
+
+## 2026-12-22 棚卸の再測定（main 99031b4f）
+
+- **前提の変化**（2026-11-20 から）: 片付いた議題は 4 つ。振り分けは `pasta/choice_route.lua` の `CHOICE_ROUTE.route(act, id, scope, event, carry)` を呼ぶ。表示名の中の参照（変数・単語・関数）は、選択肢の `choice_label`・`choice_item`（`grammar.pest` 263〜265）と `shown_value_args`（`element_gen.rs`）が使える。照合は `[scene] match` に従う（`＞＞` に当たる形は足さない）。組み立ては Rust にあり、列の幅は吹き出しごとに持ち越すので、トークンが割れても行幅の数えはやり直しにならない。台詞の途中の `＠？` は今も構文エラー、`OnAnchorSelectEx` の受け口は今も無い。
+- **触るファイル**: `grammar.pest` 315・`parse_action.rs` 571・`ast/action.rs` 401・`partial.rs` 344、`element_gen.rs` 664、`act.lua` 810、`shiori/event/choice_select.lua` 44、`visit_action.rs` 476、`pasta.tmLanguage.json` 477、`pasta_check` の `references.rs` 227・`transpile_rules.rs` 384（`Action` の全部の形を場合分けしている。前回の一覧から漏れていた）・`report.rs` 643・`mod.rs` 278・`builtins.rs` 101（act のメソッドを足すなら `ACT_METHODS` と、数を見る `validate_scenes_test.rs` 464 行）、マニュアルと生成スキル。
+- **条件しだいで触るファイル**: 押した先へローカル変数を引き継ぐなら `choice_timeout.lua` と `shiori/act.lua`（`choice_tokens`）。専用のトークンにするなら `builder.rs`（足す分は別ファイル）・`builder_text.rs`・`pillar.lua`・`pasta/play.lua` の `CONTENT`。今ある `raw_script`（アクター付き）で `\_a` を出し、間に台詞を置く作りなら、どれも触らない見込み（勧め。動かして確かめてはいない）。
+- **規模**: 14〜17（前回 17〜19。振り分けと表示名の部品が在る分だけ減った）。
+- **先に要るもの**: 無い。前回の重なりの相手 4 本はすべて入った。
+- **同じウェーブの約束**: `checkpoint-absent-actor-look` とは重ならない。`novel-state-reads` とは、この spec が `pasta/play.lua`・`shiori/event/play.lua` を触らず、あちらが `shiori/act.lua`・`shiori/event/init.lua` を触らなければ並べられる。`builtins.rs` と `debug/validate.md` は別の表・別の行。
+- **種別**: 機能。**要件定義のモデル**: Opus（記法・`\_a`・飛び先が無ければ 204 は決定済み。残る議題には勧めが在る）。
+- **分割の案**: 分けない。20 を超えたら、エディタの分（`visit_action.rs`・`pasta.tmLanguage.json`・`book/tools/highlight/`）を後ろに出す。hello-pasta への作例は Scope から外す。
+- **残る議題**: (1) 条件に合う候補が無い時は、`CHOICE_ROUTE.route` がそのまま止まるエラー（`SCENE_UNMET`）を出す。選択肢に揃えるのを勧める。204 にするなら `choice_route.lua` に手を入れる。(2) 押した先へローカル変数と引数を引き継ぐか（選択肢は引き継ぐ。前回は無かった議題）。(3) 演劇の走り方でクリックを待つ間にリンクを押した時の動き。(4) トークンの境目で BudouX の文節が切れるのを許すか。
+- **古くなった記述**: Current State の行番号・コード生成の場所・振り分けの説明、Approach の「`sakura_builder.lua`」、Scope の「`sakura_builder.lua` の `\_a` の出力」、Constraints の「行幅の数えはやり直し」「`mod.rs:145`」「`call-attribute-filter` の後に置く」、LSP の「将来実装」、「`inline-word-ref` が塗る」。申し送りのうち `sakura_builder.lua` の局所関数の話は、同じ名前の Rust の側と読む。
+- **前から残るもの**: `OnAnchorSelectEx` に 204 を返すと SSP は続けて `OnAnchorSelect` を送る（UKADOC。要件に書く）。`script:` で始まる ID を `\_a` がどう扱うかは確かめていない。マニュアルの色付けは VSCode の文法定義を読む（`book/tools/highlight/highlight-html.mjs`）。

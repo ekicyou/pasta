@@ -67,3 +67,19 @@
 - pasta が既定値を入れる変数は、Lua の `pasta/save_default.lua` の表にある（`pasta/save.lua` は保存を読む → `既読スキップモード`＝切 → 既定値を入れる、の順）。
 - 変数を足すときは、この 2 か所の両方に足す。片方だけだと一致テスト `engine_save_vars_have_values_after_load` が落ちる。`pasta_` で始まる名前は `[save.default]` で予約の名前になり、`ENGINE_SAVE_VARS` に載せたものだけが作者の既定値で書き換えられる。
 - 参照: `.kiro/specs/completed/save-variable-defaults/design.md` の Revalidation Triggers。
+
+## 2026-12-22 棚卸の再測定（main 99031b4f）
+
+- **前提の変化**: 初めての測定。2 つの回り道は今も見本に在る（`20-system.pasta` 15・19・41〜45・154・157・202・205 行、`30-desktop.pasta` 3〜7 行、作例は `system-screens.md`）。組み立ての Rust 化は効かない。
+- **どの形でも触るファイル**: 見本の `20-system.pasta`・`30-desktop.pasta`、見本のテスト（`novel_system_test.rs` 608・`novel_desktop_test.rs` 328、要れば `novel_story_test.rs` 504）、`system-screens.md`、文法の章と生成スキル。
+- **関数で読む形（`＠スロット情報` の延長か、新しい関数）**: `shiori/event/slot.lua` 177（保存の有無）、`shiori/event/play.lua` 208（演劇の有無）、`builtins.rs` の `GLOBAL_NAMES`、`slot_event_test.lua`・`play_event_test.lua`、`call-jump.md`・`script-api.md`・`debug/validate.md` の名前の一覧。
+- **特殊なグローバル変数で読む形**: `pasta_core` の `save_default.rs`（`ENGINE_SAVE_VARS`）、`save_default.lua` か `save.lua`、値を書く所（`slot.lua` と、`STORE.play.held` を書く `pasta/play.lua` 510 の 4 か所）、`variables.md`。保存ファイルに残るので、起動の時に演劇の有無を無しへ戻す。
+- **イベントごとにローカル変数へ入れる形（`＄ｒ０` と同じ道）**: `shiori/act.lua` 427・`shiori/event/init.lua` 362。`scene-anchor-link` と重なりうる。**シーンの属性で書く形**: 条件の検索（`scene.lua`・`search/`）まで広がる。
+- **形を選ぶ時の事実**: 条件（`＆＄…`）の左に書けるのは変数だけで、関数は書けない（`grammar.pest` の `attr_cond`）。関数で読む形は 1 行の代入が要り、`＊OnMouseClick` のようなシーンの行の条件には直に使えない。変数の形なら使える。
+- **規模**: 9〜11（変数の形なら 11〜13）。
+- **先に要るもの**: 無い。
+- **同じウェーブの約束**: `checkpoint-absent-actor-look` とは、この spec が `checkpoint.lua`・`checkpoint_test.lua` を触らず（`CHECKPOINT.latest` を呼ぶのはよい）、あちらが `shiori/event/play.lua`・`play_event_test.lua`・`slot_event_test.lua` を触らなければ並べられる。`call-jump.md` は別の節。`scene-anchor-link` とは、この spec が `shiori/act.lua`・`shiori/event/init.lua` を触らず、あちらが `pasta/play.lua`・`shiori/event/play.lua` を触らなければ並べられる。
+- **種別**: 機能。**要件定義のモデル**: Opus（足すのは読み 2 つ。保存の形も文法も変えない見込み）。**分割の案**: 分けない。
+- **見つけた穴 1**: 「演劇を取っておいているか」の意味を先に決める。`STORE.play.held` は、演劇から `＞` で設定へ着いた時（待ちが無い）も、トークから設定を開いた時も入る。「演劇へ戻る」を出してよいのは、待っていた 1 本（`held.wait`）が在る時である。「保存」を出してよいのは `CHECKPOINT.latest` に控えが在る時で、同じ条件ではない。まだ確定していない `act._play_held_op` を先に見るのは `＞演劇再開` と同じ。
+- **見つけた穴 2**: メニューから `＞タイトル` へ移っても、行き先が設定のままなので `STORE.play.held` は消えない（`play.lua` の `leave_setting`。コードを読んだだけ）。マニュアルの `system-screens.md` 269 行と `block-structure.md` 885 行は「捨てられる」と書いている。読みを足すと、このタイトルで「演劇が在る」と答えるので、動きと文のどちらを正とするかを要件で決める。
+- **見つけた穴 3**: 「どれかに保存があるか」は、自動保存と、名前の付いたスロットも数えるか。形の崩れたスロットは、`＠スロット情報` と同じく無いものと数えるのがよい。

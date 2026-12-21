@@ -2,25 +2,25 @@
 
 2026-12-15 の discovery で起票した。areka のセッション（`composite-shell` の要件の前の相談）との 4 回の相談から出た。
 
+> **2026-12-22（開発者の決定）**: areka の新しい命令を前提とするので、areka の着地待ちにする。出し直しと読込で外見の記録が巻き戻らない不具合の直しは、`checkpoint-absent-actor-look` に切り離した。
+
 ## Problem
 
 - **pasta の作者**: 1 つのスポットを何人かのアクターで交代に使うと、pasta は交代のたびに表情と着せ替えを出し直す（`book/src/grammar/actor-dictionary.md`「同一スポット共有時の外見の復旧」）。出し直すのは、交代先のアクターが指定したことのあるパーツだけである。前の人が付けたパーツで、交代先が触れていない物は残る（`actor-surface-restore` の要件 3.5）。シェルの初期状態・`multiple`・利用者がメニューで替えた着せ替えは、pasta には分からない。
 - **areka**: 取り決めの版 1 の並びの命令 `\![play,cast,set|clear,…]` は、ウィンドウモード（舞台）の中だけの命令である。デスクトップのゴーストで、誰がどのスコープに立つかをベースウェアに伝える命令は無い。そのため、着せ替えを人ごとにしまっておく所を、ベースウェアの側に作れない。
-- **出し直しの記録**: 出し直しと読込（`CHECKPOINT.push_screen`）が書き直すのは、控えの並びに居るアクターの外見だけである。並びに居ないアクターの外見の記録（`STORE.appearance.actors`）は巻き戻らず、戻る前の先の値が残る。その人が後で同じスポットを交代で使うと、戻る前に着けた物が出る。
 
 ## Current State
 
 - 取り決めの章 `book/src/reference/baseware-contract.md` は版 1（v0.6.6 で公開）。依頼書 7 通（`doc/areka-requests/`）は、全部 areka に「受けた」（`mapping.md`）。版の表の「満たす最初の areka の版」は「未定」。
 - `play,cast` を出すコードも受けるコードも、pasta と areka の main に無い（2026-12-15 に文字列で検索）。pasta が `play` の命令を出すのは `novel-areka-output` の仕事で、まだ始まっていない。
 - 外見の記録と復旧は `pasta_scripts/pasta/shiori/appearance.lua`（`restore`・`observe`・`write_all`）。話者の切り替えは `sakura_builder.lua` の `emit_actor_switch`。出し直しと読込は `pasta/checkpoint.lua` の `push_screen`。
-- 並びに居ないアクターの記録が巻き戻らないことは、`appearance.lua` の単体で確かめた（A と B が居る → 控え → B が帽子を着ける → 戻る → B の記録は帽子＝1 のまま。控えには帽子が無い）。ゴーストを通して、目に見える形で出るかは確かめていない。
 - areka の `composite-shell` は、2026-12-15 に「areka は別名の参照だけを持ち、アクターを知らない」案（`\s[さくら/微笑み]` を pasta が出す）で決まった。その上で、アクターを「着せ替えのしまい先の名札」としてだけ入れる方向にした（areka のセッションの報告）。
 
 ## Desired Outcome
 
 - 取り決めが版 2 になり、並びの命令が、デスクトップでも舞台でも使える `\![actor,enter,名前,スコープ]`・`\![actor,leave[,名前]]` の 1 つに揃っている。`play,cast` は取り決めから消えている。
 - 依頼書に版 2 の追いが足され、対応表と版の表が直っている。areka のセッションへ知らせてある。
-- 出し直しと読込の後、並びに居ないアクターの外見の記録も、控えの時点の値に戻っている。SSP へ出すさくらスクリプトは、ほかの所で 1 バイトも変わらない。
+- SSP へ出すさくらスクリプトは、1 バイトも変わらない。
 
 ## Approach
 
@@ -36,41 +36,40 @@ areka のセッションに伝えた案（**決定ではない**。下の議題�
 
 pasta の側の直しは、この spec で持つ物と、`novel-areka-output` へ送る物に分ける:
 
-- **この spec**: 取り決めの章・依頼書の追い・対応表・用語表と、出し直しの記録の巻き戻し（SSP で動いて確かめられる）。
+- **この spec**: 取り決めの章・依頼書の追い・対応表・用語表（文書だけ）。
 - **`novel-areka-output` へ送る**: 話者の交代で `enter` を出す所、areka 向けに着せ替えの復旧を止める枝、`enter` の後に `\s` を必ず出すこと（今は 2 人の記録が同じ `\s[smile]` だと交代でも省く。単体で確認）。どれも areka へ出す形で、areka の実装を待つ。
 
 ## Scope
 
-- **In**: 取り決めの章の版 2（命令の表・1 本の形・作例・出し直し・並び・パラレル・残る命令の表・SSP と areka への出し分け・名前の決まりの `play` の例外・版の表）、依頼書の追い（05 の追いは要る。作例だけが古くなる 01・03 は知らせの扱いを要件で決める）、`mapping.md`、用語表（`novel-terms.md`）に足す言葉、出し直しと読込で並びに居ないアクターの外見の記録を戻すこと、そのテスト、マニュアルの「戻った時に起きること」の見直し、`novel-areka-output` の brief の申し送りの確かめ、areka のセッションへの知らせ。
-- **Out**: areka へ `enter`・`leave` を出すことと、着せ替えの復旧を止める枝（`novel-areka-output`）。areka の側の実装と、areka のリポジトリの書き換え。`appearance.lua` の Rust への移し（`appearance-in-rust`）。前の人が付けたパーツを SSP で自動で外すこと（要件 3.5 の変更。下の議題 9）。
+- **In**: 取り決めの章の版 2（命令の表・1 本の形・作例・出し直し・並び・パラレル・残る命令の表・SSP と areka への出し分け・名前の決まりの `play` の例外・版の表）、依頼書の追い（05 の追いは要る。作例だけが古くなる 01・03 は知らせの扱いを要件で決める）、`mapping.md`、用語表（`novel-terms.md`）に足す言葉、`novel-areka-output` の brief の申し送りの確かめ、areka のセッションへの知らせ。
+- **Out**: 出し直しと読込で、並びに居ないアクターの外見の記録を戻すこと（`checkpoint-absent-actor-look`）。areka へ `enter`・`leave` を出すことと、着せ替えの復旧を止める枝（`novel-areka-output`）。areka の側の実装と、areka のリポジトリの書き換え。`appearance.lua` の Rust への移し（`appearance-in-rust`）。前の人が付けたパーツを SSP で自動で外すこと（要件 3.5 の変更。下の議題 9）。
 
 ## Boundary Candidates
 
 - 取り決めの文書（章・依頼書・対応表・用語表）
-- 出し直しと読込の外見の記録（`checkpoint.lua` の `push_screen` の周り）
 
 ## Out of Boundary
 
-- さくらスクリプトの組み立て本体（`sakura_builder.lua`）と外見の記録の規則（`appearance.lua`）。この spec は、出し直しの時に記録を控えの値へ戻すだけで、記録の取り方を変えない。
+- さくらスクリプトの組み立て本体（`sakura_builder.lua`）と外見の記録の規則（`appearance.lua`）。出し直しの時に記録を控えの値へ戻すこと（`checkpoint-absent-actor-look`）。
 - マウスのイベントでアクター名を引くこと（`event/mouse.lua` の `resolve_actor`）。読み込み時の `spot` で引くのは `touch-poke-shortcuts` の要件 4.1 で決めた仕様で、不具合ではない。
 
 ## Upstream / Downstream
 
-- **Upstream**: `novel-areka-contract`（版 1 の章）、`novel-checkpoint-rollback`（控えと `push_screen`）、areka の `composite-shell` の決定。
+- **Upstream**: `novel-areka-contract`（版 1 の章）、areka の `composite-shell` の決定。
 - **Downstream**: `novel-areka-output`（版 2 の命令を出す）。areka の `composite-shell`・`shell-multi-compose`・`ghost-material-metadata`・`play-package`・`parallel-visual-script`・`areka-script`（areka の側で書き直す）。
 
 ## Existing Spec Touchpoints
 
 - **Extends**: なし（`novel-areka-contract` は完了済み。章は取り決めを変える手順で直す）。
-- **Adjacent**: `novel-areka-output`（`enter` の出力。申し送りを足した）、`appearance-in-rust`（`appearance.lua` を移す。この spec は `checkpoint.lua` だけを触る見込みで、同じウェーブに置ける）、`novel-backlog-rollback`（目印。章の同じ節を触るなら別のウェーブ）。
+- **Adjacent**: `novel-areka-output`（`enter` の出力。申し送りを足した）、`appearance-in-rust`（完了済み）、`novel-backlog-rollback`（目印。章の同じ節を触るなら別のウェーブ）。
 
 ## Constraints
 
 - areka に関わる決め（命令の形・値の寿命・表情の扱い）は、areka のセッションに見立てを聞いてから決める。返事を待つ間、この brief では「決定」と書かない。
 - 取り決めを変える手順（章を直す → 版を上げる → 追いの依頼書 → areka へ知らせる → 対応表）に従う。前の依頼書は書き換えない。
 - 新しい言葉（名札・しまう など）は、用語表へ先に足してから使う。用語は 1 つずつ決める。
-- SSP へ出す形は、出し直しの記録の直し以外で変えない。
-- 版は未定（版に縛らない割り込みの候補）。規模の見立ては 8〜11（文書 5〜7・記録の巻き戻しとテスト 2〜3・知らせ 1）。Opus。
+- SSP へ出す形は変えない。
+- 版は未定（areka の着地待ち。2026-12-22）。規模の見立ては 6〜8（文書 5〜7・知らせ 1）。Opus。
 
 ## 要件の段で決めること（開発者の裁定）
 
@@ -95,4 +94,8 @@ areka の側へ確かめること: 舞台とデスクトップのしまい先を
 
 - **変わった事実**: さくらスクリプトの組み立ては Rust（`crates/pasta_lua/src/sakura_script/`）へ丸ごと移った。`sakura_builder.lua`・`appearance.lua`・`actor_style.lua`・`tag.lua`・`cue_render.lua` は名前と引数を保った殻で、計算は持たない。組み立ては `_internal.build` を 1 回呼ぶだけで、その間に Lua の関数を呼ばない（作者の `CUE.define_format` の関数だけが例外）。
 - **この spec に効く所**: 話者の切り替え（旧 `emit_actor_switch`）は `builder.rs` の `switch`、立ち絵の復旧は `appearance.rs` の `LookMirror::restore`、装いは `actor_style.rs`。記録の取り方を Lua で変える口は無くなった。
-- **見直しが要る論点**: 出し直しで記録を控えの値へ戻すのは `checkpoint.lua`（Lua）のままでよいか。戻した記録は次の組み立てで `appearance` の表として Rust に読まれる。参照先は `.kiro/specs/completed/appearance-in-rust/design.md`。
+- 出し直しで記録を控えの値へ戻す件は、`checkpoint-absent-actor-look` へ移した（2026-12-22）。
+
+## 申し送り（2026-12-22 の棚卸より）
+
+- areka の側の brief（areka のリポジトリの `.kiro/specs/actor-enter/brief.md`）に、2026-12-15 の開発者の裁定 12 件が在る。上の議題のうち、2（表情は変えない）・3（出し直しで全員分捨てる）・5（元の場所の絵は残す）・8（一度も名札の付いていないスコープだけ）は、そこで勧めのとおり決まっている。着るシェルの指定は `shell-multi-compose` が持つ。要件はこれに合わせて始める。
