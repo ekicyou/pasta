@@ -127,6 +127,8 @@ A → B → C の順に行う。区分（C は依存）ごとに、変える →
 
 C で版を上げたら、`.kiro/steering/tech.md` の「主要依存関係」の版の表記も合わせる。
 
+ルートの `Cargo.lock` が変わったら、区分によらず、アプリ（pasta-recipe）の別の lock `editors/recipe/src-tauri/Cargo.lock` も同じ版に揃え、同じコミットに入れる。下の検証の `repo_parity_test` が、ずれた依存ごとに直し方のコマンドを出すので、それを実行して通るまで繰り返す。
+
 ### コミットごとの検証
 
 変えたものに応じて、次をすべて通す。
@@ -134,6 +136,7 @@ C で版を上げたら、`.kiro/steering/tech.md` の「主要依存関係」�
 | 変えたもの | 検証 |
 |-----------|------|
 | `Cargo.lock`・`Cargo.toml`・Rust のコード | `cargo deny check`、`cargo build --workspace --all-targets --locked --target x86_64-pc-windows-msvc`。C だけ: その依存を使うクレートの `cargo test -p <クレート> --locked --target x86_64-pc-windows-msvc` |
+| `Cargo.lock`（アプリの lock との一致） | 上に加えて `npm --prefix editors/recipe ci`、`npm --prefix editors/recipe run build`、`cargo test --locked --manifest-path editors/recipe/src-tauri/Cargo.toml` |
 | `Cargo.lock` の `wasm-bindgen` 系の版 | 上に加えて `pwsh -NoProfile -File editors/vscode/scripts/build-wasm.ps1 -Release` |
 | `editors/vscode` | `npm --prefix editors/vscode test`、`npm --prefix editors/vscode run lint`、`npm --prefix editors/vscode run compile` |
 | `book` | `for t in $(find book/tools -name '*-test.mjs' -not -path '*/node_modules/*' \| sort); do node "$t" \|\| break; done`（manual.yml の「Book tools self-tests」と同じ） |
