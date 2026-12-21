@@ -70,6 +70,7 @@
 - 戻る時の 1 本目の出力を変えない。
 - 直す前に、上の例で落ちるテストを書く。
 - テストは x86 と x64 の両方で走らせる。
+- 0.8.0 のウェーブで `novel-state-reads` と並べて走る。`shiori/event/play.lua`・`play_event_test.lua`・`slot_event_test.lua` は触らない。演劇再開と、起動し直した後の読込のテストも `checkpoint_test.lua` に置く。
 
 ## 測定（2026-12-22）
 
