@@ -10,7 +10,7 @@
 
 ## 置く
 
-1. [ダウンロード](../download.md#見本のノベル)のページから `hello-novel.nar` を落とす。
+1. [ダウンロード](../download.md#見本のノベル)のページから [`hello-novel.nar`](https://github.com/ekicyou/pasta/releases/latest/download/hello-novel.nar) を落とす。
 2. SSP に出ているゴーストの上へドロップする。
 3. ゴーストを右クリックして、メニューの「ゴースト切り替え」から hello-novel を選ぶ。
 

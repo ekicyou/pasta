@@ -6,5 +6,6 @@ kero.name,男の子
 char2.name,メニュー
 craftman,ekicyou
 craftmanw,えちょ
+craftmanurl,https://ekicyou.github.io/pasta/novel/sample.html
 shiori,pasta.dll
 homeurl,https://ekicyou.github.io/pasta/hello-novel/
