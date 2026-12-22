@@ -169,7 +169,7 @@
   - _Requirements: 1.2, 1.4, 2.1, 2.2, 3.1, 4.3, 4.5, 4.6, 5.4, 5.6, 6.5_
 
 - [ ] 7. 文書を実際の置き場所に合わせる
-- [ ] 7.1 `structure.md` の木・ファイルサイズ方針・テスト配置方針を直す
+- [x] 7.1 `structure.md` の木・ファイルサイズ方針・テスト配置方針を直す
   - 木は、`sakura_script/` の本体のファイルを全部、役割とともに載せる（`link.rs`・`value.rs` を含む）
   - ファイルサイズ方針には、600 行の数え方、テスト専用のファイルに当てないこと、6 で測った 600 行を超えるファイルの数と名前、測った日付を書く
   - テスト配置方針には、設計の表に在る例外の 1 行を足す
@@ -211,3 +211,4 @@
   - T5: 定義は `value.rs` の 4 つと、`appearance/restore.rs` の `is_str`、`Node` の `truthy` だけ。
   - T6: `builder/emit.rs` と `appearance/restore.rs` に足した呼び出しを、検査がそれぞれの場所を示して失敗した。足した行は消した。
   - T7: `cargo check --workspace --all-targets` と、Windows 向けの `pasta_lua` の clippy が成功した。
+- 7.1: `.kiro/steering/roadmap.md` に、`builder.rs`・`appearance.rs` を指す行が残る（216・234・271・324・422 行。うち 234・271・324 は、今の状態か今後の spec への案内）。設計のとおりこの spec では直さず、`/kiro-complete` の ROADMAP の更新で見直す。

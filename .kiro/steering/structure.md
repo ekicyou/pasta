@@ -107,11 +107,27 @@ pasta/                        # Cargo ワークスペースルート（Pure Virt
 │       │   │   └── log.rs              # ランタイムログ
 │       │   ├── sakura_script/ # さくらスクリプトの組み立ての正本（Lua の `pasta/shiori/sakura_builder.lua` などは薄い殻）
 │       │   │   ├── mod.rs           # さくらスクリプトAPI
+│       │   │   ├── value.rs         # 組み立ての複数のファイルが使う、Lua の値の読み取り
 │       │   │   ├── grouping.rs      # トークン列を話者ごとにまとめる
-│       │   │   ├── builder.rs・builder_text.rs # まとめたトークン列から文字列を組む（後者は Lua の表を触らない計算）
+│       │   │   ├── builder/         # まとめたトークン列から文字列を組む
+│       │   │   │   ├── mod.rs       # 組み立ての本体（スポットの表と見た目の記録も書き換える）・Lua への登録
+│       │   │   │   ├── values.rs    # トークン・設定・アクターの表からの値の読み取り
+│       │   │   │   ├── convert.rs   # 台詞の変換の受け渡し・本物の変換
+│       │   │   │   ├── spots.rs     # 話者の切り替え・スポットごとの状態
+│       │   │   │   ├── emit.rs      # トークンの文字の書き出し
+│       │   │   │   └── entry.rs     # 組み立ての入口（build・speaks・last_choice_timeout）
+│       │   │   ├── builder_text.rs  # 組み立ての計算のうち Lua の表を触らない物
 │       │   │   ├── talk.rs          # 台詞の変換（ウェイトと改行を 1 か所にまとめる）
 │       │   │   ├── cue_render.rs    # ト書き（cue）のタグの文字列
-│       │   │   ├── appearance.rs・actor_style.rs # 見た目の記録（サーフェス・着せ替え）・アクターの装い
+│       │   │   ├── link.rs          # リンク（押すと飛び先のシーンが走る字）の組み立て
+│       │   │   ├── appearance/      # 見た目の記録（サーフェス・着せ替え）
+│       │   │   │   ├── mod.rs       # 入口（記録の更新・復旧・全部書き）・Lua への登録
+│       │   │   │   ├── kind.rs      # 見た目に関わるタグの見分け・bind の引数の読み取り
+│       │   │   │   ├── mirror.rs    # 見た目の記録の表の写し（触った欄だけを読み書き）
+│       │   │   │   ├── dressup.rs   # 着せ替えの計算（既知の並び・スポットとの違い）
+│       │   │   │   ├── restore.rs   # 外見を戻すタグ列・全部書くタグ列
+│       │   │   │   └── observe.rs   # 出力した文字列からの記録の更新
+│       │   │   ├── actor_style.rs   # アクターの装いの切り替えと出し直し
 │       │   │   ├── tag.rs           # タグの読み取りと値の書き方
 │       │   │   ├── line_breaker.rs  # BudouX による自動改行
 │       │   │   ├── tokenizer.rs     # トークナイザー
@@ -364,6 +380,7 @@ pasta/                        # Cargo ワークスペースルート（Pure Virt
 1. private フィールドへの直接アクセスが構造的に必要なテストは、`#[cfg(test)] #[path = "<name>_tests.rs"] mod tests;` パターンで `src/` 内に配置する
 2. 公開 API のみをテストする統合テストは、従来通り `tests/` に外部化する
 3. 判断基準: テスト対象の構造体が `pub(crate)` 以下のフィールドを持ち、それらに直接アクセスしなければテストが成立しない場合に限り `src/` 内に配置する
+4. すでに同居していたテストを外へ出すときは、公開の API だけを使うものも隣に置いてよい
 
 **既存の適用例**:
 - `pasta_core/src/registry/scene_table_candidate_tests.rs`・`scene_table_resolve_filter_tests.rs`（SceneTable の labels, prefix_index への直接アクセス）
@@ -379,7 +396,7 @@ pasta/                        # Cargo ワークスペースルート（Pure Virt
 
 ### ファイルサイズ方針（俯瞰可能性）
 
-- **目安上限 600 行**: Rust ソース・テストファイルは 1 ファイルあたり概ね 600 行未満を保つ（`oversized-file-decomposition` で全ファイルを俯瞰可能サイズへ振る舞い不変分解した。2026-12-22 の時点で、600 行を超えるファイルは 47、1,000 行を超えるのは 13。いちばん大きいのは `pasta_lua` の `sakura_script/builder.rs`（2,618 行）と `appearance.rs`（2,552 行））。
+- **目安上限 600 行**: Rust ソースは 1 ファイルあたり概ね 600 行未満を保つ。数えるのはテストを除いた本体の行数で、空行とコメントも数える。テスト専用のファイル（`*_tests.rs`・`*_test_support.rs`・`tests/` の下）には、この目安を当てない。2026-12-22 に測った時点で、本体が 600 行を超えるファイルは 7 個: `pasta_lua` の `sakura_script/cue_render.rs`（807）・`runtime/persistence.rs`（707）・`code_gen/element_gen.rs`（690）・`search/context.rs`（621）・`code_gen/scope_gen.rs`（603）、`pasta_check` の `validate/report.rs`（650）、`pasta_dsl` の `parser/parse_action.rs`（606）。
 - **分解の方向**: 肥大化したファイルは、フラットな単一ファイル → 同名のディレクトリモジュール（`mod.rs` + 責務別サブモジュール）へ展開する。例: `debug/dap.rs` → `debug/dap/{mod,codec,decode,encode,pending,resolver}.rs`（DAP は 2026-11-03 に撤去した。分け方の例として残す）。
 - **不変条件**: 分解はあくまで振る舞い不変（pub API・テスト結果を変えない）。新規実装でこの上限のために責務をまたぐ分割をしない。
 
