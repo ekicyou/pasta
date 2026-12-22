@@ -106,7 +106,7 @@ Lua のテスト（`crates/pasta_lua/tests/`）
 
 - `grammar/call-jump.md`・`grammar/block-structure.md`・`novel/system-screens.md`・`novel/screen-builder.md`・`lua/script-api.md`・`debug/validate.md`・`internals/shiori.md`・`internals/talk-output.md` — 「マニュアル」のとおり。
 - `.claude/skills/pasta-ghost-authoring/references/`・`.claude/skills/pasta-lua-coding/references/` — `node book/tools/gen-skill-refs.mjs` で作り直す。手では直さない。
-- `doc/TEST_COVERAGE.md` — 152 行と 204 行の説明に、足したテストを書く。
+- `doc/TEST_COVERAGE.md` — 152 行と 204 行の説明に、足したテストを書く。204 行の「4テスト」も、足した後の数にする。
 
 `novel-terms.md` は要件の議論で直してあるので、触らない（5.1）。
 
@@ -370,7 +370,7 @@ GLOBAL["中断中の演劇"] = GLOBAL.held_stage
   - 形の崩れた 3 種（日時が無い・`here` が欠けている・文字列）は数えない。控えの無いスロットと、シーンが登録に無いスロットは数える。
   - `pasta_slots` が表でなければ 0 で、警告が 1 回出る。
   - 走り方が演劇・設定・トークの act で同じ値になり、`pasta_slots` と `STORE.play` が変わらない。頭出しの間も答える。
-  - 163 行の「名前で在る」のテストに `保存数` の一致を足す。
+  - 163 行の「名前で在る」のテストに `保存数` の一致を足し、テストの名前の「3 つの関数が」を 4 つに直す。
 - `play_event_test.lua` の「設定の走り方・演劇中断・演劇再開」に足す（6.2）。設定のシーンは、最初のアクション行の前と後で読んで値を残す。
   - ①〜⑤の 5 つ。②は、演劇の 1 本を `OnPlayNext` で進めて終わらせてから設定を開く。⑤は、`local_scene` の `OnKeyPress` から設定へ移る。
   - ①で開いた設定から、`＞` で 2 枚目の設定へ移った後と、そこへ別のイベントで設定が開いた後も `1`。`STORE.play.held` が同じ表のまま（3.1）。④から移った後は値なしのまま。
@@ -399,7 +399,7 @@ GLOBAL["中断中の演劇"] = GLOBAL.held_stage
 上の 2 つは、次の 2 つのテストに置き換える。
 
 - `button_and_escape_open_the_menu_while_a_stage_is_held`: 演劇からメニューを経てタイトル・読込画面・設定画面を開き、ボタンと Esc のそれぞれでメニューが開く。タイトルからの組では「演劇へ戻る」を選び、「どうしたの？」の行が出る（3.2・4.2）。
-- `button_and_escape_open_the_title_without_a_stage`: スロット 1 に保存してから起動し直し、タイトル・読込画面・設定画面を開く。ボタンと Esc のそれぞれでタイトルが開き、`save.toml` の中身がイベントの前と同じである（4.3・4.4・6.4）。
+- `button_and_escape_open_the_title_without_a_stage`: スロット 1 に保存してから起動し直し、タイトル・読込画面・設定画面を開く。ボタンと Esc のそれぞれでタイトルが開き、`save.toml` の中身がイベントの前と同じである（4.3・4.4・6.4）。設定画面では、選択肢を待つ間のほかに、「オートにしたよ。」の 1 本を待つ間も確かめる。ローカルシーンの行を待つ間は、今の見本の拾うローカルシーンが選ばれず、メニューが開いて場所の無いスロットを保存できるためである。
 
 ほかに足すテストは 2 つである。
 
@@ -410,7 +410,7 @@ GLOBAL["中断中の演劇"] = GLOBAL.held_stage
 
 ### 検査のテスト
 
-- `validate_scenes_test.rs`: 名前の並びに 4 つを足す。2 つの読みを要件の冒頭の形で使った辞書と、`＞` で 4 つの名前を呼ぶ辞書で、報告が 0 件になるテストを足す（5.2）。
+- `validate_scenes_test.rs`: 名前の並びに 4 つを足す。2 つの読みを要件の冒頭の形で使った辞書で、報告が 0 件になるテストを足す。`＞` で 4 つの名前を呼ぶ形は、今の `call_to_play_builtin_is_found` と `call_to_slot_builtin_is_found` に足す（5.2）。
 - `node book/tools/gen-skill-refs.mjs --check`・`link-check.mjs`・`novel-check.mjs` が 0 で終わる（5.4・5.5）。
 
 ### 走らせ方（6.6）
