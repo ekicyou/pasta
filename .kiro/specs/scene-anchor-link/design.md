@@ -26,7 +26,7 @@
 ### This Spec Owns
 
 - 台詞の中のリンクの文法（規則 `link`）と、AST の `Action::Link`。
-- `act:link` と `ActorProxy:link`、トークンの欄 `link`（まとめる前）・`links`・`link_at`（まとめた後）。
+- `act:link` と `ActorProxy:link`、トークンの欄 `link`（まとめる前）・`links`（まとめた後）。
 - リンクの字（`\_a[…]…\_a`）の組み立てとエスケープ。
 - `OnAnchorSelectEx` の既定の受け口。
 - 検査の種類 `link-target-missing`。
@@ -48,7 +48,7 @@
 
 ### Revalidation Triggers
 
-- まとめた台詞のトークンの欄（`links`・`link_at`）の形を変えるとき。読むのは `builder.rs` と `shiori/act.lua` の `choice_tokens` である。
+- まとめた台詞のトークンの欄`links` の形を変えるとき。読むのは `shiori/act.lua` の `choice_tokens` である。
 - `CHOICE_ROUTE.route` の引数か、控えの鍵（飛び先の名前）を変えるとき。
 - `choice_label` に書ける物を変えるとき。選択肢行とリンクの両方に効く。
 - `Action` に種類を足すとき。`partial.rs`・`element_gen.rs`・`transpile_rules.rs`・`visit_action.rs` の網羅の `match` に効く。
@@ -93,7 +93,7 @@ graph TB
     Parse --> Gen[element_gen 生成]
     Gen --> Link[act link]
     LuaUser[作者の Lua] --> Link
-    Link --> Group[grouping リンクの字と位置]
+    Link --> Group[grouping リンクの字と引き継ぐ値]
     Group --> Build[builder 改行と待ち]
     Build --> SSP[ベースウェア]
     Group --> Stage[choice_timeout 引き継ぎの控え]
@@ -105,7 +105,7 @@ graph TB
     Parse --> Lsp[pasta_lsp]
 ```
 
-- **採る形**: 台詞の字に `\_a` を含め、引き継ぐ値と開きの位置だけを横に付ける。
+- **採る形**: 台詞の字に `\_a` を含め、引き継ぐ値だけを横に付ける。
 - **採らない形**: `\_a` を別のトークンで挟む形は、話し手の切り替えと選択肢の後の改行がリンクの内側に入り、文節も境目で切れる（実行で確かめた。`research.md` 4 章）。専用のトークンの種類は `play.lua` の変更が要り、同じウェーブの約束とぶつかる。
 - **新しい部品**: `link.rs` だけを足す。`builder.rs` は 1,000 行を超えているので、字の組み立てを分ける。
 
@@ -115,7 +115,7 @@ graph TB
 | ----- | ---------------- | --------------- | ----- |
 | 文法 | pest（今の版） | 規則 `link` を足す | `choice_label` を共用 |
 | ランタイム | mlua・LuaJIT（今の版） | `act:link`・受け口 | 新しい依存なし |
-| 出力 | `pasta_lua/src/sakura_script/` | リンクの字・改行の位置 | 位置は今の継ぎ目と同じバイト位置 |
+| 出力 | `pasta_lua/src/sakura_script/` | リンクの字 | 改行と待ちの計算は変えない |
 | 検査・エディタ | `pasta_check`・`pasta_lsp`・tmLanguage | 報告と色 | LSP の種類は増やさない |
 
 ## File Structure Plan
@@ -151,10 +151,9 @@ crates/
 - `pasta_scripts/pasta/actor.lua` — `PROXY_IMPL.link`。
 - `pasta_scripts/pasta/shiori/act.lua` — `choice_tokens` が `links` も集める。
 - `pasta_scripts/pasta/shiori/event/choice_select.lua` — `OnAnchorSelectEx` の受け口。
-- `src/sakura_script/mod.rs` — `mod link;` と、鍵 `link_at`。
-- `src/sakura_script/grouping.rs` — リンクの字を作り、`links`・`link_at` を残す。
-- `src/sakura_script/builder_text.rs` — `link_at` を運び、`join_lines` が保留の改行をリンクの前に出す。
-- `src/sakura_script/builder.rs` — `link_at` を読んで渡す。選択肢の `On`・`script:` の判定を `link::takes_scope` に替える。
+- `src/sakura_script/mod.rs` — `mod link;`。
+- `src/sakura_script/grouping.rs` — リンクの字を作り、`links` を残す。
+- `src/sakura_script/builder.rs` — 選択肢の `On`・`script:` の判定を `link::takes_scope` に替える。
 - `tests/lua_specs/init.lua` — `link_test` を一覧に足す。
 
 検査:
@@ -224,7 +223,7 @@ sequenceDiagram
 | 3.1, 3.2, 3.3 | `\_a` の形・登録名・エスケープ（`\` は例外あり） | `link.rs`、まとめ |
 | 3.4 | 選択肢待ちにしない | `act:link`（`choice` トークンを積まない） |
 | 3.5, 3.6, 3.7 | 待ち・行幅・文節 | まとめ（1 つの字につなぐ） |
-| 3.8 | 改行をリンクの前に出す | 改行の位置 |
+| 3.8 | 話し手の切り替えと選択肢の後の改行をリンクの前に出す | 改行の位置（`builder.rs` の今の処理のまま） |
 | 3.9 | 台詞として数える | `act:link`（`type = "talk"`） |
 | 4.1, 4.2, 4.3 | 飛び先・作者のシーン・作者のハンドラ | 受け口 |
 | 4.4, 4.5, 4.9 | 無いとき・条件漏れ・手書き | 受け口（`CHOICE_ROUTE.route`） |
@@ -238,7 +237,7 @@ sequenceDiagram
 | 8.4, 8.5 | 表示の中の色・今の色を保つ | LSP、tmLanguage |
 | 8.6 | マニュアルの色 | tmLanguage（`book/tools/highlight/` が同じ文法を読む） |
 | 9.1, 9.2, 9.3, 9.4, 9.5, 9.6 | 文書 | マニュアルとステアリング |
-| 10.1 | 今の出力を保つ | まとめ、改行の位置（リンクの無いときの不変条件） |
+| 10.1 | 今の出力を保つ | まとめ（リンクの無いときの不変条件）、`act:link`（`link` という名前の例外） |
 | 10.2, 10.3, 10.4 | テスト | Testing Strategy |
 | 10.5 | 実機 | 実装の後の実機の確かめ |
 | 10.6 | 申し送り | マニュアルとステアリング |
@@ -250,8 +249,7 @@ sequenceDiagram
 | 文法 | `pasta_dsl` | リンクを読み、`Action::Link` にする | 1, 2.3 |
 | コード生成 | `pasta_lua/code_gen` | `:link(…)` の 1 行を出す | 2.1–2.3 |
 | `act:link` | Lua | リンクの台詞を積む | 2, 3.4, 3.9, 6 |
-| まとめと `link.rs` | Rust | 字を作り、位置と値を残す | 2.4, 3.1–3.7, 10.1 |
-| 改行の位置 | Rust | `line_newlines` の改行をリンクの前に出す | 3.8, 10.1 |
+| まとめと `link.rs` | Rust | 字を作り、値を残す | 2.4, 3.1–3.8, 10.1 |
 | 引き継ぎの控え | Lua | リンクの値を選択肢と同じ控えに入れる | 4.6–4.8 |
 | 受け口 | Lua | クリックで飛び先を走らせる | 4, 5 |
 | 検査 | `pasta_check` | 飛び先の無いリンクを報告する | 7 |
@@ -295,7 +293,7 @@ Link { target: String, label: Vec<Action>, span: Span },
 - `label_literal(&self, items: &[Action], receiver: &str)` を `element_gen.rs` に置き、`generate_choice` の表示の部分を移す。全部が字なら文字列、そうでなければ部品の関数にする。
 - `shown_value_args` の `match` には `Action::Link` の枝を足し、`Ok(None)` を返す。リンクは `generate_action` が先に分けるので、ここへは来ない。
 - 1 つのリンクは 1 行の Lua にする。行の対応表（`record_span_since`）は今の要素と同じに記録する。
-- `receiver` は、選択肢では今の `"act"`、リンクではその行の話し手にする。**仮定**: リンクは台詞の一部なので、表示の中の `＠単語` は、前後の台詞と同じくアクター辞書から探す。
+- `receiver` は、選択肢では今の `"act"`、リンクではその行の話し手にする。リンクは台詞の一部なので、表示の中の `＠単語` は、前後の台詞と同じく話し手のアクター辞書を先に見る。
 
 ### pasta_lua: Lua ランタイム
 
@@ -318,11 +316,12 @@ function ACT_IMPL.link(self, actor, target, display)
   link = { target = target, scope = 出したグローバルシーンの登録名 | nil, args = self._args } }
 ```
 
-- 表示が関数でなければ `shown_text` を通す。数・表・`nil` でない値の扱いは `act:talk` と同じになる。
+- 表示が関数でなければ `shown_text` を通す。数や表を渡したときの扱いは `act:talk` と同じになる。
 - 表示の関数を字にする処理は、`ACT_IMPL.choice` の中から局所関数へ取り出して共用する。失敗の表記は `shown_text` が今のとおり出す。
-- 表示が空の字になったときは、何も積まない。押せる字の無いアンカーを出さず、行の頭の印は次の台詞へ残す。`talk(nil)` と同じ扱いである（**仮定**）。
+- 表示が空の字になったときは、何も積まない。押せる字の無いアンカーを出さず、行の頭の印は次の台詞へ残す。`talk(nil)` と同じ扱いである。
 - `PROXY_IMPL.link(self, target, display)` は、`self.act:link(self.actor, target, display)` を呼ぶだけにする。
-- `act` のメソッドなので `＞link` でも届く。作者のグローバルシーンに `link` という名前があると、Call はメソッドを先に見つける。`line`・`cue` と同じ性質で、検査の `scene-shadowed-by-builtin` が報告する。申し送りに 1 行書く。
+- `target` が空でない文字列でなければ、呼んだ行を示すエラーにする（`act:choice_timeout` と同じ `error(…, 2)`）。
+- `act` のメソッドは、グローバルの単語・関数・シーンより先に見つかる（`find_act_handler` の L3）。作者がグローバルに `link` という名前を付けていると、`＠link`・`＠link（）`・`＞link` はどれも `act:link` に届き、飛び先が無いので上のエラーになる。`line`・`cue` と同じ性質で、要件 10.1 の例外である。シーンは検査の `scene-shadowed-by-builtin` が報告する。3 つの書き方を申し送りとマニュアルに書く。
 
 #### 引き継ぎの控え
 
@@ -359,7 +358,7 @@ pub(crate) fn glue(before: &[u8], after: &[u8], after_link: bool, after_is_link:
 | 飛び先・登録名 | `escape_choice`（`\`・`]`・`,` の前に `\`）。選択肢と同じ |
 | 表示 | `\` だけを `\\` にする。`%`・`]`・`,` はそのまま出す |
 
-- **3.3 の例外**: 飛び先に `\` があると、タグは壊れないが、SSP は `\\` を 2 文字のまま返すので、元の名前に戻らない。選択肢（`\q`）も同じである。DSL の名前に `\` は書けないので、起きるのは Lua の `act:link` に `\` を含む名前を渡したときだけになる。
+- **`\` の例外（要件 3.3）**: 飛び先に `\` があると、タグは壊れないが、SSP は `\\` を 2 文字のまま返すので、元の名前に戻らない。選択肢（`\q`）も同じである。DSL の名前に `\` は書けないので、起きるのは Lua の `act:link` に `\` を含む名前を渡したときだけになる。
 - `script:` で始まる飛び先は、SSP では直接動かず、`OnAnchorSelectEx` として届く。DSL の名前に `:` は書けないので、3.2 と 7.3 の決まりに辞書への影響は無い。判定は選択肢と共用したままにする。
 
 `glue` が挟む字:
@@ -378,32 +377,19 @@ pub(crate) fn glue(before: &[u8], after: &[u8], after_link: bool, after_is_link:
 
 `grouping.rs` の変更:
 
-- `Pending` に `links: Vec<Table>`・`link_at: Vec<usize>` を、`Group` に最後の台詞がリンクかの印を足す。
+- `Pending` に `links: Vec<Table>` を、`Group` に最後の台詞がリンクかの印を足す。
 - 台詞を読むときに `link` 欄があれば、`text` を `wrap` した字に替える。
-- つなぐ順は、`close_parallel` → `glue` → 継ぎ目の位置 → リンクの位置 → 字、とする。位置は、挟んだ字を含む長さから数える。
-- `into_table` は、リンクがあるときだけ `links` と `link_at` を入れる。
+- つなぐ順は、`close_parallel` → `glue` → 継ぎ目の位置 → 字、とする。継ぎ目の位置は、挟んだ字を含む長さから数える。
+- `into_table` は、リンクがあるときだけ `links` を入れる。
 
-**不変条件**: `link_at[i]` は、`links[i]` の `\_a[` の `\` を指す 1 始まりのバイト位置である。リンクの無い台詞には、どちらの欄も無い。
+**不変条件**: リンクの無い台詞には `links` の欄が無く、字も今と同じになる。
 
 #### 改行の位置
 
-- `link_at` を `Inner` → `LineToken` → `TextPiece` と渡す。`join_talk`（ト書きを挟んだつなぎ）は、継ぎ目と同じ式で位置をずらす。読み取りは `seams_of` を使う。
-- `join_lines` は、`link_at` の位置から始まる単位を見える字として `step_unit` に渡す。保留の改行は、その単位の前に出る。
-- `find_line_ends`・`walk_text`・`text_parts` は変えない。行末は、リンクの中の最後の見える字のままになる。
-- 話し手の切り替えの後と選択肢の後の改行は、トークンの前に出る今の処理のままで、リンクの前になる。
-- 手書きの `\_a` は `link_at` に入らないので、今の位置のままになる。
-- **制限**: パラレルの印を含む台詞を区切りの間に出すと、`FRAME.strip_parallel` が字を縮め、`link_at` の位置がずれる。`seams` に今ある制限と同じで、この spec では直さない。
-
-**3.8 を緩めたときに減る物**（設計ディスカッションの議題）: SSP では、`line_newlines` の改行がリンクの内側にあっても、見た目も押せる範囲も変わらない。3.8 から `line_newlines` を外せば、`link_at` の欄ごと要らなくなり、次の変更が消える。引き継ぎの `links` と `link.rs` は残る。
-
-| ファイル | 消える変更（行は今のコード） |
-| -------- | ---------------------------- |
-| `builder_text.rs` | 全部。`TextPiece`（9-13）・`LineToken`（268-287）・`Joined::Talk`（293-299）・`join_talk`（310-339）・`join_lines`（563-565）と、テストの組み立て |
-| `builder.rs` | `Inner`（334-348）・`jlines`（841-851）・`TextPiece` の 2 か所（861-865・1122-1126）・`read_inners`（958-992）。残るのは `takes_scope` への置き換え（1070-1080）だけ |
-| `mod.rs` | 鍵 `link_at` |
-| `grouping.rs` | `link_at` を持つ欄と、位置を足す行 |
-
-試作では、製品コードで 25〜30 行ほどになる。`strip_parallel` の制限も無くなる。areka での見え方は確かめていない。
+- `builder_text.rs` と、`builder.rs` の改行の処理は変えない。
+- 話し手の切り替えの後と選択肢の後の改行は、台詞のトークンの前に出る今の処理のままで、リンクの前になる。
+- `line_newlines` の改行は、最初の見える字の前に出る今の処理のままなので、行の頭のリンクでは `\_a[…]` の内側に入る。SSP では、外に出したときと見た目も押せる範囲も変わらない。手書きの `\_a` と同じ動きである。
+- 行末は、リンクの中の最後の見える字のままになる。
 
 ### pasta_check
 
@@ -420,7 +406,7 @@ pub(crate) fn glue(before: &[u8], after: &[u8], after_link: bool, after_is_link:
 #### LSP
 
 - `visit_action` に `Action::Link` の枝を足す。リンクの範囲のうち、表示の中の字でない要素（変数・単語・関数・`＠＠`・`＄＄`）を今の種類で塗り、残り（印・飛び先・`「」`・表示の字）を `CALL` で塗る。範囲は重ねない。
-- `CALL` は、Call と同じ「シーンへ飛ぶ物」の種類である。台詞とも単語参照とも違うので、新しい種類を足さずに 8.3 を満たす（**仮定**）。
+- `CALL` は、Call と同じ「シーンへ飛ぶ物」の種類である。台詞とも単語参照とも違うので、新しい種類を足さずに 8.3 を満たす。表示の字まで塗るので、押せる範囲が色で分かる。
 
 #### tmLanguage
 
@@ -446,13 +432,13 @@ pub(crate) fn glue(before: &[u8], after: &[u8], after_link: bool, after_is_link:
 | `grammar/block-structure.md` | 選択肢行からリンクの節への案内 | 9.1 |
 | `grammar/call-jump.md`・`grammar/variables.md` | 条件漏れの表、ローカル変数の引き継ぎ | 9.4 |
 | `lua/shiori-events.md` | `OnAnchorSelectEx` の節、既定ハンドラの一覧（行数の記述も直す）、主要イベントの表 | 9.3 |
-| `lua/script-api.md` | `link(actor, target, display)` とプロキシの `link` | 9.4 |
+| `lua/script-api.md` | `link(actor, target, display)` とプロキシの `link`。`link` という名前の単語・関数・シーンが呼べなくなること | 9.4 |
 | `debug/validate.md` | `link-target-missing` の意味と直し方 | 9.4 |
 | `reference/runtime-failures.md` | 条件漏れの表記の主語 | 9.4 |
 | `reference/baseware-contract.md` | 待ちの間の `\_a` のクリックが届くことと、204 の後も待ちが続くことを、ベースウェアに求める前提として書く。書く前に areka のセッションへ聞く | 9.4 |
 | `internals/*.md` | トークンの欄、`link.rs`、受け口、生成する Lua | 9.4 |
 | `.kiro/steering/grammar.md` | 早見表と、トークンの表 | 9.5 |
-| `.kiro/steering/roadmap.md` | 完了のとき、申し送りに記法・手書きの `\_a[ID]` の動き・`＞link` の 3 つを足す | 10.6 |
+| `.kiro/steering/roadmap.md` | 完了のとき、申し送りに記法・手書きの `\_a[ID]` の動き・`link` という名前（`＞link`・`＠link`・`＠link（）`）の 3 つを足す | 10.6 |
 
 `grammar/call-jump.md` は、同じウェーブの `checkpoint-absent-actor-look` も直す。この spec は条件漏れの表だけを触る。
 
@@ -466,7 +452,6 @@ pub(crate) fn glue(before: &[u8], after: &[u8], after_link: bool, after_is_link:
 | -- | ------------ | -- | ------ | ------ |
 | `link` | まとめる前の `talk` | `{ target, scope?, args?, var? }` | `act:link`・`attach_var` | `grouping.rs` |
 | `links` | まとめた後の `talk` | `link` の表の並び | `grouping.rs` | `choice_tokens` |
-| `link_at` | まとめた後の `talk` | 1 始まりのバイト位置の並び | `grouping.rs` | `builder.rs` |
 
 ## Error Handling
 
@@ -475,6 +460,7 @@ pub(crate) fn glue(before: &[u8], after: &[u8], after_link: bool, after_is_link:
 | `＠？` の後ろが識別子でない | 今の構文エラー（位置つき） |
 | 表示の字に `」` が入る | 構文エラー。選択肢行と同じ文で、頭だけ「リンクの表示の字の中に」にする |
 | 表示の変数に値が無い・表である | 今の失敗の表記と警告を出し、残りの字でリンクを出す |
+| `act:link` の飛び先が空か文字列でない（`＠link` などで届いたときを含む） | 呼んだ行を示すエラー |
 | 飛び先のシーンが無い | 204。控えと待っている 1 本を残す |
 | 条件を満たす候補が無い | `【条件に合うシーンが無い：OnAnchorSelectEx ＞飛び先】` を出して止める |
 | 辞書に飛び先が無い（検査） | 注意 `link-target-missing`。終了の状態は変えない |
@@ -485,8 +471,8 @@ pub(crate) fn glue(before: &[u8], after: &[u8], after_link: bool, after_is_link:
 
 - **文法**（`link_parse_test.rs`）: 1.1〜1.11 の書き方ごとに、要素の並びと位置を確かめる。`＠？五月晴れだね。`・`＠？続き「」後`・`＠？続き「閉じない`・`＠＠？続き` と、`」` の構文エラーを含める。前の行がエラーのときの位置のずれ（`partial.rs`）も見る。
 - **`link.rs`**: 区切りの字を含む飛び先・登録名・表示、`On`・`script:`、`glue` の 2 つの場面。`[` の守りは、間に空の台詞が挟まる場面と、何も出さないト書きが挟まる場面も見る。
-- **まとめと組み立て**（`link_test.lua`）: 同じ文字の台詞とリンクを並べ、`\_a` を除いた出力が一致することを、話し手の切り替え・選択肢の後・`line_newlines`・budoux・行末の待ちで確かめる。3.5 の例外は、増える待ちを期待に書く。手書きの `\_a` の改行の位置が今のままであることも確かめる。
-- **`act:link`**（`link_test.lua`）: 表示の省略、値の無い変数、空の表示、シーンの外（登録名なし）、行の頭の印。
+- **まとめと組み立て**（`link_test.lua`）: 同じ文字の台詞とリンクを並べ、`\_a` を除いた出力が一致することを、話し手の切り替え・選択肢の後・`line_newlines`・budoux・行末の待ちで確かめる。話し手の切り替えと選択肢の後の改行は、リンクの前に出ることも見る。3.5 の例外は、増える待ちを期待に書く。手書きの `\_a` の改行の位置が今のままであることも確かめる。
+- **`act:link`**（`link_test.lua`）: 表示の省略、値の無い変数、空の表示、シーンの外（登録名なし）、行の頭の印。飛び先が `nil`・空・表のときのエラーと、グローバルの単語 `link` がある辞書の `＠link`。表示の中の `＠単語` が、話し手の単語を先に使うこと。
 - **LSP**（`link_token_test.rs`）と **tmLanguage**（`tmGrammar.test.ts`）: 印・飛び先・表示・表示の中の変数・リンクの後の台詞。選択肢行・単語参照・`＠＠` の今の期待は変えない。
 
 ### 端から端のテスト
@@ -505,7 +491,7 @@ pub(crate) fn glue(before: &[u8], after: &[u8], after_link: bool, after_is_link:
 ### 既存の出力
 
 - 今のテストの期待は、`ACT_METHODS` の件数と `FindingKind` の一覧のほかは変えない。`builder.rs` と `line_breaker.rs` にある乱数の比べ合わせも通す。
-- x86 と x64 の両方で同じテストを走らせる。位置は `usize` のバイト位置で、幅による分岐は無い。
+- x86 と x64 の両方で同じテストを走らせる。幅による分岐は無い。
 
 ### 実装の後の実機の確かめ
 
@@ -517,4 +503,4 @@ pub(crate) fn glue(before: &[u8], after: &[u8], after_link: bool, after_is_link:
 
 ## Performance & Scalability
 
-台詞 1 つにつき、まとめで表の欄を 1 つ、組み立てでまとめた台詞の欄を 1 つ、余分に引く。リンクが無ければ字の写しは増えない。Lua と Rust の往復は増えないので、`sakura_build_no_lua_call_test.rs` の期待は変えない。
+台詞 1 つにつき、まとめで表の欄を 1 つ余分に引く。リンクが無ければ字の写しは増えない。Lua と Rust の往復は増えないので、`sakura_build_no_lua_call_test.rs` の期待は変えない。
