@@ -69,7 +69,7 @@
   - _Requirements: 3.1, 3.2, 3.3, 4.8, 4.9, 6.1, 6.2, 6.3_
 
 - [ ] 4. `appearance.rs` を役割ごとに分ける
-- [ ] 4.1 `appearance/` へ移し、タグの見分けを `kind.rs` に分ける
+- [x] 4.1 `appearance/` へ移し、タグの見分けを `kind.rs` に分ける
   - コミット: 2 個。1 個目は `git mv` だけで、本体を `appearance/mod.rs` に、テスト 2 個を `appearance/` に移し、中身を 1 行も変えない。2 個目で `kind.rs` を作る
   - 持つ項目と 1 行目の `//!` は、設計の `appearance/` の表のとおりにする（4.2〜4.5 も同じ）
   - `appearance_tests.rs` には、移した項目へ届かせる `use` だけを足す（4.2〜4.5 でも、届かなくなった時点で足す）
