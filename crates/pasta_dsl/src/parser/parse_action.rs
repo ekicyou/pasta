@@ -80,6 +80,25 @@ pub(crate) fn parse_continue_action_line(
     Ok(ContinueAction { actions, span })
 }
 
+/// `「表示」` を読む。`noun` はエラー文言の頭に使う。
+pub(crate) fn parse_label(
+    pair: Pair<Rule>,
+    filename: &str,
+    noun: &str,
+) -> Result<Vec<Action>, ParseError> {
+    let text = pair.as_str();
+    if text["「".len()..text.len() - "」".len()].contains('」') {
+        return Err(syntax_error(
+            filename,
+            pair.line_col(),
+            &format!(
+                "{noun}の表示の字の中に 」 は書けません（文字列を渡す関数の呼び出しは、先に変数へ入れてください）"
+            ),
+        ));
+    }
+    parse_actions(pair, filename)
+}
+
 /// Parse actions.
 pub(crate) fn parse_actions(pair: Pair<Rule>, filename: &str) -> Result<Vec<Action>, ParseError> {
     let mut actions = Vec::new();

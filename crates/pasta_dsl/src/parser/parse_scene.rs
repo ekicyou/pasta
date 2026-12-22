@@ -320,16 +320,8 @@ pub(crate) fn parse_choice_line(
             }
             Rule::choice_label => {
                 let text = inner.as_str();
-                let text = &text["「".len()..text.len() - "」".len()];
-                if text.contains('」') {
-                    return Err(syntax_error(
-                        filename,
-                        inner.line_col(),
-                        "選択肢の表示の字の中に 」 は書けません（文字列を渡す関数の呼び出しは、先に変数へ入れてください）",
-                    ));
-                }
-                label = Some(text.to_string());
-                label_items = parse_actions(inner, filename)?;
+                label_items = parse_label(inner, filename, "選択肢")?;
+                label = Some(text["「".len()..text.len() - "」".len()].to_string());
             }
             Rule::attr => {
                 let line_col = inner.line_col();
