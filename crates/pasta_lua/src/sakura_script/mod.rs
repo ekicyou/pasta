@@ -48,6 +48,7 @@ mod link;
 mod tag;
 mod talk;
 pub mod tokenizer;
+mod value;
 pub mod wait_inserter;
 
 use crate::loader::TalkConfig;

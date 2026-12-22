@@ -243,7 +243,7 @@ ACT の `word`・`expr_fn`・`expr_fn_var`・`find_scene`・`call`・`call_resto
 - `act:cue` の失敗は、種類 `FAILURE.LABEL.BAD_CUE_ARGS`（ト書きの引数が合わない）を `pasta.cue` が、`FAILURE.LABEL.CUE_NO_SPOT`（対象のアクターが割り当てに無い）を Rust の `cue_render.rs` が報告する（ラベルは `pasta.shiori.build_env` が渡す）。
 - 組み込みの呼び出しの使い方の誤り（`FAILURE.LABEL.MISUSE`）は、`pasta.shiori.event.play` の `GLOBAL.stage_resume`・`GLOBAL.click_wait_mode`・`GLOBAL.read_skip_mode` が報告する。
 - `FAILURE.enabled()` は報告のたびに `pasta.config` の `get("logging", "balloon_warning", true)` を読み、真偽値でなければ `true` を返す。`@pasta_log` と `pasta.config` は報告の時点で `require` するため、`pasta.failure` は読み込みの時点では他のモジュールを `require` しない。そのため `pasta.act`・`pasta.actor`・`pasta.word`・`pasta.shiori.build_env` のどれから `require` しても循環は生じない。
-- 状態は弱参照の表 3 つで持ち、永続化しない。`RUNNING`（スレッド → 実行中の act。`init_scene` が `FAILURE.bind` で書き、`ACT.num`・`ACT.str` が `FAILURE.running_act` で引く）、`FN_FAILED`（act → 直前の関数の参照が報告済みか。`set_fn_failed`・`take_fn_failed`）、`UNREGISTERED`（アクターの表 → 未登録の印。`mark_unregistered_actor`・`is_unregistered_actor`。組み立て（Rust の `builder.rs`）が `pasta.shiori.build_env` を通して読み、印のあるアクターでは立ち位置の警告を出さない）である。
+- 状態は弱参照の表 3 つで持ち、永続化しない。`RUNNING`（スレッド → 実行中の act。`init_scene` が `FAILURE.bind` で書き、`ACT.num`・`ACT.str` が `FAILURE.running_act` で引く）、`FN_FAILED`（act → 直前の関数の参照が報告済みか。`set_fn_failed`・`take_fn_failed`）、`UNREGISTERED`（アクターの表 → 未登録の印。`mark_unregistered_actor`・`is_unregistered_actor`。組み立て（Rust の `builder/spots.rs`）が `pasta.shiori.build_env` を通して読み、印のあるアクターでは立ち位置の警告を出さない）である。
 
 ## PROXY パターン
 

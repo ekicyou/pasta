@@ -9,7 +9,7 @@ use mlua::{HookTriggers, VmState};
 use pasta_lua::context::TranspileContext;
 use pasta_lua::loader::PersistenceConfig;
 use std::cell::Cell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 const BUILD_PROBE: &str = include_str!("sakura_build_speed_test.rs");
@@ -143,6 +143,26 @@ fn before_tests(src: &str) -> &str {
     src
 }
 
+/// `dir` の下にある本体の `.rs`（テスト専用のファイルを除く。下のディレクトリも読む）
+fn source_files(dir: &Path) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            files.extend(source_files(&path));
+            continue;
+        }
+        let name = path.file_name().unwrap().to_string_lossy();
+        if name.ends_with(".rs")
+            && !name.ends_with("_tests.rs")
+            && !name.ends_with("_test_support.rs")
+        {
+            files.push(path);
+        }
+    }
+    files
+}
+
 #[test]
 fn only_cue_render_calls_back_into_lua() {
     // 表の `get`・`set` がたどるメタメソッドは、上の数え方が見る
@@ -159,14 +179,10 @@ fn only_cue_render_calls_back_into_lua() {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/sakura_script");
     let mut found = Vec::new();
     let mut files = 0;
-    for entry in std::fs::read_dir(&dir).unwrap() {
-        let path = entry.unwrap().path();
-        if path.extension().is_none_or(|e| e != "rs") {
-            continue;
-        }
+    for path in source_files(&dir) {
         files += 1;
         let src = std::fs::read_to_string(&path).unwrap();
-        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        let name = path.strip_prefix(&dir).unwrap().display().to_string();
         for (n, line) in before_tests(&src).lines().enumerate() {
             if CALLS.iter().any(|p| line.contains(p)) {
                 found.push(format!("{name}:{}: {}", n + 1, line.trim()));
