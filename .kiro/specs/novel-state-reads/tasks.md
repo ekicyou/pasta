@@ -101,7 +101,7 @@
   - _Dispatch: mechanical — 辞書の字を写し、設計が示す文に直す_
   - _Requirements: 3.4, 5.4_
 
-- [ ] 3.4 スキルの references とテストの一覧を新しくする
+- [x] 3.4 スキルの references とテストの一覧を新しくする
   - マニュアルから references を生成のスクリプトで作り直す。手では直さない
   - テストの一覧の 2 つの行に、1.1〜1.5 で足したテストを書き、e2e のテストの数を直す
   - `gen-skill-refs --check`・`link-check`・`novel-check` がどれも 0 で終わる

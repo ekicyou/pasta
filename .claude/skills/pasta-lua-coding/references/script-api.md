@@ -682,20 +682,24 @@ end
 | `GLOBAL["自動トーク再開"]` | `GLOBAL.resume_auto_talk` と同じ関数。`＞自動トーク再開` が呼ぶ |
 | `GLOBAL.stage_resume` | `stage_resume(act)`。設定の走り方から、演劇中断で取っておいた演劇の待っていた 1 本へ戻る。設定の走り方でなければ使い方の誤りを報告する |
 | `GLOBAL["演劇再開"]` | `GLOBAL.stage_resume` と同じ関数。`＞演劇再開` が呼ぶ（[演劇再開](https://ekicyou.github.io/pasta/grammar/call-jump.html#演劇再開)） |
+| `GLOBAL.held_stage` | `held_stage(act)`。設定の走り方で、イベントで設定へ着いて演劇中断で取っておいた演劇があれば `1` を返す。ほかは `nil`。何も書き換えない |
+| `GLOBAL["中断中の演劇"]` | `GLOBAL.held_stage` と同じ関数。`＠中断中の演劇` が呼ぶ（[中断中の演劇](https://ekicyou.github.io/pasta/grammar/call-jump.html#中断中の演劇)） |
 | `GLOBAL.click_wait_mode` | `click_wait_mode(act, value, ms)`。`value` が `"オート"` なら `save["クリック待ちモード"]` を `"オート"` に、`save["クリック待ち時間"]` を `ms`（省くと覚えている時間）にする。`"クリック"` なら `save["クリック待ちモード"]` を `"クリック"` にする。誤りは使い方の誤りを報告し、値を変えない。出力は積まない（失敗表記を除く） |
 | `GLOBAL["クリック待ちモード"]` | `GLOBAL.click_wait_mode` と同じ関数。`＞クリック待ちモード` が呼ぶ（[クリック待ちモード・既読スキップモード](https://ekicyou.github.io/pasta/grammar/call-jump.html#クリック待ちモード既読スキップモード)） |
 | `GLOBAL.read_skip_mode` | `read_skip_mode(act, value)`。`value` が `"入"` か `"切"` なら `save["既読スキップモード"]` に入れる。それ以外は使い方の誤りを報告し、値を変えない。出力は積まない（失敗表記を除く） |
 | `GLOBAL["既読スキップモード"]` | `GLOBAL.read_skip_mode` と同じ関数。`＞既読スキップモード` が呼ぶ |
 | `GLOBAL.slot_save` | `slot_save(act, slot)`。いちばん新しい控えと日時を `save.pasta_slots[slot]` に置き、保存ファイルを書く |
 | `GLOBAL["スロット保存"]` | `GLOBAL.slot_save` と同じ関数。`＞スロット保存` が呼ぶ（[スロットの保存と読込](https://ekicyou.github.io/pasta/grammar/call-jump.html#スロットの保存と読込)） |
-| `GLOBAL.slot_load` | `slot_load(act, slot)`。スロットの控えへ戻る。成功すると戻らない |
+| `GLOBAL.slot_load` | `slot_load(act, slot)`。スロットの控えへ戻る。成功すると戻らない。控えの無いスロットでは、スロット変数だけを戻し、控えと取っておいた演劇を捨てて戻る |
 | `GLOBAL["スロット読込"]` | `GLOBAL.slot_load` と同じ関数。`＞スロット読込` が呼ぶ |
-| `GLOBAL.slot_clear` | `slot_clear(act)`。スロット変数を全部消し、控えを全部捨てる |
+| `GLOBAL.slot_clear` | `slot_clear(act)`。スロット変数を全部消し、控えと取っておいた演劇を捨てる |
 | `GLOBAL["スロット消去"]` | `GLOBAL.slot_clear` と同じ関数。`＞スロット消去` が呼ぶ |
 | `GLOBAL.slot_info` | `slot_info(act, slot)`。`{ 表題 = …, title = …, 日時 = …, datetime = … }` の新しい表を返す。保存が無ければ `nil` |
 | `GLOBAL["スロット情報"]` | `GLOBAL.slot_info` と同じ関数。`＠スロット情報` が呼ぶ |
+| `GLOBAL.save_count` | `save_count()`。保存のあるスロットの数を返す |
+| `GLOBAL["保存数"]` | `GLOBAL.save_count` と同じ関数。`＠保存数` が呼ぶ（[スロットの保存と読込](https://ekicyou.github.io/pasta/grammar/call-jump.html#スロットの保存と読込)） |
 
-- `GLOBAL.close_ghost`・`GLOBAL["ゴースト終了"]`・`GLOBAL.pause_auto_talk`・`GLOBAL["自動トーク停止"]`・`GLOBAL.resume_auto_talk`・`GLOBAL["自動トーク再開"]` は、`main.lua` の後に読み込まれる `pasta.shiori.entry` が登録する。`main.lua` でこれらの名前に代入しても上書きされる（読み込み順は [起動シーケンスとモジュール解決](startup.md)）。演劇再開・クリック待ちモード・既読スキップモードの 6 つの名前も同じで、`pasta.shiori.event.play` が登録する。スロットの 8 つの名前は `pasta.shiori.event.slot` が登録する。
+- `GLOBAL.close_ghost`・`GLOBAL["ゴースト終了"]`・`GLOBAL.pause_auto_talk`・`GLOBAL["自動トーク停止"]`・`GLOBAL.resume_auto_talk`・`GLOBAL["自動トーク再開"]` は、`main.lua` の後に読み込まれる `pasta.shiori.entry` が登録する。`main.lua` でこれらの名前に代入しても上書きされる（読み込み順は [起動シーケンスとモジュール解決](startup.md)）。演劇再開・中断中の演劇・クリック待ちモード・既読スキップモードの 8 つの名前も同じで、`pasta.shiori.event.play` が登録する。スロットの 10 の名前は `pasta.shiori.event.slot` が登録する。
 
 ## SAVE
 
