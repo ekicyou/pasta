@@ -51,7 +51,7 @@
   - _Dispatch: mechanical — 2.1 と同じ形で移す_
   - _Requirements: 1.1, 1.2, 1.4, 1.5, 1.6, 6.1, 6.2, 6.3_
 
-- [ ] 2.3 `pasta_check` と `pasta_core` の 6 個のファイルからテストを出す
+- [x] 2.3 `pasta_check` と `pasta_core` の 6 個のファイルからテストを出す
   - コミット: 6 個。`pasta_check` の `validate/config` → `balloon` → `update_files` → `release`、`pasta_core` の `registry/cue_alias` → `registry/scene_types`
   - 移し方と、コミットごとの比べ方は 2.1 と同じ
   - 完了: 1.1 の行数のスクリプトが、対象の 19 個のファイルに同居のテストを 1 つも見つけない。2 つのクレートのテストの数が着手の時と同じである
