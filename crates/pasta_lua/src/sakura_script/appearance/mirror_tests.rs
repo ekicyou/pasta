@@ -1,3 +1,4 @@
+use super::super::register_internal;
 use super::*;
 
 fn setup(src: &str) -> (Lua, Table, LookMirror) {
