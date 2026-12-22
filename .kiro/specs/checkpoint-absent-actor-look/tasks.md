@@ -49,3 +49,9 @@
   - _Depends: 1.2, 2, 3_
   - _Dispatch: mechanical — 決まったコマンドを走らせて結果を読む_
   - _Requirements: 2.6, 3.5_
+
+## Implementation Notes
+
+- 完了時の棚卸: その場で解決 0 件、申し送り 2 件（`novel-backlog-rollback`・`actor-enter-contract`）、起票 0 件。
+- 1 本目に入る台詞の中で着けたパーツが画面に残ることは、議論の決定 3 で許した動作なので、起票しない。
+- Internals Sync Gate: `talk-output.md` は更新した。`execution-model.md` は、控えの戻り方を `talk-output.md` に任せていて、実行の流れは変わらないので、更新しない。
