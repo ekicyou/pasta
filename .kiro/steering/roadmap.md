@@ -188,11 +188,11 @@ areka を待たずに、今の SSP で確かめられる 3 本。`checkpoint-abs
 
 0.8.0 の 3 本。ソースを共有しないので、並べて走れる。
 
-| spec | 触るファイル | 同じウェーブの約束 | 種別 | 規模 | 要件定義 |
-| ---- | ------------ | ------------------ | ---- | ---- | -------- |
-| scene-anchor-link | 文法と AST（`grammar.pest`・`parse_action.rs`・`ast/action.rs`・`partial.rs`）、`element_gen.rs`、`act.lua`、`choice_select.lua`、LSP と VSCode の着色、`pasta_check` の `references.rs`・`transpile_rules.rs` | `pasta/play.lua`・`shiori/event/play.lua` を触らない | 機能 | 14〜17 | Opus |
-| novel-state-reads | `hello-novel` の辞書とテスト、ノベルの部の作例、読みの口（`event/slot.lua`・`event/play.lua` か、`pasta_core` の `save_default.rs`。要件で決まる） | `pasta/checkpoint.lua`・`checkpoint_test.lua`・`shiori/act.lua`・`shiori/event/init.lua` を触らない。`pasta/play.lua` を触る形を選ぶなら `scene-anchor-link` に知らせる | 機能 | 9〜13 | Opus |
-| checkpoint-absent-actor-look | `pasta/checkpoint.lua`・`checkpoint_test.lua`・`call-jump.md` の「戻った時に起きること」 | `shiori/event/play.lua`・`play_event_test.lua`・`slot_event_test.lua` を触らない | バグ | 2〜3 | Opus |
+| spec | 触るファイル | 同じウェーブの約束 | 種別 | 規模 | クラウド | 要件定義 |
+| ---- | ------------ | ------------------ | ---- | ---- | -------- | -------- |
+| scene-anchor-link | 文法と AST（`grammar.pest`・`parse_action.rs`・`ast/action.rs`・`partial.rs`）、`element_gen.rs`、`act.lua`、`choice_select.lua`、LSP と VSCode の着色、`pasta_check` の `references.rs`・`transpile_rules.rs` | `pasta/play.lua`・`shiori/event/play.lua` を触らない | 機能 | 14〜17 | 可・実機確認 | Opus |
+| novel-state-reads | `hello-novel` の辞書とテスト、ノベルの部の作例、読みの口（`event/slot.lua`・`event/play.lua` か、`pasta_core` の `save_default.rs`。要件で決まる） | `pasta/checkpoint.lua`・`checkpoint_test.lua`・`shiori/act.lua`・`shiori/event/init.lua` を触らない。`pasta/play.lua` を触る形を選ぶなら `scene-anchor-link` に知らせる | 機能 | 9〜13 | 可・実機確認 | Opus |
+| checkpoint-absent-actor-look | `pasta/checkpoint.lua`・`checkpoint_test.lua`・`call-jump.md` の「戻った時に起きること」 | `shiori/event/play.lua`・`play_event_test.lua`・`slot_event_test.lua` を触らない | バグ | 2〜3 | 可 | Opus |
 
 約束を守れない形を要件で選んだときは、その 2 本を順に置く。
 

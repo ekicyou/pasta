@@ -83,6 +83,8 @@ Select skills for the current task even when steering/spec context is already av
 **Establish repo baseline**:
 - Run `git status --porcelain` and note any pre-existing uncommitted changes
 
+**Cloud session** (`CLAUDE_CODE_REMOTE=true`): read `.kiro/steering/cloud.md` now. There is no desk in the cloud: skip every Desk step in this skill silently (see the note at the top of "Desk coordination"). When the implementation is done and a real-machine check (SSP, areka) is left, hand it to a local PC session as its "実機の確認" section says.
+
 **Desk preflight and watch** (last Preflight step, both modes): Desk timing 1 in "Desk coordination (areka-impl-watch)" below.
 
 ### Step 2: Select Tasks & Determine Mode
@@ -258,6 +260,8 @@ For tasks that add or change behavior, enforce RED → GREEN with a feature flag
 **Skip this protocol for**: refactoring, configuration, documentation, or tasks with no behavioral change.
 
 ## Desk coordination (areka-impl-watch)
+
+> **In a cloud session (`CLAUDE_CODE_REMOTE=true`) skip this whole section**, preflight included. The desks only arbitrate between sessions on one local PC. Append neither of the two desk sentences to any prompt, tell the developer nothing about it, and leave it out of the final report.
 
 Parallel sessions share the desks of the console app `areka-impl-watch.exe`: the **implementation desk** (one per machine; every working participant is on it, and a load test can hold it alone as the **sole desk**, which stops everyone else), the **exclusive-test desk** (one per machine; one holder at a time; in pasta taken only for UI tests that stand up areka; it never stops anyone) and the **merge desk** (one per repository; `kiro-complete` takes it, this skill never does). The app's state is the source of truth; this section is the convention for calling it. The app and its runbook live in the areka repository (runbook: `C:\home\maz\git\areka\doc\impl-watch.md`); pasta only calls the installed exe.
 
