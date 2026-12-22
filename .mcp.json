@@ -1,0 +1,6 @@
+{
+  "mcpServers": {
+    "ukadoc": { "type": "http", "url": "https://ssp.shillest.net/ukadoc/mcp" },
+    "ghosts": { "type": "http", "url": "https://buynowforsale.shillest.net/ghosts/mcp" }
+  }
+}
