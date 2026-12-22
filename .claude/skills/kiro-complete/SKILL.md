@@ -151,6 +151,7 @@ else echo "desk: id=$ID repo=$R"; fi
 | 再開の待ち | `exit=1`・`a resume wait for <ID> is already running` | 前の再開の待ちが走っている。何もしない |
 | `merge --wait` | `exit=1`・`a merge wait for <ID> is already running` | 自分の待ちが走っていれば何もしない。覚えが無ければ `cancel --id <ID>` → 申し込み直す → 1 行（`kiro-complete` だけの行。`merge --wait` を呼ぶのは前置きステップの 5 と 7 だけで、そのときはどの机も持っていない） |
 | `merge --wait` | `exit=3`・`not applied: return the test and sole desks before merge`／`not applied: a desk request is waiting; merge after it is granted and returned` | この識別に机の持ち主か机の申し込みが残っている（このスキルは `request` を打たないので、同じ作業木のほかのセッションか残りの記録）。状態を変えずに断られた。`cancel` しない。1 行伝えて開発者の指示を待つ |
+| `merge --wait`・再開の待ち | `exit=1`・上のほか（`state.lock is busy …` を除く） | 待ちだけが終わったので、停止要請中か「止まった」の間か、再開して見張りを立て直す前なら、外されていることがある（`wait absent`）。見張りが終わっていれば先に立て直し、その終わり方に従う（走り続ければ「作業中」）。`merge --wait` は、続けて 1 回だけ申し込み直す。また同じ文の 1 なら、手順書 5 節の終了コード 1 の表に従う |
 | `leave`・`merged`・`cancel` | `exit=1`・下の 2 行のほか | 標準エラーの 1 行をそのまま伝え、手順書 5 節の終了コード 1 の表に従う。直らなければその回の机の段を止めて最後の報告に残す |
 | どれでも | `exit=1`・`state.lock is busy …` | 間を置かずに 1 回だけ呼び直す（実行ファイルが自分で 10 秒待ってから断るので、スキルの側で待たない）。続けばその回の机の段を止めて最後の報告に残す |
 | どれでも | `exit=2` | 呼び方の誤り。スキルの文の誤りなので、その回の机の段を止めて最後の報告に残す |
