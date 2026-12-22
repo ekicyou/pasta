@@ -157,7 +157,7 @@
   - _Dispatch: mechanical — 設計が移す項目と見える範囲を与える_
   - _Requirements: 2.2, 2.5, 2.6, 2.7, 2.8, 4.1, 4.2, 4.3, 4.4, 4.7, 6.1, 6.2, 6.3_
 
-- [ ] 6. 分けた後のソースを通しで確かめる
+- [x] 6. 分けた後のソースを通しで確かめる
   - T2: 3 クレートのテストの名前の一覧を、1.1 で保存した物と関数の名前で比べ、減りも増えもしないことを確かめる（4.7 で足した物は除く）
   - T3・T5: 本体の行数、同居のテストの有無、写しの定義の数を、もう一度測る。本体が 600 行を超えるファイルの名前と数は、7.1 で使うので Implementation Notes に残す
   - T6: `builder/emit.rs` と `appearance/restore.rs` のそれぞれに、Lua の関数を呼ぶ関数を一時的に足し、検査がその場所を示して失敗することを確かめてから元に戻す
@@ -204,3 +204,10 @@
   - T2: `baseline.sh <出力先>` で一覧を取り直し、`<クレート>.names.txt` どうしを `diff` で比べる
 - 2.1: `cargo fmt` は、テストを出した直後の 1 回では、ファイルの先頭の空行を残すことがある。コミットの前に `cargo fmt --all -- --check` が成功するまで、くり返し整形する。
 - 3: 途中の 3 コミット（`7d9b849`・`aaf53d0`・`a89bae0`）は、テストは通るが、使わない `use` が残って clippy に失敗する。`d652357` で直した。4.1 からは、整形・clippy・テストが全部通ったときだけコミットするスクリプトを使う。
+- 6: `ce9b3aa` で確かめた結果（2026-12-22）。
+  - T2: 3 クレートの 2,571 個のテストは、名前も、合格・失敗・無視の数も、着手の時と同じ。
+  - T3: 対象の 19 個のファイルと `builder/`・`appearance/` に、同居のテストは無い。分けた後の本体は、いちばん大きい `builder/mod.rs` で 508 行。
+  - 本体が 600 行を超えるファイルは 7 個: `pasta_lua` の `sakura_script/cue_render.rs`（807）・`runtime/persistence.rs`（707）・`code_gen/element_gen.rs`（690）・`search/context.rs`（621）・`code_gen/scope_gen.rs`（603）、`pasta_check` の `validate/report.rs`（650）、`pasta_dsl` の `parser/parse_action.rs`（606）。
+  - T5: 定義は `value.rs` の 4 つと、`appearance/restore.rs` の `is_str`、`Node` の `truthy` だけ。
+  - T6: `builder/emit.rs` と `appearance/restore.rs` に足した呼び出しを、検査がそれぞれの場所を示して失敗した。足した行は消した。
+  - T7: `cargo check --workspace --all-targets` と、Windows 向けの `pasta_lua` の clippy が成功した。
