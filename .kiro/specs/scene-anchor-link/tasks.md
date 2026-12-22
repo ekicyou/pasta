@@ -230,3 +230,5 @@
 - 3 → 7.2: グローバルの単語 `link` がある辞書で `＠link`・`＠link（）`・`＞link` を書くと、バルーンには `【スクリプトのエラー：＊シーン名（act:link: target must be a non-empty string）】` だけが出る（辞書の行番号は出ない）。
 - 5.2: 単語参照の箱（`wordRefDecorator.ts`）は `inline` の規則の並びを写しているので、リンクの規則も足した。`npm run test:unit` は `editors/vscode/wasm` のビルド（`pwsh scripts/build-wasm.ps1 -Release`）が先に要る。
 - 6.1: `link_test` は、一覧（`tests/lua_specs/init.lua`）で `mocks_test` より前に置く。後ろだと `@pasta_sakura_script` が素通しの替え玉になり、待ちと改行を比べられない。
+- 2026-12-22 に main（`86fd3653`）を取り込んだ。`play.lua` などの「変えない」は、`origin/main` との差分で見る。
+- full suite: left to /kiro-complete（8.1 の全体テストは、触ったクレートのテストと `cargo check --workspace --all-targets` で満たす）。
