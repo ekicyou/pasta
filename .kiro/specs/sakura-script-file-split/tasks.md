@@ -178,7 +178,7 @@
   - _Dispatch: mechanical — 直す所と書く内容を設計が与える_
   - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.9_
 
-- [ ] 7.2 内部設計の章を直し、スキルの参照を作り直す
+- [x] 7.2 内部設計の章を直し、スキルの参照を作り直す
   - `talk-output.md`・`execution-model.md`・`internal-modules.md` を、設計の「文書の直し」の表のとおりに直す
   - `.claude/skills/` の `internal-modules.md` は手で直さず、`gen-skill-refs.mjs` で作り直す
   - 完了: `gen-skill-refs.mjs --check` と `link-check.mjs` が成功し、`index.md` の対象ソース範囲の行に一致しない本体のファイルが無い

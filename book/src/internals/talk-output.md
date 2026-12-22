@@ -17,9 +17,9 @@
 この章が責務を持つのは次の事項である。
 
 - ACT の `build` が行う前処理: トークンをアクターの切り替わりで束ねるグループ化と、連続する発言の結合（Rust）
-- 組立（Rust の `builder.rs`）: トークンの種類ごとの出力、スポットの解決と `\p[N]` の出力、段落区切りの改行、選択肢の前後の行の区切り、終端の `\e`。Lua の `pasta.shiori.sakura_builder` はこれを呼ぶ殻である
+- 組立（Rust の `builder/`）: トークンの種類ごとの出力、スポットの解決と `\p[N]` の出力、段落区切りの改行、選択肢の前後の行の区切り、終端の `\e`。Lua の `pasta.shiori.sakura_builder` はこれを呼ぶ殻である
 - `@pasta_sakura_script` の後処理（Rust）: さくらスクリプトの単位（タグ・エスケープ・囲み）と文字を分けるトークナイザ、ウェイトの挿入、budoux による改行
-- アピアランス（Rust の `appearance.rs`）: 出力した文字列からサーフェス変更・着せ替え・スコープ切替を観測して記録し、アクターの切り替え時に外見を復旧するタグを出力する仕組み
+- アピアランス（Rust の `appearance/`）: 出力した文字列からサーフェス変更・着せ替え・スコープ切替を観測して記録し、アクターの切り替え時に外見を復旧するタグを出力する仕組み
 - 装いの出し入れ（Rust の `actor_style.rs`）: `pasta.toml` の `[actor."名前"]` の `font`（装い）のタグ列を、話者の切り替えと `\c`・`\x` の後に出力し、`\f[default]` で既定の表示へ戻す仕組み
 
 次の事項は他の章が権威を持ち、この章では再記述しない。
@@ -57,8 +57,8 @@ pasta.shiori.act  SHIORI_ACT_IMPL.build
 pasta.shiori.sakura_builder（殻）  BUILDER.build(グループ化トークン, { spot_newlines, choice_newlines, after_choice_newlines, line_newlines }, STORE.actor_spots, STORE.appearance)
     │  pasta.shiori.build_env が値を集め、_internal.build を 1 回呼ぶ
     ▼
-Rust（builder.rs）
-    │  アクターの切り替え: \p[spot] → 外見の復旧タグ（appearance.rs） → 装いの出し入れ（actor_style.rs）
+Rust（builder/）
+    │  アクターの切り替え: \p[spot] → 外見の復旧タグ（appearance/restore.rs） → 装いの出し入れ（actor_style.rs）
     │  グループごとに、内側のトークンの行末を求める（find_line_ends）
     │  talk / sakura_script: 継ぎ目に行の改行を差し込んで行末を写し（join_lines）、台詞の変換（talk.rs）にアクター・テキスト・スポットの行の状態・行末を渡す
     │                          └ トークナイザ → ウェイト挿入（行末の待ちを含む） → budoux 改行（行の状態を読み書きする）
@@ -95,17 +95,28 @@ Rust（builder.rs）
 | -------- | ---- |
 | `crates/pasta_lua/src/sakura_script/mod.rs` | `@pasta_sakura_script` のモジュール表を作る `register`。`talk_to_script` と `break_lines` を登録し、殻が使う内部用の表（`_internal`）に各ファイルの関数を足す |
 | `crates/pasta_lua/src/sakura_script/talk.rs` | 台詞 1 つをウェイトと改行つきの文字列にする `convert`（`talk_to_script` と組立が共有する）。アクター表からのウェイト値と改行の規則（`budoux`・`budoux_newlines`・`budoux_jump`）の読み取り、行の状態の表・行末の表の読み書き |
-| `crates/pasta_lua/src/sakura_script/builder.rs` | 組立の本体 `build`、`BUILDER.speaks` と `BUILDER.last_choice_timeout` に当たる関数。入力の表（トークン・設定・集めた値）を読み、スポットの表と見た目の記録を書き換える |
+| `crates/pasta_lua/src/sakura_script/builder/mod.rs` | 組立 1 回の状態 `Build` と、殻が集めた値 `BuildEnv`。まとまりごとの処理 `run`、組立の終わりの書き戻し、`_internal` への登録 |
+| `crates/pasta_lua/src/sakura_script/builder/entry.rs` | 組立の入口。`_internal` の `build` と、`BUILDER.speaks`・`BUILDER.last_choice_timeout` に当たる関数 |
+| `crates/pasta_lua/src/sakura_script/builder/values.rs` | トークン・設定・アクターの表からの値の読み取り（`Kind`・`Inner`・`text_of`・`actor_field`） |
+| `crates/pasta_lua/src/sakura_script/builder/spots.rs` | 話者の切り替え `switch`（`\p[N]`・外見の復旧・装いの出力）と、スポットごとの状態 |
+| `crates/pasta_lua/src/sakura_script/builder/emit.rs` | トークンの文字の書き出し `emit`、区切り `put_break`、ト書き `render_cue`、装いの出し直し `through` と見た目の観測 `observe` |
+| `crates/pasta_lua/src/sakura_script/builder/convert.rs` | 台詞の変換の受け渡し `TalkIn` と、組立が使う本物の変換 `RealTalk`（`talk.rs` の処理を呼ぶ） |
 | `crates/pasta_lua/src/sakura_script/builder_text.rs` | 組立の計算のうち Lua の表を触らないもの。字の判定（`emits_text`・`text_parts`）、行の状態（`ColumnState`・`next_column`・`first_column`）、行の改行の差し込み（`join_lines`）と行末の算出（`find_line_ends`）、cue の台詞のつなぎ（`join_cue_talks`）、出力の番人（`Out` の `put`・`put_raw`） |
 | `crates/pasta_lua/src/sakura_script/grouping.rs` | 話者のまとめ `group`（アクターの切り替わりでグループに束ね、続いた台詞をつなぐ） |
 | `crates/pasta_lua/src/sakura_script/link.rs` | リンクの字。アンカーの組み立て `wrap`、登録名を付ける飛び先かの判定 `takes_scope`（`choice` の出力も使う）、隣の台詞との境目に挟む字 `glue` |
 | `crates/pasta_lua/src/sakura_script/tag.rs` | さくらスクリプトの単位の読み取り `tag_at`（`SAKURA_TAG_PATTERN` から作った 1 つの正規表現）、字を表示するかの判定 `shows_of`、列を動かすかの判定 `column_move_of`、タグの引数と数の書き方（`TAG.arg`・`TAG.num`・`TAG.bang` の実体） |
-| `crates/pasta_lua/src/sakura_script/appearance.rs` | 外見状態の観測 `observe`・復旧 `restore`・全部書き `write_all` |
+| `crates/pasta_lua/src/sakura_script/appearance/mod.rs` | 見た目の記録（外見状態）の入口 `new_state`・`observe`・`restore`・`write_all` と、`_internal` への登録 |
+| `crates/pasta_lua/src/sakura_script/appearance/kind.rs` | 見た目に関わるタグの見分け `classify` と、bind の引数の読み取り `parse_bind` |
+| `crates/pasta_lua/src/sakura_script/appearance/mirror.rs` | 見た目の記録の表の写し `LookMirror`。触った欄だけを読み、変えた欄だけを書き戻す |
+| `crates/pasta_lua/src/sakura_script/appearance/observe.rs` | 出力した文字列を読んで写しを更新する `observe_text`・`observe_units` |
+| `crates/pasta_lua/src/sakura_script/appearance/restore.rs` | アクターが替わったときに外見を戻すタグ列 `restore` と、外見を全部書くタグ列 `write_all` |
+| `crates/pasta_lua/src/sakura_script/appearance/dressup.rs` | 着せ替えの計算。アクターの既知の着せ替えの並びと、スポットの着せ替えとの違い |
 | `crates/pasta_lua/src/sakura_script/actor_style.rs` | 装いの切り替え `switch` と、`\c`・`\x` の後の出し直し `through_bytes` |
 | `crates/pasta_lua/src/sakura_script/cue_render.rs` | cue のトークンをタグの文字列にし、cue の文脈の仮の値を更新する `render`。作者の書式の関数を呼ぶ |
 | `crates/pasta_lua/src/sakura_script/tokenizer.rs` | `Tokenizer`（さくらスクリプトの単位（タグ・エスケープ・囲み）の正規表現 `SAKURA_TAG_PATTERN` と文字の集合 `CharSets`）と、文字の種類 `TokenKind`、クラスタを切り出す `next_cluster` |
 | `crates/pasta_lua/src/sakura_script/wait_inserter.rs` | ウェイト値 `WaitValues`（行末の値 `LineEndWaits` を含む）と、トークン列に `\_w[ms]` を挿入する `insert_waits`。行末 `LineEnd` を受け取り、効く行末ごとの計画を `plan_line_ends` で決める |
 | `crates/pasta_lua/src/sakura_script/line_breaker.rs` | budoux の分かち書きで改行を挿入する `break_lines_impl`。行の状態 `Column`、改行の規則 `BreakRule`、行を動かす単位の見分けは `tag.rs` の `column_move_of` と `ColumnMove` を使う |
+| `crates/pasta_lua/src/sakura_script/value.rs` | Lua の値の読み取りのうち、組立の複数のファイルが使うもの（`truthy`・`index`・`number_of`・`is_str`） |
 
 文字の集合とウェイトの既定値は `TalkConfig`（`crates/pasta_lua/src/loader/config/sections.rs`）が持つ。`[talk]` セクションを `TalkConfig` にする仕組みは [ローダ自己展開とモジュール解決](loader.md#設定読込) で扱う。budoux の分かち書きは依存クレート `budouy` の既定の日本語モデルを使う。
 
@@ -717,7 +728,7 @@ CHECKPOINT.restore(act, cp)
 | それ以外 | サーフェス変更は、アクターとスポットの両方の `surface` に出現順で上書きする。着せ替えは、アクターとスポットの `binds` に記録する。スコープ切替に当たった時点で `spots` を空にして `detached` を真にし、残りを読まない |
 
 - DSL ではタグごとに別のトークンになるため、`detached` は同じビルドの後続の観測も止める。
-- 着せ替えの値のうちトグル・カテゴリ単位の指定・`0`・`1` 以外の値をどう記録するか（不明とするか）は、[記録できない指定](../grammar/actor-dictionary.md#記録できない指定) の規則を `appearance.rs` の関数（`bind_value`・`record_bind`・`reset_category`・`spot_after_wear`）が実装している。
+- 着せ替えの値のうちトグル・カテゴリ単位の指定・`0`・`1` 以外の値をどう記録するか（不明とするか）は、[記録できない指定](../grammar/actor-dictionary.md#記録できない指定) の規則を `appearance/observe.rs` の関数（`bind_value`・`record_bind`・`reset_category`）と `appearance/mirror.rs` の `spot_after_wear` が実装している。
 
 `restore(state, actor, spot, tokens)`（`APPEARANCE.restore` と同じ）は、アクターの切り替えのたびに `\p[spot]` の直後へ出力するタグ列を返す。
 
@@ -799,10 +810,10 @@ SSP 2.9.18 は、引数の無い `\c` の後の字を既定の表示で出す（
 | Lua → Rust | `@pasta_sakura_script` の `talk_to_script` | アクターの表（またはそれ以外の値）、テキスト、行の状態の表、行末の表（`{ pos, author_wait }` の並び） → 後処理済みの文字列 | Rust はアクターの表を呼び出しのたびに読むだけで、保持も変更もしない。行の状態の表は呼び出し側が所有し、Rust は変換が成功した後にだけ `line`・`width`・`jump` を書き換える。行末の表は呼び出し側が作り、Rust は読むだけ |
 | 組立 → 作者の関数 | `CUE.define_format` で定義した書式の関数（`pcall` の下で呼ぶ） | cue のトークンと文脈 → 文字列 | 作者の関数がある cue だけ。組立の中で Rust が呼ぶ Lua の関数はこれだけで、中で `coroutine.yield` するとエラーになる |
 | Rust の内部 | `register` が作るクロージャ | `SakuraScriptState`（トークナイザ・既定のウェイト値・budoux のパーサ） | `Arc` でクロージャが所有する。VM を作るたびに `register` が `TalkConfig` から作り直す |
-| 組立 → `appearance.rs` | `observe`・`restore` | 外見状態の表、アクター、スポット、出力した文字列またはグループの内側のトークン | 状態の表は `STORE` の所有で、`appearance.rs` がその場で書き換える。文字列とトークンは読むだけ |
+| 組立 → `appearance/` | `observe`・`restore` | 外見状態の表、アクター、スポット、出力した文字列またはグループの内側のトークン | 状態の表は `STORE` の所有で、`appearance/` がその場で書き換える。文字列とトークンは読むだけ |
 | ローダ → 組立 | アクターの表の `font`（`@pasta_config` の `actor."名前".font`） | 検査済みのタグ列（文字列） | 読み込みで作られ、組立と `actor_style.rs` は読むだけ |
 | 組立 → `actor_style.rs` | `switch`・`through_bytes` | 装いの状態の表、アクター、スポット、変換後の文字列 → 戻すタグと装いのタグ、または出し直しを差し込んだ文字列 | 状態の表は組立が呼び出しごとに作って所有し、`actor_style.rs` はその場で書き換える。文字列は読むだけで、新しい文字列を返す |
-| 組立・`actor_style.rs`・`appearance.rs` → `tag.rs` | `tag_at` | 文字列（変換前のテキストまたは変換後の出力）と位置 → 単位の名前・引数・直後の位置・囲みの中身 | 状態を持たない読み取りで、文字列は読むだけ |
+| 組立・`actor_style.rs`・`appearance/` → `tag.rs` | `tag_at` | 文字列（変換前のテキストまたは変換後の出力）と位置 → 単位の名前・引数・直後の位置・囲みの中身 | 状態を持たない読み取りで、文字列は読むだけ |
 | `pasta.shiori.act` → 呼び出し側 | `build` の戻り値 | さくらスクリプト文字列 | `act:yield()` などが `coroutine.yield` で渡す（[ランタイム実行モデル](execution-model.md#イベントからシーンへ)） |
 
 ## 不変条件と制約
@@ -837,7 +848,7 @@ SSP 2.9.18 は、引数の無い `\c` の後の字を既定の表示で出す（
 - `crates/pasta_lua/src/sakura_script/`（組立・まとめ・タグの読み取り・外見・装い・cue の描画・台詞の変換の本体）
 - `crates/pasta_lua/pasta_scripts/pasta/shiori/`（殻の `sakura_builder.lua`・`appearance.lua`・`actor_style.lua`・`tag.lua`・`cue_render.lua`、値を集める `build_env.lua`、`act.lua`）
 
-本文で参照したその他のファイルは次のとおりである。トークンの蓄積は `crates/pasta_lua/pasta_scripts/pasta/act.lua`、アクタープロキシは `crates/pasta_lua/pasta_scripts/pasta/actor.lua`、`STORE.actor_spots`・`STORE.appearance` は `crates/pasta_lua/pasta_scripts/pasta/store.lua`、`TalkConfig` は `crates/pasta_lua/src/loader/config/sections.rs` にある。計算の単体テストは各 `.rs` の中にあり、Lua から通して確かめるテストは `crates/pasta_lua/tests/lua_specs/sakura_builder_test.lua`（組立）と `crates/pasta_lua/tests/lua_specs/appearance_test.lua`（外見の観測と復旧）、`crates/pasta_lua/tests/lua_specs/actor_style_test.lua`（装いの状態表と `\c`・`\x` の後の出し直し）にある。単位の読み方の写しは `crates/pasta_dsl/src/parser/grammar.pest` と `editors/vscode/syntaxes/pasta.tmLanguage.json` にあり、3 つの読み取りの適合テストは `crates/pasta_lua/tests/sakura_script/conformance_test.rs` にある。控えと戻り方は `crates/pasta_lua/pasta_scripts/pasta/checkpoint.lua` にあり、テストは `crates/pasta_lua/tests/lua_specs/checkpoint_test.lua` と `crates/pasta_lua/tests/novel_checkpoint_e2e_test.rs` にある。
+本文で参照したその他のファイルは次のとおりである。トークンの蓄積は `crates/pasta_lua/pasta_scripts/pasta/act.lua`、アクタープロキシは `crates/pasta_lua/pasta_scripts/pasta/actor.lua`、`STORE.actor_spots`・`STORE.appearance` は `crates/pasta_lua/pasta_scripts/pasta/store.lua`、`TalkConfig` は `crates/pasta_lua/src/loader/config/sections.rs` にある。計算の単体テストは各 `.rs` の中か、隣の `*_tests.rs` にあり、Lua から通して確かめるテストは `crates/pasta_lua/tests/lua_specs/sakura_builder_test.lua`（組立）と `crates/pasta_lua/tests/lua_specs/appearance_test.lua`（外見の観測と復旧）、`crates/pasta_lua/tests/lua_specs/actor_style_test.lua`（装いの状態表と `\c`・`\x` の後の出し直し）にある。単位の読み方の写しは `crates/pasta_dsl/src/parser/grammar.pest` と `editors/vscode/syntaxes/pasta.tmLanguage.json` にあり、3 つの読み取りの適合テストは `crates/pasta_lua/tests/sakura_script/conformance_test.rs` にある。控えと戻り方は `crates/pasta_lua/pasta_scripts/pasta/checkpoint.lua` にあり、テストは `crates/pasta_lua/tests/lua_specs/checkpoint_test.lua` と `crates/pasta_lua/tests/novel_checkpoint_e2e_test.rs` にある。
 
 ## 経緯
 
