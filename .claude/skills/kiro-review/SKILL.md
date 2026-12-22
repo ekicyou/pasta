@@ -120,6 +120,7 @@ Run these checks and use the result as primary signal.
 ### 11. Test Quality
 - Confirm tests prove the required behavior rather than only scaffolding.
 - Confirm tests would fail if the implementation were removed or broken.
+- When you break the code on purpose to see a test fail (a throwaway mutation), run only the mutations the verdict needs, and never the same mutation and test twice.
 
 ### 12. Error Handling
 - Confirm relevant failure paths are handled and not silently swallowed.

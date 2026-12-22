@@ -420,11 +420,12 @@ git rev-parse --short HEAD   # 起動時のコミット。ステップ7-3 の差
 全テストは workflow.md の Test Gate（`cargo test --all`。clippy `-D warnings` も通す）に整形の確認を加えた **1 本のコマンド**で実行する。`| Select-String` で絞らない（終了コードが失われ、赤でも通って見える）。赤の段で止まり、終了コード 1 で終わる。pasta の完了の手順は排他テストの机を取らない（前置きステップ）。
 
 ```powershell
-pwsh -NoProfile -Command 'cargo fmt --all; if ($LASTEXITCODE) { exit 1 }; cargo fmt --all -- --check; if ($LASTEXITCODE) { exit 1 }; cargo clippy --all-targets --workspace -- -D warnings; if ($LASTEXITCODE) { exit 1 }; cargo test --all; exit $LASTEXITCODE'   # Bash／PowerShell ツールの run_in_background で起動する
+pwsh -NoProfile -Command '$env:TEMP = $env:TMP = (New-Item -ItemType Directory -Force target/test-tmp).FullName; cargo fmt --all; if ($LASTEXITCODE) { exit 1 }; cargo fmt --all -- --check; if ($LASTEXITCODE) { exit 1 }; cargo clippy --all-targets --workspace -- -D warnings; if ($LASTEXITCODE) { exit 1 }; cargo test --all; exit $LASTEXITCODE'   # Bash／PowerShell ツールの run_in_background で起動する
 ```
 
 - **必ず `run_in_background` で起動し、完了通知を待つ**。前面で回すとツールの時間切れで途中の結果しか残らないうえ、待ち時間に何もできない。起動したらすぐステップ6 へ進む。
 - **段**: `cargo fmt --all`（整形）→ `cargo fmt --all -- --check` → `cargo clippy --all-targets --workspace -- -D warnings` → `cargo test --all`。
+- **一時フォルダ**: 先頭の `$env:TEMP = …` はテストの一時フォルダをワークツリーの `target/test-tmp` へ向ける。ワークツリーのルートで起動する。理由と、長いパスなどのテストだけが赤のときの扱いは `.kiro/steering/tech.md`「一時の物の置き場」に従う。
 - **Format Gate**: 先頭の 2 段が「`cargo fmt --all` で整形 → `--check` で確認」をテストの前に行う。整形差分はステップ7 のコミットに取り込む。`cargo fmt` が構文エラーで失敗したら中断して報告する（コンパイルできないコードが残っている）。
 - **ライセンスの検査は回さない**: `cargo deny check` は CI（`build.yml` の `cargo-deny`）が行う（workflow.md「3. リモート同期」）。
 - **移動後のゲートを兼ねる**: このテストは移動をコミットした後に走るので、ソースからの spec 文書の実ファイル読みがパスの追随漏れで壊れていれば、ここで赤になる。**スキップしない**（以前の「セッション記録により省略」は廃止。移動というテスト対象への変更が必ず間に挟まるため）。

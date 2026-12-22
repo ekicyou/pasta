@@ -41,6 +41,7 @@ requirements → design → tasks → implementation → implementation-complete
 - 全体テスト（`cargo test --all`）を回すのは `/kiro-complete`（アーカイブの後）だけ。
 - タスク・レビュー・`/kiro-validate-impl` では、触ったクレートのテスト（`cargo test -p <crate>`）を回す。`/kiro-validate-impl` は加えて `cargo check --workspace --all-targets` で、触っていないクレートのコンパイルも確かめる。
 - 例外は、全体テストのコマンドを変える spec と、開発者が頼んだとき。赤を直した後の回し直しは数えない。
+- ローカル PC でテストを走らせるときは、`TEMP`・`TMP` をワークツリーの `target/test-tmp` へ向ける。コマンドの形は [tech.md](tech.md)「一時の物の置き場」に従う。
 - spec の外では、`/update` が依存の更新の後に回し、リリースではリリース CI が回す。
 
 #### 6. Manual Sync Gate（条件付き）

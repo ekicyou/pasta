@@ -78,6 +78,7 @@ Select skills for the current task even when steering/spec context is already av
 - Derive a canonical validation set for this repo: `TEST_COMMANDS`, `BUILD_COMMANDS`, and `SMOKE_COMMANDS`
 - Prefer commands already used by repo automation over ad hoc shell pipelines
 - Keep the full suite out of `TEST_COMMANDS`: it runs once per spec, in `/kiro-complete`. Give implementers and reviewers the tests of the crates the task touches. When a task or the design asks for a full-suite run, run the tests of the touched crates instead and add `full suite: left to /kiro-complete` to `## Implementation Notes`; that satisfies the condition. Exception: a task that changes the full-suite script itself runs it.
+- On a local Windows PC, write every test command in the form of steering `tech.md` 「一時の物の置き場」 (`TEMP` and `TMP` point to the worktree's `target/test-tmp`), and tell every implementer, reviewer and debugger to use that form for each test run, their own extra runs included. Not needed in a cloud session (Linux)
 - For `SMOKE_COMMANDS`, choose the lightest trustworthy runtime-liveness check for the app shape (for example: root URL load, Electron launch, CLI `--help`, service health endpoint, mobile simulator/e2e harness if one already exists)
 - Keep the full command set in the parent context, and pass only the task-relevant subset to implementer and reviewer subagents
 
