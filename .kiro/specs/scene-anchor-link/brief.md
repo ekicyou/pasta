@@ -228,7 +228,7 @@
 - **条件しだいで触るファイル**: 押した先へローカル変数を引き継ぐなら `choice_timeout.lua` と `shiori/act.lua`（`choice_tokens`）。専用のトークンにするなら `builder.rs`（足す分は別ファイル）・`builder_text.rs`・`pillar.lua`・`pasta/play.lua` の `CONTENT`。今ある `raw_script`（アクター付き）で `\_a` を出し、間に台詞を置く作りなら、どれも触らない見込み（勧め。動かして確かめてはいない）。
 - **規模**: 14〜17（前回 17〜19。振り分けと表示名の部品が在る分だけ減った）。
 - **先に要るもの**: 無い。前回の重なりの相手 4 本はすべて入った。
-- **同じウェーブの約束**: `checkpoint-absent-actor-look` とは重ならない。`novel-state-reads` とは、この spec が `pasta/play.lua`・`shiori/event/play.lua` を触らず、あちらが `shiori/act.lua`・`shiori/event/init.lua` を触らなければ並べられる。`builtins.rs` と `debug/validate.md` は別の表・別の行。
+- **同じウェーブの約束**: `checkpoint-absent-actor-look` とは重ならない。`novel-state-reads` とは、この spec が `pasta/play.lua`・`shiori/event/play.lua` を触らず、あちらが `shiori/act.lua`・`shiori/event/init.lua` を触らなければ並べられる。`builtins.rs` と `debug/validate.md` は別の表・別の行。`novel-state-reads` は、演劇中断の表に「イベントで設定へ着いたか」の欄 `by_event` を足し（決め手は `act._play_here` の有無。`PLAY.on_mode_arrive` が書く）、`slot.lua` の消去と控えの無い読込で取っておいた演劇も捨てるようにした。`act._play_here` を入れる時を変えるなら、`play_event_test.lua` の①〜⑤を見直す。
 - **種別**: 機能。**要件定義のモデル**: Opus（記法・`\_a`・飛び先が無ければ 204 は決定済み。残る議題には勧めが在る）。
 - **分割の案**: 分けない。20 を超えたら、エディタの分（`visit_action.rs`・`pasta.tmLanguage.json`・`book/tools/highlight/`）を後ろに出す。hello-pasta への作例は Scope から外す。
 - **残る議題**: (1) 条件に合う候補が無い時は、`CHOICE_ROUTE.route` がそのまま止まるエラー（`SCENE_UNMET`）を出す。選択肢に揃えるのを勧める。204 にするなら `choice_route.lua` に手を入れる。(2) 押した先へローカル変数と引数を引き継ぐか（選択肢は引き継ぐ。前回は無かった議題）。(3) 演劇の走り方でクリックを待つ間にリンクを押した時の動き。(4) トークンの境目で BudouX の文節が切れるのを許すか。

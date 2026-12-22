@@ -814,6 +814,23 @@ describe("pasta.shiori.event.slot - 取っておいた演劇", function()
         end
     end
 
+    case("捨てた後の演劇再開は、何も出さずにトークの走り方へ戻る", function()
+        local shown, _, stage_co = start(gen("slt53_戻_演劇", mode("演劇"), function(a)
+            say(a, SAKURA, "あ。")
+            say(a, SAKURA, "い。")
+        end))
+        STORE.co_scene = stage_co
+        exit(res(shown))
+        local v, act = start(gen("slt53_戻_設定", mode("設定"), function(a)
+            GLOBAL["スロット消去"](a)
+            GLOBAL["演劇再開"](a)
+        end))
+        expect(v):toBe(nil)
+        expect(act._play_mode):toBe("トーク")
+        exit("SHIORI/3.0 204 No Content\r\n\r\n")
+        expect(STORE.play.mode):toBe("トーク")
+    end)
+
     for _, p in ipairs(POSITIONS) do
         case("保存の無いスロットの読込を" .. p[2] .. "に呼んでも、演劇は残る", function(ctx)
             local seen, confirmed = open_setting("slt53_残_" .. p[1], p[1], function(a)
