@@ -70,9 +70,10 @@
 | `clear`          | （なし）           | `act:clear`                  |
 | `choice`         | `target`, `display`, `scope` | `act:choice`（選択肢行。`scope` は出した時点のグローバルシーン名で `\q` の第 3 引数になる。条件を満たさない選択肢は積まない） |
 | `choice_timeout` | `ms`, `target`, `scope` | `act:choice_timeout`（`!select`。`target` は時間切れの飛び先、`scope` は出した時点のグローバルシーン名） |
+| `cue`            | `def`, `target`, `args` | ト書き・柱（`pasta/cue.lua`。`！` の行） |
 | `spot`           | `actor`, `spot`    | `act:set_spot`（アクター指定行） |
 | `clear_spot`     | （なし）           | `act:clear_spot`（アクター指定行の先頭） |
 
 - `ACT_IMPL.build()` はトークンを取り出してリセットし、アクター切り替え境界で `type = "actor"`（`actor`, `tokens`）にグループ化し、連続する `talk` を結合して返す（0 件なら `nil`）。
-- `pasta.shiori.act` の `build()` は上の結果を `pasta.shiori.sakura_builder` でさくらスクリプト文字列に変換する（0 件なら `nil`）。
+- `pasta.shiori.act` の `build()` は上の結果を `pasta.shiori.sakura_builder`（薄い殻。計算は Rust の `crates/pasta_lua/src/sakura_script/`）でさくらスクリプト文字列に変換する（0 件なら `nil`）。
 - `act:yield()` は `build()` の結果を `coroutine.yield` する。
