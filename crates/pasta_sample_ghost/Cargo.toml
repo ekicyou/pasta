@@ -8,7 +8,6 @@ authors.workspace = true
 license.workspace = true
 publish = false
 repository.workspace = true
-homepage.workspace = true
 documentation.workspace = true
 
 [dev-dependencies]

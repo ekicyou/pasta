@@ -8,7 +8,6 @@ license.workspace = true
 publish = true
 description = "Pasta DSL - Independent DSL parser and AST definitions"
 repository.workspace = true
-homepage.workspace = true
 documentation.workspace = true
 keywords.workspace = true
 
