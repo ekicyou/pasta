@@ -616,7 +616,7 @@ dependencies = [
 
 [[package]]
 name = "pasta_check"
-version = "0.7.1"
+version = "0.7.5"
 dependencies = [
  "ctor",
  "getrandom",
@@ -635,7 +635,7 @@ dependencies = [
 
 [[package]]
 name = "pasta_core"
-version = "0.7.1"
+version = "0.7.5"
 dependencies = [
  "rand",
  "thiserror",
@@ -643,7 +643,7 @@ dependencies = [
 
 [[package]]
 name = "pasta_dsl"
-version = "0.7.1"
+version = "0.7.5"
 dependencies = [
  "pest",
  "pest_derive",
@@ -652,7 +652,7 @@ dependencies = [
 
 [[package]]
 name = "pasta_lsp"
-version = "0.7.1"
+version = "0.7.5"
 dependencies = [
  "pasta_check",
  "pasta_dsl",
@@ -664,7 +664,7 @@ dependencies = [
 
 [[package]]
 name = "pasta_lua"
-version = "0.7.1"
+version = "0.7.5"
 dependencies = [
  "budouy",
  "cc",
@@ -692,7 +692,7 @@ dependencies = [
 
 [[package]]
 name = "pasta_sample_ghost"
-version = "0.7.1"
+version = "0.7.5"
 dependencies = [
  "ctor",
  "pasta_lua",
@@ -704,7 +704,7 @@ dependencies = [
 
 [[package]]
 name = "pasta_shiori"
-version = "0.7.1"
+version = "0.7.5"
 dependencies = [
  "arc-swap",
  "ctor",
