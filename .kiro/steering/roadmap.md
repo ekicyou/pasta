@@ -384,7 +384,7 @@ areka の新しい仕様を前提とする 3 本。areka の側の着地を待�
 - `novel-areka-output`（2026-11-20 に `cue-command-runtime`・`novel-talk-flow` から分けた）: フェーズ 3。`actor-enter-contract` の後。
 - `novel-backlog-rollback`（2026-11-20 に `novel-checkpoint-rollback` から分けた）: フェーズ 2。areka の側の spec は `backlog-marks-rollback`。
 
-版に縛らない割り込み（2026-12-08 開発者の決定）の決まりは残る: 今のゴールの着地を遅らせない範囲でだけ、ウェーブの空いた席に入れる。今の候補は `parallel-mark-close`（2026-12-23 起票。areka の着地を待たない不具合の直し）の 1 本。
+版に縛らない割り込み（2026-12-08 開発者の決定）の決まりは残る: 今のゴールの着地を遅らせない範囲でだけ、ウェーブの空いた席に入れる。今の候補は `parallel-mark-close`（2026-12-23 起票。areka の着地を待たない不具合の直し。areka のパラレルが入る版より先に出す）の 1 本。
 
 ## 依存の更新（2026-10-24 起票）
 
@@ -420,7 +420,7 @@ areka の新しい仕様を前提とする 3 本。areka の側の着地を待�
 - [x] novel-state-reads -- 場面から、どれかのスロットに保存があるかと、演劇を取っておいているかを DSL で読めるようにする。見本の辞書とノベルの部の作例を同じ変更で直す。版は 0.7.5。Dependencies: none（`hello-novel-sample` は 2026-12-11 に入った）
 - [x] checkpoint-absent-actor-look -- 控えへ戻った時（スロット読込・演劇再開）、控えの並びに居ないアクターの外見の記録が控えの時点の値に戻らず、後の交代で戻る前の着せ替えが出る不具合の直し。`pasta/checkpoint.lua` の `push_screen` で戻す（2026-12-22 に `actor-enter-contract` から切り離して起票）。版は 0.7.5。Dependencies: none
 - [ ] sakura-script-file-split -- 本体が 1,400 行を超える `sakura_script/builder.rs`・`appearance.rs` を役割ごとに分け、`src/` に同居しているテストを 18 個のファイルから外へ出す。動きは変えない（2026-12-22 の discovery で起票）。版は 0.7.5。クラウドで完了まで進められる。Dependencies: none（`builder.rs` が重なる `scene-anchor-link` は 2026-12-22 に入った）
-- [ ] parallel-mark-close -- トークの走り方で、パラレルの区間の印が話者の変わり目と 1 本の終わりで閉じない不具合と、areka でないベースウェアへも印が出る不具合の直し。演劇の間に先頭に `\![parallel]` の在る 1 本を返すと、待っていた演劇が進めなくなる不具合も同じ spec で直す（2026-12-23 の discovery で起票。areka の `parallel-visual-script` の要件の確定から）。版は未定（開発者が決める）。areka の着地を待たない。Dependencies: none（`grouping.rs` を触りうる `sakura-script-file-split` と同じウェーブに置かない）
+- [ ] parallel-mark-close -- トークの走り方で、パラレルの区間の印が話者の変わり目と 1 本の終わりで閉じない不具合と、areka でないベースウェアへも印が出る不具合の直し。演劇の間に先頭に `\![parallel]` の在る 1 本を返すと、待っていた演劇が進めなくなる不具合も同じ spec で直す（2026-12-23 の discovery で起票。areka の `parallel-visual-script` の要件の確定から）。版は未定（棚卸で決める）。areka の着地を待たず、**areka のパラレルが入る版より先に出す**（開発者の承認）。Dependencies: none（`grouping.rs` を触りうる `sakura-script-file-split` と同じウェーブに置かない）
 - [ ] shiori4-v4-host -- 版 4 に本格対応する Rust の土台。ホストのテーブルを受け、アクタースレッドからの `host->request` を SHIORI のスレッドへ中継する。post（SSTP に揃えた `SEND`＋`Script`・`Option: nobreak`、`NOTIFY`）と `Tag` の Rust の側、unload での無効化、ホストの `log` への転送、Lua への低い入口と「版 4 で読まれた」の印（キックの即時化は、0.5.0 の `debug-mcp-runtime` がキックを消したので要らない）。取り決めの正本は shiori4 の `abi-conventions`・`host-protocol`（2026-10-23 起票。2 段の 2 段目。同じ日の棚卸で、Lua と DSL の口を `shiori4-v4-lua-api` へ分けた）。版は 0.8.0（ノベルと同じリリースにする理由は、2026-11-20 の再測定で無くなった）。`debug-mcp-runtime` と同じウェーブに置かない（`actor/`・`shiori.rs` のキックの道を共有する。あちらは 2026-11-03 に入った）。Dependencies: none（`shiori4-v3-portable`・`ponytail-shiori`・`debug-mcp-runtime` は入った）
 - [ ] shiori4-v4-lua-api -- 版 4 のホストの機能を Lua と DSL から使う口。ホストのプロパティの読み出し（今の `act:get_property` と `CALLBACK.pending` の上に作る）、シーンからの SEND・NOTIFY、終わりを待って `OnHostComplete` で待っているシーンを再開する書き方（`REG:register` との並び・チェイントークの `STORE.co_preempt` との関係・待っている間の unload）、SHIORI3 だけのときの扱い、`pasta_check` の組み込みの名前、マニュアル（2026-10-23 の棚卸で `shiori4-v4-host` から分けた）。版は 0.8.0。要件定義は Opus（2026-11-20 に Fable から替えた）。Dependencies: shiori4-v4-host
 - [ ] actor-enter-contract -- 取り決めの版を 3 に上げ（版 2 は `scene-anchor-link` が使った）、並びの命令 `\![play,cast,set|clear,…]` を、デスクトップでも舞台でも使える `\![actor,enter,名前,スコープ]`・`\![actor,leave[,名前]]` に揃える（areka はアクターを着せ替えのしまい先の名札としてだけ持つ）。依頼書の追いと対応表、用語表も直す（2026-12-15 の discovery で起票）。版は未定（2026-12-22 から areka の着地待ち）。Dependencies: none

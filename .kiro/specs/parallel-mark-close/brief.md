@@ -4,7 +4,7 @@
 
 ## Problem
 
-- **作者**: 単語の中に `\![parallel,1]` を書くと、区間は単語の終わりまでと決まっている（`.kiro/steering/novel-terms.md`）。ところがトークの走り方では、話者が替わる所と 1 本の終わりで区間が閉じない。areka がパラレルを受けるようになると、閉じない区間は 1 本の終わりまで続き、後ろの台詞の字が読み捨てられる。
+- **作者**: 単語の中に `\![parallel,1]` を書くと、区間は単語の終わりまでと決まっている（`.kiro/steering/novel-terms.md`）。ところがトークの走り方では、話者が替わる所と 1 本の終わりで区間が閉じない。areka がパラレルを受けるようになると、閉じない区間は 1 本の終わりまで続き、後ろの台詞の字と `\-` が読み捨てられる。`\-` が読み捨てられると、メニューの「終わる」などから呼んだ別れのシーンで、ゴーストが終了しない。
 - **SSP の利用者**: 取り決めの章は「ベースウェアが areka でなければ `\![parallel…]` を出さない」と決めている。トークの走り方では、SSP へも印が出る。SSP は印を読み飛ばすので見た目は崩れないが、strict の検査では印 1 つにつき記録が 1 件残る（areka のセッションの測り）。
 - **演劇を作る作者**: 演劇で 1 行を待っている間に、イベントのシーンが先頭に `\![parallel]` の在る 1 本を返すと、待っていた演劇が先へ進めなくなる。
 
@@ -21,6 +21,7 @@
 | 印の単語の後に、同じアクターの台詞 | `\p[0]\![parallel,1]\s[3]\_w[300]\![parallel,0]わっ\e`（閉じる） |
 | 印の単語の後に、別のアクターの台詞 | `\p[0]\![parallel,1]\s[3]\_w[300]\p[1]わっ\e`（閉じない） |
 | 1 本の最後が印の単語 | `\p[0]わっ\![parallel,1]\s[3]\_w[300]\e`（閉じない） |
+| 印の単語の後に `＞ゴースト終了` | `\p[0]またね。\_w[950]\![parallel,1]\s[3]\_w[300]\-\e`（閉じない。`\-` が区間に入る） |
 
 - 閉じる印を足す `close_parallel`（`crates/pasta_lua/src/sakura_script/grouping.rs`）は、同じアクターの台詞をつなぐ `Pending::join` からだけ呼ばれる。つなぐ台詞が無いまま書き出す道（`Group::flush` と `Pending::into_table`）では呼ばれない。
 - 印を消す `frame_tokens`（`crates/pasta_lua/pasta_scripts/pasta/shiori/act.lua`）は、走り方だけを見て、ベースウェアを見ない。演劇と設定では areka へも印を消し、トークでは SSP へも印を残す。
@@ -57,11 +58,16 @@
 - areka へ: `\p[0]\![parallel,1]\s[3]\_w[300]\![parallel,0]\p[1]わっ\e`
 - SSP へ: `\p[0]\s[3]\_w[300]\p[1]わっ\e`
 
+印の単語の後に `＞ゴースト終了` を書いた時も、`\-` の前で閉じる。
+
+- areka へ: `\p[0]またね。\_w[950]\![parallel,1]\s[3]\_w[300]\![parallel,0]\-\e`
+
 ## Approach
 
 決めたこと:
 
 - areka の着地を待たない、独立の小さい修正にする（開発者の承認）。
+- 着地の順: areka のパラレルが入る版を出す前に、この直しを入れた pasta を出し、areka に同梱のゴーストの `pasta.dll` もその版へ更新する（開発者の承認）。
 - 区間は話者の変わり目と 1 本の終わりで必ず閉じ、areka でないベースウェアへは印を出さない。
 
 提案（未決。要件と設計で決める）:
@@ -89,7 +95,7 @@
 ## Upstream / Downstream
 
 - **Upstream**: なし（`novel-talk-flow`・`appearance-in-rust`・`scene-anchor-link` は入った）。
-- **Downstream**: `novel-areka-output`（区間の印の対と、進める命令の 1 本を areka へ出す時の土台になる）。
+- **Downstream**: areka の `parallel-visual-script` が入る版（上の「着地の順」）。`novel-areka-output`（区間の印の対と、進める命令の 1 本を areka へ出す時の土台になる）。
 
 ## Existing Spec Touchpoints
 
@@ -109,7 +115,7 @@
 - **触るファイル**: `crates/pasta_lua/src/sakura_script/grouping.rs`、`crates/pasta_lua/pasta_scripts/pasta/shiori/act.lua`・`pasta/play_frame.lua`・`pasta/play.lua`、テスト（`grouping.rs` のテスト・`tests/lua_specs/play_frame_test.lua`・`play_event_test.lua`）、上のマニュアル。
 - **規模**: 4〜6 タスク。
 - **種別**: バグ（取り決めと違う出力・演劇が止まる）。
-- **版**: 未定。開発者が決める。
+- **版**: 未定。棚卸で決める。areka のパラレルが入る版より先に出す。
 - **要件定義のモデル**: Opus。直す所が決まっていて、後の spec が土台にする新しい約束を作らない。
 - **要件で決めること**:
   1. アクターの行に直に書いたさくらスクリプト（`sakura_script` のトークン）の開く印を、どこで閉じるか。区間は「単語の終わりまで」と決めてあり、行に直に書いた時の決まりは無い。推奨: そのアクター行の終わり。
