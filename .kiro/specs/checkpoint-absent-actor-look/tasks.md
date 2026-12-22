@@ -41,7 +41,7 @@
   - _Dispatch: mechanical — 書く内容を設計の表が決めている_
   - _Requirements: 3.1, 3.2, 3.3, 3.6, 3.7_
 
-- [ ] 4. x64 と x86 の両方で全体を確かめる
+- [x] 4. x64 と x86 の両方で全体を確かめる
   - `cargo test -p pasta_lua` を、x64 と `--target i686-pc-windows-msvc` の両方で走らせる。前に環境変数 `NoDefaultCurrentDirectoryInExePath` を外す
   - `cargo fmt --all -- --check`、clippy、変えた Lua ファイルの luacheck を走らせる
   - 触らないと決めたファイルに差分が無いことを確かめる
