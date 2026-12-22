@@ -192,7 +192,7 @@
   - _Requirements: 8.6, 9.6_
 
 - [ ] 8. 仕上げの確かめ
-- [ ] 8.1 x86 と x64 で全体のテストを通す
+- [x] 8.1 x86 と x64 で全体のテストを通す
   - 全体のテストと clippy（警告をエラー扱い）を x64 で、`pasta_dsl`・`pasta_lua`・`pasta_shiori` のテストを x86（`i686-pc-windows-msvc`）で走らせる。ほかのセッションの負荷テストと重ねない
   - 完了: 両方で失敗が 0。乱数の比べ合わせと、Lua を呼ばないことのテストも、期待を変えずに通っている
   - _Depends: 6.1, 6.3, 6.4, 7.3_
@@ -235,3 +235,4 @@
 - 7.1 → 完了の棚卸: `call-jump.md` は同じウェーブの `checkpoint-absent-actor-look` も直すので、条件漏れの表だけを触った。表の下の「Call・選択肢の飛び先・時間切れの飛び先の条件漏れは、止まるエラー」と、名前の比べ方の 2 か所（選択肢のジャンプ先）は、リンクにも当てはまる。その spec の変更が main に入った後に「リンク」を足す。
 - 7.2: areka（main `4873cb965`）は `\x` のクリック待ちが未実装で、`\x` を読み飛ばして最後まで流す。204 の後の `OnAnchorSelect`、スクリプトを返したときの置き換え、`On` で始まる ID の直接の発火は、正典どおりに動く。
 - 7.2 → 完了の棚卸: ベースウェアとの取り決めを版 2 に上げ、依頼書 `doc/areka-requests/08-playback-control-2.md` を足した。areka は 2 文とも受けられると答えた（文は areka の案で直した）。PR が main に入ったら、areka のセッション（areka棚卸）へ知らせる。`talk-fast-forward` が 2 本に切られたら、`\x` を持つほうへ依頼が移る。版 2 を予定していた `actor-enter-contract` の brief に、版 3 へ読み替える申し送りを足した。
+- 8.1（2026-12-22、`c18e06c3` のコード）: x64 は `pasta_dsl` 452・`pasta_check` 363・`pasta_lsp` 181・`pasta_shiori` 352・`pasta_lua` 2024、x86 は `pasta_dsl` 452・`pasta_shiori` 352・`pasta_lua` 2024 で、失敗は 0。`cargo check --workspace --all-targets` と clippy（警告をエラー扱い）も通った。
