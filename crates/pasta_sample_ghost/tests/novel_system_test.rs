@@ -391,11 +391,23 @@ fn button_and_escape_open_the_menu_and_resume_the_waiting_line() {
 
 #[test]
 fn right_click_on_the_button_does_not_open_the_menu() {
+    const RIGHT: &[&str] = &["0", "0", "0", "2", "Menu", "1"];
+    watchdog(
+        "起動のタイトルの右クリック",
+        WATCH_SECS,
+        || {
+            let dir = novel_master_copy();
+            let rt = load(dir.path());
+            assert_screen(&value(&rt, "OnBoot", &[]), Screen::Title);
+            let r = request(&rt, "OnMouseClick", RIGHT);
+            assert!(is_no_content(&r), "右クリックで画面が出た:\n{r}");
+        },
+    );
     watchdog("右クリック", WATCH_SECS, || {
         let dir = novel_master_copy();
         let rt = load(dir.path());
         start_stage(&rt);
-        let r = request(&rt, "OnMouseClick", &["0", "0", "0", "2", "Menu", "1"]);
+        let r = request(&rt, "OnMouseClick", RIGHT);
         assert!(
             !r.contains("どうする？"),
             "右クリックでメニューが開いた:\n{r}"
@@ -477,6 +489,37 @@ fn button_and_escape_open_the_title_without_a_stage() {
                 },
             );
         }
+    }
+}
+
+#[test]
+fn loading_a_slot_without_a_place_discards_the_held_stage() {
+    for (id, refs) in ENTRANCES {
+        watchdog(
+            &format!("場所の無いスロットの読込の後の {id}"),
+            WATCH_SECS,
+            move || {
+                let dir = novel_master_copy();
+                let rt = load(dir.path());
+                rt.exec(
+                    r#"require("pasta.save").pasta_slots = {
+    ["1"] = { saved = "2026/12/22 10:00", slot = {} },
+}"#,
+                )
+                .expect("場所の無いスロットを置く");
+                save_file(&rt, dir.path());
+                drop(rt);
+
+                let rt = load(dir.path());
+                start_stage(&rt);
+                let screen = value_of(&choose(&rt, &open_menu(&rt), "読込"));
+                assert_screen(&screen, Screen::Load);
+                let title = value_of(&choose(&rt, &screen, "１"));
+                assert_screen(&title, Screen::Title);
+
+                assert_screen(&value(&rt, id, refs), Screen::Title);
+            },
+        );
     }
 }
 
