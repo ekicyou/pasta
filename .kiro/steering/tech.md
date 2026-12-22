@@ -199,7 +199,9 @@ cargo test -p pasta_core    # pasta_coreテスト
 cargo test -p pasta_lua     # pasta_luaテスト
 ```
 
-### テストの一時フォルダ
+### 一時の物の置き場
+
+作業中に作る一時の物（テストの一時フォルダ・実機の根・検体・試しの出力）は、そのワークツリーの `target\` の下だけに置く。`C:\` 直下・`C:\tmp`・既定の一時フォルダ（`AppData` の下）には置かない。Claude のアプリが決める作業メモの置き場（scratchpad）は除く。
 
 ローカル PC（Windows）でテストを走らせるときは、環境変数 `TEMP`・`TMP` をそのワークツリーの `target/test-tmp` へ向ける。`C:\home\maz\git` の下は Windows Defender の検査の対象外で、既定の `AppData` の下は対象だからである。クラウド（Linux）では要らない。
 

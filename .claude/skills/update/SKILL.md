@@ -29,7 +29,7 @@ argument-hint: '[--check]（調べて提案するところで終える）'
 2. 段 2 と段 3 では何も変えない。変えるのは、段 3 で承認された分だけである。
 3. コミットは、A で 1 つ、B で 1 つ、C は依存ごとに 1 つずつにする。どのコミットも、それだけを戻せば元に戻る形にする。`git add` にはファイルのパスを並べる。
 4. 各コミットの前に、段 4 の「コミットごとの検証」を通す。通らないものをコミットしない。全体テストは、全部のコミットの後に 1 回だけ回す（何度も回さない）。
-5. `cargo build`・`cargo test`・`cargo clippy` の前に、環境変数 `NoDefaultCurrentDirectoryInExePath` を外す（残っていると LuaJIT のビルドが exit 101 で落ちる）。
+5. `cargo build`・`cargo test`・`cargo clippy` の前に、環境変数 `NoDefaultCurrentDirectoryInExePath` を外す（残っていると LuaJIT のビルドが exit 101 で落ちる）。`cargo test` は、下の検証の表のものも全体テストの 2 本も、`.kiro/steering/tech.md`「一時の物の置き場」の形で `TEMP`・`TMP` を向けてから走らせる。
 6. テストが `sample.generated.lua` に改行だけの差分を残したら、`git checkout --` で戻し、コミットに混ぜない。
 7. `cargo publish`・`npm publish` を実行しない。版の表記（`[workspace.package]` の `version` など）を変えない。
 

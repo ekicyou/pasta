@@ -96,7 +96,7 @@ These checks apply at the feature level. Use command output as the primary signa
   - the tests of every crate the feature changed (`git diff --name-only $(git merge-base HEAD {remote}/{default-branch})` lists the files, uncommitted ones included)
   - a compile check of the whole workspace with its test targets (Rust: `cargo check --workspace --all-targets`), which finds a caller broken in an untouched crate
   - the format check, the whole-repository guard tests that steering `tech.md` names, and the self-check of each changed tool script
-- On a local Windows PC, run the tests in the form of steering `tech.md` 「テストの一時フォルダ」 (`TEMP` and `TMP` point to the worktree's `target/test-tmp`), in subagents too. Not needed in a cloud session (Linux).
+- On a local Windows PC, run the tests in the form of steering `tech.md` 「一時の物の置き場」 (`TEMP` and `TMP` point to the worktree's `target/test-tmp`), in subagents too. Not needed in a cloud session (Linux).
 - Exception: run the full suite here when the feature changes the full-suite script itself, when the repository's completion procedure does not run the full suite, or when the developer asks for it.
 - If any of these fail → NO-GO. No judgment needed.
 - If the test commands cannot be identified → `MANUAL_VERIFY_REQUIRED`

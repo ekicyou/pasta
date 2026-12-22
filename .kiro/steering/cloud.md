@@ -27,7 +27,7 @@ Claude Code のクラウドのセッション（Linux のコンテナ）で kiro
   cargo fmt --all && cargo fmt --all -- --check && cargo clippy --all-targets --workspace -- -D warnings && cargo test --all && cargo clippy --all-targets --workspace --target x86_64-pc-windows-gnu -- -D warnings
   ```
 
-- テストの前に `TEMP`・`TMP` を向け替えない（[tech.md](tech.md)「テストの一時フォルダ」は Windows だけの手順）。
+- テストの前に `TEMP`・`TMP` を向け替えない（[tech.md](tech.md)「一時の物の置き場」は Windows だけの手順）。
 - 道具（mdBook・PowerShell・Lua・mingw・Rust のターゲット・`shiori4-testhost`）は、クラウド環境「pasta」のセットアップスクリプトが入れる。無ければ、環境「pasta」を選んで始め直すよう開発者に伝える。急ぐときは、足りない道具をその場で入れて続ける。
 
 ## PR とマージ
