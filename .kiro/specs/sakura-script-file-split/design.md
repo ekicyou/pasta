@@ -122,7 +122,7 @@ graph LR
 | `appearance/restore.rs` | `kind.rs`、`mirror.rs`、`dressup.rs`、`mod.rs` の `ActorLook`・`is_empty_string`、`observe.rs` の 2 つのメソッド（`record_bind`・`reset_category`。`self` から呼ぶ） |
 | `builder/values.rs` | 無し |
 | `builder/convert.rs` | `values.rs`、`mod.rs` の `BuildBufs` |
-| `builder/spots.rs` | `values.rs`、`mod.rs` の `Build` |
+| `builder/spots.rs` | `values.rs`、`mod.rs` の `Build` と `BuildEnv`（`self.env` から使う） |
 | `builder/emit.rs` | `values.rs`、`convert.rs`、`mod.rs` の `Build` と、`self` から呼ぶ `spots.rs` のメソッド |
 | `builder/entry.rs` | `values.rs`、`convert.rs`、`mod.rs` の `Build`・`BuildEnv` |
 
@@ -261,7 +261,7 @@ crates/pasta_lua/src/sakura_script/
 
 - 段 1 を最初にするのは、直さずにテストを出すと検査が失敗するためである（5.5）。直した検査は、分ける前のソースでも成功する（試作で確かめた）。
 - 段 3 を段 4 より前にすると、分けた後のファイルごとに写しの関数を移さずに済む。
-- 段 5 と段 7 は、先に移したファイルだけを使う順に並べてある。どの項目も 1 回だけ移る。
+- 段 5 と段 7 は、先に移したファイルを使う順に並べてある。例外は `restore.rs` で、後で `observe.rs` へ移る `record_bind`・`reset_category` を使う。移す前は `mod.rs` に在るので、コンパイルは通る。どの項目も 1 回だけ移る。
 - 段 4 と段 6 では、`#[path]` の値と `super::` の道筋が変わらないので、中身を 1 行も変えずにコンパイルが通る（試作で確かめた）。
 
 **1 コミットごとの確認**（段 1〜7。段 4 と段 6 も含む）:
@@ -279,7 +279,7 @@ crates/pasta_lua/src/sakura_script/
 | ---- | ---------------- | -------- |
 | 1.1, 1.3 | 「テストを出すファイル」、TestExtraction | 19 個の宣言の形を見る |
 | 1.2 | 段 2 | 確認 T3 |
-| 1.4, 1.5 | TestExtraction の手順 | 確認 T1・T2 |
+| 1.4, 1.5 | TestExtraction の手順 | 確認 T1・T2・T10 |
 | 1.6 | 段 2 ではテストの `mod` だけを触る | 差分に本体の行が無い |
 | 2.1, 2.2 | `appearance/`・`builder/` の表 | 確認 T3 |
 | 2.3 | `kind.rs`・`restore.rs`・`mirror.rs` | 表のとおりに分かれている |
@@ -393,20 +393,34 @@ fn source_files(dir: &Path) -> Vec<PathBuf>
 | T1 | 出力・エラー・Lua へ見せる関数が変わらない（4.1・4.2・4.4・4.5・4.8・5.1〜5.3） | `cargo test -p <触ったクレート>`。試作の `pasta_lua` は、前後とも合格 1,969・失敗 0・無視 7 | 1 コミットごと |
 | T2 | テストが減っていない（1.4） | 着手の前に `cargo test -p pasta_lua -p pasta_check -p pasta_core -- --list` を保存し、段 7 の後と比べる。`mirror_tests` は道筋が変わるので、関数の名前だけを並べ替えて比べる。試作は 2,571 個で一致した | 着手の前と段 7 の後 |
 | T3 | 本体が 600 行以下で、同居のテストが無い（1.2・2.1・2.2・7.3） | 要件の「言葉」の数え方で測るスクリプトを、一時フォルダで走らせる（リポジトリには足さない） | 段 2 と段 7 の後 |
-| T4 | 関数の中身が変わっていない（2.7・2.8） | `git show --color-moved=dimmed-zebra --color-moved-ws=allow-indentation-change` で、移した行のほかの差分だけを読む | 段 5 と段 7 のコミットごと |
-| T5 | 写しが 1 つずつになった（3.1〜3.3） | `git grep -nE 'fn (truthy\|is_truthy\|index\|number_of\|is_str\|type_is)\b' -- crates/pasta_lua/src/sakura_script` が、`value.rs` の 4 つと、`appearance/restore.rs` の `is_str`、`Node` のメソッドの `truthy` だけを示す | 段 3 と段 7 の後 |
+| T4 | 関数の中身が変わっていない（2.7・2.8） | 下のコマンドで、移した行のほかの差分だけを読む | 段 5 と段 7 のコミットごと |
+| T5 | 写しが 1 つずつになった（3.1〜3.3） | 下のコマンドが、`value.rs` の 4 つと、`appearance/restore.rs` の `is_str`、`Node` のメソッドの `truthy` だけを示す | 段 3 と段 7 の後 |
 | T6 | 下のディレクトリの呼び出しで検査が失敗する（5.4・5.6） | NoLuaCallCheck の一時的な書き足し | 段 7 の後に 1 回 |
 | T7 | ほかのクレートと Windows 専用のコードがコンパイルできる（4.3） | `cargo check --workspace --all-targets`、`cargo clippy -p pasta_lua --all-targets --target x86_64-pc-windows-gnu -- -D warnings` | 段 7 の後 |
 | T8 | Windows の x86・x64 で通る（6.4） | PR の CI | マージの前 |
-| T9 | 文書の場所が正しい（7.5〜7.8） | `link-check.mjs`、`gen-skill-refs.mjs --check`、`git grep -nE '\b(builder\|appearance)\.rs'` に、`.kiro/specs/completed/`・この spec・`roadmap.md` のほかの行が残らない | 段 8 の後 |
+| T9 | 文書の場所が正しい（7.5〜7.8） | `link-check.mjs`、`gen-skill-refs.mjs --check`、下のコマンドが 1 行も出さない | 段 8 の後 |
+| T10 | テストの中身が変わっていない（1.4・1.5） | 移す前の `mod` の中身と、新しい `*_tests.rs` を比べるスクリプトを、一時フォルダで走らせる（リポジトリには足さない）。文字列リテラルは一字一句の一致、ほかは空白と行末のカンマを除いた一致を確かめる | 段 2 のコミットごと |
+
+T4・T5・T9 のコマンドは次のとおりである。
+
+```bash
+# T4（色は、出力をパイプで受けると消えるので always を付ける）
+git show --color=always --color-moved=dimmed-zebra --color-moved-ws=allow-indentation-change <コミット>
+
+# T5
+git grep -nE 'fn (truthy|is_truthy|index|number_of|is_str|type_is)\b' -- crates/pasta_lua/src/sakura_script
+
+# T9（作業の前は、直す所が何行も出る。0 行なら、式の書き間違いを疑う）
+git grep -nE '\b(builder|appearance)\.rs' -- . ':!.kiro/specs/completed' ':!.kiro/specs/sakura-script-file-split' ':!.kiro/steering/roadmap.md'
+```
 
 `link-check.mjs` は `crates/` で始まる場所だけを確かめるので、`builder.rs` のような短い書き方は `git grep` で探す。
 
 ## Migration Strategy
 
-- 作業ブランチの上で、1 コミットずつ進める。戻すときは、そのコミットだけを取り消す。
+- 作業ブランチの上で、1 コミットずつ進める。戻すときは、新しいコミットから順に取り消す。段 5 と段 7 では、後の移しも同じ `mod.rs` を変えるので、途中の 1 つだけを取り消すと衝突することがある。
 - `main` には squash マージで 1 つになって入る。移した行の元は `git blame -C -C` でたどる。
-- 段 2 の途中でも、段 3 の後でも、`main` へ入れられる状態が保たれる。どの段の後もテストが通るためである。
+- 段 3 までは、どのコミットの後でも `main` へ入れられる。段 4 から段 8 の途中までは、テストは通るが、内部設計の章が無くなったファイルを指すので、CI の `link-check.mjs` が失敗する。段 4 を始めたら、段 8 まで終えてから PR をマージする。
 
 ## 残る判断
 
