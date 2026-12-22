@@ -2,6 +2,8 @@
 //!
 //! 表はトークン・設定・殻が集めた値を `raw_get` で読む。アクターだけは `__index` が表のときにたどる。
 
+mod values;
+
 use super::actor_style::{self, StyleState, StyleStore};
 use super::appearance::{self, ActorLook, Key, Leading, LookMirror, look_keys};
 use super::builder_text::{
@@ -16,8 +18,11 @@ use super::value::truthy;
 use super::wait_inserter::LineEnd;
 use super::{BuildKeys, SakuraScriptState, build_keys};
 use mlua::{BorrowedBytes, Lua, LuaString, Table, Value};
-use std::ops::{Deref, Range};
+use std::ops::Range;
 use std::rc::Rc;
+use values::{
+    Bytes, Inner, Kind, actor_field, number, ratio, seams_of, string_of, table_or_none, text_of,
+};
 
 /// 組み立てに渡す、殻が集めた値（`build_env.lua` の表を 1 回読んだ物）
 pub(crate) struct BuildEnv {
@@ -192,31 +197,6 @@ impl<'s> RealTalk<'s> {
     }
 }
 
-/// アクターの表から `raw_get` で読み、無ければ表の `__index` だけをたどる（関数の `__index` は呼ばない）
-fn actor_field(actor: &Value, key: &LuaString, index: &LuaString) -> mlua::Result<Value> {
-    let mut t = match actor {
-        Value::Table(t) => t.clone(),
-        // 文字列の添字は string の表を引く。組み立てが読む名前はそこに無い
-        Value::String(_) => return Ok(Value::Nil),
-        v => return Err(type_error("index", v)),
-    };
-    for _ in 0..=8 {
-        let v: Value = t.raw_get(key)?;
-        if !v.is_nil() {
-            return Ok(v);
-        }
-        match t
-            .metatable()
-            .map(|mt| mt.raw_get::<Value>(index))
-            .transpose()?
-        {
-            Some(Value::Table(next)) => t = next,
-            _ => break,
-        }
-    }
-    Ok(Value::Nil)
-}
-
 /// アクターごとに 1 回読んだ欄
 struct ActorInfo {
     name: Value,
@@ -224,126 +204,6 @@ struct ActorInfo {
     dressup: Value,
     /// 空でない文字列の `font` だけ
     font: Option<BorrowedBytes>,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Kind {
-    Talk,
-    SakuraScript,
-    Surface,
-    Wait,
-    Newline,
-    Clear,
-    RawScript,
-    Choice,
-    ChoiceTimeout,
-    Cue,
-    Spot,
-    ClearSpot,
-    Actor,
-    Other,
-}
-
-impl Kind {
-    fn of(v: &Value) -> Kind {
-        let Value::String(s) = v else {
-            return Kind::Other;
-        };
-        match &*s.as_bytes() {
-            b"talk" => Kind::Talk,
-            b"sakura_script" => Kind::SakuraScript,
-            b"surface" => Kind::Surface,
-            b"wait" => Kind::Wait,
-            b"newline" => Kind::Newline,
-            b"clear" => Kind::Clear,
-            b"raw_script" => Kind::RawScript,
-            b"choice" => Kind::Choice,
-            b"choice_timeout" => Kind::ChoiceTimeout,
-            b"cue" => Kind::Cue,
-            b"spot" => Kind::Spot,
-            b"clear_spot" => Kind::ClearSpot,
-            b"actor" => Kind::Actor,
-            _ => Kind::Other,
-        }
-    }
-
-    fn line(self) -> TokenKind {
-        match self {
-            Kind::Talk => TokenKind::Talk,
-            Kind::SakuraScript => TokenKind::SakuraScript,
-            Kind::Choice => TokenKind::Choice,
-            Kind::Cue => TokenKind::Cue,
-            _ => TokenKind::Other,
-        }
-    }
-
-    fn is_text(self) -> bool {
-        matches!(self, Kind::Talk | Kind::SakuraScript)
-    }
-}
-
-/// Lua の文字列を借りた物か、数を文字列にした物
-enum Bytes {
-    Lua(BorrowedBytes),
-    Own(Vec<u8>),
-}
-
-impl Deref for Bytes {
-    type Target = [u8];
-    fn deref(&self) -> &[u8] {
-        match self {
-            Bytes::Lua(b) => b,
-            Bytes::Own(v) => v,
-        }
-    }
-}
-
-/// 台詞と sakura_script の `text`。`nil` は None、数は Lua の文字列化。ほかの型はエラー
-fn text_of(lua: &Lua, v: Value) -> mlua::Result<Option<Bytes>> {
-    match v {
-        Value::Nil => Ok(None),
-        Value::String(s) => Ok(Some(Bytes::Lua(s.as_bytes()))),
-        Value::Integer(_) | Value::Number(_) => Ok(Some(Bytes::Own(concat_piece(lua, &v)?))),
-        v => Err(type_error("convert to string", &v)),
-    }
-}
-
-/// 継ぎ目の並び（1 始まりのバイト位置）。`nil`・`false` は None
-fn seams_of(v: Value) -> mlua::Result<Option<Vec<usize>>> {
-    let t = match v {
-        Value::Table(t) => t,
-        v if !truthy(&v) => return Ok(None),
-        v => return Err(type_error("iterate over", &v)),
-    };
-    let mut out = Vec::new();
-    for i in 1.. {
-        let p = match t.raw_get::<Value>(i)? {
-            Value::Nil => break,
-            Value::Integer(p) if p >= 0 => p as usize,
-            Value::Number(p) if p >= 0.0 && p.fract() == 0.0 => p as usize,
-            v => return Err(type_error("compare", &v)),
-        };
-        out.push(p);
-    }
-    Ok(Some(out))
-}
-
-/// まとまりの中のトークン 1 つ
-struct Inner {
-    t: Option<Table>,
-    kind: Kind,
-    text: Option<Bytes>,
-    seams: Option<Vec<usize>>,
-}
-
-impl Inner {
-    fn line(&self) -> LineToken<'_> {
-        LineToken {
-            kind: self.kind.line(),
-            text: self.text.as_deref(),
-            seams: self.seams.as_deref(),
-        }
-    }
 }
 
 /// まとまりの頭のタグ列（`appearance` の復旧が譲る物）を、読んだトークンの値から拾う
@@ -392,34 +252,6 @@ struct SpotState {
     has_text: bool,
     tail: Option<Tail>,
     column: Option<ColumnState>,
-}
-
-/// 数の設定。`nil`・`false` は既定（Lua の `config.x or 既定`）
-fn ratio(lua: &Lua, v: &Value, default: f64) -> mlua::Result<f64> {
-    if truthy(v) {
-        number(lua, v)
-    } else {
-        Ok(default)
-    }
-}
-
-/// 算術に使う数。数に直せる文字列は Lua の算術と同じに数にする
-fn number(lua: &Lua, v: &Value) -> mlua::Result<f64> {
-    match v {
-        Value::Integer(i) => Ok(*i as f64),
-        Value::Number(n) => Ok(*n),
-        Value::String(_) => lua
-            .coerce_number(v.clone())?
-            .ok_or_else(|| type_error("perform arithmetic on", v)),
-        v => Err(type_error("perform arithmetic on", v)),
-    }
-}
-
-fn string_of(v: &Value) -> mlua::Result<BorrowedBytes> {
-    match v {
-        Value::String(s) => Ok(s.as_bytes()),
-        v => Err(type_error("index", v)),
-    }
 }
 
 fn head2(b: &[u8]) -> &[u8] {
@@ -1311,15 +1143,6 @@ struct Emit<'e> {
     ends: &'e [LineEndMark],
     /// リンクの字（pasta が作る）で始まる台詞か
     starts_with_link: bool,
-}
-
-/// 表か、偽なら None。ほかの型は添字のエラー
-fn table_or_none(v: Value) -> mlua::Result<Option<Table>> {
-    match v {
-        Value::Table(t) => Ok(Some(t)),
-        v if !truthy(&v) => Ok(None),
-        v => Err(type_error("index", &v)),
-    }
 }
 
 /// `_internal.build`: (groups, config, actor_spots, appearance, env) -> (script|nil, warnings|nil, error|nil)
