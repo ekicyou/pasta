@@ -5,7 +5,7 @@
 | 取り決めの版 | 1 |
 | 見る章の節 | [言葉と名前の決まり](https://ekicyou.github.io/pasta/reference/baseware-contract.html#言葉と名前の決まり)・[命令の表](https://ekicyou.github.io/pasta/reference/baseware-contract.html#命令の表)・[フェーズ](https://ekicyou.github.io/pasta/reference/baseware-contract.html#フェーズ)・[版の表と取り決めを変える手順](https://ekicyou.github.io/pasta/reference/baseware-contract.html#版の表と取り決めを変える手順)・[パラレル](https://ekicyou.github.io/pasta/reference/baseware-contract.html#パラレル)・[続き・進める・既読スキップ](https://ekicyou.github.io/pasta/reference/baseware-contract.html#続き進める既読スキップ)（既読スキップモードの間のパラレルの区間） |
 | 章のファイル | book/src/reference/baseware-contract.md |
-| 0.7.0 に要るか | 要る |
+| pasta のどの版に要るか | 未定（areka の着地待ち。0.7.0 はこの束なしで 2026-12-19 に出た） |
 | フェーズ | 3 の前半 |
 | 依頼の種類 | spec への追記: `parallel-visual-script` |
 | 追いの元 | — |
