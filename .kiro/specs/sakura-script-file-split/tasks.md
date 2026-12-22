@@ -43,7 +43,7 @@
   - _Dispatch: mechanical — 今ある 19 か所と同じ形で移す_
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 4.8, 4.9, 6.1, 6.2, 6.3_
 
-- [ ] 2.2 `pasta_lua` の残りの 4 個のファイルからテストを出す
+- [x] 2.2 `pasta_lua` の残りの 4 個のファイルからテストを出す
   - コミット: 4 個。`search/context` → `logging/registry` → `logging/logger` → `runtime/searcher`
   - 移し方と、コミットごとの比べ方は 2.1 と同じ
   - 完了: 4 個のソースに宣言だけが残り、`pasta_lua` のテストの数が着手の時と同じである
