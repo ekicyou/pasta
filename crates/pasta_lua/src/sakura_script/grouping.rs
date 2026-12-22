@@ -1,7 +1,7 @@
 //! 話者のまとめ（トークン列を話者ごとにまとめ、続いた台詞をつなぐ）。
 
 use super::link;
-use super::value::truthy;
+use super::value::{is_str, truthy};
 use mlua::{Lua, LuaString, Table, Value};
 
 const PARALLEL_OPEN: &[u8] = br"\![parallel,1]";
@@ -22,10 +22,6 @@ struct Group {
     actor: Value,
     tokens: Table,
     pending: Option<Pending>,
-}
-
-fn type_is(ty: &Value, name: &str) -> bool {
-    matches!(ty, Value::String(s) if s.as_bytes() == name.as_bytes())
 }
 
 fn push_seams(
@@ -194,7 +190,7 @@ impl Group {
         ty: &Value,
         after_link: &mut bool,
     ) -> mlua::Result<()> {
-        if type_is(ty, "talk") {
+        if is_str(ty, "talk") {
             match &mut self.pending {
                 Some(p) => p.join(lua, &token, after_link)?,
                 None => self.pending = Some(Pending::start(lua, &token, after_link)?),
@@ -247,14 +243,14 @@ pub(crate) fn group(lua: &Lua, tokens: &Value) -> mlua::Result<Table> {
             }
         };
         let ty: Value = token.get("type")?;
-        if type_is(&ty, "spot") {
+        if is_str(&ty, "spot") {
             result.raw_push(token)?;
-        } else if type_is(&ty, "clear_spot") {
+        } else if is_str(&ty, "clear_spot") {
             close(lua, &mut current)?;
             result.raw_push(token)?;
-        } else if type_is(&ty, "talk")
-            || type_is(&ty, "sakura_script")
-            || (type_is(&ty, "raw_script") && !token.get::<Value>("actor")?.is_nil())
+        } else if is_str(&ty, "talk")
+            || is_str(&ty, "sakura_script")
+            || (is_str(&ty, "raw_script") && !token.get::<Value>("actor")?.is_nil())
         {
             let actor: Value = token.get("actor")?;
             if current.as_ref().is_none_or(|g| g.actor != actor) {
@@ -264,7 +260,7 @@ pub(crate) fn group(lua: &Lua, tokens: &Value) -> mlua::Result<Table> {
             if let Some(g) = current.as_mut() {
                 g.push(lua, token, &ty, &mut after_link)?;
             }
-        } else if type_is(&ty, "raw_script") {
+        } else if is_str(&ty, "raw_script") {
             match current.as_mut() {
                 Some(g) => g.push(lua, token, &ty, &mut after_link)?,
                 None => result.raw_push(token)?,

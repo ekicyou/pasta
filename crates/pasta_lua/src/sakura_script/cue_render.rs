@@ -3,7 +3,7 @@
 use super::tag::{
     arg_str, concat_piece, format_d, format_d_num, lua_tostring, num_text, push_bang, type_error,
 };
-use super::value::{index, number_of, truthy};
+use super::value::{index, is_str, number_of, truthy};
 use super::{BuildKeys, build_keys};
 use mlua::{IntoLua, Lua, LuaString, MultiValue, Table, Value};
 use std::cell::OnceCell;
@@ -115,10 +115,6 @@ impl CueEnv {
         };
         Ok(*self.areka.get_or_init(|| b))
     }
-}
-
-fn is_str(v: &Value, s: &str) -> bool {
-    matches!(v, Value::String(x) if x.as_bytes() == s.as_bytes())
 }
 
 fn table_of(v: Value) -> mlua::Result<Table> {

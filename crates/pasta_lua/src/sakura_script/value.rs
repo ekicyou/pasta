@@ -21,3 +21,7 @@ pub(super) fn number_of(v: &Value) -> Option<f64> {
         _ => None,
     }
 }
+
+pub(super) fn is_str(v: &Value, s: &str) -> bool {
+    matches!(v, Value::String(x) if x.as_bytes() == s.as_bytes())
+}
