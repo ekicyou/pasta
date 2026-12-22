@@ -149,7 +149,7 @@
 | `book/src/internals/index.md` | 直さなくてよい。「章と対象ソース範囲」は `crates/pasta_lua/src/sakura_script/` とディレクトリで書いてあり、下のファイルにも一致する |
 | `doc/TEST_COVERAGE.md` | 63・76・108・109・145 行目（`search/context.rs`・`tokenizer.rs`・`line_breaker.rs`・`logger.rs` の同居のテスト）。64 行目の `context.rs` は、`pasta_lua/src/context.rs` か `search/context.rs` かを確かめる |
 | `.kiro/steering/roadmap.md` | 234 行目など。`/kiro-complete` で直す |
-| `.kiro/specs/actor-enter-contract/brief.md` | 98 行目が `builder.rs` の `switch` を指している。要件 7 には入っていない |
+| `.kiro/specs/actor-enter-contract/brief.md` | 98 行目が `builder.rs` の `switch` を指している。要件 7.8 で直す |
 
 - 試作の木で `link-check` を走らせると、`execution-model.md` と `talk-output.md` の 2 つの章で失敗した。今の木では成功する。
 - ソースのファイルを場所や行数で読む CI の段・スクリプトは、見つからなかった。CI は `cargo test --all`・`cargo clippy --all-targets` で全体を動かすので、直さなくてよい。
@@ -197,18 +197,22 @@
 
 ### おすすめ
 
-案 B を土台にし、案 C を採るかを議論で決める。進める順は、検査の直し → テストを出す（19 個）→ 写しをまとめる → `appearance.rs` → `builder.rs` → 文書とするとよい。写しを先にまとめると、分けた後のファイルごとに `truthy` の `use` を書き直さずに済む。
+案 B を土台にし、案 C を採るかを設計で決める。進める順は、検査の直し → テストを出す（19 個）→ 写しをまとめる → `appearance.rs` → `builder.rs` → 文書とするとよい。写しを先にまとめると、分けた後のファイルごとに `truthy` の `use` を書き直さずに済む。
 
-### 要件の議論で決めること
+### 設計で決めること
 
-1. `builder.rs` の 4 つ目以降の割れ目（台詞の変換の受け渡しと、入口の関数を別のファイルにするか）。
-2. `restore.rs` が 593 行になることを受け入れるか、着せ替えの計算を分けるか（案 B と案 C）。
-3. 記録の更新（`observe_*`）の置き場所（別のファイルか、`appearance/mod.rs` か）。
-4. 写しの関数を置く場所（`value.rs`・`tag.rs`・`mod.rs`）。
-5. 本体の行数に、テストの `mod` の宣言（`#[cfg(test)]`・`#[path]`・`mod tests;` の 3 行）を数えるか。
-6. 検査が下のディレクトリの呼び出しで失敗すること（要件 5.4）を、一時的に呼び出しを足して 1 回確かめるだけにするか、自動テストにするか。
-7. `git mv` だけのコミットと、検査の直し・文書の直しのコミットを、要件 6.1 の「1 つの移し」のほかに認めるか。
-8. 要件 2.6 の「変えてよいもの」に、`cargo fmt` による折り返しの違いと、テストのファイルへ足す `use` を加えるか。
+1. `builder.rs` の 4 つ目以降の割れ目。おすすめ: 台詞の変換の受け渡し（`convert.rs`）と入口の関数（`entry.rs`）を、どちらも別のファイルにする。片方だけでは 600 行に収まらない。
+2. `restore.rs` が 593 行になることを受け入れるか、着せ替えの計算を分けるか（案 B と案 C）。おすすめ: 案 C。上限まで 7 行では、次に処理を足す spec がまた分けることになる。
+3. 記録の更新（`observe_*`）の置き場所。おすすめ: 別のファイル（`observe.rs`）。`mirror.rs` に入れると 600 行を超える。
+4. 写しの関数を置く場所（`value.rs`・`tag.rs`・`mod.rs`）。おすすめ: `value.rs`。
+
+### 要件に反映したこと
+
+- 本体の行数から、テストの `mod` の宣言 3 行も引く（「言葉」の表）。
+- `git mv` だけのコミット・検査の直し・文書の直しは、移しとは別のコミットにする（6.1）。
+- `cargo fmt` による折り返しと、テストのファイルへ足す `use` を認める（2.6）。
+- 検査の読む範囲は、最初の移しより前に直す（5.5）。
+- 未完了の spec の `brief.md` が指す場所も直す（7.8）。
 
 ### 設計で調べること
 
