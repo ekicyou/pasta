@@ -87,7 +87,7 @@ sequenceDiagram
 | `crates/pasta_lua/pasta_scripts/pasta/checkpoint.lua` | `push_screen` の中身を内側の関数 `push_tokens` に移す。`restore_absent_looks` を足す。`push_screen` は両方を呼び、`restore` は 2 つを別の時点で呼ぶ |
 | `crates/pasta_lua/tests/lua_specs/checkpoint_test.lua` | 読込と演劇再開のテストを足す |
 | `crates/pasta_lua/tests/novel_checkpoint_e2e_test.rs` | 起動し直した後の読込のテストを 1 本足す |
-| `book/src/grammar/call-jump.md` | 「戻った時に起きること」の並びに居ないアクターの項目 |
+| `book/src/grammar/call-jump.md` | 「戻った時に起きること」の並びに居ないアクターの項目と、「演劇再開」の 1 文 |
 | `book/src/grammar/actor-dictionary.md` | 「記録の寿命」 |
 | `book/src/internals/talk-output.md` | 「戻り方」の手順 9〜11 と「戻る時の画面」 |
 | `.claude/skills/pasta-ghost-authoring/references/call-jump.md`・`actor-dictionary.md` | `node book/tools/gen-skill-refs.mjs` で作り直す。手で直さない |
@@ -146,6 +146,7 @@ function CHECKPOINT.push_screen(act, cp)     -- push_tokens → restore_absent_l
 
 | 場所 | 書く内容 |
 | ---- | -------- |
+| `call-jump.md`「演劇再開」 | 手順の後の 1 つ目の項目（出し直しの形）の後に、「控えの並びに居ないアクターの表情と着せ替えも戻り、次に話し始めた時に見える。」を足す（3.7） |
 | `call-jump.md`「戻った時に起きること」 | 並びに居ないアクターの項目を次の 2 つにする。「控えの並びに居ないアクターの表情と着せ替えも、控えの時点に戻る。立ち絵は消さず、戻した外見は次に話し始めた時に見える。」「控えにも既定にも表情の無いアクターは、今の表情のままになる。」（3.1） |
 | `actor-dictionary.md`「記録の寿命」 | 「記録はゴースト起動中のトークをまたいで保持し、ゴーストの再読込で破棄する。演劇の途中で保存したスロットを読み込むと、保存の時点の記録に戻る。」とし、`call-jump.md#戻った時に起きること` へリンクする。「セーブデータには保存しない」は、スロットに記録が入るので消す（3.6） |
 | `talk-output.md`「戻り方」 | 手順 9 を「画面のトークンを積む・`PILLAR.apply`」に改め、10 の組み立ての後に「並びに居ないアクターの外見の記録を控えの値へ戻す」を足す（3.3） |
@@ -193,7 +194,7 @@ function CHECKPOINT.push_screen(act, cp)     -- push_tokens → restore_absent_l
 | 1.7 | 読込では組み立ての後に書き換える | テスト 3 |
 | 1.8 | `last_spots` から消す | テスト 4 |
 | 2.1 | `push_tokens` は今の `push_screen` と同じ。書き換えは組み立ての後 | テスト 3 と、今の e2e の全文の比べ |
-| 2.2 | 変わるのは、並びに居ないアクターの話し始めの復旧だけ | テスト 5 |
+| 2.2 | 変わるのは、並びに居ないアクターの話し始めと、その後の交代の復旧だけ | テスト 5 |
 | 2.3 | 組み立ての前に戻すので、観測が後に効く | テスト 5 |
 | 2.4 | `cp.actors.spots` に在る名前を触らない | テスト 5 |
 | 2.5 | 失敗の道は `restore_absent_looks` に届かない | テスト 6 |
@@ -206,3 +207,4 @@ function CHECKPOINT.push_screen(act, cp)     -- push_tokens → restore_absent_l
 | 3.4 | テスト 1〜5・7 | 直す前のコードでの失敗 |
 | 3.5 | x86 と x64 の実行 | 手元と CI |
 | 3.6 | `actor-dictionary.md` | 目視・`link-check` |
+| 3.7 | `call-jump.md` の「演劇再開」 | 目視・`link-check` |
