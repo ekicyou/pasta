@@ -13,3 +13,11 @@ pub(super) fn index(v: &Value, key: impl IntoLua) -> mlua::Result<Value> {
         _ => Err(type_error("index", v)),
     }
 }
+
+pub(super) fn number_of(v: &Value) -> Option<f64> {
+    match *v {
+        Value::Integer(i) => Some(i as f64),
+        Value::Number(n) => Some(n),
+        _ => None,
+    }
+}

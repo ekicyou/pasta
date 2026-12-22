@@ -3,7 +3,7 @@
 use super::tag::{
     arg_str, concat_piece, format_d, format_d_num, lua_tostring, num_text, push_bang, type_error,
 };
-use super::value::{index, truthy};
+use super::value::{index, number_of, truthy};
 use super::{BuildKeys, build_keys};
 use mlua::{IntoLua, Lua, LuaString, MultiValue, Table, Value};
 use std::cell::OnceCell;
@@ -163,14 +163,6 @@ fn tonumber(lua: &Lua, v: &Value) -> mlua::Result<Option<f64>> {
         Value::Number(n) => Ok(Some(*n)),
         Value::String(_) => lua.coerce_number(v.clone()),
         _ => Ok(None),
-    }
-}
-
-fn number_of(v: &Value) -> Option<f64> {
-    match *v {
-        Value::Integer(i) => Some(i as f64),
-        Value::Number(n) => Some(n),
-        _ => None,
     }
 }
 

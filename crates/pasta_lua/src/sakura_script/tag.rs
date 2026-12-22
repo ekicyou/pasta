@@ -2,6 +2,7 @@
 
 use super::appearance::classify;
 use super::tokenizer::Tokenizer;
+use super::value::number_of;
 use mlua::{IntoLua, Lua, MultiValue, Table, Value};
 use regex::bytes::Regex;
 use std::sync::LazyLock;
@@ -239,14 +240,6 @@ pub(crate) fn format_d(lua: &Lua, v: &Value) -> mlua::Result<String> {
 
 pub(super) fn type_error(what: &str, v: &Value) -> mlua::Error {
     mlua::Error::RuntimeError(format!("attempt to {what} a {} value", v.type_name()))
-}
-
-fn number_of(v: &Value) -> Option<f64> {
-    match *v {
-        Value::Integer(i) => Some(i as f64),
-        Value::Number(n) => Some(n),
-        _ => None,
-    }
 }
 
 fn lua_tag_at(lua: &Lua, (s, i): (Value, Value)) -> mlua::Result<MultiValue> {
