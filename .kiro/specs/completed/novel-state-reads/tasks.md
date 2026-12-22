@@ -117,3 +117,8 @@
   - _Depends: 1.5, 2.2, 3.4_
   - _Dispatch: mechanical — 決まったコマンドの実行と差分の確かめ_
   - _Requirements: 5.1, 6.6_
+
+## Implementation Notes
+
+- 完了時の棚卸: その場で解決 0 件、申し送り 1 件（`scene-anchor-link` の brief.md へ `by_event` と `discard_stage`）、起票 0 件。
+- 内部設計の章: `execution-model.md`・`shiori.md`・`talk-output.md` を更新済み。ほかの章は対象のソースに変更なし。
