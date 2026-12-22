@@ -216,3 +216,7 @@
   - `crates/pasta_lua/tests/fixtures/legacy_shell/sakura_builder.lua` の 232 行目のコメントが、もう無い `line_breaker.rs` の `column_move` を指す。今は `tag.rs` の `column_move_of` である。
   - `.kiro/specs/novel-backlog-rollback/brief.md` の 86 行目が、`validate/config.rs` を 455 行と書いている。今は 581 行で、この spec の着手の時も 684 行だった。
 - 残る確認: T8（Windows の x86・x64 のテスト。要件 6.4）は、`/kiro-complete` が PR の CI の成功を待って確かめる。
+- 完了時の棚卸（2026-12-22）: その場で解決 2 件、申し送り 0 件、起票 0 件。
+  - 完了時にその場で解決: `legacy_shell/sakura_builder.lua` のコメントを `tag.rs` の `column_move_of` に直した。
+  - 完了時にその場で解決: `novel-backlog-rollback` の `brief.md` の行数を 581 行に直した。
+- Internals Sync Gate（2026-12-22）: `talk-output.md`・`execution-model.md` は更新済み。`registry-search.md`・`loader.md`・`logging-encoding.md` は、対象のソースの変更がテストの移動だけなので更新不要。`gen-skill-refs.mjs --check` と `link-check.mjs` は成功。
