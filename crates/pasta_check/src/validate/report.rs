@@ -67,6 +67,7 @@ pub enum FindingKind {
     CallTargetMissing,
     CallOrderMixed,
     ChoiceTargetMissing,
+    LinkTargetMissing,
     ChoiceTimeoutTargetMissing,
     RecommendItemInvalid,
     RecommendMenuTalk,
@@ -92,6 +93,7 @@ impl FindingKind {
             | CondVarUnassigned
             | CallTargetMissing
             | ChoiceTargetMissing
+            | LinkTargetMissing
             | ChoiceTimeoutTargetMissing
             | RecommendItemInvalid
             | RecommendMenuTalk
@@ -611,6 +613,11 @@ pub mod msg {
     pub fn choice_target_missing(target: &str) -> String {
         format!(
             "選択肢のジャンプ先「{target}」が辞書のシーンにありません（Lua で定義・振り分けていれば問題ありません）"
+        )
+    }
+    pub fn link_target_missing(target: &str) -> String {
+        format!(
+            "リンクの飛び先「{target}」が辞書のシーンにありません（Lua で定義・振り分けていれば問題ありません）"
         )
     }
     pub fn choice_timeout_target_missing(name: &str) -> String {

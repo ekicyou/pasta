@@ -1,4 +1,4 @@
-//! 静的な飛び先の Call・選択肢を辞書のシーンと組み込みの名前で探し、動的な Call を数える段。
+//! 静的な飛び先の Call・選択肢・リンクを辞書のシーンと組み込みの名前で探し、動的な Call を数える段。
 //!
 //! 候補は辞書のシーンと組み込みの名前だけ。Lua の中身は読まない。
 
@@ -10,7 +10,10 @@ use pasta_core::{
     SceneTableError,
 };
 use pasta_dsl::PastaFile;
-use pasta_dsl::parser::{CallTarget, CueArgToken, Expr, FileItem, LocalSceneItem, Span};
+use pasta_dsl::parser::{
+    Action, ActionLine, CallTarget, ContinueAction, CueArgToken, Expr, FileItem, LocalSceneItem,
+    Span,
+};
 
 use super::scenes::SceneModel;
 use super::{FileText, Finding, FindingKind, builtins, col_after_indent, msg};
@@ -33,6 +36,12 @@ pub(crate) fn check(
         })
     });
     for ((path, scene), global) in scenes.zip(&model.globals) {
+        // choice_select.lua: ローカル → グローバル
+        let target_missing = |name: &str| {
+            let how = mode.for_call(false);
+            local_candidates(&model.table, &global.registered, name, how).is_err()
+                && global_candidates(&model.table, aliases, name, how).is_err()
+        };
         let items = scene.local_scenes.iter().flat_map(|l| &l.items);
         for item in items {
             match item {
@@ -75,15 +84,8 @@ pub(crate) fn check(
                     }
                 }
                 LocalSceneItem::Choice(choice) => {
-                    // choice_select.lua: ローカル → グローバル
                     let target = choice.target.as_str();
-                    if not_scene_choice(target) {
-                        continue;
-                    }
-                    let how = mode.for_call(false);
-                    if local_candidates(&model.table, &global.registered, target, how).is_err()
-                        && global_candidates(&model.table, aliases, target, how).is_err()
-                    {
+                    if !not_scene_choice(target) && target_missing(target) {
                         // 選択肢の行の span は字下げから始まるので、Call と同じく `＠？` の列にする
                         let mut span = choice.span;
                         span.start_col = col_after_indent(texts, path, span);
@@ -95,6 +97,22 @@ pub(crate) fn check(
                         ));
                     }
                 }
+                LocalSceneItem::ActionLine(ActionLine { actions, .. })
+                | LocalSceneItem::ContinueAction(ContinueAction { actions, .. }) => {
+                    for action in actions {
+                        if let Action::Link { target, span, .. } = action
+                            && !not_scene_choice(target)
+                            && target_missing(target)
+                        {
+                            findings.push(finding(
+                                FindingKind::LinkTargetMissing,
+                                path,
+                                *span,
+                                msg::link_target_missing(target),
+                            ));
+                        }
+                    }
+                }
                 LocalSceneItem::CueCommand(cmd) if cmd.command == "select" => {
                     // 時間切れの飛び先は SSP へ渡さずシーンとして探すので、選択肢と違い `On`・`script:` で始まる名前も探す
                     let Some(CueArgToken::Ident(name) | CueArgToken::StringLiteral(name)) =
@@ -102,10 +120,7 @@ pub(crate) fn check(
                     else {
                         continue;
                     };
-                    let how = mode.for_call(false);
-                    if local_candidates(&model.table, &global.registered, name, how).is_err()
-                        && global_candidates(&model.table, aliases, name, how).is_err()
-                    {
+                    if target_missing(name) {
                         let mut span = cmd.span;
                         span.start_col = col_after_indent(texts, path, span);
                         findings.push(finding(
@@ -197,7 +212,7 @@ fn string_literal(expr: &Expr) -> Option<&str> {
     }
 }
 
-/// `On`・`script:` で始まるジャンプ先は SSP が別の意味で使うので見ない（pasta_lua の組み立て `sakura_script/builder.rs` と同じ判定）
+/// `On`・`script:` で始まるジャンプ先は SSP が別の意味で使うので見ない（pasta_lua の組み立て `sakura_script/link.rs` と同じ判定）
 fn not_scene_choice(target: &str) -> bool {
     target.starts_with("On") || target.starts_with("script:")
 }

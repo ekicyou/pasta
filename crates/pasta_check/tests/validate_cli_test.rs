@@ -113,6 +113,21 @@ fn test_validate_each_finding_is_one_line() {
     );
 }
 
+/// 飛び先の無いリンクは注意なので、終了コードは 0 のまま
+#[test]
+fn test_validate_missing_link_target_exits_zero() {
+    let (_t, target, master) = ghost();
+    fs::write(master.join("dic/a.pasta"), "＊会話\n  さくら：＠？どこか\n").unwrap();
+    let output = validate(&target);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let stdout = stdout_of(&output);
+    assert!(
+        stdout.starts_with("ghost/master/dic/a.pasta:2:7: 注意: リンクの飛び先「どこか」"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("誤り 0 件、注意 1 件"), "{stdout}");
+}
+
 /// 読めない辞書があると飛び先の検査を省き、理由を案内の行に出す
 #[test]
 fn test_validate_unreadable_dictionary_skips_references() {

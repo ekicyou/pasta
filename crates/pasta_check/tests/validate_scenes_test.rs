@@ -1098,3 +1098,96 @@ fn select_timeout_target_starting_with_on_is_still_looked_up() {
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(found[0].3.contains("「OnNothing」"));
 }
+
+/// リンクの飛び先の注意だけを (行, 列, 分類, 理由) で返す
+fn link_findings(toml: &str, text: &str) -> Vec<(u32, u32, Severity, String)> {
+    report_of(toml, &[("dic/talk.pasta", text)])
+        .findings
+        .into_iter()
+        .filter(|f| f.code == FindingKind::LinkTargetMissing)
+        .map(|f| (f.line.unwrap(), f.column.unwrap(), f.severity, f.message))
+        .collect()
+}
+
+fn link_missing(line: u32, column: u32, target: &str) -> (u32, u32, Severity, String) {
+    (
+        line,
+        column,
+        Severity::Warning,
+        format!(
+            "リンクの飛び先「{target}」が辞書のシーンにありません（Lua で定義・振り分けていれば問題ありません）"
+        ),
+    )
+}
+
+#[test]
+fn link_target_missing_is_the_only_finding_at_link_marker() {
+    let text = "＊会話\n  さくら：ねえ、＠？どこか へ行く？\n";
+    assert_eq!(
+        report_of(TOML, &[("dic/talk.pasta", text)]).findings.len(),
+        1
+    );
+    assert_eq!(
+        link_findings(TOML, text),
+        vec![link_missing(2, 10, "どこか")]
+    );
+}
+
+#[test]
+fn each_missing_link_is_reported_in_action_and_continuation_lines() {
+    let text = "＊会話\n  さくら：＠？山「やま」か＠？海「うみ」\n  ：＠？空「そら」\n";
+    assert_eq!(
+        link_findings(TOML, text),
+        vec![
+            link_missing(2, 7, "山"),
+            link_missing(2, 15, "海"),
+            link_missing(3, 4, "空"),
+        ]
+    );
+}
+
+#[test]
+fn link_finds_local_then_global_by_match_mode_and_skips_on() {
+    let text = "＊会話\n  さくら：＠？選 ＠？挨 ＠？こんにちは ＠？OnNothing ＠？yield\n  ・選択\n    さくら：あ。\n＊挨拶\n  さくら：い。\n＊別\n  さくら：＠？選\n";
+    let alias = "[scene.alias]\n\"挨拶\" = [\"こんにちは\"]\n";
+    let yield_missing = link_missing(2, 35, "yield");
+    let other_scene = link_missing(8, 7, "選");
+    assert_eq!(
+        link_findings(&format!("{TOML}{alias}"), text),
+        vec![yield_missing.clone(), other_scene.clone()]
+    );
+    assert_eq!(
+        link_findings(&format!("{EXACT_TOML}{alias}"), text),
+        vec![
+            link_missing(2, 7, "選"),
+            link_missing(2, 11, "挨"),
+            yield_missing,
+            other_scene,
+        ]
+    );
+}
+
+#[test]
+fn syntax_error_skips_link_targets_with_notice() {
+    let report = report_of(
+        TOML,
+        &[
+            ("dic/a.pasta", "＊会話\n  さくら：＠？どこか\n"),
+            ("dic/b.pasta", "＊別\n＄＄＄\n"),
+        ],
+    );
+    assert_eq!(report.stats.skip_reasons, [SkipReason::Syntax]);
+    assert!(
+        report
+            .findings
+            .iter()
+            .all(|f| f.code == FindingKind::Syntax),
+        "{:?}",
+        report.findings
+    );
+    assert!(
+        report
+            .lines()
+            .contains(&"構文エラーがあるため、飛び先の検査をしていません。".to_string())
+    );
+}
