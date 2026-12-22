@@ -13,5 +13,8 @@ export const WORD_REF_CASES: ReadonlyArray<{ name: string; text: string; boxes: 
   { name: '動的な単語参照', text: '　さくら：＠＄x です', boxes: ['＠＄x'] },
   { name: '継続行', text: '　さくら：はい\n　：＠続き', boxes: ['＠続き'] },
   { name: 'さくらスクリプトの引数', text: '　さくら：\\![open,＠x]', boxes: [] },
+  { name: 'リンクの前後と表示の中', text: '　さくら：＠前＠？飛び先「＠中と＠＠外」＠後', boxes: ['＠前', '＠中と', '＠後'] },
+  { name: 'リンクの表示の中のさくらスクリプトは字', text: '　さくら：＠？飛び先「\\![open,＠中]」', boxes: ['＠中'] },
+  { name: 'リンクの表示の \\_? は後ろに効かない', text: '　さくら：＠？飛び先「\\_?」＠後\\_?', boxes: ['＠後'] },
   { name: 'CRLF の行', text: '　さくら：＠一\r\n　さくら：＠二', boxes: ['＠一', '＠二'] },
 ];

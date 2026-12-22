@@ -177,7 +177,7 @@ EVENT.fire(req)   ハンドラの戻り値 result を得た後
 - 文字列の分岐は、先頭 7 文字が `SHIORI/` と等しいかで判定する。`RES` の関数で作った応答（`RES.err` の 500 など）を返したハンドラは、そのステータスのまま応答になる。
 - コルーチンの出力にはこの規則を適用しない。出力は接頭辞にかかわらず常に `RES.ok` の `Value` になる（`CALLBACK.try_route`・`CALLBACK.sweep` の出力も同じ）。
 
-ハンドラがコルーチンを返す経路は、シーン関数フォールバック（`EVENT.no_entry`）、既定の OnBoot・OnChoiceSelectEx・OnChoiceTimeout・OnMouseDoubleClick・OnMouseMove・OnPastaScene・OnPastaSceneAt・OnPastaCallFunction・OnPlayNext、OnSecondChange の仮想イベント（OnTalk・OnHour）と、コルーチンを返す利用者のハンドラ（`REG:register` で重ねた鎖のハンドラと `REG` の値）である。振り分けの詳細は [SHIORI 層](shiori.md) で、利用者から見た挙動は [SHIORI イベントとハンドラ](../lua/shiori-events.md#シーン関数フォールバック) で扱う。
+ハンドラがコルーチンを返す経路は、シーン関数フォールバック（`EVENT.no_entry`）、既定の OnBoot・OnChoiceSelectEx・OnAnchorSelectEx・OnChoiceTimeout・OnMouseDoubleClick・OnMouseMove・OnPastaScene・OnPastaSceneAt・OnPastaCallFunction・OnPlayNext、OnSecondChange の仮想イベント（OnTalk・OnHour）と、コルーチンを返す利用者のハンドラ（`REG:register` で重ねた鎖のハンドラと `REG` の値）である。振り分けの詳細は [SHIORI 層](shiori.md) で、利用者から見た挙動は [SHIORI イベントとハンドラ](../lua/shiori-events.md#シーン関数フォールバック) で扱う。
 
 ### シーンコルーチンの作り方
 
@@ -194,11 +194,11 @@ end
 
 | 箇所 | シーン関数の得方 |
 | ---- | ---------------- |
-| `SCENE.co_exec`（`crates/pasta_lua/pasta_scripts/pasta/scene.lua`） | `act:find_handler("scene", 名前, nil, "event")`（受け口の探し方。条件は `act` の変数で評価し、条件漏れも `nil`）。`EVENT.no_entry`・既定の OnBoot・仮想イベント・明示的な OnChoiceSelectEx シーン・飛び先の無いときの OnChoiceTimeout シーン・既定の OnMouseDoubleClick と OnMouseMove（ショートカットが見つからないとき）が使う。確定した走り方が演劇か設定のとき（`PLAY.stepping_now()`）は、`PLAY.event_scene(act, 名前, "event")` で探す |
+| `SCENE.co_exec`（`crates/pasta_lua/pasta_scripts/pasta/scene.lua`） | `act:find_handler("scene", 名前, nil, "event")`（受け口の探し方。条件は `act` の変数で評価し、条件漏れも `nil`）。`EVENT.no_entry`・既定の OnBoot・仮想イベント・明示的な OnChoiceSelectEx・OnAnchorSelectEx シーン・飛び先の無いときの OnChoiceTimeout シーン・既定の OnMouseDoubleClick と OnMouseMove（ショートカットが見つからないとき）が使う。確定した走り方が演劇か設定のとき（`PLAY.stepping_now()`）は、`PLAY.event_scene(act, 名前, "event")` で探す |
 | `SCENE.co_exec_exact`（`crates/pasta_lua/pasta_scripts/pasta/scene.lua`） | `SCENE.get_exact(名前, ローカル名)`（`search_scene_exact(名前, nil)` か `search_local_scene_exact(名前, ローカル名)` の結果で `SCENE.get`）。完全一致のシーンだけ。既定の OnPastaScene が名前で指名したシーンを探すのに使う（[co_exec_exact](internal-modules.md#co_exec_exact)） |
 | `SCENE.co_exec_event_exact`（`crates/pasta_lua/pasta_scripts/pasta/scene.lua`） | トークの間は `SCENE.co_exec_exact(名前)`。確定した走り方が演劇か設定のときは `PLAY.event_scene(act, 名前, "exact")`。既定の OnMouseDoubleClick・OnMouseMove がショートカットの 1〜8 段を探すのに、`run_interrupt_scene` が `＊チェイントーク中断` を探すのに使う |
 | `SCENE.co_exec_registered`（`crates/pasta_lua/pasta_scripts/pasta/scene.lua`） | 登録名の組で `SCENE.get`。既定の OnPastaSceneAt が位置から引いた組で使う（[co_exec_registered](internal-modules.md#co_exec_registered)） |
-| 既定の OnChoiceSelectEx・OnChoiceTimeout（`crates/pasta_lua/pasta_scripts/pasta/shiori/event/choice_select.lua`・`crates/pasta_lua/pasta_scripts/pasta/shiori/event/choice_timeout.lua`） | 共通の `CHOICE_ROUTE.route`（`crates/pasta_lua/pasta_scripts/pasta/choice_route.lua`）で、`SCENE.search(名前, 親, act)`、無ければ `SCENE.search(名前, nil, act)`。どちらも無く条件漏れなら止まるエラー。名前は選択 ID か覚えた時間切れの飛び先、親は Reference2 か覚えたグローバルシーン名（既知のグローバルシーンのとき）で、そうでなければ `STORE.last_global_scene`（[既定ハンドラ](shiori.md#lua-側の-shiori-エントリとイベント配送)） |
+| 既定の OnChoiceSelectEx・OnAnchorSelectEx・OnChoiceTimeout（`crates/pasta_lua/pasta_scripts/pasta/shiori/event/choice_select.lua`・`crates/pasta_lua/pasta_scripts/pasta/shiori/event/choice_timeout.lua`） | 共通の `CHOICE_ROUTE.route`（`crates/pasta_lua/pasta_scripts/pasta/choice_route.lua`）で、`SCENE.search(名前, 親, act)`、無ければ `SCENE.search(名前, nil, act)`。どちらも無く条件漏れなら止まるエラー。名前は選択 ID・リンクの飛び先・覚えた時間切れの飛び先のどれか、親は Reference2 か覚えたグローバルシーン名（既知のグローバルシーンのとき）で、そうでなければ `STORE.last_global_scene`（[既定ハンドラ](shiori.md#lua-側の-shiori-エントリとイベント配送)） |
 | 既定の OnPastaCallFunction（`crates/pasta_lua/pasta_scripts/pasta/shiori/event/external_control.lua`） | `act:find_handler("scene", Reference0)` で引いた関数を、Reference1 以降を添えて呼ぶ関数で包む。条件漏れ（2 つ目の値が `"unmet"`）は包まずに `SCENE_UNMET` の表記の応答を返す |
 
 - `PLAY.event_scene(act, 名前, how)`（`crates/pasta_lua/pasta_scripts/pasta/play.lua`）は、今のシーン（`STORE.play.here`）のグローバルシーンのローカルシーンを探し（待っている 1 本がローカルシーンの行なら探さない）、無ければ、再生モードが演劇か設定のグローバルシーンだけを探す（[前方一致による候補の収集](registry-search.md#前方一致による候補の収集)）。`how` が `"event"` なら、その間に ACT のメソッドと `GLOBAL` の関数を見る。
@@ -387,7 +387,7 @@ run_interrupt_scene(act)
 - 名前は固定の文字列 `"チェイントーク中断"` で、設定や別名表の特別扱いは無い。ふつうのシーンとして DSL で書け、`pasta_check` も特別な名前として扱わない。
 - 中断のシーンのコルーチンは `EVENT.drive` を通らないため、`CALLBACK.pending` に入らず、割り込みの判断にも関わらない。トークの間は `STORE.co_scene` にも入らず、区切っても残りは参照を外すだけで捨てる。1 行ずつの走り方の間は、7 で置いた残りを `EVENT.drive` の 8 が `STORE.co_scene` に入れ、続きのイベントで 1 本ずつ進む。
 - 5 のエラーは `EVENT.drive` の失敗の枝 → `SHIORI.request` の `xpcall` → `STOP.response` の道を通る。表記の止まった場所は `＊チェイントーク中断` になり、中身は中断のシーンが止まるまでに積んだ出力と表記で、割り込んだシーンのその回の出力は載らない。待っている続きは失敗の枝で捨てる。
-- `STORE.last_global_scene` は中断のシーンの名前になる。選択肢の検索の親は Reference2 が持つので、戻さない。
+- `STORE.last_global_scene` は中断のシーンの名前になる。選択肢とリンクの検索の親は Reference2 が持つので、戻さない。
 
 ### コールバック待ちとの関係
 

@@ -111,13 +111,14 @@ off()
 
 ### 既定ハンドラと上書き
 
-次の表のイベントとリソースの ID（16 行）には、pasta が既定のハンドラを `REG` に登録している。ゴーストが `REG` の同じキーにハンドラを代入すると、そのイベントでは既定ハンドラの代わりにゴーストのハンドラが呼ばれる。
+次の表のイベントとリソースの ID（17 行）には、pasta が既定のハンドラを `REG` に登録している。ゴーストが `REG` の同じキーにハンドラを代入すると、そのイベントでは既定ハンドラの代わりにゴーストのハンドラが呼ばれる。
 
 | イベント | 既定ハンドラの動作 |
 | -------- | ------------------ |
 | `OnBoot` | イベント名でシーンを探して実行する（シーン関数フォールバックと同じ動作） |
 | `OnChoiceSelectEx` | 選ばれた選択肢のシーンを実行する（[OnChoiceSelectEx](#onchoiceselectex)） |
 | `OnChoiceTimeout` | 時間切れの飛び先のシーンを実行する。飛び先が無ければイベント名でシーンを探して実行する（[OnChoiceTimeout](#onchoicetimeout)） |
+| `OnAnchorSelectEx` | 押されたリンクの飛び先のシーンを実行する（[OnAnchorSelectEx](#onanchorselectex)） |
 | `OnMouseDoubleClick` | つつきのショートカットのシーンを探して実行する。無ければイベント名でシーンを探して実行する（[OnMouseDoubleClick](#onmousedoubleclick)） |
 | `OnMouseMove` | 撫でを判定し、撫でたと決めたときは撫でのショートカットのシーンを探して実行する。それ以外はイベント名でシーンを探して実行する（[OnMouseMove](#onmousemove)） |
 | `OnSecondChange` | コールバックのタイムアウト処理と、仮想ディスパッチャによる OnTalk・OnHour の発行を行う（[OnSecondChange](#onsecondchange)） |
@@ -338,6 +339,7 @@ end
 | 起動・終了 | `OnGhostChanged` | なし（同名のシーンを実行） |
 | 選択肢 | `OnChoiceSelectEx` | あり（選択肢のルーティング） |
 | 選択肢 | `OnChoiceTimeout` | あり（時間切れの飛び先・同名のシーンを実行） |
+| リンク | `OnAnchorSelectEx` | あり（リンクのルーティング） |
 | マウス | `OnMouseDoubleClick` | あり（つつきのショートカット・同名のシーンを実行） |
 | マウス | `OnMouseMove` | あり（撫での判定とショートカット・同名のシーンを実行） |
 | 時間 | `OnSecondChange` | あり（コールバックのタイムアウト処理・仮想ディスパッチャ） |
@@ -541,6 +543,39 @@ end
 ```
 
 `REG.OnChoiceTimeout` を上書きすると、飛び先も `＊OnChoiceTimeout` シーンも自動では実行されなくなる。
+
+### OnAnchorSelectEx
+
+ユーザーがリンク（さくらスクリプトのアンカー `\_a[ID]表示\_a`）を押したときに送られる。DSL のリンク `＠？飛び先「表示」` は `\_a[飛び先,グローバルシーン名]表示\_a` を出力し、飛び先の名前がアンカーの ID に、リンクを出したグローバルシーンの登録名が 2 番目の引数になる（構文は [リンク](https://ekicyou.github.io/pasta/grammar/action-line.html#リンク)、`act:link` も同じ。[link](script-api.md#linkactor-target-display)）。
+
+| Reference | 内容 |
+| --------- | ---- |
+| `act.req.reference[0]` | リンクの表示 |
+| `act.req.reference[1]` | アンカーの ID（リンクの飛び先の名前） |
+| `act.req.reference[2]` 以降 | 拡張情報（`\_a` の 2 番目以降の引数）。DSL のリンク・`act:link` が出したリンクでは、`reference[2]` がリンクを出したグローバルシーンの登録名 |
+
+既定ハンドラは、[OnChoiceSelectEx](#onchoiceselectex) と同じ規則で次の順に動く。通常はハンドラの登録は不要である。
+
+1. `＊OnAnchorSelectEx` という名前のシーンがあれば、それを実行する。
+2. 無ければ、`reference[1]` の名前で、リンクを出したグローバルシーンの配下のローカルシーンを探し、無ければグローバルシーンを探して実行する。`reference[2]` が無いか、グローバルシーンの登録名でないとき（手書きの `\_a[ID]` など）は、最後に `init_scene` を呼んだグローバルシーンの配下から探す。
+3. 見つからなければ 204 No Content を返す。続けて、ベースウェアが `OnAnchorSelect`（`reference[0]` がアンカーの ID）を送る。`OnAnchorSelect` には既定ハンドラが無く、同名のシーンかゴーストのハンドラがあれば、それが応える。
+
+- 2 で実行するシーンは、リンクを出した時のローカル変数と引数を引き継ぐ。引き継ぐ値は、pasta が最後に返した中身のあるさくらスクリプトから、飛び先の名前で探す。1 の `＊OnAnchorSelectEx` には引き継がない（[ローカル変数](https://ekicyou.github.io/pasta/grammar/variables.html#ローカル変数)）。
+- 2 で名前に合うシーンはあるが条件を満たす候補が無ければ、止まるエラー `【条件に合うシーンが無い：OnAnchorSelectEx ＞飛び先】` になる（[条件に合うシーンが無いとき](https://ekicyou.github.io/pasta/grammar/call-jump.html#条件に合うシーンが無いとき)）。
+- 204 を返しても、待っている 1 本・チェイントークの続き・選択肢の時間切れの飛び先は、押される前のまま残る。
+
+自分でリンクを処理するときは、`＊OnAnchorSelectEx` のシーンを書くか、`REG.OnAnchorSelectEx` を上書きする。どちらも、飛び先のシーンより優先される。上書きすると、`＊OnAnchorSelectEx` のシーンも呼ばれない。
+
+```lua
+REG.OnAnchorSelectEx = function(act)
+    local label = act.req.reference[0]   -- リンクの表示
+    local target = act.req.reference[1]  -- 飛び先の名前
+    if target == "用語" then
+        return "\\0\\s[0]" .. label .. "が気になる？\\e"
+    end
+    return nil
+end
+```
 
 ### OnMouseDoubleClick
 
@@ -1370,7 +1405,7 @@ OnBoot = ["起動"]
 - 外れるのは半角の `A`〜`Z` だけである。全角の英大文字は外れない。
 - 外れたシーンは、自分の名前のイベントでは見つかる。`OnInstallCompleteAll` のイベントは `＊OnInstallCompleteAll` を実行する。
 - 候補がすべて外れたときは、その受け口で名前に合うシーンが無いときと同じに扱う。
-- 当たるのは、イベントの受け口・OnTalk・時報の 4 つの名前・`SCENE.co_exec` である。`＞名前`・選択 ID・`OnPastaCallFunction`・`REG` のハンドラには当てない。
+- 当たるのは、イベントの受け口・OnTalk・時報の 4 つの名前・`SCENE.co_exec` である。`＞名前`・選択 ID・リンクの飛び先・`OnPastaCallFunction`・`REG` のハンドラには当てない。
 
 ### 完全一致のモード
 
@@ -1411,7 +1446,7 @@ OnBoot = ["起動"]
 
 - 選んだシーンがアクション行の 1 本を返すと、そのシーンが今のシーンになり、続きはそのシーンの続きに置き換わる。台詞を出さずに終わったシーンは、待っている 1 本と続きに触れない。
 - 同じ順で探すのは、いつものイベント・当たり判定のクリック・つつきと撫での近道・`＊チェイントーク中断` である。いつものイベントでは、トークの走り方と同じに、グローバルシーンより前に act のメソッドと `GLOBAL` の関数も見る。
-- 選択肢と時間切れの飛び先、おすすめメニューの項目のシーン、`OnPastaScene`・`OnPastaSceneAt` で指名したシーンは、名前で指した飛び先なので絞らない。`＆再生モード` を書いていなくても走る。
+- 選択肢・リンク・時間切れの飛び先、おすすめメニューの項目のシーン、`OnPastaScene`・`OnPastaSceneAt` で指名したシーンは、名前で指した飛び先なので絞らない。`＆再生モード` を書いていなくても走る。
 - `REG` のハンドラ（`REG.OnClose` など）と `REG:register` で重ねたハンドラは、絞り込みの外で、今のまま呼ばれる。
 - `＆再生モード` を書いていない `＊OnClose` などのいつものイベントのシーンは選ばれない（[OnClose](#onclose)）。
 

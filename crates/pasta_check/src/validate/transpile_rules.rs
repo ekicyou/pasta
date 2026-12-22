@@ -61,8 +61,7 @@ pub(crate) fn check(parsed: &[(String, PastaFile)], texts: &[(String, FileText)]
                     }
                     LocalSceneItem::ActionLine(line) => {
                         has_actor = true;
-                        line.actions
-                            .iter()
+                        shown_actions(&line.actions)
                             .filter_map(action_error_span)
                             .for_each(|s| found(FindingKind::TranspilePropertyInExpr, s));
                     }
@@ -73,8 +72,7 @@ pub(crate) fn check(parsed: &[(String, PastaFile)], texts: &[(String, FileText)]
                             span.start_col = col_after_indent(texts, path, span);
                             found(FindingKind::TranspileContinuationWithoutActor, span);
                         }
-                        cont.actions
-                            .iter()
+                        shown_actions(&cont.actions)
                             .filter_map(action_error_span)
                             .for_each(|s| found(FindingKind::TranspilePropertyInExpr, s));
                     }
@@ -206,6 +204,14 @@ fn var_set_error(var_set: &VarSet) -> Option<FindingKind> {
     bad.then_some(FindingKind::TranspilePropertyInExpr)
 }
 
+/// リンクは表示の要素に開く（選択肢の表示と同じ規則にかける）
+fn shown_actions(actions: &[Action]) -> impl Iterator<Item = &Action> {
+    actions.iter().flat_map(|action| match action {
+        Action::Link { label, .. } => label.as_slice(),
+        _ => std::slice::from_ref(action),
+    })
+}
+
 /// `generate_action`: 台詞の中の `＄％名前` は許す。動的な参照の名前と関数の引数は式として読む
 fn action_error_span(action: &Action) -> Option<Span> {
     let bad = match action {
@@ -231,7 +237,8 @@ fn action_error_span(action: &Action) -> Option<Span> {
         Action::Talk { .. }
         | Action::WordRef { .. }
         | Action::SakuraScript { .. }
-        | Action::Escape { .. } => false,
+        | Action::Escape { .. }
+        | Action::Link { .. } => false,
     };
     let span = match action {
         Action::Talk { span, .. }
@@ -240,6 +247,7 @@ fn action_error_span(action: &Action) -> Option<Span> {
         | Action::FnCall { span, .. }
         | Action::SakuraScript { span, .. }
         | Action::Escape { span, .. }
+        | Action::Link { span, .. }
         | Action::DynamicWordRef { span, .. }
         | Action::DynamicFnCall { span, .. } => *span,
     };

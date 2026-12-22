@@ -35,6 +35,12 @@ pub enum Action {
     SakuraScript { script: String, span: Span },
     /// Escape sequence (@@, $$, \\\\)
     Escape { sequence: String, span: Span },
+    /// 台詞の中のリンク（`＠？飛び先「表示」`）。表示を書かなければ `label` は空
+    Link {
+        target: String,
+        label: Vec<Action>,
+        span: Span,
+    },
     /// Dynamic word reference (@$var, @$*var, @$0)
     DynamicWordRef {
         var_name: String,

@@ -266,6 +266,7 @@ fn expected(kind: FindingKind) -> (Severity, &'static str) {
         CallTargetMissing => (Warning, "call-target-missing"),
         CallOrderMixed => (Error, "call-order-mixed"),
         ChoiceTargetMissing => (Warning, "choice-target-missing"),
+        LinkTargetMissing => (Warning, "link-target-missing"),
         ChoiceTimeoutTargetMissing => (Warning, "choice-timeout-target-missing"),
         RecommendItemInvalid => (Warning, "recommend-item-invalid"),
         RecommendMenuTalk => (Warning, "recommend-menu-talk"),
@@ -321,6 +322,7 @@ fn every_kind_has_fixed_severity_and_code() {
         CallTargetMissing,
         CallOrderMixed,
         ChoiceTargetMissing,
+        LinkTargetMissing,
         ChoiceTimeoutTargetMissing,
         RecommendItemInvalid,
         RecommendMenuTalk,
@@ -330,7 +332,7 @@ fn every_kind_has_fixed_severity_and_code() {
     let mut codes: Vec<&str> = kinds.iter().map(|k| expected(*k).1).collect();
     codes.sort();
     codes.dedup();
-    assert_eq!(codes.len(), 47);
+    assert_eq!(codes.len(), 48);
     for kind in kinds {
         let (sev, code) = expected(kind);
         assert_eq!(kind.severity(), sev, "{code}");
@@ -462,6 +464,10 @@ fn messages_follow_wording_table() {
     assert_eq!(
         msg::choice_target_missing("先"),
         "選択肢のジャンプ先「先」が辞書のシーンにありません（Lua で定義・振り分けていれば問題ありません）"
+    );
+    assert_eq!(
+        msg::link_target_missing("先"),
+        "リンクの飛び先「先」が辞書のシーンにありません（Lua で定義・振り分けていれば問題ありません）"
     );
     assert_eq!(
         msg::choice_timeout_target_missing("時間切れ"),

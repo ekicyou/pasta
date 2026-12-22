@@ -97,7 +97,7 @@ ghost/master/pasta.toml:6: 誤り: [scene.alias] の別名「会話」が OnBoot
 5. **構文**: 辞書ファイルを 1 つずつ構文として読む。構文としては読めても Lua への変換で失敗する 8 つの書き方も、ここで見つける。
 6. **シーン名の重なり**: [照合用の名前](../grammar/call-jump.md#シーン名の照合)に揃えると同じになるシーン名と、組み込みの飛び先と同じ名前か、その名前で始まる名前のシーンと、同じ名前のシーンで重なった `＆順番` の番号を見つける。
 7. **ト書き**: `！` 行（`！select` を除く）の名前と、変数も `＠名前` も含まない引数を確かめる（[キューコマンド行](../grammar/block-structure.md#キューコマンド行)）。
-8. **飛び先**: 静的な飛び先の Call（`＞名前`・`＞「名前」`・`＞＞名前`）と選択肢行のジャンプ先（`＠？名前`）が、辞書のシーンか組み込みの飛び先に見つかるかを確かめる。探し方は実行時の検索（[スコープ解決アルゴリズム](../grammar/call-jump.md#スコープ解決アルゴリズム)）と同じで、別名表（[シーン名の別名](../grammar/call-jump.md#シーン名の別名)）による置き換えと、名前の比べ方（`＞＞` と `[scene] match`。[完全一致の Call](../grammar/call-jump.md#完全一致の-call)）も同じように効く。名前が決まった Call の候補に `＆順番` の有るものと無いものが混ざっていないかも確かめる。
+8. **飛び先**: 静的な飛び先の Call（`＞名前`・`＞「名前」`・`＞＞名前`）・選択肢行のジャンプ先（`＠？名前`）・台詞の中のリンクの飛び先が、辞書のシーンか組み込みの飛び先に見つかるかを確かめる。探し方は実行時の検索（[スコープ解決アルゴリズム](../grammar/call-jump.md#スコープ解決アルゴリズム)）と同じで、別名表（[シーン名の別名](../grammar/call-jump.md#シーン名の別名)）による置き換えと、名前の比べ方（`＞＞` と `[scene] match`。[完全一致の Call](../grammar/call-jump.md#完全一致の-call)）も同じように効く。名前が決まった Call の候補に `＆順番` の有るものと無いものが混ざっていないかも確かめる。
 9. **おすすめメニュー**: `＞おすすめ項目` の引数の数と 3 つ目の引数のシーン、メニューのシーンの本体の台詞を確かめる（[おすすめメニュー](../grammar/call-jump.md#おすすめメニュー)）。
 10. **条件と優先**: 条件・フラグに書いたグローバル変数に辞書のどこかで代入しているかと、条件の無い `＆優先` の場面に塞がれて選ばれない場面が無いかを確かめる（[条件で候補を絞る](../grammar/block-structure.md#条件で候補を絞る)・[優先](../grammar/block-structure.md#優先)）。
 11. **`descript.txt`**: `ghost/master/descript.txt` の `homeurl` が、hello-pasta と hello-novel の更新の置き場所を指していないかを確かめる。`descript.txt` が無い・読めないときは何も出さない。この検査は `pasta_check validate` と `release` だけが行い、エディタの診断には出ない。
@@ -183,7 +183,7 @@ ghost/master/pasta.toml:6: 誤り: [scene.alias] の別名「会話」が OnBoot
 組み込みの飛び先は、次の名前である。
 
 - `GLOBAL` の関数: `yield`・`チェイントーク`・`scene_count`・`シーン数`・`scene_count_exact`・`シーン数完全一致`・`close_ghost`・`ゴースト終了`・`pause_auto_talk`・`自動トーク停止`・`resume_auto_talk`・`自動トーク再開`・`recommend_item`・`おすすめ項目`・`recommend_separator`・`おすすめ区切り`・`stage_resume`・`演劇再開`・`held_stage`・`中断中の演劇`・`click_wait_mode`・`クリック待ちモード`・`read_skip_mode`・`既読スキップモード`・`slot_save`・`スロット保存`・`slot_load`・`スロット読込`・`slot_clear`・`スロット消去`・`slot_info`・`スロット情報`・`save_count`・`保存数`
-- act のメソッド: `init_scene`・`talk`・`sakura_script`・`raw_script`・`surface`・`wait`・`newline`・`clear`・`choice`・`choice_timeout`・`find_act_handler`・`find_handler`・`word`・`expr_fn`・`expr_fn_var`・`actor_proxy`・`global_fn`・`build`・`yield`・`find_scene`・`call`・`call_key`・`restore_scene`・`call_restore`・`failure`・`set_spot`・`clear_spot`・`line`・`cue`
+- act のメソッド: `init_scene`・`talk`・`link`・`sakura_script`・`raw_script`・`surface`・`wait`・`newline`・`clear`・`choice`・`choice_timeout`・`find_act_handler`・`find_handler`・`word`・`expr_fn`・`expr_fn_var`・`actor_proxy`・`global_fn`・`build`・`yield`・`find_scene`・`call`・`call_key`・`restore_scene`・`call_restore`・`failure`・`set_spot`・`clear_spot`・`line`・`cue`
 - SHIORI 用の act のメソッド: `build`・`transfer_date_to_var`・`transfer_req_to_var`・`set_property`・`get_property`
 
 ### ト書き
@@ -215,6 +215,7 @@ ghost/master/pasta.toml:6: 誤り: [scene.alias] の別名「会話」が OnBoot
 | ---- | ---- | ---- | ------ |
 | `call-target-missing` | 注意 | Call の飛び先が、辞書のシーンにも組み込みの飛び先にも見つからない。`＞＞名前` の Call は、理由に `＞＞名前` と出る。実行すると Call は失敗する（[Call が失敗したとき](../grammar/call-jump.md#call-が失敗したとき)） | 名前の書き間違いなら直す。Lua で定義した飛び先なら、そのままでよい |
 | `choice-target-missing` | 注意 | 選択肢行のジャンプ先が、辞書のシーンに見つからない | 名前の書き間違いなら直す。Lua で定義・振り分けているなら、そのままでよい |
+| `link-target-missing` | 注意 | 台詞の中のリンク（`＠？飛び先`）の飛び先が、辞書のシーンに見つからない。1 つの台詞に 2 つ以上あれば、リンクごとに出る。実行すると、押しても何も返さない（[OnAnchorSelectEx](../lua/shiori-events.md#onanchorselectex)） | 名前の書き間違いなら直す。後ろの台詞まで名前に読まれているなら、名前の後ろを空白で区切る（[飛び先の名前の終わり](../grammar/action-line.md#飛び先の名前の終わり)）。Lua で定義・振り分けているなら、そのままでよい |
 | `choice-timeout-target-missing` | 注意 | `！select（ミリ秒、飛び先）` の時間切れの飛び先が、辞書のシーンに見つからない。選択肢行のジャンプ先と違い、`On`・`script:` で始まる名前も探す。行は `！select` の位置である。実行すると、時間切れのときに何も返さない（[OnChoiceTimeout](../lua/shiori-events.md#onchoicetimeout)） | 名前の書き間違いなら直す。Lua で定義・振り分けているなら、そのままでよい |
 | `call-order-mixed` | 誤り | 名前が決まった Call（`＞名前`・`＞「名前」`）の候補のうち、同じ `＆優先` の値の候補に、`＆順番` の有るものと無いものが混ざっている。実行すると、その Call は順番どおりに選ばれず、注意のログを出してシャッフルで選ばれる。条件は値が分からないので見ない。理由は `Call の飛び先「巡回」の候補に ＆順番 の有るものと無いもの（ghost/master/dic/巡回.pasta:7）が混ざっているため、順番どおりに選ばれずシャッフルで選ばれます` の形で、行は Call の位置、括弧の中は `＆順番` の無い候補の位置である（[順番](../grammar/block-structure.md#順番)） | 同じ名前の全部の候補に `＆順番` の番号を振る。順番で選ばなくてよいなら、全部の `＆順番` を消す |
 
@@ -243,7 +244,7 @@ ghost/master/pasta.toml:6: 誤り: [scene.alias] の別名「会話」が OnBoot
 
 - **動的な飛び先の Call**: 変数・関数呼び出し・連結・算術など、実行するまで検索キーが決まらない Call（`＞＄行き先` など）は、飛び先を探さず、数だけをまとめの行の「飛び先を検査しなかった Call」に出す。文字列リテラルだけの `＞「名前」` は、書いた名前で決まるので静的な飛び先として探す。
 - **Lua の中身**: `scripts/` の Lua・辞書の Lua ブロック・辞書モジュール（`.lua`）の中身は読まない。Lua で定義したシーンや関数は飛び先の候補にならないので、それを呼ぶ Call は注意として報告される。飛び先の報告が注意なのはこのためである。
-- **`On`・`script:` で始まる選択肢のジャンプ先**: ベースウェア（SSP）が別の意味で使うので探さない。
+- **`On`・`script:` で始まる選択肢のジャンプ先**: ベースウェア（SSP）が別の意味で使うので探さない。リンクの飛び先も、`On`・`script:` で始まれば探さない。
 - **単語参照の参照先**: `＠単語` の単語が定義されているかは確かめない。
 - **構文エラー・読めない辞書ファイル・`pasta.toml` の誤りがあるとき**: 飛び先の検査・おすすめメニューの検査・条件と優先の検査をまるごと省く（[出力の読み方](#出力の読み方)）。案内の行に出た理由を直してから、もう一度検査する。
 

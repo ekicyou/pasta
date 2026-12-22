@@ -79,11 +79,13 @@ local function speaks(unit, token)
     return token ~= nil and BUILDER.speaks(token)
 end
 
+--- 値を引き継ぐ選択肢のトークンとリンクの欄を、出てきた順に集める
 local function choice_tokens(groups)
     local out = {}
     for _, token in ipairs(groups) do
         for _, inner in ipairs(token.type == "actor" and token.tokens or {}) do
             if inner.type == "choice" then out[#out + 1] = inner end
+            for _, link in ipairs(inner.links or {}) do out[#out + 1] = link end
         end
     end
     return out

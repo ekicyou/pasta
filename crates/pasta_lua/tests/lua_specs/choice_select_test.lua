@@ -547,6 +547,110 @@ describe("OnChoiceSelectEx auto-routing handler", function()
     end)
 
     -- ================================================================
+    -- リンクのクリック（OnAnchorSelectEx）
+    -- ================================================================
+    local function anchor_req(target, scope)
+        return {
+            id = "OnAnchorSelectEx",
+            method = "get",
+            version = 30,
+            reference = { [0] = "表示", [1] = target, [2] = scope },
+        }
+    end
+
+    local function anchor_act(target, scope)
+        return SHIORI_ACT.new(make_actors(), anchor_req(target, scope))
+    end
+
+    local function output_of(co, act)
+        local ok, value = coroutine.resume(co, act)
+        expect(ok):toBe(true)
+        return value
+    end
+
+    test("anchor click runs the target scene", function()
+        setup()
+        stub_search({ ["c@<global>"] = hit("linked") })
+        local act = anchor_act("c")
+
+        expect(output_of(REG.OnAnchorSelectEx(act), act):find("linked")):toBeTruthy()
+        teardown()
+    end)
+
+    test("explicit OnAnchorSelectEx scene wins over the target", function()
+        setup()
+        local calls = {}
+        stub_search({ ["OnAnchorSelectEx@<global>"] = hit("explicit"), ["c@<global>"] = hit("linked") }, calls)
+        local act = anchor_act("c")
+
+        expect(output_of(REG.OnAnchorSelectEx(act), act):find("explicit")):toBeTruthy()
+        for _, c in ipairs(calls) do
+            expect(c.name):toBe("OnAnchorSelectEx")
+        end
+        teardown()
+    end)
+
+    test("author's OnAnchorSelectEx handler is not overwritten", function()
+        setup()
+        local mine = function() end
+        REG.OnAnchorSelectEx = mine
+        package.loaded["pasta.shiori.event.choice_select"] = nil
+        require("pasta.shiori.event.choice_select")
+
+        expect(REG.OnAnchorSelectEx):toBe(mine)
+        teardown()
+    end)
+
+    test("anchor click without a target is 204 and keeps the carried values", function()
+        setup()
+        stub_search({})
+        local carry, memo = { c = {} }, { target = "時間切れ" }
+        STORE.choice_carry, STORE.choice_timeout = carry, memo
+
+        expect(REG.OnAnchorSelectEx(anchor_act("c"))):toBe(nil)
+        require("pasta.choice_timeout").commit_returned(anchor_req("c"), "SHIORI/3.0 204 No Content\r\n\r\n")
+        expect(STORE.choice_carry):toBe(carry)
+        expect(STORE.choice_timeout):toBe(memo)
+        STORE.choice_carry, STORE.choice_timeout = nil, nil
+        teardown()
+    end)
+
+    test("anchor condition miss raises SCENE_UNMET with OnAnchorSelectEx", function()
+        setup()
+        stub_search({ ["c@<global>"] = UNMET })
+        local ok, err = pcall(REG.OnAnchorSelectEx, anchor_act("c"))
+
+        local FAILURE = require("pasta.failure")
+        expect(ok):toBe(false)
+        expect(err.label):toBe(FAILURE.LABEL.SCENE_UNMET)
+        expect(err.subject):toBe("OnAnchorSelectEx ＞c")
+        teardown()
+    end)
+
+    local function anchor_scopes(ref2)
+        local calls, scopes = {}, {}
+        stub_search({}, calls)
+        STORE.last_global_scene = "最後のシーン"
+        REG.OnAnchorSelectEx(anchor_act("c", ref2))
+        for _, c in ipairs(calls) do
+            if c.name == "c" then scopes[#scopes + 1] = c.scope end
+        end
+        return table.concat(scopes, ",")
+    end
+
+    test("anchor click without Reference2 searches like a hand-written choice", function()
+        setup()
+        expect(anchor_scopes(nil)):toBe("最後のシーン,<global>")
+        teardown()
+    end)
+
+    test("anchor click with an unregistered Reference2 searches like a hand-written choice", function()
+        setup()
+        expect(anchor_scopes("無いシーン")):toBe("最後のシーン,<global>")
+        teardown()
+    end)
+
+    -- ================================================================
     -- Handler registration
     -- ================================================================
     test("handler is registered as REG.OnChoiceSelectEx", function()

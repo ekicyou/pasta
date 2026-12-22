@@ -285,6 +285,7 @@ fn label_kinds(line: &str) -> Vec<String> {
             Action::DynamicFnCall { var_name, .. } => format!("dynfn:{var_name}"),
             Action::Escape { sequence, .. } => format!("escape:{sequence}"),
             Action::SakuraScript { script, .. } => format!("sakura:{script}"),
+            Action::Link { target, .. } => format!("link:{target}"),
         })
         .collect()
 }
@@ -344,4 +345,16 @@ fn closing_bracket_inside_label_is_an_error() {
     )
     .expect_err("」 を含む表示の字は誤り");
     assert!(err.to_string().contains("test.pasta at 2:"), "{err}");
+}
+
+#[test]
+fn closing_bracket_inside_label_message() {
+    let err = parse_str("＊メニュー\n　＠？a「＠f（「い」）」\n", "test.pasta")
+        .expect_err("」 を含む表示の字は誤り");
+    assert!(
+        err.to_string().contains(
+            "選択肢の表示の字の中に 」 は書けません（文字列を渡す関数の呼び出しは、先に変数へ入れてください）"
+        ),
+        "{err}"
+    );
 }

@@ -344,7 +344,43 @@ impl super::AnalysisEngine {
                     Self::add_token_from_span(span, source, token_type::ESCAPE, 0, tokens);
                 }
             }
+            Action::Link { label, span, .. } => {
+                if span.is_valid() {
+                    Self::visit_link(label, span, source, tokens);
+                }
+            }
         }
+    }
+
+    /// リンクの範囲のうち、表示の中の字でない要素はその種類、残りは CALL にする。
+    /// 表示の無いリンクの範囲に入っている区切りの空白は塗らない
+    fn visit_link(label: &[Action], span: &Span, source: &str, tokens: &mut Vec<RawToken>) {
+        let mut rest = *span;
+        if let Some(text) = source.get(span.start_byte..span.end_byte) {
+            rest.end_byte = span.start_byte + text.trim_end().len();
+        }
+        for item in label {
+            let item_span = match item {
+                Action::Talk { .. } | Action::Link { .. } => continue,
+                Action::WordRef { span, .. }
+                | Action::VarRef { span, .. }
+                | Action::FnCall { span, .. }
+                | Action::SakuraScript { span, .. }
+                | Action::Escape { span, .. }
+                | Action::DynamicWordRef { span, .. }
+                | Action::DynamicFnCall { span, .. } => span,
+            };
+            let before = Span {
+                end_line: item_span.start_line,
+                end_byte: item_span.start_byte,
+                ..rest
+            };
+            Self::add_token_from_span(&before, source, token_type::CALL, 0, tokens);
+            Self::visit_action(item, source, tokens);
+            rest.start_line = item_span.end_line;
+            rest.start_byte = item_span.end_byte;
+        }
+        Self::add_token_from_span(&rest, source, token_type::CALL, 0, tokens);
     }
 
     // ========================================================================

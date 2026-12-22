@@ -112,7 +112,7 @@ VM（`PastaLuaRuntime` を内包する `PastaShiori`）は `!Send` であり、�
 | `pasta.shiori.entry` | グローバルの `SHIORI` 表（`load`・`request`・`unload`）。`GLOBAL.close_ghost`（`GLOBAL["ゴースト終了"]`）・`GLOBAL.pause_auto_talk`（`GLOBAL["自動トーク停止"]`）・`GLOBAL.resume_auto_talk`（`GLOBAL["自動トーク再開"]`）も登録する |
 | `pasta.shiori.event` | `EVENT.fire`（振り分けとコルーチンの再開）と、ハンドラが無いときの `EVENT.no_entry` |
 | `pasta.shiori.event.register` | `REG`。依存を持たない表で、生のキーには代入したハンドラ（鎖の底）だけを置く。鎖はモジュールのローカル変数 `chains` に持ち、登録の口 `REG:register(id, fn)` はメタテーブルの `__index` から、`EVENT.fire` が鎖の写しを取る口は `getmetatable(REG).handlers(id)` から引く（`REG.handlers` からは見えない）。`REG.register` に代入すると、生のキーが先に引かれて登録の口が隠れる |
-| `pasta.shiori.event.boot`・`pasta.shiori.event.choice_select`・`pasta.shiori.event.choice_timeout`・`pasta.shiori.event.second_change`・`pasta.shiori.event.mouse` | 既定ハンドラ（OnBoot・OnChoiceSelectEx・OnChoiceTimeout・OnSecondChange・OnMouseDoubleClick・OnMouseMove）を `REG` に登録する。`pasta.shiori.event.mouse` は、つつき・撫でのショートカットの候補の名前・アクター名の解決・撫での判定も持つ |
+| `pasta.shiori.event.boot`・`pasta.shiori.event.choice_select`・`pasta.shiori.event.choice_timeout`・`pasta.shiori.event.second_change`・`pasta.shiori.event.mouse` | 既定ハンドラ（OnBoot・OnChoiceSelectEx・OnAnchorSelectEx・OnChoiceTimeout・OnSecondChange・OnMouseDoubleClick・OnMouseMove）を `REG` に登録する。`pasta.shiori.event.mouse` は、つつき・撫でのショートカットの候補の名前・アクター名の解決・撫での判定も持つ |
 | `pasta.shiori.event.virtual_dispatcher` | 仮想イベント（OnHour・OnTalk）の判定と発行 |
 | `pasta.shiori.event.play` | 既定ハンドラ（OnPlayNext）を `REG` に登録し、`＞演劇再開`・`＞クリック待ちモード`・`＞既読スキップモード`・`＠中断中の演劇` を `GLOBAL` に置く。拾われなかったクリックとキーで続きを進める口（`PLAY_EVENT.advance`）・入力の観察（`PLAY_EVENT.observe`）・出し直し（`PLAY_EVENT.reshow`）も持つ（[1 行ずつの走り方のイベント](#1-行ずつの走り方のイベント)） |
 | `pasta.shiori.clock` | SSP の仮想時刻と OS の時計のずれ・時刻の飛びを持つ時計。合図の判定・仮想時刻の読み取り・ずれを足した時刻と日付・飛びを差し引いた時計 |
@@ -421,7 +421,7 @@ pasta.shiori.entry
   │     │  pasta.store・pasta.shiori.event.callback・pasta.baseware
   │     ├→ pasta.shiori.event.play           REG.OnPlayNext を登録。演劇再開・中断中の演劇・クリック待ちモード・既読スキップモード を pasta.global に追加
   │     ├→ pasta.shiori.event.boot           REG.OnBoot を登録
-  │     ├→ pasta.shiori.event.choice_select  REG.OnChoiceSelectEx を登録
+  │     ├→ pasta.shiori.event.choice_select  REG.OnChoiceSelectEx・REG.OnAnchorSelectEx を登録
   │     ├→ pasta.shiori.event.choice_timeout REG.OnChoiceTimeout を登録
   │     ├→ pasta.shiori.event.second_change  REG.OnSecondChange を登録
   │     │     └→ pasta.shiori.event.virtual_dispatcher
@@ -465,6 +465,7 @@ pasta.shiori.entry
 | -------- | ---- |
 | `REG.OnBoot` | `SCENE.co_exec(act, act.req.id)`。シーン関数フォールバックと同じ |
 | `REG.OnChoiceSelectEx` | イベント名のシーン → 選択 ID のローカルシーン → グローバルシーンの順に探す（表の下の手順） |
+| `REG.OnAnchorSelectEx` | イベント名のシーン → リンクの飛び先のローカルシーン → グローバルシーンの順に探す（表の下の手順） |
 | `REG.OnChoiceTimeout` | 覚えた時間切れの飛び先のローカルシーン → グローバルシーンの順に探し、飛び先が無ければイベント名のシーンを探す（表の下の手順） |
 | `REG.OnMouseDoubleClick` | `act.req.reference[3]`（スコープ番号）からアクター名を、`act.req.reference[4]`（部位）を部位として、ショートカットの 1〜8 段の名前を上から `SCENE.co_exec_event_exact` で探し、最初に見つかったコルーチンを返す。無ければ `SCENE.co_exec(act, "OnMouseDoubleClick")`。抑止は見ない |
 | `REG.OnMouseMove` | 撫での判定（`check_stroke`）を毎回回す。撫でたと決めた回だけ、アクター名を引いて 1〜8 段を `SCENE.co_exec_event_exact` で探し、見つかればそのコルーチンを返す。それ以外は `SCENE.co_exec(act, "OnMouseMove")` |
@@ -472,10 +473,10 @@ pasta.shiori.entry
 | `REG.OnPlayNext` | Reference0 が待っているクリック待ちの ID と同じなら、待ちを消して `STORE.co_scene` を返す。それ以外は `nil`（[1 行ずつの走り方のイベント](#1-行ずつの走り方のイベント)） |
 
 ```text
-REG.OnChoiceSelectEx
- 1. SCENE.co_exec(act, "OnChoiceSelectEx") があればそれ
- 2. CHOICE_ROUTE.route(act, act.req.reference[1], act.req.reference[2], "OnChoiceSelectEx")
-      （選択 ID と、\q の 3 番目の引数。選択肢を出したグローバルシーンの登録名）
+REG.OnChoiceSelectEx・REG.OnAnchorSelectEx（choice_select.lua の select_handler(イベント名) が作る）
+ 1. SCENE.co_exec(act, イベント名) があればそれ
+ 2. CHOICE_ROUTE.route(act, act.req.reference[1], act.req.reference[2], イベント名)
+      （選択 ID かリンクの飛び先と、\q の 3 番目・\_a の 2 番目の引数。出したグローバルシーンの登録名）
 
 REG.OnChoiceTimeout
  1. CHOICE_TIMEOUT.take() で覚えた飛び先を取り出す（取り出すと消える）
@@ -489,12 +490,13 @@ CHOICE_ROUTE.route(act, 名前, 親, 主語, 引き継ぎ)
  2. 引き継ぎ（省くと CHOICE_TIMEOUT.carried(名前)）のローカル変数の写しを、探す前に act.var へ入れる
     （SHIORI_ACT.carry_var。Reference・イベント名・日時は今の要求の値）
  3. SCENE.search(名前, 親, act) で探し、無ければ SCENE.search(名前, nil, act) でグローバルシーンを探す
-    見つかった関数を、選択肢を出したシーンの引数で呼ぶコルーチンに包んで返す
+    見つかった関数を、選択肢かリンクを出したシーンの引数で呼ぶコルーチンに包んで返す
  4. どちらも見つからない
       どちらかが "unmet" → FAILURE.raise で SCENE_UNMET（対象 主語 ＞名前）
       名前が無いだけ     → nil（204）
 ```
 
+- `OnAnchorSelectEx` は、要求が届いただけで記憶を消すイベント（`PLAY_EVENT.observe` の選択肢待ち、`CHOICE_TIMEOUT.commit_returned` の飛び先と引き継ぐ値）に入れない。204 を返した後に、待っている 1 本・ほかのリンク・選択肢・時間切れを、押される前と同じに動かすためである。
 - `CHOICE_ROUTE.route` が検索を直接呼ぶのは、`SCENE.co_exec` が親のグローバルシーンを渡せないためである。
 - 撫での判定には、部位・スコープ番号・なめらかな時計の時刻（`CLOCK.steady(act.req)` に `act.req.date.ns` を足した小数の秒）と、`virtual_dispatcher.is_blocked(act.req.status)` を渡す。判定の状態はモジュールのローカル変数 1 つで、保存しない。
 - `OnSecondChange` の `CALLBACK.sweep(CLOCK.steady(act.req) or os.time(), act.req)` の応答は、期限切れの待機を再開した結果（出力の 200、止まるエラーの表記の 200、または表記を出さない設定での理由付きタイムアウトの 500）の全文であり、`EVENT.fire` が包まずに返す。

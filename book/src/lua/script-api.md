@@ -47,7 +47,7 @@ act:init_scene(scene, scene_name?, local_scene_name?, local_key?, args?, line_ma
 - 渡した名前と対応は、`act.scene_name`・`act.local_scene_name`・`act.line_map` に控えるだけで、止まるエラーの表記にだけ使う。出力・名前の検索には使わない。
 - `local_key`・`args` は生成コードだけが渡す。作者が Lua で書くシーン関数では省く。省くとシーンに着かず、柱を打たない。
 - 戻り値の `save`・`var` は `act.save`・`act.var` と同じ表である。
-- 呼ぶと、そのシーンが実行中のシーンになる。名前の検索（[検索と呼び出し](#検索と呼び出し)）の 1・2 段目と、選択肢が記録する「選択肢を出したグローバルシーン」（[choice](#choicetarget-display)）は、実行中のシーンを基準にする。
+- 呼ぶと、そのシーンが実行中のシーンになる。名前の検索（[検索と呼び出し](#検索と呼び出し)）の 1・2 段目と、選択肢とリンクが記録する「出したグローバルシーン」（[choice](#choicetarget-display)・[link](#linkactor-target-display)）は、実行中のシーンを基準にする。
 - 実行中のシーンは、次に `init_scene` が呼ばれるまで変わらない。ただし、`call_restore`・`word`・`expr_fn`・`expr_fn_var`・`global_fn` で呼んだ関数から戻ると、呼ぶ前のシーンに戻る（[検索と呼び出し](#検索と呼び出し)）。
 - シーン関数でない関数（`GLOBAL` の関数など）で `save`・`var` が必要なときは、`init_scene` を呼ばずに `act.save`・`act.var` を使う。
 - シーン関数は、アクション行の `＠名前（…）`・`＠単語`・`＠＄変数名（…）`・`＠＄変数名` から呼ばれた場合も、第 1 引数に ACT を受け取る。アクタープロキシを受け取るのは、アクション行のアクターの表の関数だけである（[関数スコープの展開先](../grammar/variables.md#関数スコープの展開先)）。
@@ -65,6 +65,7 @@ end
 | メソッド | 積むもの | 戻り値 |
 | -------- | -------- | ------ |
 | `act:talk(actor, text)` | アクターの台詞 | `act` |
+| `act:link(actor, target, display)` | 台詞の中のリンク | `act` |
 | `act:sakura_script(actor, text)` | アクターに属するさくらスクリプト | `act` |
 | `act:raw_script(text)` | 変換しないさくらスクリプト | `act` |
 
@@ -86,6 +87,31 @@ act:talk(actor, text) -> act
 ```lua
 act:talk(act.さくら.actor, "こんにちは")
 act.さくら:talk("こんにちは")   -- アクタープロキシ経由。同じ台詞を積む
+```
+
+#### link(actor, target, display)
+
+```lua
+act:link(actor, target, display?) -> act
+```
+
+| パラメータ | 型 | 説明 |
+| ---------- | -- | ---- |
+| `actor` | Actor | 発言するアクターのアクターオブジェクト（`act.アクター名.actor`） |
+| `target` | string | 飛び先のシーン名。空文字列か文字列以外なら Lua のエラーになる |
+| `display` | string または nil | リンクの表示。`nil` なら `target` を表示する。空文字列なら何も積まない |
+
+- DSL のリンク `＠？飛び先「表示」` と同じ `\_a[飛び先,グローバルシーン名]表示\_a` を、台詞として積む（[リンク](../grammar/action-line.md#リンク)）。続けて積んだ同じアクターの台詞とは 1 つにつながる。
+- グローバルシーン名は、`link` を呼んだ時点の実行中のシーンのグローバルシーンの登録名である。実行中のシーンが無いときと、飛び先が `On` または `script:` で始まるときは付けない。
+- 飛び先とグローバルシーン名の中の `\`・`]`・`,` は `\` でエスケープされる。表示の中の `\` は `\\` になり、さくらスクリプトは字のまま出る。
+- 押されると、OnAnchorSelectEx の既定の処理が飛び先のシーンを実行する（[OnAnchorSelectEx](shiori-events.md#onanchorselectex)）。
+- `link` は act のメソッドのため、グローバルに定義した `link` という名前の単語・関数・シーンは、`＠link`・`＠link（）`・`＞link` で呼べない（[検索と呼び出し](#検索と呼び出し)）。書くとシーンが止まり、バルーンに `【スクリプトのエラー：＊シーン名（act:link: target must be a non-empty string）】` と出る。
+
+```lua
+act:talk(act.さくら.actor, "こんな日は")
+act:link(act.さくら.actor, "散歩", "お散歩")
+act.さくら:talk("に行きたいな。")
+act.さくら:link("五月晴れ")   -- 表示は「五月晴れ」
 ```
 
 #### sakura_script(actor, text)
@@ -242,6 +268,7 @@ act:cue("透明度", "うにゅう", { n = 1, 50 })
 | 呼び方 | 内容 | 戻り値 |
 | ------ | ---- | ------ |
 | `act.さくら:talk(text)` | `act:talk(act.さくら.actor, text)` と同じ | `nil` |
+| `act.さくら:link(target, display)` | `act:link(act.さくら.actor, target, display)` と同じ | `act` |
 | `act.さくら:sakura_script(text)` | `act:sakura_script(act.さくら.actor, text)` と同じ | `nil` |
 | `act.さくら:word(name, var_path)` | アクター辞書を先に探してから単語を探す（[アクタースコープと単語参照の統合](../grammar/actor-dictionary.md#アクタースコープと単語参照の統合)）。見つかった関数には、アクターの表で見つかったときはプロキシを、それ以外の段で見つかったときは ACT を渡す。`var_path` の扱いは `act:word` と同じで、動的参照のときアクターの表は、表自身のフィールド（`name` と pasta.toml の `[actor.名前]` で設定した値など。`create_word` などのメソッドは含まない）だけを探す | 単語、関数の戻り値、または `nil` |
 | `act.さくら:expr_fn(key, ...)` | `act:expr_fn` と同じ検索で関数を探して呼ぶ（アクターの表は探さない）。関数の第 1 引数は ACT | 関数の戻り値、または `nil` |
@@ -401,7 +428,7 @@ act:call_restore(global_scene_name, key, attrs, ...) -> any
 - 引数は [call](#callglobal_scene_name-key-attrs-) と同じである。`act:call` を呼び、その戻り値をすべてそのまま返す。
 - 戻った後、実行中のシーンを呼ぶ前のシーンに戻す。呼んだ先がシーン関数でも Lua の関数でも、見つからなかった場合や `key` が `nil`・「呼ばない」印の場合でも戻す。呼んだ先が `yield` で中断した場合は、再開して戻った時点で戻す。
 - 実行中のシーンと一緒に、`init_scene` が控えたシーンの名前 2 つと行の対応も呼ぶ前のものに戻す（止まるエラーの表記が、戻った後の行で止まったとき呼び出し元のローカルシーンまで示せる）。
-- 戻すのは実行中のシーン（と上の控え）だけである。記録の無い選択 ID の行き先の検索に使う「最後に `init_scene` を呼んだグローバルシーン」（[OnChoiceSelectEx](shiori-events.md#onchoiceselectex)）は戻さない。
+- 戻すのは実行中のシーン（と上の控え）だけである。記録の無い選択 ID やリンクの飛び先の検索に使う「最後に `init_scene` を呼んだグローバルシーン」（[OnChoiceSelectEx](shiori-events.md#onchoiceselectex)）は戻さない。
 - 戻った後に処理が残るため、呼び出しの段が 1 つ残る（`return act:call(…)` は末尾呼び出しで段を残さない）。呼んだ先の中で `return act:call(…)` でつないだ呼び出しは深くならない。
 - DSL の Call 行のうち、ローカルシーンの最後の行でないものはこの呼び出しになる。
 

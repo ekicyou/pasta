@@ -2126,3 +2126,79 @@ describe("選択肢で選んだ枝へのローカル変数の引き継ぎ", func
         end)
     end)
 end)
+
+describe("リンクの飛び先へのローカル変数の引き継ぎ", function()
+    local function link(act, display)
+        act:line()
+        act:actor_proxy("さくら"):talk("今日は")
+        act:actor_proxy("さくら"):link("枝", display)
+        act:actor_proxy("さくら"):talk("へ行こう。")
+    end
+
+    test("リンクを出した時のローカル変数と引数を、飛び先の名前で引ける", function()
+        for _, mode in ipairs({ false, "演劇", "設定" }) do
+            with_env(function()
+                local kept
+                local global = scene("pev_画面", mode or nil, function(act, from)
+                    act.var["開いた所"] = from
+                    kept = act.var
+                    link(act, "公園")
+                end)
+                scene("OnPevStart", mode or nil, function(act)
+                    return SCENE.get(global, "__start__")(act, "タイトル")
+                end)
+                expect(has(request("OnPevStart"), "\\_a[枝," .. global .. "]")):toBe(true)
+                kept["開いた所"] = "後から"
+                local carried = CHOICE_TIMEOUT.carried("枝")
+                expect(carried.var["開いた所"]):toBe("タイトル")
+                expect(carried.args[1]):toBe("タイトル")
+                expect(CHOICE_TIMEOUT.carried("別の枝")):toBeNil()
+            end)
+        end
+    end)
+
+    test("同じ名前の選択肢とリンクが 1 本にあると、後の物の値になる", function()
+        local function choice(act) act:choice("枝", "はい") end
+        for _, emits in ipairs({ { link, choice }, { choice, link }, { link, link } }) do
+            with_env(function()
+                local global, first
+                global = scene("OnPevStart", nil, function(act)
+                    act:restore_scene(SCENE.get(global, first), act, "先")
+                    return SCENE.get(global, defs[global].locals["後"])(act, "後")
+                end)
+                first = local_scene(global, "先", emits[1])
+                local_scene(global, "後", emits[2])
+                request("OnPevStart")
+                expect(CHOICE_TIMEOUT.carried("枝").args[1]):toBe("後")
+            end)
+        end
+    end)
+
+    test("リンクの無いさくらスクリプトを返した後は引き継がない", function()
+        with_env(function()
+            scene("OnPevStart", nil, function(act) link(act, "公園") end)
+            scene("OnPevOther", nil, function(act) say(act, "さくら", "別の話。") end)
+            request("OnPevStart")
+            expect(CHOICE_TIMEOUT.carried("枝") ~= nil):toBe(true)
+            request("OnPevOther")
+            expect(CHOICE_TIMEOUT.carried("枝")):toBeNil()
+        end)
+    end)
+
+    test("演劇のリンクの 1 本を出し直しても、出した時の値を引ける", function()
+        with_env(function()
+            scene("OnPevStart", "演劇", function(act)
+                act.var["開いた所"] = "庭"
+                link(act, "公園")
+            end)
+            request("OnPevStart")
+            STORE.choice_carry = nil
+            local again = ENTRY.request({
+                id = "OnSecondChange", method = "get", version = 30, reference = {},
+                security_level = "local", status = "", dic = { ["X-Pasta-Time"] = "1" },
+            })
+            expect(has(again, "\\_a[枝,")):toBe(true)
+            expect(CHOICE_TIMEOUT.carried("枝").var["開いた所"]):toBe("庭")
+        end)
+    end)
+end)

@@ -278,6 +278,19 @@ describe("pasta.play_frame - パラレルの印", function()
         expect(out[4].tokens[1].text):toBe("\\s[7]")
     end)
 
+    case("\\\\ の後ろの ![parallel,1] は字で、印に数えない", function()
+        local text = "\\_a[用語]\\\\![parallel,1]\\_a"
+        local tokens = { { type = "talk", text = text } }
+        expect(FRAME.has_parallel(tokens, 1)):toBe(false)
+        expect(FRAME.strip_parallel(tokens, false)[1].text):toBe(text)
+        expect(FRAME.strip_parallel(tokens, true)[1].text):toBe(text)
+        -- 字の円記号 1 つと本物の印
+        expect(FRAME.strip_parallel({ { type = "talk", text = "\\\\" .. OPEN .. "x" } }, false)[1].text):toBe("\\\\x")
+        -- 区間の中の字は、閉じる印にも表情にも数えない
+        local section = OPEN .. "\\s[1]\\\\![parallel,0]\\\\s[2]\\![parallel,0]y"
+        expect(FRAME.strip_parallel({ { type = "talk", text = section } }, true)[1].text):toBe("\\s[1]y")
+    end)
+
     case("演劇の 1 本では印を出さない", function()
         local act = SHIORI_ACT.new({})
         act:talk(SAKURA, OPEN .. "\\s[5]")

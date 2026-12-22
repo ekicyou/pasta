@@ -750,7 +750,7 @@ OnTalk = ["会話"]
 `"exact"` で完全一致になるのは次の探し方である。
 
 - `＞名前`（動的な Call・引数つきを含む）
-- 選択肢の飛び先
+- 選択肢とリンクの飛び先
 - SHIORI イベントの受け口（`OnTalk`・時報・マウスなど）と `OnPastaCallFunction`
 - `＠シーン数`
 - Lua から呼ぶシーンの検索（`SCENE.co_exec`・`SCENE.search`・`act:call`・`act:find_scene`）

@@ -44,6 +44,7 @@ mod builder_text;
 mod cue_render;
 mod grouping;
 pub mod line_breaker;
+mod link;
 mod tag;
 mod talk;
 pub mod tokenizer;

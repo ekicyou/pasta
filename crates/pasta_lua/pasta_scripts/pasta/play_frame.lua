@@ -210,6 +210,15 @@ function FRAME.close(act, frame, script)
     return head .. table.concat(frame.head) .. script:sub(1, at - 1) .. tail .. script:sub(at)
 end
 
+-- mark の始めと終わりの位置。`\\` の後ろは字なので、`\` は次の 1 字と組で読み飛ばす
+local function find_mark(text, mark)
+    local at = text:find("\\", 1, true)
+    while at do
+        if text:sub(at, at + #mark - 1) == mark then return at, at + #mark - 1 end
+        at = text:find("\\", at + 2, true)
+    end
+end
+
 --- パラレルの印が tokens[from..] の talk と sakura_script の本文に在るか（まとまりの中も見る）
 ---@param tokens table[]
 ---@param from integer|nil
@@ -218,29 +227,32 @@ function FRAME.has_parallel(tokens, from)
     for i = from or 1, #tokens do
         local t = tokens[i]
         if t.type == "actor" and t.tokens and FRAME.has_parallel(t.tokens, 1) then return true end
-        if TEXT_TYPES[t.type] and t.text ~= nil and tostring(t.text):find(OPEN, 1, true) then return true end
+        if TEXT_TYPES[t.type] and t.text ~= nil and find_mark(tostring(t.text), OPEN) then return true end
     end
     return false
 end
 
 local function remove_marks(text)
-    return (text:gsub("\\!%[parallel,[01]%]", ""))
+    return (text:gsub("(\\.)([^\\]*)", function(head, rest)
+        local after = head == "\\!" and rest:match("^%[parallel,[01]%](.*)$")
+        return after or nil
+    end))
 end
 
 local function last_surface(section)
     local last = ""
-    for pos in section:gmatch("()\\s") do
-        last = section:match("^\\s%b[]", pos) or section:match("^\\s%d", pos) or last
+    for pos, head in section:gmatch("()(\\.)") do
+        if head == "\\s" then last = section:match("^\\s%b[]", pos) or section:match("^\\s%d", pos) or last end
     end
     return last
 end
 
 -- 区間は開く印から閉じる印まで（無ければ本文の終わりまで）
 local function collapse(text)
-    local i, j = text:find(OPEN, 1, true)
+    local i, j = find_mark(text, OPEN)
     if not i then return remove_marks(text) end
     local rest = text:sub(j + 1)
-    local k, l = rest:find(CLOSE, 1, true)
+    local k, l = find_mark(rest, CLOSE)
     local section = k and rest:sub(1, k - 1) or rest
     local after = k and rest:sub(l + 1) or ""
     return remove_marks(text:sub(1, i - 1)) .. last_surface(section) .. collapse(after)

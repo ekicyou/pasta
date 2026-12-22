@@ -19,6 +19,7 @@ fn action_span(action: &Action) -> Span {
         | Action::FnCall { span, .. }
         | Action::SakuraScript { span, .. }
         | Action::Escape { span, .. }
+        | Action::Link { span, .. }
         | Action::DynamicWordRef { span, .. }
         | Action::DynamicFnCall { span, .. } => *span,
     }
@@ -421,6 +422,14 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
         if let Action::SakuraScript { script, .. } = action {
             let literal = StringLiteralizer::literalize(script)?;
             self.writeln(&format!("{}:sakura_script({})", actor, literal))?;
+        } else if let Action::Link { target, label, .. } = action {
+            let target = StringLiteralizer::literalize_with_span(target, &span)?;
+            let display = if label.is_empty() {
+                String::new()
+            } else {
+                format!(", {}", self.label_literal(label, actor, &span)?)
+            };
+            self.writeln(&format!("{}:link({}{})", actor, target, display))?;
         } else if let Some(args) = self.shown_value_args(action, actor)? {
             self.writeln(&format!("{}:talk({})", actor, args))?;
         }
@@ -430,10 +439,30 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
         Ok(())
     }
 
+    /// 選択肢とリンクの表示の Lua の式。字だけなら文字列、変数・単語・関数があれば、
+    /// 出す時に組み立てる部品の関数にする。`receiver` は [`Self::shown_value_args`] の `actor`。
+    pub(super) fn label_literal(
+        &self,
+        items: &[Action],
+        receiver: &str,
+        span: &Span,
+    ) -> Result<String, TranspileError> {
+        if let [Action::Talk { text, .. }] = items {
+            return StringLiteralizer::literalize_with_span(text, span);
+        }
+        let mut parts = Vec::with_capacity(items.len());
+        for item in items {
+            if let Some(args) = self.shown_value_args(item, receiver)? {
+                parts.push(format!("{{ {} }}", args));
+            }
+        }
+        Ok(format!("function() return {{ {} }} end", parts.join(", ")))
+    }
+
     /// The `値[, 変数パス]` arguments that show an action's value as text: an action
     /// line passes them to `talk(…)`, a choice label wraps them as one part.
     /// `actor` is the receiver of `word`/`expr_fn` (an actor proxy, or `act`).
-    /// `None` for a sakura script and for an empty escape.
+    /// `None` for a sakura script, a link and an empty escape.
     pub(super) fn shown_value_args(
         &self,
         action: &Action,
@@ -487,7 +516,7 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
                 };
                 Self::call_value_args(call, &callee, fields)?
             }
-            Action::SakuraScript { .. } => return Ok(None),
+            Action::SakuraScript { .. } | Action::Link { .. } => return Ok(None),
             Action::Escape {
                 sequence: escape, ..
             } => {
