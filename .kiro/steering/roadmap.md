@@ -13,7 +13,7 @@ pasta は、日本語 DSL（Pasta DSL）で書いた辞書を Lua へトラン�
 - **0.8.0: SHIORI 4 の本格対応（2026-12-22 開発者の決定）**: `shiori4-v4-host` → `shiori4-v4-lua-api`（下の「0.8.0 の範囲」）。
 - **版がまだ決まっていないもの**: areka の新しい仕様を前提とする `actor-enter-contract`・`novel-areka-output`・`novel-backlog-rollback` の 3 本。areka の側の着地を待つ（2026-12-22 開発者の決定。下の「版がまだ決まっていないもの」）。
 - **Phase 13: areka でノベルゲーム**。2026-10-10 の discovery で、合格ライン・通り道・台本の書き方・巻き戻しの方式を決め、spec を起こした。2026-11-19 の深掘りで骨子を決め、pasta の側を 3 つのフェーズ（今の SSP・SSP の対応待ち・areka 待ち）に分けた（下の Phase 13 の頭）。
-- **Phase 11 の残り**: 文中のシーンリンク（`scene-anchor-link`）。0.7.5 に入れた。
+- **Phase 11**: 残っていた文中のシーンリンク（`scene-anchor-link`）は、2026-12-22 に完了した。0.7.5 で出す。
 
 Phase 12（初心者向けの入門ガイド）は、2026-10-17 の入門ガイドの絵で完了した（「完了フェーズ」）。
 
@@ -144,10 +144,10 @@ areka を待たずに、今の SSP で確かめられる 3 本と、動きを変
 
 | 順 | spec | 要件定義 | 規模 | 始められる時期 |
 | -- | ---- | -------- | ---- | -------------- |
-| 1 | scene-anchor-link | Opus | 14〜17 | **ウェーブ（2026-12-22）** |
+| 1 | scene-anchor-link | Opus | 14〜17 | **完了（2026-12-22）** |
 | 2 | novel-state-reads | Opus | 9〜13 | **完了（2026-12-22）** |
 | 3 | checkpoint-absent-actor-look | Opus | 2〜3 | **完了（2026-12-22）** |
-| 4 | sakura-script-file-split | Opus | 8〜10 | `scene-anchor-link` の後（`builder.rs` が重なる） |
+| 4 | sakura-script-file-split | Opus | 8〜10 | 始められる（`scene-anchor-link` は 2026-12-22 に完了） |
 | 5 | 0.7.5 のリリース（`release` スキル） | Opus | — | 上の 4 本が入った後 |
 
 ## 0.8.0 の範囲：SHIORI 4 の本格対応（2026-12-22 開発者の決定）
@@ -380,7 +380,7 @@ Wave 3（見込み）リリース（0.7.5 の spec は 0 本）
 
 areka の新しい仕様を前提とする 3 本。areka の側の着地を待つ（2026-12-22 開発者の決定）。それまでは、ウェーブの割り込みの候補にもしない。areka の側は、ノベルゲーム基盤を areka の v0.5.0（暫定）に置いている（2026-12-22 に確かめた。areka の最新は v0.3.0）。
 
-- `actor-enter-contract`（2026-12-15 の discovery で起票）: 取り決めを版 2 に上げ、並びの命令 `play,cast` をデスクトップでも使える `\![actor,enter|leave,…]` に揃える。`enter` を出す所は `novel-areka-output` に送った。不具合の直しは `checkpoint-absent-actor-look` に切り離した（2026-12-22）。areka の側の spec は `actor-enter`。
+- `actor-enter-contract`（2026-12-15 の discovery で起票）: 取り決めの版を 3 に上げ（版 2 は `scene-anchor-link` が使った）、並びの命令 `play,cast` をデスクトップでも使える `\![actor,enter|leave,…]` に揃える。`enter` を出す所は `novel-areka-output` に送った。不具合の直しは `checkpoint-absent-actor-look` に切り離した（2026-12-22）。areka の側の spec は `actor-enter`。
 - `novel-areka-output`（2026-11-20 に `cue-command-runtime`・`novel-talk-flow` から分けた）: フェーズ 3。`actor-enter-contract` の後。
 - `novel-backlog-rollback`（2026-11-20 に `novel-checkpoint-rollback` から分けた）: フェーズ 2。areka の側の spec は `backlog-marks-rollback`。
 
@@ -416,13 +416,13 @@ areka の新しい仕様を前提とする 3 本。areka の側の着地を待�
 
 ## Specs (dependency order)
 
-- [ ] scene-anchor-link -- 台詞の中の `＠？シーン名`（`「表示名」` も付けられる）を、さくらスクリプトのアンカー `\_a` として出す。クリックで、`OnAnchorSelectEx` からそのシーンへ飛ぶ。選択肢の振り分けを共有し、LSP・VSCode の着色とマニュアル、`pasta_check validate` の飛び先の検査まで揃える（2026-10-08 起票）。版は 0.7.5。Dependencies: none（`appearance-in-rust` は 2026-12-19 に入った。先に置いた `scene-condition-attributes` は 2026-11-05 に入った。`novel-talk-flow` とは `act.lua`・`sakura_builder.lua`・`choice_route.lua`・`element_gen.rs` を共有するので、同じウェーブに置かない。`sakura_builder.lua` を Rust へ移す `appearance-in-rust` の後に置く（2026-12-11））
+- [x] scene-anchor-link -- 台詞の中の `＠？シーン名`（`「表示名」` も付けられる）を、さくらスクリプトのアンカー `\_a` として出す。クリックで、`OnAnchorSelectEx` からそのシーンへ飛ぶ。選択肢の振り分けを共有し、LSP・VSCode の着色とマニュアル、`pasta_check validate` の飛び先の検査まで揃える（2026-10-08 起票）。版は 0.7.5。Dependencies: none（`appearance-in-rust` は 2026-12-19 に入った。先に置いた `scene-condition-attributes` は 2026-11-05 に入った。`novel-talk-flow` とは `act.lua`・`sakura_builder.lua`・`choice_route.lua`・`element_gen.rs` を共有するので、同じウェーブに置かない。`sakura_builder.lua` を Rust へ移す `appearance-in-rust` の後に置く（2026-12-11））
 - [x] novel-state-reads -- 場面から、どれかのスロットに保存があるかと、演劇を取っておいているかを DSL で読めるようにする。見本の辞書とノベルの部の作例を同じ変更で直す。版は 0.7.5。Dependencies: none（`hello-novel-sample` は 2026-12-11 に入った）
 - [x] checkpoint-absent-actor-look -- 控えへ戻った時（スロット読込・演劇再開）、控えの並びに居ないアクターの外見の記録が控えの時点の値に戻らず、後の交代で戻る前の着せ替えが出る不具合の直し。`pasta/checkpoint.lua` の `push_screen` で戻す（2026-12-22 に `actor-enter-contract` から切り離して起票）。版は 0.7.5。Dependencies: none
-- [ ] sakura-script-file-split -- 本体が 1,400 行を超える `sakura_script/builder.rs`・`appearance.rs` を役割ごとに分け、`src/` に同居しているテストを 18 個のファイルから外へ出す。動きは変えない（2026-12-22 の discovery で起票）。版は 0.7.5。クラウドで完了まで進められる。Dependencies: scene-anchor-link（`builder.rs` が重なる）
+- [ ] sakura-script-file-split -- 本体が 1,400 行を超える `sakura_script/builder.rs`・`appearance.rs` を役割ごとに分け、`src/` に同居しているテストを 18 個のファイルから外へ出す。動きは変えない（2026-12-22 の discovery で起票）。版は 0.7.5。クラウドで完了まで進められる。Dependencies: none（`builder.rs` が重なる `scene-anchor-link` は 2026-12-22 に入った）
 - [ ] shiori4-v4-host -- 版 4 に本格対応する Rust の土台。ホストのテーブルを受け、アクタースレッドからの `host->request` を SHIORI のスレッドへ中継する。post（SSTP に揃えた `SEND`＋`Script`・`Option: nobreak`、`NOTIFY`）と `Tag` の Rust の側、unload での無効化、ホストの `log` への転送、Lua への低い入口と「版 4 で読まれた」の印（キックの即時化は、0.5.0 の `debug-mcp-runtime` がキックを消したので要らない）。取り決めの正本は shiori4 の `abi-conventions`・`host-protocol`（2026-10-23 起票。2 段の 2 段目。同じ日の棚卸で、Lua と DSL の口を `shiori4-v4-lua-api` へ分けた）。版は 0.8.0（ノベルと同じリリースにする理由は、2026-11-20 の再測定で無くなった）。`debug-mcp-runtime` と同じウェーブに置かない（`actor/`・`shiori.rs` のキックの道を共有する。あちらは 2026-11-03 に入った）。Dependencies: none（`shiori4-v3-portable`・`ponytail-shiori`・`debug-mcp-runtime` は入った）
 - [ ] shiori4-v4-lua-api -- 版 4 のホストの機能を Lua と DSL から使う口。ホストのプロパティの読み出し（今の `act:get_property` と `CALLBACK.pending` の上に作る）、シーンからの SEND・NOTIFY、終わりを待って `OnHostComplete` で待っているシーンを再開する書き方（`REG:register` との並び・チェイントークの `STORE.co_preempt` との関係・待っている間の unload）、SHIORI3 だけのときの扱い、`pasta_check` の組み込みの名前、マニュアル（2026-10-23 の棚卸で `shiori4-v4-host` から分けた）。版は 0.8.0。要件定義は Opus（2026-11-20 に Fable から替えた）。Dependencies: shiori4-v4-host
-- [ ] actor-enter-contract -- 取り決めを版 2 に上げ、並びの命令 `\![play,cast,set|clear,…]` を、デスクトップでも舞台でも使える `\![actor,enter,名前,スコープ]`・`\![actor,leave[,名前]]` に揃える（areka はアクターを着せ替えのしまい先の名札としてだけ持つ）。依頼書の追いと対応表、用語表も直す（2026-12-15 の discovery で起票）。版は未定（2026-12-22 から areka の着地待ち）。Dependencies: none
+- [ ] actor-enter-contract -- 取り決めの版を 3 に上げ（版 2 は `scene-anchor-link` が使った）、並びの命令 `\![play,cast,set|clear,…]` を、デスクトップでも舞台でも使える `\![actor,enter,名前,スコープ]`・`\![actor,leave[,名前]]` に揃える（areka はアクターを着せ替えのしまい先の名札としてだけ持つ）。依頼書の追いと対応表、用語表も直す（2026-12-15 の discovery で起票）。版は未定（2026-12-22 から areka の着地待ち）。Dependencies: none
 - [ ] novel-areka-output -- areka にしか無い出力（舞台・並び・転換・ウインドウモードの位置と重ね順・スポットの座標・続きの在る 1 本 `next`・高速再生の入切 `fastmode`・並走で返す早送り `fastforward`）。フェーズ 3（areka の実装を待つ）。版は未定（areka の着地待ち）（2026-11-20 の棚卸で `cue-command-runtime`・`novel-talk-flow` から分けた）。Dependencies: actor-enter-contract（`appearance-in-rust` は 2026-12-19 に入った。`scene-stage-attributes`・`novel-areka-contract`・`novel-talk-flow` は入った）
 - [ ] novel-backlog-rollback -- さくらスクリプトに目印を埋め、控えの輪を持ち、ベースウェアが知らせた目印の時点へ戻す（後の控えを捨てる・バックログを消す合図・戻れない行）。フェーズ 2（SSP の対応待ち）。版は未定（areka の着地待ち）（2026-11-20 の棚卸で `novel-checkpoint-rollback` から分けた）。Dependencies: none（`appearance-in-rust` は 2026-12-19 に入った。`novel-checkpoint-rollback`・`novel-areka-contract` は入った）
 
