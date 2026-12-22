@@ -1,4 +1,5 @@
 use super::super::tag::tag_at;
+use super::kind::{TagKind, parse_bind};
 use super::*;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
