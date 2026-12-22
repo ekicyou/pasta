@@ -33,7 +33,7 @@
   - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5_
 
 - [ ] 2. 同居のテストをソースの隣へ出す
-- [ ] 2.1 さくらスクリプトの 9 個のファイルからテストを出す
+- [x] 2.1 さくらスクリプトの 9 個のファイルからテストを出す
   - コミット: 9 個。`builder` → `appearance` → `cue_render` → `builder_text` → `wait_inserter` → `line_breaker` → `tag` → `tokenizer` → `grouping` の順に、1 ファイルにつき 1 個
   - `appearance` は 2 つの `mod` を、`appearance_tests.rs` と `appearance_mirror_tests.rs` へ 1 つのコミットで出す
   - 字下げはスクリプトや手で削らず、`cargo fmt` に直させる。複数行の生の文字列の中の空白が、テストの入力になっているためである
@@ -202,3 +202,4 @@
   - T3: `count_lines.py`（`--over` で本体が 600 行を超えるファイル、`--colocated [場所]` で同居のテストを持つファイルだけを出す）
   - T10: `compare_mod.py <移す前のコミット> <ソース> <mod の名前> <新しいテストのファイル> [--new-rev <コミット>]`（場所はリポジトリからの相対。一致なら終了コード 0）
   - T2: `baseline.sh <出力先>` で一覧を取り直し、`<クレート>.names.txt` どうしを `diff` で比べる
+- 2.1: `cargo fmt` は、テストを出した直後の 1 回では、ファイルの先頭の空行を残すことがある。コミットの前に `cargo fmt --all -- --check` が成功するまで、くり返し整形する。
