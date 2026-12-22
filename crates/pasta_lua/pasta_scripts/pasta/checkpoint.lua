@@ -236,11 +236,12 @@ local function restore_absent_looks(cp)
     end
 end
 
---- 戻る時の画面（並び・表情・着せ替え・位置ほか）のトークンを act に積む。柱は積まない
+--- 戻る時の画面（並び・表情・着せ替え・位置ほか）のトークンを act に積み、並びに居ないアクターの外見の記録を戻す。柱は積まない
 ---@param act table
 ---@param cp Checkpoint
 function CHECKPOINT.push_screen(act, cp)
     push_tokens(act, cp)
+    restore_absent_looks(cp)
 end
 
 --- 控えを全部捨て、受け手へ知らせる

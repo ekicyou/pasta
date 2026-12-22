@@ -901,6 +901,47 @@ describe("pasta.checkpoint - 頭出し", function()
         expect(has(third, "bind")):toBe(false)
     end)
 
+    case("並びに居ないアクター: 演劇再開の出し直しは控えの外見で出し、その中の指定は記録に残す", function()
+        require("pasta.shiori.event.play")
+        local GLOBAL = require("pasta.global")
+        STORE.actor_spots = { ["さくら"] = 0 }
+        wear(B, "\\s[12]\\![bind,帽子,麦わら,1]う。")
+        wear(A, "\\s[5]あ。")
+
+        local function run(fn)
+            local act = talking()
+            local co = SCENE.wrap(fn)
+            local ok, v = coroutine.resume(co, act)
+            if not ok then error(v, 0) end
+            exit(res(v))
+            return co
+        end
+
+        run(gen("cpt45_演_1", "演劇", function(act)
+            act:line()
+            act:talk(A, "あ。")
+            act:set_spot("うにゅう", 0)
+            act:talk(B, "せやな。\\s[13]")
+            say(act, A, "次。")
+        end))
+        local setting = run(gen("cpt45_設_1", "設定", function(act)
+            act:line()
+            act:set_spot("うにゅう", 0)
+            act:talk(B, "\\s[11]\\![bind,帽子,麦わら,0]変えた。")
+            act:talk(A, "\\s[9]変えた。")
+            GLOBAL.stage_resume(act)
+        end))
+        local script = step(setting)
+        exit(res(script))
+
+        local sakura = "\\_q\\__v[disable]\\p[0]\\s[5]\\![set,scaling,100]\\![set,alpha,100]\\![reset,zorder]"
+            .. "\\![set,zorder,0]あ。"
+        expect(script:sub(1, #sakura)):toBe(sakura)
+        expect(STORE.appearance.actors["さくら"]):toEqual({ surface = "5", binds = {} })
+        expect(has(script:sub(#sakura + 1), "\\s[12]\\![bind-noevent,帽子,麦わら,1]\\n[150]せやな。\\s[13]")):toBe(true)
+        expect(STORE.appearance.actors["うにゅう"].surface):toBe("13")
+    end)
+
     case("並びに居ないアクター: 読込が失敗したら、外見の記録は前のまま", function()
         wear(B, "\\s[11]\\![bind,帽子,麦わら,1]う。")
         local before = copy(STORE.appearance)
