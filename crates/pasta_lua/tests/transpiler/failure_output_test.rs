@@ -707,7 +707,7 @@ const PASTA_MARK: &str = "【未登録アクター：ぱすたー】";
 /// `pasta.shiori.act` で `＊メイン` を実行し、さくらスクリプトの出力とログの警告を返す。
 /// 話者は さくら（立ち位置 0）・うにゅう（立ち位置 1）。`actors` は追加のアクター定義。
 /// `％` の登録だけでは立ち位置が決まらないので、`STORE.actor_spots` へ直接置く
-fn run_sakura(actors: &str, body: &str) -> (String, Vec<String>) {
+pub(crate) fn run_sakura(actors: &str, body: &str) -> (String, Vec<String>) {
     let source = format!("{SAKURA}％うにゅう\n　＠通常：\\s[10]\n{actors}\n＊メイン\n{body}");
     let lua = run_main_scene_with(&transpile(&source), "pasta.shiori.act");
     let script = lua

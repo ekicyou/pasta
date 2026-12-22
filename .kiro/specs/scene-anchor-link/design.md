@@ -290,7 +290,7 @@ Link { target: String, label: Vec<Action>, span: Span },
 
 3 行目の変数の書き方は概形である。部品の中身は `shown_value_args` が今出す字と同じにする。
 
-- `label_literal(&self, items: &[Action], receiver: &str)` を `element_gen.rs` に置き、`generate_choice` の表示の部分を移す。全部が字なら文字列、そうでなければ部品の関数にする。
+- `label_literal(&self, items: &[Action], receiver: &str, span: &Span)` を `element_gen.rs` に置き、`generate_choice` の表示の部分を移す。全部が字なら文字列、そうでなければ部品の関数にする。
 - `shown_value_args` の `match` には `Action::Link` の枝を足し、`Ok(None)` を返す。リンクは `generate_action` が先に分けるので、ここへは来ない。
 - 1 つのリンクは 1 行の Lua にする。行の対応表（`record_span_since`）は今の要素と同じに記録する。
 - `receiver` は、選択肢では今の `"act"`、リンクではその行の話し手にする。リンクは台詞の一部なので、表示の中の `＠単語` は、前後の台詞と同じく話し手のアクター辞書を先に見る。

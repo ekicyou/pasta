@@ -17,6 +17,7 @@ mod dynamic_word_ref_test;
 mod failure_output_test;
 mod fallback_search_integration_test;
 mod final_regression_test;
+mod link_run_test;
 mod record_wiring_element_test;
 mod record_wiring_scope_test;
 mod runtime_safety_test;

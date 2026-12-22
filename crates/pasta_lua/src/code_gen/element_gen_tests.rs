@@ -807,3 +807,43 @@ fn resolve_var_path_args_255_is_args_256() {
         "args[256]"
     );
 }
+
+// ------------------------------------------------------------------
+// リンク
+// ------------------------------------------------------------------
+
+fn parsed_line(line: &str) -> String {
+    let file = pasta_dsl::parse_str(&format!("＊メイン\n{line}\n"), "t.pasta").unwrap();
+    let pasta_dsl::parser::FileItem::GlobalSceneScope(scene) = &file.items[0] else {
+        unreachable!()
+    };
+    let pasta_dsl::parser::LocalSceneItem::ActionLine(line) = &scene.local_scenes[0].items[0]
+    else {
+        unreachable!()
+    };
+    gen_to_string(|cg| cg.generate_action_line(line, &mut None))
+}
+
+/// 表示が無ければ飛び先だけ、字だけなら文字列、参照があれば話し手を受け手にした部品の関数を渡す
+#[test]
+fn link_emits_one_link_call_per_link() {
+    let cases = [
+        ("＠？散歩", r#":link("散歩")"#),
+        ("＠？散歩「お散歩」", r#":link("散歩", "お散歩")"#),
+        (
+            "＠？散歩「＄場所　へ」",
+            r#":link("散歩", function() return { { var.場所, "var.場所" }, { "へ" } } end)"#,
+        ),
+        (
+            "＠？散歩「＠場所＠道（１）」",
+            r#":link("散歩", function() return { { act:actor_proxy("ぱすた"):word("場所") }, { (act:actor_proxy("ぱすた"):expr_fn("道", 1)) } } end)"#,
+        ),
+    ];
+    for (source, call) in cases {
+        assert_eq!(
+            parsed_line(&format!("　ぱすた：{source}")),
+            format!("act:line()\nact:actor_proxy(\"ぱすた\"){call}\n"),
+            "{source}"
+        );
+    }
+}

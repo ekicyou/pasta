@@ -430,3 +430,28 @@ fn integration_sink_none_is_byte_identical_to_sink_some() {
         "sink=Some must collect records for the all-syntax fixture"
     );
 }
+
+/// アクション行と継続行のリンクは 1 つにつき 1 行で、それぞれの `.pasta` の行へ対応づく。
+#[test]
+fn links_record_their_pasta_lines_via_pipeline() {
+    let source = "\n＊メイン\n　さくら：ねえ＠？散歩と＠？昼寝「＄何か」\n　　：＠？読書「本」\n";
+    let file = parse_str(source, "link.pasta").expect("parse ok");
+
+    let mut sink = LinePairSink::default();
+    let mut output = Vec::new();
+    LuaTranspiler::default()
+        .transpile_with_source_map(&file, &mut output, Some(&mut sink))
+        .expect("transpile ok");
+
+    let lua = String::from_utf8(output).unwrap();
+    let mapped: Vec<Vec<u32>> = lua
+        .lines()
+        .zip(1u32..)
+        .filter(|(l, _)| l.contains(":link("))
+        .map(|(_, n)| {
+            let of_line = sink.records.iter().filter(|r| r.0 == n);
+            of_line.map(|r| r.1).collect()
+        })
+        .collect();
+    assert_eq!(mapped, [[3], [3], [4]], "{lua}");
+}
