@@ -813,6 +813,49 @@ async function runTests(): Promise<void> {
     expect(!hasScope(tokenizeLine(sel).tokens, 'meta.choice.pasta'), '！select is not a choice line');
   });
 
+  // --- 台詞の中のリンク ---
+  const LINK_TARGET_SCOPE = 'keyword.control.pasta';
+  const MARKER_SCOPE = 'keyword.other.marker.pasta';
+  const TALK_SCOPE = 'meta.talk.pasta';
+
+  test('リンク: 印と飛び先を選択肢の行と同じ色にする（全角半角・継続行）', () => {
+    for (const mark of ['＠？', '@?', '＠?', '@？']) {
+      for (const head of ['　さくら：今日は', '　：']) {
+        const line = head + mark + '五月晴れだね。';
+        expect(scopeCoversExactly(line, mark, MARKER_SCOPE), `marker: ${line}`);
+        expect(scopeCoversExactly(line, '五月晴れだね', LINK_TARGET_SCOPE), `target: ${line}`);
+        expect(scopeCoversExactly(line, '。', TALK_SCOPE), `talk after link: ${line}`);
+      }
+    }
+    expect(scopeCoversExactly('　さくら：＠？はい・いいえ。', 'はい・いいえ', LINK_TARGET_SCOPE), 'target with ・');
+  });
+
+  test('リンク: 表示と、表示の中の変数・単語・関数・エスケープの色', () => {
+    const line = '　さくら：＠？a「１　＄一＾表題（＠語＠＄名＠＠）\\n」の話＠？b';
+    expect(scopeCoversExactly(line, '「１　＄一＾表題（＠語＠＄名＠＠）\\n」', STRING_SCOPE), 'label color');
+    expect(scopeCoversExactly(line, '＄一＾表題', 'variable.other.reference.pasta'), 'variable in label');
+    expect(scopeCoversExactly(line, '＠語＠＄名', WORD_SCOPE), 'word refs in label');
+    expect(scopeCoversExactly(line, '＠＠', ESCAPE_SCOPE), 'escape in label');
+    expect(!hasScope(tokenizeLine(line).tokens, SAKURA_SCOPE), 'no sakura script in label');
+    expect(scopeCoversExactly(line, 'の話', TALK_SCOPE), 'talk after label');
+    expect(scopeCoversExactly(line, 'b', LINK_TARGET_SCOPE, line.lastIndexOf('b')), 'second link');
+  });
+
+  test('リンク: 空の 「」・閉じの無い 「・「 の前の空白は飛び先の後ろから台詞の色', () => {
+    for (const rest of ['「」です', '「です', ' 「はい」', '　「はい」']) {
+      const line = '　さくら：＠？はい' + rest;
+      expect(scopeCoversExactly(line, 'はい', LINK_TARGET_SCOPE), `target: ${line}`);
+      expect(scopeCoversExactly(line, rest, TALK_SCOPE), `talk: ${line}`);
+      expect(!hasScope(tokenizeLine(line).tokens, STRING_SCOPE), `no label: ${line}`);
+    }
+  });
+
+  test('リンク: ＠＠？ と識別子でない飛び先はリンクの色にしない', () => {
+    for (const line of ['　さくら：＠＠？はい', '　さくら：＠？＄x', '　さくら：＠？！']) {
+      expect(!hasScope(tokenizeLine(line).tokens, LINK_TARGET_SCOPE), `not a link: ${line}`);
+    }
+  });
+
   // --- Lua Code Block Tests ---
   test('Luaコードブロック開始の認識', () => {
     const result = tokenizeLine('```lua');
