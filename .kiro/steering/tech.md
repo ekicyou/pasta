@@ -199,6 +199,22 @@ cargo test -p pasta_core    # pasta_coreテスト
 cargo test -p pasta_lua     # pasta_luaテスト
 ```
 
+### テストの一時フォルダ
+
+ローカル PC（Windows）でテストを走らせるときは、環境変数 `TEMP`・`TMP` をそのワークツリーの `target/test-tmp` へ向ける。`C:\home\maz\git` の下は Windows Defender の検査の対象外で、既定の `AppData` の下は対象だからである。クラウド（Linux）では要らない。
+
+ワークツリーのルートで、テストと同じ 1 回の呼び出しの中で実行する（環境変数は次の呼び出しに残らない）。どちらの形も先にフォルダを作る。
+
+```powershell
+$env:TEMP = $env:TMP = (New-Item -ItemType Directory -Force target/test-tmp).FullName; cargo test -p pasta_lua
+```
+
+```bash
+mkdir -p target/test-tmp && export TEMP="$(cygpath -aw target/test-tmp)" && export TMP="$TEMP" && cargo test -p pasta_lua
+```
+
+長いパスや 8.3 短縮名を見るテストだけが赤なら、`TEMP`・`TMP` を既定に戻してそのテストだけを回し直し、そのことを報告に書く。
+
 ### 将来計画
 - SHIORI 4 の版 4 の口（0.8.0。範囲は [roadmap.md](roadmap.md)）
 - areka統合: 動的リンク、MCP Server
