@@ -12,7 +12,13 @@
       "Bash(gh pr merge:*)",
       "Bash(gh run list:*)",
       "Bash(gh run view:*)",
-      "Bash(gh run rerun:*)"
+      "Bash(gh run rerun:*)",
+      "mcp__ukadoc__search_docs",
+      "mcp__ukadoc__get_doc",
+      "mcp__ukadoc__list_categories",
+      "mcp__ghosts__ukagaka_ghost_search",
+      "mcp__ghosts__ukagaka_ghost_readme",
+      "mcp__ghosts__ukagaka_ghost_tags"
     ]
   },
   "autoMode": {
