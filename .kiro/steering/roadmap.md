@@ -145,7 +145,7 @@ areka を待たずに、今の SSP で確かめられる 3 本。`checkpoint-abs
 | 順 | spec | 要件定義 | 規模 | 始められる時期 |
 | -- | ---- | -------- | ---- | -------------- |
 | 1 | scene-anchor-link | Opus | 14〜17 | **ウェーブ（2026-12-22）** |
-| 2 | novel-state-reads | Opus | 9〜13 | **ウェーブ（2026-12-22）** |
+| 2 | novel-state-reads | Opus | 9〜13 | **完了（2026-12-22）** |
 | 3 | checkpoint-absent-actor-look | Opus | 2〜3 | **完了（2026-12-22）** |
 | 4 | 0.8.0 のリリース（`release` スキル） | Opus | — | 上の 3 本が入った後 |
 
@@ -223,7 +223,6 @@ Wave 2（見込み）リリース（0.8.0 の spec は 0 本）
 
 ### 見つけた穴
 
-- 設定の場面から `＞タイトル` のように別の設定の場面へ移っても、取っておいた演劇が残る見込み（`pasta/play.lua`。コードを読んだだけで、動かしていない）。マニュアル（`book/src/novel/system-screens.md` 269 行・`book/src/grammar/block-structure.md` 885 行）は「捨てる」と書いている。「演劇を取っておいてあるか」の答えが変わるので、どちらに揃えるかを `novel-state-reads` の要件で決める（brief に書いた）。
 - `sakura_script/builder.rs`・`appearance.rs` は本体が 1,000 行を超えている。足す spec は別のファイルに分ける。`scene-anchor-link` は、今の `raw_script` と台詞のトークンの組み合わせで出せば、触らずに済む見込み。
 - 前回から残るもの: 舞台（areka）を使う見本が起票されていないこと、`\p` の行き来をまとめる後の spec（未決）。
 
@@ -408,7 +407,7 @@ areka の新しい仕様を前提とする 3 本。areka の側の着地を待�
 ## Specs (dependency order)
 
 - [ ] scene-anchor-link -- 台詞の中の `＠？シーン名`（`「表示名」` も付けられる）を、さくらスクリプトのアンカー `\_a` として出す。クリックで、`OnAnchorSelectEx` からそのシーンへ飛ぶ。選択肢の振り分けを共有し、LSP・VSCode の着色とマニュアル、`pasta_check validate` の飛び先の検査まで揃える（2026-10-08 起票）。版は 0.8.0。Dependencies: none（`appearance-in-rust` は 2026-12-19 に入った。先に置いた `scene-condition-attributes` は 2026-11-05 に入った。`novel-talk-flow` とは `act.lua`・`sakura_builder.lua`・`choice_route.lua`・`element_gen.rs` を共有するので、同じウェーブに置かない。`sakura_builder.lua` を Rust へ移す `appearance-in-rust` の後に置く（2026-12-11））
-- [ ] novel-state-reads -- 場面から、どれかのスロットに保存があるかと、演劇を取っておいているかを DSL で読めるようにする。見本の辞書とノベルの部の作例を同じ変更で直す。版は 0.8.0。Dependencies: none（`hello-novel-sample` は 2026-12-11 に入った）
+- [x] novel-state-reads -- 場面から、どれかのスロットに保存があるかと、演劇を取っておいているかを DSL で読めるようにする。見本の辞書とノベルの部の作例を同じ変更で直す。版は 0.8.0。Dependencies: none（`hello-novel-sample` は 2026-12-11 に入った）
 - [x] checkpoint-absent-actor-look -- 控えへ戻った時（スロット読込・演劇再開）、控えの並びに居ないアクターの外見の記録が控えの時点の値に戻らず、後の交代で戻る前の着せ替えが出る不具合の直し。`pasta/checkpoint.lua` の `push_screen` で戻す（2026-12-22 に `actor-enter-contract` から切り離して起票）。版は 0.8.0。Dependencies: none
 - [ ] shiori4-v4-host -- 版 4 に本格対応する Rust の土台。ホストのテーブルを受け、アクタースレッドからの `host->request` を SHIORI のスレッドへ中継する。post（SSTP に揃えた `SEND`＋`Script`・`Option: nobreak`、`NOTIFY`）と `Tag` の Rust の側、unload での無効化、ホストの `log` への転送、Lua への低い入口と「版 4 で読まれた」の印（キックの即時化は、0.5.0 の `debug-mcp-runtime` がキックを消したので要らない）。取り決めの正本は shiori4 の `abi-conventions`・`host-protocol`（2026-10-23 起票。2 段の 2 段目。同じ日の棚卸で、Lua と DSL の口を `shiori4-v4-lua-api` へ分けた）。版は 0.9.0（ノベルと同じリリースにする理由は、2026-11-20 の再測定で無くなった）。`debug-mcp-runtime` と同じウェーブに置かない（`actor/`・`shiori.rs` のキックの道を共有する。あちらは 2026-11-03 に入った）。Dependencies: none（`shiori4-v3-portable`・`ponytail-shiori`・`debug-mcp-runtime` は入った）
 - [ ] shiori4-v4-lua-api -- 版 4 のホストの機能を Lua と DSL から使う口。ホストのプロパティの読み出し（今の `act:get_property` と `CALLBACK.pending` の上に作る）、シーンからの SEND・NOTIFY、終わりを待って `OnHostComplete` で待っているシーンを再開する書き方（`REG:register` との並び・チェイントークの `STORE.co_preempt` との関係・待っている間の unload）、SHIORI3 だけのときの扱い、`pasta_check` の組み込みの名前、マニュアル（2026-10-23 の棚卸で `shiori4-v4-host` から分けた）。版は 0.9.0。要件定義は Opus（2026-11-20 に Fable から替えた）。Dependencies: shiori4-v4-host
