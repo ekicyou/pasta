@@ -95,7 +95,7 @@ areka の側へ確かめること: 舞台とデスクトップのしまい先を
 ## 申し送り（appearance-in-rust より、2026-12-19）
 
 - **変わった事実**: さくらスクリプトの組み立ては Rust（`crates/pasta_lua/src/sakura_script/`）へ丸ごと移った。`sakura_builder.lua`・`appearance.lua`・`actor_style.lua`・`tag.lua`・`cue_render.lua` は名前と引数を保った殻で、計算は持たない。組み立ては `_internal.build` を 1 回呼ぶだけで、その間に Lua の関数を呼ばない（作者の `CUE.define_format` の関数だけが例外）。
-- **この spec に効く所**: 話者の切り替え（旧 `emit_actor_switch`）は `builder.rs` の `switch`、立ち絵の復旧は `appearance.rs` の `LookMirror::restore`、装いは `actor_style.rs`。記録の取り方を Lua で変える口は無くなった。
+- **この spec に効く所**: 話者の切り替え（旧 `emit_actor_switch`）は `builder/spots.rs` の `switch`、立ち絵の復旧は `appearance/restore.rs` の `LookMirror::restore`、装いは `actor_style.rs`。記録の取り方を Lua で変える口は無くなった。
 - 出し直しで記録を控えの値へ戻す件は、`checkpoint-absent-actor-look` へ移した（2026-12-22）。
 
 ## 申し送り（2026-12-22 の棚卸より）

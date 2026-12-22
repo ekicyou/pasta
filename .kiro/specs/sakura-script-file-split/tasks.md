@@ -168,7 +168,7 @@
   - _Dispatch: mechanical — 設計が確認の方法と期待する結果を与える_
   - _Requirements: 1.2, 1.4, 2.1, 2.2, 3.1, 4.3, 4.5, 4.6, 5.4, 5.6, 6.5_
 
-- [ ] 7. 文書を実際の置き場所に合わせる
+- [x] 7. 文書を実際の置き場所に合わせる
 - [x] 7.1 `structure.md` の木・ファイルサイズ方針・テスト配置方針を直す
   - 木は、`sakura_script/` の本体のファイルを全部、役割とともに載せる（`link.rs`・`value.rs` を含む）
   - ファイルサイズ方針には、600 行の数え方、テスト専用のファイルに当てないこと、6 で測った 600 行を超えるファイルの数と名前、測った日付を書く
@@ -186,7 +186,7 @@
   - _Dispatch: mechanical — 直す所と移した先を設計が与える_
   - _Requirements: 7.5, 7.6, 7.8_
 
-- [ ] 7.3 テストの一覧と、未完了の spec の指す場所を直す
+- [x] 7.3 テストの一覧と、未完了の spec の指す場所を直す
   - `doc/TEST_COVERAGE.md` のテストの場所と、`actor-enter-contract` の `brief.md` が指す処理の場所を、設計の表のとおりに直す
   - 対象でない `pasta_lua/src/context.rs` を指す行は直さない
   - Windows の x86・x64 のテスト（T8）は、`/kiro-complete` が PR の CI の成功を待って確かめる。このタスクでは行わない
@@ -212,3 +212,7 @@
   - T6: `builder/emit.rs` と `appearance/restore.rs` に足した呼び出しを、検査がそれぞれの場所を示して失敗した。足した行は消した。
   - T7: `cargo check --workspace --all-targets` と、Windows 向けの `pasta_lua` の clippy が成功した。
 - 7.1: `.kiro/steering/roadmap.md` に、`builder.rs`・`appearance.rs` を指す行が残る（216・234・271・324・422 行。うち 234・271・324 は、今の状態か今後の spec への案内）。設計のとおりこの spec では直さず、`/kiro-complete` の ROADMAP の更新で見直す。
+- 7.3（この spec の対象外で見つけた物。`/kiro-complete` の棚卸で扱う）:
+  - `crates/pasta_lua/tests/fixtures/legacy_shell/sakura_builder.lua` の 232 行目のコメントが、もう無い `line_breaker.rs` の `column_move` を指す。今は `tag.rs` の `column_move_of` である。
+  - `.kiro/specs/novel-backlog-rollback/brief.md` の 86 行目が、`validate/config.rs` を 455 行と書いている。今は 581 行で、この spec の着手の時も 684 行だった。
+- 残る確認: T8（Windows の x86・x64 のテスト。要件 6.4）は、`/kiro-complete` が PR の CI の成功を待って確かめる。
