@@ -1,7 +1,7 @@
 //! 見た目の記録の表（サーフェス・着せ替え）を出力した文字列から更新する。
 
 use super::tag::{TagUnit, concat_piece, lua_tostring, next_named_tag, tag_at, type_error};
-use super::value::truthy;
+use super::value::{index, truthy};
 use mlua::{IntoLua, Lua, LuaString, Table, Value};
 use std::ffi::c_void;
 use std::rc::Rc;
@@ -74,13 +74,6 @@ fn is_empty_string(v: &Value) -> bool {
 
 fn is_str(v: &Value, s: &[u8]) -> bool {
     matches!(v, Value::String(x) if x.as_bytes() == s)
-}
-
-fn index(v: &Value, key: impl IntoLua) -> mlua::Result<Value> {
-    match v {
-        Value::Table(t) => t.raw_get(key),
-        _ => Err(type_error("index", v)),
-    }
 }
 
 /// 空の記録の表（`pasta/store.lua` と同じ形）を作る。

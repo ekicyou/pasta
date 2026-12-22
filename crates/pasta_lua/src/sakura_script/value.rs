@@ -1,7 +1,15 @@
 //! Lua の値の読み取りのうち、組み立ての複数のファイルが使うもの。
 
-use mlua::Value;
+use super::tag::type_error;
+use mlua::{IntoLua, Value};
 
 pub(super) fn truthy(v: &Value) -> bool {
     !matches!(v, Value::Nil | Value::Boolean(false))
+}
+
+pub(super) fn index(v: &Value, key: impl IntoLua) -> mlua::Result<Value> {
+    match v {
+        Value::Table(t) => t.raw_get(key),
+        _ => Err(type_error("index", v)),
+    }
 }
