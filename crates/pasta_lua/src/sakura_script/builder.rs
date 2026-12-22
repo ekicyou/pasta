@@ -854,9 +854,9 @@ impl<'a> Build<'a> {
 
         for (k, j) in joined.iter().enumerate() {
             let line = &jlines[k];
-            let (kind, inner) = match j {
-                Joined::Token(i) => (inners[*i].kind, Some(&inners[*i])),
-                Joined::Talk { .. } => (Kind::Talk, None),
+            let (kind, inner, first) = match j {
+                Joined::Token(i) => (inners[*i].kind, Some(&inners[*i]), &inners[*i]),
+                Joined::Talk { first, .. } => (Kind::Talk, None, &inners[*first]),
             };
             let (lead, cleared, trail) = if kind.is_text() {
                 bt::text_parts(&TextPiece {
@@ -879,6 +879,12 @@ impl<'a> Build<'a> {
                 },
                 inners: &inners,
                 ends: &ends[k],
+                starts_with_link: kind == Kind::Talk
+                    && line.text.is_some_and(|s| s.starts_with(br"\_a["))
+                    && match &first.t {
+                        Some(t) => t.contains_key("links")?,
+                        None => false,
+                    },
             };
             let stopped = match kind {
                 Kind::Cue => match inner.and_then(|x| x.t.as_ref()) {
@@ -1158,7 +1164,7 @@ impl<'a> Build<'a> {
         )?;
         *self.column(e.si) = column;
         // 頭が作者の書いた物かは、装いを差し込む前の出力で決める
-        let by_author = head2(&conv) == head2(piece.text.unwrap_or(b"nil"));
+        let by_author = !e.starts_with_link && head2(&conv) == head2(piece.text.unwrap_or(b"nil"));
         let r = if known && e.cues.is_empty() {
             self.emit_known(
                 e.actor,
@@ -1306,6 +1312,8 @@ struct Emit<'e> {
     cues: &'e [usize],
     inners: &'e [Inner],
     ends: &'e [LineEndMark],
+    /// リンクの字（pasta が作る）で始まる台詞か
+    starts_with_link: bool,
 }
 
 /// 表か、偽なら None。ほかの型は添字のエラー
@@ -2613,6 +2621,83 @@ mod tests {
             let rust: String = ident.call(("rust", &make)).unwrap();
             assert_eq!(rust, legacy, "{tokens}");
             assert_eq!(rust, want, "{tokens}");
+        }
+    }
+
+    #[test]
+    fn link_stays_apart_from_neighbouring_talk_in_output() {
+        let lua = lua();
+        const LINK: &str = r"\_a[散歩]お散歩\_a";
+        for (tokens, want) in [
+            (r#"link, talk("[注]")"#, format!(r"{LINK}\_w[0][注]")),
+            (
+                r#"link, talk(""), talk("[注]")"#,
+                format!(r"{LINK}\_w[0][注]"),
+            ),
+            (
+                r#"link, silent, talk("[注]")"#,
+                format!(r"{LINK}\_w[0][注]"),
+            ),
+            (
+                r#"link, silent, talk(""), silent, talk("[注]")"#,
+                format!(r"{LINK}\_w[0][注]"),
+            ),
+            (r#"talk("a\\"), link"#, format!(r"a\\{LINK}")),
+            (r#"talk("a\\"), silent, link"#, format!(r"a\\{LINK}")),
+            (
+                r#"talk("a\\"), silent, link, silent, talk("[注]")"#,
+                format!(r"a\\{LINK}\_w[0][注]"),
+            ),
+            (
+                r#"talk("a\\"), { type = "surface", id = 1 }, link"#,
+                format!(r"a\\\s[1]{LINK}"),
+            ),
+            (
+                r#"link, nobody(talk("[注]"))"#,
+                format!(r"{LINK}\_w[0][注]"),
+            ),
+            (
+                r#"link, nobody(talk("")), talk("[注]")"#,
+                format!(r"{LINK}\_w[0][注]"),
+            ),
+            (
+                r#"link, { type = "clear_spot" }, nobody(talk("[注]"))"#,
+                format!(r"{LINK}\_w[0][注]"),
+            ),
+            (r#"talk("a\\"), nobody(link)"#, format!(r"a\\{LINK}")),
+            (
+                r#"talk("a\\"), nobody(talk("")), link"#,
+                format!(r"a\\{LINK}"),
+            ),
+            (
+                r#"talk("a\\"), { type = "clear_spot" }, nobody(link)"#,
+                format!(r"a\\{LINK}"),
+            ),
+        ] {
+            let make: Function = lua
+                .load(format!(
+                    r#"return function()
+                        local s = {{ name = "さくら" }}
+                        local function talk(text) return {{ type = "talk", actor = s, text = text }} end
+                        local link = talk("お散歩")
+                        link.link = {{ target = "散歩" }}
+                        local function nobody(t) t.actor = nil return t end
+                        local silent = {{ type = "cue", args = {{ "a" }},
+                            def = {{ name = "合図", head = {{ "play" }}, remain = false }} }}
+                        local I = require("@pasta_sakura_script")._internal
+                        return I.group({{ {tokens} }}), nil, {{ ["さくら"] = 0 }}, NEW_LOOK()
+                    end"#
+                ))
+                .eval()
+                .unwrap();
+            for reread in [false, true] {
+                let out = run_rust_with(&lua, &make, reread).unwrap().0;
+                assert_eq!(
+                    String::from_utf8(out).unwrap(),
+                    format!(r"\p[0]{want}\e"),
+                    "{tokens}"
+                );
+            }
         }
     }
 }

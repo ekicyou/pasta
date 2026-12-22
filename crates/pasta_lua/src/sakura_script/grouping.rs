@@ -91,21 +91,42 @@ fn talk_text(lua: &Lua, talk: &Table, links: &mut Vec<Table>) -> mlua::Result<Va
     Ok(Value::String(lua.create_string(wrapped)?))
 }
 
+/// 台詞の字 `piece` の前に挟む字を返し、空でなければ `after_link` を書き換える。
+fn next_glue(before: &[u8], piece: &[u8], after_link: &mut bool, is_link: bool) -> &'static [u8] {
+    let glue = link::glue(before, piece, *after_link, is_link);
+    if !piece.is_empty() {
+        *after_link = is_link;
+    }
+    glue
+}
+
 impl Pending {
-    fn start(lua: &Lua, talk: &Table) -> mlua::Result<Self> {
-        let mut seams = None;
-        push_seams(lua, &mut seams, talk.get("seams")?, 0.0)?;
+    fn start(lua: &Lua, talk: &Table, after_link: &mut bool) -> mlua::Result<Self> {
         let mut links = Vec::new();
+        let mut text = talk_text(lua, talk, &mut links)?;
+        let mut glue: &[u8] = b"";
+        if let Value::String(s) = &text {
+            let glued = {
+                let piece = s.as_bytes();
+                glue = next_glue(b"", &piece, after_link, !links.is_empty());
+                (!glue.is_empty()).then(|| [glue, &piece].concat())
+            };
+            if let Some(glued) = glued {
+                text = Value::String(lua.create_string(glued)?);
+            }
+        }
+        let mut seams = None;
+        push_seams(lua, &mut seams, talk.get("seams")?, glue.len() as f64)?;
         Ok(Self {
             actor: talk.get("actor")?,
-            text: talk_text(lua, talk, &mut links)?,
+            text,
             joined: None,
             seams,
             links,
         })
     }
 
-    fn join(&mut self, lua: &Lua, talk: &Table) -> mlua::Result<()> {
+    fn join(&mut self, lua: &Lua, talk: &Table, after_link: &mut bool) -> mlua::Result<()> {
         let mut text = match self.joined.take() {
             Some(b) => b,
             None => match &self.text {
@@ -121,12 +142,16 @@ impl Pending {
         if let Some(closed) = close_parallel(&text) {
             text = closed;
         }
-        push_seams(lua, &mut self.seams, talk.get("seams")?, text.len() as f64)?;
+        let link_count = self.links.len();
         let next = talk_text(lua, talk, &mut self.links)?;
+        let is_link = self.links.len() > link_count;
         let Some(piece) = lua.coerce_string(next.clone())? else {
             return Err(concat_error(&next));
         };
-        text.extend_from_slice(&piece.as_bytes());
+        let piece = piece.as_bytes();
+        text.extend_from_slice(next_glue(&text, &piece, after_link, is_link));
+        push_seams(lua, &mut self.seams, talk.get("seams")?, text.len() as f64)?;
+        text.extend_from_slice(&piece);
         self.joined = Some(text);
         Ok(())
     }
@@ -165,11 +190,17 @@ impl Group {
         })
     }
 
-    fn push(&mut self, lua: &Lua, token: Table, ty: &Value) -> mlua::Result<()> {
+    fn push(
+        &mut self,
+        lua: &Lua,
+        token: Table,
+        ty: &Value,
+        after_link: &mut bool,
+    ) -> mlua::Result<()> {
         if type_is(ty, "talk") {
             match &mut self.pending {
-                Some(p) => p.join(lua, &token)?,
-                None => self.pending = Some(Pending::start(lua, &token)?),
+                Some(p) => p.join(lua, &token, after_link)?,
+                None => self.pending = Some(Pending::start(lua, &token, after_link)?),
             }
             return Ok(());
         }
@@ -205,6 +236,8 @@ pub(crate) fn group(lua: &Lua, tokens: &Value) -> mlua::Result<Table> {
         )));
     };
     let mut current: Option<Group> = None;
+    // 話し手の無いまとまりは切り替えのタグを出さず、前の台詞に続くので、まとまりをまたいで持つ
+    let mut after_link = false;
     for i in 1.. {
         let token = match tokens.raw_get::<Value>(i)? {
             Value::Nil => break,
@@ -232,11 +265,11 @@ pub(crate) fn group(lua: &Lua, tokens: &Value) -> mlua::Result<Table> {
                 current = Some(Group::open(lua, &result, actor)?);
             }
             if let Some(g) = current.as_mut() {
-                g.push(lua, token, &ty)?;
+                g.push(lua, token, &ty, &mut after_link)?;
             }
         } else if type_is(&ty, "raw_script") {
             match current.as_mut() {
-                Some(g) => g.push(lua, token, &ty)?,
+                Some(g) => g.push(lua, token, &ty, &mut after_link)?,
                 None => result.raw_push(token)?,
             }
         } else {
@@ -244,7 +277,7 @@ pub(crate) fn group(lua: &Lua, tokens: &Value) -> mlua::Result<Table> {
                 current = Some(Group::open(lua, &result, Value::Nil)?);
             }
             if let Some(g) = current.as_mut() {
-                g.push(lua, token, &ty)?;
+                g.push(lua, token, &ty, &mut after_link)?;
             }
         }
     }
@@ -537,6 +570,44 @@ mod tests {
             assert(last.text == "\\_a[昼寝]5\\_a終", last.text)
             assert(#last.links == 1 and last.links[1] == l3)
             assert(same(before, tokens))
+        "#);
+    }
+
+    #[test]
+    fn guards_seam_between_link_and_talk() {
+        run(r#"
+            local link = { type = "talk", text = "お散歩", link = { target = "散歩" } }
+            local LINK = "\\_a[散歩]お散歩\\_a"
+            local function talk(text, seams) return { type = "talk", text = text, seams = seams } end
+            local function one(...)
+                local ts = group({ ... })[1].tokens
+                assert(#ts == 1)
+                return ts[1]
+            end
+            local m = one(link, talk("[注]", { 1 }))
+            assert(m.text == LINK .. "\\_w[0][注]", m.text)
+            assert(same(m.seams, { #LINK + #"\\_w[0]" + 1 }))
+            assert(one(link, talk(""), talk("[注]")).text == LINK .. "\\_w[0][注]")
+            assert(one(link, talk("と"), talk("[注]")).text == LINK .. "と[注]")
+            assert(one(link, talk("と[注]")).text == LINK .. "と[注]")
+            assert(one(link, link).text == LINK .. LINK)
+
+            m = one(talk("a\\"), link)
+            assert(m.text == "a\\\\" .. LINK, m.text)
+            assert(one(talk("a\\"), talk(""), link).text == "a\\\\" .. LINK)
+            assert(one(talk("a\\\\"), link).text == "a\\\\" .. LINK)
+
+            -- 台詞でないトークンを挟んでも、まとまりが変わっても印は残る
+            local surf = { type = "surface", id = 1 }
+            local ts = group({ link, surf, talk(""), surf, talk("[注]", { 1 }), talk("[2]") })[1].tokens
+            assert(ts[5].text == "\\_w[0][注][2]", ts[5].text)
+            assert(same(ts[5].seams, { #"\\_w[0]" + 1 }))
+            local A, B = { name = "A" }, { name = "B" }
+            local r = group({
+                { type = "talk", actor = A, text = "x", link = { target = "散歩" } },
+                { type = "talk", actor = B, text = "[注]" },
+            })
+            assert(r[2].tokens[1].text == "\\_w[0][注]")
         "#);
     }
 
