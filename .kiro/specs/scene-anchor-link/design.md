@@ -80,6 +80,7 @@
 | 飛び先の `\\` | `\` 2 文字のまま届く。`\q` でも同じ |
 | `\_a[OnProbe,引数]` | `OnProbe` が直接届く |
 | `\_a[script:…]` | 直接は動かず、ふつうの `OnAnchorSelectEx` として届く |
+| リンクの直後の台詞が半角の `[` で始まる（`\_a[散歩,S]お散歩\_a[注]の話。`） | `[注]` が消え、後ろの「の話。」までリンクになる。間に `\_w[0]` を挟むと、`[注]の話。` がふつうの字で出る |
 | リンクにカーソルを乗せる | `OnAnchorEnter`（Reference0 が表示、Reference1 が ID）が届く |
 
 `OnAnchorEnter` は `EVENT.no_entry` へ行く。`shiori/event/play.lua` の `INPUT`・`CHOICE` に入っておらず、`PLAY_EVENT.advance` は左クリックとキーだけを見るので、演劇を進めない。作者のシーンが無ければ 204 になり、割り込みも引き継ぎの控えの消去も起きない（読解）。
@@ -173,9 +174,10 @@ crates/
 
 - `book/src/grammar/{action-line,markers,index,block-structure,call-jump,variables}.md`
 - `book/src/lua/{shiori-events,script-api}.md`
-- `book/src/debug/validate.md`・`book/src/reference/runtime-failures.md`
+- `book/src/debug/validate.md`・`book/src/reference/{runtime-failures,baseware-contract}.md`
 - `book/src/internals/{talk-output,transpiler,shiori,internal-modules,execution-model}.md`
 - `.claude/skills/pasta-ghost-authoring/references/`・`.claude/skills/pasta-lua-coding/references/`（`node book/tools/gen-skill-refs.mjs` で作り直す）
+- `.claude/skills/pasta-ghost-authoring/SKILL.md`（マーカーの表）・`.claude/skills/pasta-lua-coding/SKILL.md`（`act` のメソッドの一覧）— 上の道具は作り直さないので、手で直す
 - `.kiro/steering/grammar.md`、完了のときに `.kiro/steering/roadmap.md`
 
 ## System Flows
@@ -291,6 +293,7 @@ Link { target: String, label: Vec<Action>, span: Span },
 3 行目の変数の書き方は概形である。部品の中身は `shown_value_args` が今出す字と同じにする。
 
 - `label_literal(&self, items: &[Action], receiver: &str)` を `element_gen.rs` に置き、`generate_choice` の表示の部分を移す。全部が字なら文字列、そうでなければ部品の関数にする。
+- `shown_value_args` の `match` には `Action::Link` の枝を足し、`Ok(None)` を返す。リンクは `generate_action` が先に分けるので、ここへは来ない。
 - 1 つのリンクは 1 行の Lua にする。行の対応表（`record_span_since`）は今の要素と同じに記録する。
 - `receiver` は、選択肢では今の `"act"`、リンクではその行の話し手にする。**仮定**: リンクは台詞の一部なので、表示の中の `＠単語` は、前後の台詞と同じくアクター辞書から探す。
 
@@ -315,6 +318,7 @@ function ACT_IMPL.link(self, actor, target, display)
   link = { target = target, scope = 出したグローバルシーンの登録名 | nil, args = self._args } }
 ```
 
+- 表示が関数でなければ `shown_text` を通す。数・表・`nil` でない値の扱いは `act:talk` と同じになる。
 - 表示の関数を字にする処理は、`ACT_IMPL.choice` の中から局所関数へ取り出して共用する。失敗の表記は `shown_text` が今のとおり出す。
 - 表示が空の字になったときは、何も積まない。押せる字の無いアンカーを出さず、行の頭の印は次の台詞へ残す。`talk(nil)` と同じ扱いである（**仮定**）。
 - `PROXY_IMPL.link(self, target, display)` は、`self.act:link(self.actor, target, display)` を呼ぶだけにする。
@@ -323,7 +327,7 @@ function ACT_IMPL.link(self, actor, target, display)
 #### 引き継ぎの控え
 
 - `attach_var` は、`choice`・`choice_timeout` のトークンと同じローカル変数の写しを、`token.link` にも付ける。
-- `choice_tokens` は、`choice` のトークンに続けて、台詞の `links` の要素も並びに入れる。要素は `target`・`var`・`args` を持つので、`carry_of` を変えずに読める。
+- `choice_tokens` は、トークンを頭から 1 回だけ見て、`choice` のトークンと台詞の `links` の要素を、出てきた順に 1 つの並びへ入れる。要素は `target`・`var`・`args` を持つので、`carry_of` を変えずに読める。
 - 値はトークンに付いて回る。演劇の出し直しと演劇再開でも残り、中断のシーンに差し替わったときは一緒に外れる。
 - 同じ名前の選択肢とリンクが 1 本にあると、後の物の値になる（要件 4.7）。
 
@@ -344,7 +348,8 @@ pub(crate) fn takes_scope(target: &[u8]) -> bool;
 /// `\_a[飛び先,登録名]表示\_a`
 pub(crate) fn wrap(target: &[u8], scope: Option<&[u8]>, display: &[u8]) -> Vec<u8>;
 /// リンクと隣の台詞の境目に挟む字（要らなければ空）
-pub(crate) fn glue(before: &[u8], after: &[u8], before_is_link: bool, after_is_link: bool) -> &'static [u8];
+/// `after_link` は、最後に出した空でない台詞がリンクだったか
+pub(crate) fn glue(before: &[u8], after: &[u8], after_link: bool, after_is_link: bool) -> &'static [u8];
 ```
 
 `wrap` のエスケープ:
@@ -364,11 +369,16 @@ pub(crate) fn glue(before: &[u8], after: &[u8], before_is_link: bool, after_is_l
 | リンクの直後の台詞が半角の `[` で始まる（`＠？散歩「お散歩」[注]`） | `\_w[0]` | 閉じの `\_a` と `[注]` がつながり、新しいアンカーの開きとして読まれるのを防ぐ |
 | リンクの直前の台詞が、単位にならない `\` で終わる | `\` | `Out::put` が選択肢の前で行う守りと同じ |
 
-`\_w[0]` は、pasta の組み立てでは期待どおりに出た（実行）。SSP での見え方は、まだ確かめていない（**仮定**）。
+`\_w[0]` の守りは、SSP の実機でも期待どおりに見えた（[SSP で確かめた動き](#ssp-で確かめた動き)）。
+
+「最後の台詞がリンクか」の印は、`Pending` でなく `Group` に置き、空でない台詞をつなぐか始めたときだけ書き換える。隣り合う台詞だけを見ると、次の 2 つで `\_a[注]` が出るためである。余分な `\_w[0]` が出る場面はあるが、待ちは 0 なので害は無い。
+
+- 間に空の台詞が挟まる（`＠？散歩「お散歩」＄空[注]` で `＄空` が空文字列）。
+- 間に、何も出さないト書きが挟まる（SSP での areka 専用の命令など）。`builder.rs` が、分かれた台詞を後でつなぎ直す。
 
 `grouping.rs` の変更:
 
-- `Pending` に `links: Vec<Table>`・`link_at: Vec<usize>`・直前がリンクかの印を足す。
+- `Pending` に `links: Vec<Table>`・`link_at: Vec<usize>` を、`Group` に最後の台詞がリンクかの印を足す。
 - 台詞を読むときに `link` 欄があれば、`text` を `wrap` した字に替える。
 - つなぐ順は、`close_parallel` → `glue` → 継ぎ目の位置 → リンクの位置 → 字、とする。位置は、挟んだ字を含む長さから数える。
 - `into_table` は、リンクがあるときだけ `links` と `link_at` を入れる。
@@ -439,9 +449,12 @@ pub(crate) fn glue(before: &[u8], after: &[u8], before_is_link: bool, after_is_l
 | `lua/script-api.md` | `link(actor, target, display)` とプロキシの `link` | 9.4 |
 | `debug/validate.md` | `link-target-missing` の意味と直し方 | 9.4 |
 | `reference/runtime-failures.md` | 条件漏れの表記の主語 | 9.4 |
+| `reference/baseware-contract.md` | 待ちの間の `\_a` のクリックが届くことと、204 の後も待ちが続くことを、ベースウェアに求める前提として書く。書く前に areka のセッションへ聞く | 9.4 |
 | `internals/*.md` | トークンの欄、`link.rs`、受け口、生成する Lua | 9.4 |
 | `.kiro/steering/grammar.md` | 早見表と、トークンの表 | 9.5 |
 | `.kiro/steering/roadmap.md` | 完了のとき、申し送りに記法・手書きの `\_a[ID]` の動き・`＞link` の 3 つを足す | 10.6 |
+
+`grammar/call-jump.md` は、同じウェーブの `checkpoint-absent-actor-look` も直す。この spec は条件漏れの表だけを触る。
 
 章を直した後に `node book/tools/gen-skill-refs.mjs` を走らせ、`--check` で一致を確かめる（9.6）。
 
@@ -471,7 +484,7 @@ pub(crate) fn glue(before: &[u8], after: &[u8], before_is_link: bool, after_is_l
 ### 単体テスト
 
 - **文法**（`link_parse_test.rs`）: 1.1〜1.11 の書き方ごとに、要素の並びと位置を確かめる。`＠？五月晴れだね。`・`＠？続き「」後`・`＠？続き「閉じない`・`＠＠？続き` と、`」` の構文エラーを含める。前の行がエラーのときの位置のずれ（`partial.rs`）も見る。
-- **`link.rs`**: 区切りの字を含む飛び先・登録名・表示、`On`・`script:`、`glue` の 2 つの場面。
+- **`link.rs`**: 区切りの字を含む飛び先・登録名・表示、`On`・`script:`、`glue` の 2 つの場面。`[` の守りは、間に空の台詞が挟まる場面と、何も出さないト書きが挟まる場面も見る。
 - **まとめと組み立て**（`link_test.lua`）: 同じ文字の台詞とリンクを並べ、`\_a` を除いた出力が一致することを、話し手の切り替え・選択肢の後・`line_newlines`・budoux・行末の待ちで確かめる。3.5 の例外は、増える待ちを期待に書く。手書きの `\_a` の改行の位置が今のままであることも確かめる。
 - **`act:link`**（`link_test.lua`）: 表示の省略、値の無い変数、空の表示、シーンの外（登録名なし）、行の頭の印。
 - **LSP**（`link_token_test.rs`）と **tmLanguage**（`tmGrammar.test.ts`）: 印・飛び先・表示・表示の中の変数・リンクの後の台詞。選択肢行・単語参照・`＠＠` の今の期待は変えない。
@@ -501,7 +514,6 @@ pub(crate) fn glue(before: &[u8], after: &[u8], before_is_link: bool, after_is_l
 1. リンクが文の中に続けて表示され、押すと飛び先が走る。飛び先が無いときは、トークがそのまま続く。
 2. 演劇のクリックを待つ間に押したとき、Requirement 5 のとおりに動く。
 3. 自動の改行がリンクの途中に入ったとき、続きの行の字も押せる。
-4. `\_a[…]散歩\_a\_w[0][注]` が「散歩[注]」と表示され、押せる範囲が「散歩」だけになる。
 
 ## Performance & Scalability
 
