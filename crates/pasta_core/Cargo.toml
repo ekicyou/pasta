@@ -8,7 +8,6 @@ license.workspace = true
 publish = true
 description = "Pasta Core - Language-independent registry and utility layer"
 repository.workspace = true
-homepage.workspace = true
 documentation.workspace = true
 keywords.workspace = true
 exclude = ["tests/fixtures/syukujitsu/", "tests/holiday_cao_test.rs"]
