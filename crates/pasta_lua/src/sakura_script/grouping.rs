@@ -287,13 +287,19 @@ pub(crate) fn group(lua: &Lua, tokens: &Value) -> mlua::Result<Table> {
 
 /// 開いたままのパラレルの区間を閉じる。閉じる印を足すときだけ `Some`。
 pub(crate) fn close_parallel(text: &[u8]) -> Option<Vec<u8>> {
-    let open = text
-        .windows(PARALLEL_OPEN.len())
-        .rposition(|w| w == PARALLEL_OPEN)?;
-    if text[open..]
-        .windows(PARALLEL_CLOSE.len())
-        .any(|w| w == PARALLEL_CLOSE)
-    {
+    let mut open = false;
+    let mut rest = text;
+    // `\\` の後ろは字なので、`\` は次の 1 字と組で読み飛ばす
+    while let Some(at) = rest.iter().position(|b| *b == b'\\') {
+        rest = &rest[at..];
+        if rest.starts_with(PARALLEL_OPEN) {
+            open = true;
+        } else if rest.starts_with(PARALLEL_CLOSE) {
+            open = false;
+        }
+        rest = rest.get(2..).unwrap_or_default();
+    }
+    if !open {
         return None;
     }
     let mut out = Vec::with_capacity(text.len() + PARALLEL_CLOSE.len());
@@ -368,6 +374,12 @@ mod tests {
         assert_eq!(
             close_parallel(br"\![parallel,0]\![parallel,1]").as_deref(),
             Some(&br"\![parallel,0]\![parallel,1]\![parallel,0]"[..])
+        );
+        // `\\` の後ろは字
+        assert_eq!(close_parallel(br"a\\![parallel,1]b"), None);
+        assert_eq!(
+            close_parallel(br"\\\![parallel,1]b\\![parallel,0]").as_deref(),
+            Some(&br"\\\![parallel,1]b\\![parallel,0]\![parallel,0]"[..])
         );
     }
 

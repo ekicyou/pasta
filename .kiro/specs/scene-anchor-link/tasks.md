@@ -220,7 +220,7 @@
 
 - 1.1: 表示の中の `」` の構文エラーは、`「＠f（「い」）」` のように関数の引数で起こす。`「あ」い」` は文法エラーが先に出て、判定まで届かない。
 - 2.1: 登録名を付けるかの判定は `link::wrap` の中で済む。呼ぶ側は `scope` をそのまま渡す。
-- 2.1（既知・直さない）: リンクの表示に字として `\![parallel,1]` を書くと、`close_parallel` の部分文字列の探し方が拾い、後ろに `\![parallel,0]` が 1 つ余分に出る。トークでは表示の字は壊れない。演劇と設定では `play_frame.lua` の `strip_parallel` が同じ字を消し、残った `\` が閉じの `\_a` に付いて、アンカーが閉じない（コードを読んで確かめた。台詞に `\\![parallel,1]` と書いたときと同じ、元からある弱点）。
+- 2.1: リンクの表示に字として `\![parallel,1]` を書くと、印として拾われていた。完了時にその場で解決した（下の行）。
 - 2.2: 「最後の台詞がリンクか」の印は `group()` の局所変数で、まとまり（話し手・`clear_spot`）をまたいで引き継ぐ。話し手の無い台詞（`act:talk(nil, …)`）は、切り替えのタグが出ないままリンクに隣り合うためである。
 - 2.2（既知・範囲外）: リンクの直後に、作者が `[` で始まるさくらスクリプトを Lua の `raw_script`・`sakura_script` で出す場合は守らない。
 - 2.3: Lua のテストの一覧は、1 つの suite の最初に失敗した `describe` で止まる。`＠link（）` で飛び先のエラーが出る位置は、辞書の行でなく `act.lua` の中になる（`error(…, 2)` の結果）。作者に見える表記は、実辞書を使うテストで見る。
@@ -236,3 +236,5 @@
 - 7.2: areka（main `4873cb965`）は `\x` のクリック待ちが未実装で、`\x` を読み飛ばして最後まで流す。204 の後の `OnAnchorSelect`、スクリプトを返したときの置き換え、`On` で始まる ID の直接の発火は、正典どおりに動く。
 - 7.2 → 完了の棚卸: ベースウェアとの取り決めを版 2 に上げ、依頼書 `doc/areka-requests/08-playback-control-2.md` を足した。areka は 2 文とも受けられると答えた（文は areka の案で直した）。PR が main に入ったら、areka のセッション（areka棚卸）へ知らせる。`talk-fast-forward` が 2 本に切られたら、`\x` を持つほうへ依頼が移る。版 2 を予定していた `actor-enter-contract` の brief に、版 3 へ読み替える申し送りを足した。
 - 8.1（2026-12-22、`c18e06c3` のコード）: x64 は `pasta_dsl` 452・`pasta_check` 363・`pasta_lsp` 181・`pasta_shiori` 352・`pasta_lua` 2024、x86 は `pasta_dsl` 452・`pasta_shiori` 352・`pasta_lua` 2024 で、失敗は 0。`cargo check --workspace --all-targets` と clippy（警告をエラー扱い）も通った。
+- 完了時にその場で解決（1 件）: `\\` の後ろの `![parallel,…]` を印に数えないようにした（`play_frame.lua` の `strip_parallel`・`has_parallel` と、`grouping.rs` の `close_parallel`）。直す前は、演劇と設定でリンクの閉じの `\_a` が壊れ、トークで閉じる印が 1 つ余った。
+- 完了時の棚卸: その場で解決 1 件、ほかの spec への申し送り 2 件（`actor-enter-contract`・`sakura-script-file-split`）、起票 0 件。
