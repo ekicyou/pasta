@@ -1,15 +1,17 @@
 ---@module pasta.shiori.event.slot
---- スロットの保存・読込・消去・情報と、予約の表 pasta_slots
+--- スロットの保存・読込・消去・情報・保存数と、予約の表 pasta_slots
 ---
 --- GLOBAL.slot_save（スロット保存）: いちばん新しい控えの写しと日時をスロットに置き、保存ファイルを 1 回書く。
---- GLOBAL.slot_load（スロット読込）: スロット変数を戻して値の無いものへ既定値を入れ、続きの場所が在ればスロットの写しの控えへ戻る。
---- GLOBAL.slot_clear（スロット消去）: スロット変数を全部消して既定値を入れ、控えを全部捨てる。保存したスロットには触れない。
+--- GLOBAL.slot_load（スロット読込）: スロット変数を戻して値の無いものへ既定値を入れ、続きの場所が在ればスロットの写しの控えへ戻り、無ければ控えと取っておいた演劇を捨てる。
+--- GLOBAL.slot_clear（スロット消去）: スロット変数を全部消して既定値を入れ、控えと取っておいた演劇を捨てる。保存したスロットには触れない。
 --- GLOBAL.slot_info（スロット情報）: スロットの表題と日時の新しい表を返す。
+--- GLOBAL.save_count（保存数）: 保存のあるスロットの数を返す。
 --- スロットは pasta.save の pasta_slots に、文字列にそろえたスロットの名前をキーにして持つ。
 
 local GLOBAL = require("pasta.builtin").definer(require("pasta.global"))
 local SLOT_VARS = require("pasta.slot_vars")
 local CHECKPOINT = require("pasta.checkpoint")
+local STORE = require("pasta.store")
 
 local TITLE_KEYS = { ["表題"] = true, title = true }
 
@@ -109,6 +111,14 @@ end
 
 GLOBAL["スロット保存"] = GLOBAL.slot_save
 
+-- 控えと、演劇中断で取っておいた演劇を捨てる（組み立て中の 1 本にも、捨てた演劇を置き直させない）
+local function discard_stage(act)
+    CHECKPOINT.discard(act, "clear")
+    STORE.play.held = nil
+    act._play_held_op = nil
+    if act._play_pending then act._play_pending.held_op = nil end
+end
+
 -- 戻れなかった理由 → 札・詳細・警告の頭
 local LOAD_FAILURE = {
     scene = { "SCENE_NOT_FOUND", nil, "scene not found" },
@@ -135,7 +145,7 @@ function GLOBAL.slot_load(act, slot)
     if entry.here == nil then
         SLOT_VARS.restore(entry.slot)
         fill_defaults(require("pasta.save"))
-        CHECKPOINT.discard(act, "clear")
+        discard_stage(act)
         return
     end
     local cp = SLOT_VARS.writable(entry, "pasta_slots", -1)
@@ -150,13 +160,13 @@ end
 
 GLOBAL["スロット読込"] = GLOBAL.slot_load
 
---- スロット消去: スロット変数を全部消して既定値を入れ、控えを全部捨てる（保存したスロットは変えない）
+--- スロット消去: スロット変数を全部消して既定値を入れ、控えと取っておいた演劇を捨てる（保存したスロットは変えない）
 ---@param act ShioriAct
 function GLOBAL.slot_clear(act)
     if CHECKPOINT.seeking(act) then return end
     SLOT_VARS.restore({})
     fill_defaults(require("pasta.save"))
-    CHECKPOINT.discard(act, "clear")
+    discard_stage(act)
 end
 
 GLOBAL["スロット消去"] = GLOBAL.slot_clear
@@ -175,3 +185,15 @@ function GLOBAL.slot_info(act, slot)
 end
 
 GLOBAL["スロット情報"] = GLOBAL.slot_info
+
+--- 保存数: 保存のあるスロットの数（自動保存と名前のスロットも 1 つと数え、形の崩れたスロットは数えない）
+---@return integer
+function GLOBAL.save_count()
+    local n = 0
+    for _, entry in pairs(slots_table(false)) do
+        if valid(entry) then n = n + 1 end
+    end
+    return n
+end
+
+GLOBAL["保存数"] = GLOBAL.save_count

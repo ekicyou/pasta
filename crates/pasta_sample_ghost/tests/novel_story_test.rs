@@ -211,6 +211,29 @@ fn waiting_scene_reacts_to_hits_and_advances_on_miss() {
 }
 
 #[test]
+fn menu_after_the_waiting_line_ended_returns_to_the_search() {
+    watchdog("待つ場面の終わりからメニュー", SECS, || {
+        let dir = novel_master_copy();
+        let rt = load(dir.path());
+        let prompt = to_search(&rt, "いっしょに探す");
+        let id = next_id(&prompt).expect("促す 1 本の OnPlayNext");
+        let ended = request(&rt, "OnPlayNext", &[&id]);
+        assert!(is_no_content(&ended), "{ended}");
+
+        let menu = open_menu(&rt);
+        let back = choose(&rt, &menu, "演劇へ戻る");
+        assert!(is_no_content(&back), "{back}");
+        assert_eq!(play_state(&rt).mode, "演劇");
+
+        let corridor = find_key(&rt);
+        assert!(
+            labels(&corridor).iter().any(|l| l == "寄り道して帰る"),
+            "{corridor}"
+        );
+    });
+}
+
+#[test]
 fn answer_in_progress_is_not_interrupted_by_other_reactions() {
     watchdog("答えの台詞の間の押下", SECS, || {
         let dir = novel_master_copy();

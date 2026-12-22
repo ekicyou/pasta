@@ -160,13 +160,15 @@ local function keys(t)
 end
 
 describe("pasta.shiori.event.slot - 読み込みと名前", function()
-    case("イベントの読み込みで、3 つの関数が日本語と英字の名前で在る", function()
+    case("イベントの読み込みで、4 つの関数が日本語と英字の名前で在る", function()
         expect(type(GLOBAL.slot_save)):toBe("function")
         expect(type(GLOBAL.slot_clear)):toBe("function")
         expect(type(GLOBAL.slot_info)):toBe("function")
         expect(GLOBAL["スロット保存"]):toBe(GLOBAL.slot_save)
         expect(GLOBAL["スロット消去"]):toBe(GLOBAL.slot_clear)
         expect(GLOBAL["スロット情報"]):toBe(GLOBAL.slot_info)
+        expect(type(GLOBAL.save_count)):toBe("function")
+        expect(GLOBAL["保存数"]):toBe(GLOBAL.save_count)
     end)
 
     case("（１）と（「1」）は同じスロットで、「１」は別", function()
@@ -426,6 +428,83 @@ describe("pasta.shiori.event.slot - 情報", function()
     end)
 end)
 
+describe("pasta.shiori.event.slot - 保存数", function()
+    local function plain() return { slot = {}, saved = SAVED } end
+
+    for _, c in ipairs({
+        { "表が無い", nil, 0 },
+        { "番号だけ", { ["1"] = plain(), ["2"] = plain() }, 2 },
+        { "自動保存だけ", { ["自動保存"] = plain() }, 1 },
+        { "番号・自動保存・名前の混在", { ["1"] = plain(), ["自動保存"] = plain(), ["しおり"] = plain() }, 3 },
+    }) do
+        case("数え方：" .. c[1], function(ctx)
+            SAVE.pasta_slots = c[2]
+            local act = talk_act()
+            expect(GLOBAL["保存数"](act)):toBe(c[3])
+            expect(#act.token):toBe(0)
+            expect(#ctx.warns):toBe(0)
+        end)
+    end
+
+    case("形の崩れたスロットは数えず、控えの無いスロットと、シーンが登録に無いスロットは数える", function()
+        SAVE.pasta_slots = {
+            ["1"] = { slot = {} },
+            ["2"] = { slot = {}, saved = SAVED, here = here_of("slt51_無い"), line = 1 },
+            ["3"] = "壊れた",
+            ["4"] = plain(),
+            ["5"] = {
+                slot = {}, saved = SAVED, line = 1, here = here_of("slt51_無い"),
+                var = {}, args = {}, actors = { spots = {}, looks = {}, cues = {} },
+            },
+        }
+        expect(GLOBAL.save_count()):toBe(2)
+    end)
+
+    case("予約の表が表でなければ 0 で、警告が 1 回出る", function(ctx)
+        SAVE.pasta_slots = "壊れた"
+        local act = talk_act()
+        expect(GLOBAL.save_count(act)):toBe(0)
+        expect(#ctx.warns):toBe(1)
+        expect(#act.token):toBe(0)
+        expect(SAVE.pasta_slots):toBe("壊れた")
+    end)
+
+    for _, m in ipairs({ "トーク", "演劇", "設定" }) do
+        case(m .. "のシーンでも同じ数で、スロットも走り方の状態も変えない", function(ctx)
+            local entry = plain()
+            SAVE.pasta_slots = { ["1"] = entry }
+            local n, before, after
+            local function shallow()
+                local copy = {}
+                for k, v in pairs(STORE.play) do copy[k] = v end
+                return copy
+            end
+            start(gen("slt51_数_" .. m, mode(m), function(a)
+                say(a, SAKURA, "あ。")
+                before = shallow()
+                n = GLOBAL.save_count(a)
+                after = shallow()
+            end))
+            expect(n):toBe(1)
+            expect(after):toEqual(before)
+            expect(SAVE.pasta_slots):toEqual({ ["1"] = { slot = {}, saved = SAVED } })
+            expect(SAVE.pasta_slots["1"]):toBe(entry)
+            expect(ctx.writes):toBe(0)
+        end)
+    end
+
+    case("頭出しの間もふつうに答える", function()
+        SAVE.pasta_slots = { ["1"] = plain() }
+        STORE.play.checkpoint = { line = 1 }
+        local act = talk_act()
+        act._play_seek = { cp = { line = 2 } }
+        expect(GLOBAL.save_count(act)):toBe(1)
+        expect(STORE.play.checkpoint):toEqual({ line = 1 })
+        expect(SAVE.pasta_slots):toEqual({ ["1"] = plain() })
+        expect(#act.token):toBe(0)
+    end)
+end)
+
 describe("pasta.shiori.event.slot - 読込", function()
     local function entry_of(global, line, slot)
         return {
@@ -675,4 +754,91 @@ describe("pasta.shiori.event.slot - 読込", function()
         expect(discarded):toEqual({})
         expect(#ctx.warns):toBe(0)
     end)
+end)
+
+describe("pasta.shiori.event.slot - 取っておいた演劇", function()
+    local function held_stage(act) return tostring(GLOBAL["中断中の演劇"](act)) end
+
+    -- 演劇の 1 本を待つ間に開いた 3 行の設定で、lines 行を書いた後に op を呼ぶ。
+    -- 呼ぶ前・呼んだ直後・最後の行の後の答えと、呼んだ後に確定した時ごとの STORE.play.held を返す
+    local function open_setting(name, lines, op)
+        local shown, _, stage_co = start(gen(name .. "_演劇", mode("演劇"), function(a)
+            say(a, SAKURA, "あ。")
+            say(a, SAKURA, "い。")
+        end))
+        STORE.co_scene = stage_co
+        exit(res(shown))
+        expect(STORE.play.wait ~= nil):toBe(true)
+        local seen, called = {}, false
+        local first, act, co = start(gen(name .. "_設定", mode("設定"), function(a)
+            for i = 1, 3 do
+                if i == lines + 1 then
+                    seen[1] = held_stage(a)
+                    op(a)
+                    called = true
+                    seen[2] = held_stage(a)
+                end
+                say(a, SAKURA, "設定。")
+            end
+            seen[3] = held_stage(a)
+        end))
+        local confirmed = {}
+        local v = first
+        while v do
+            exit(res(v))
+            expect(STORE.play.mode):toBe("設定")
+            if called then confirmed[#confirmed + 1] = STORE.play.held and "在る" or "無い" end
+            v = coroutine.status(co) == "suspended" and step(co) or nil
+        end
+        return table.concat(seen, "/"), table.concat(confirmed, "/"), act
+    end
+
+    local POSITIONS = {
+        { 0, "最初のアクション行の前", 3 },
+        { 1, "最初のアクション行の後", 3 },
+        { 2, "最初の 1 本が確定した後", 2 },
+    }
+
+    for i, c in ipairs({
+        { "スロット消去", function(a) GLOBAL["スロット消去"](a) end },
+        { "控えの無いスロットの読込", function(a) GLOBAL["スロット読込"](a, 1) end },
+    }) do
+        for _, p in ipairs(POSITIONS) do
+            case(c[1] .. "を" .. p[2] .. "に呼ぶと、演劇も捨て、次の 1 本が確定しても戻らない", function(ctx)
+                SAVE.pasta_slots = { ["1"] = { slot = {}, saved = SAVED } }
+                local seen, confirmed = open_setting("slt53_捨_" .. i .. p[1], p[1], c[2])
+                expect(seen):toBe("1/nil/nil")
+                expect(confirmed):toBe(table.concat({ "無い", "無い", "無い" }, "/", 1, p[3]))
+                expect(#ctx.warns):toBe(0)
+            end)
+        end
+    end
+
+    case("捨てた後の演劇再開は、何も出さずにトークの走り方へ戻る", function()
+        local shown, _, stage_co = start(gen("slt53_戻_演劇", mode("演劇"), function(a)
+            say(a, SAKURA, "あ。")
+            say(a, SAKURA, "い。")
+        end))
+        STORE.co_scene = stage_co
+        exit(res(shown))
+        local v, act = start(gen("slt53_戻_設定", mode("設定"), function(a)
+            GLOBAL["スロット消去"](a)
+            GLOBAL["演劇再開"](a)
+        end))
+        expect(v):toBe(nil)
+        expect(act._play_mode):toBe("トーク")
+        exit("SHIORI/3.0 204 No Content\r\n\r\n")
+        expect(STORE.play.mode):toBe("トーク")
+    end)
+
+    for _, p in ipairs(POSITIONS) do
+        case("保存の無いスロットの読込を" .. p[2] .. "に呼んでも、演劇は残る", function(ctx)
+            local seen, confirmed = open_setting("slt53_残_" .. p[1], p[1], function(a)
+                GLOBAL["スロット読込"](a, 1)
+            end)
+            expect(seen):toBe("1/1/1")
+            expect(confirmed):toBe(table.concat({ "在る", "在る", "在る" }, "/", 1, p[3]))
+            expect(#ctx.warns):toBe(1)
+        end)
+    end
 end)

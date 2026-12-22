@@ -185,7 +185,7 @@ book/tools/
 └── novel-check-test.mjs  自己テスト（manual.yml が拾う）
 
 .kiro/specs/completed/hello-novel-sample/manual-verification.md   実機と配布の確かめの手順と結果
-.kiro/specs/novel-state-reads/brief.md                 DSL の穴の起票（回りくどい 1・3。2・4・5 はこの spec で直した）
+.kiro/specs/completed/novel-state-reads/brief.md                 DSL の穴の起票（回りくどい 1・3。2・4・5 はこの spec で直した）
 .kiro/specs/save-variable-defaults/brief.md            セーブ変数の既定値の口の起票（別の件）
 ```
 

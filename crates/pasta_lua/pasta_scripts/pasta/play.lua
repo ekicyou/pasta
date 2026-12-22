@@ -14,6 +14,7 @@
 ---@field co thread|nil        演劇中断で取っておいた続き（演劇が待っていた時だけ）
 ---@field wait table|nil       演劇の待っていた 1 本
 ---@field here PlayHere|nil
+---@field by_event boolean        イベントで設定へ着いたか（最後の行の ＞ で着いた時は偽）
 
 local PLAY = {}
 
@@ -79,9 +80,10 @@ function PLAY.on_mode_arrive(notice)
     if mode ~= nil then act._play_mode = mode end
     if act._play_mode == PLAY.MODE.SETTING and before ~= PLAY.MODE.SETTING then
         local play = store().play
-        local held = { mode = before or play.mode, here = act._play_here or play.here }
         -- 最後の行の ＞ で着いた時は act に前のシーンが在るので、演劇の待ちを取っておかない
-        if act._play_here == nil and play.wait ~= nil then
+        local by_event = act._play_here == nil
+        local held = { mode = before or play.mode, here = act._play_here or play.here, by_event = by_event }
+        if by_event and play.wait ~= nil then
             held.co, held.wait, held.here = store().co_scene, play.wait, play.here
         end
         act._play_held_op = held

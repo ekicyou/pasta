@@ -112,7 +112,7 @@ ACT・STORE・PROXY・SCENE・SAVE の内部構造は [Lua ランタイム内部
 | 再開する側のローカル変数（`EVENT.fire`・`CALLBACK.try_route`・`CALLBACK.sweep`） | ハンドラが返したコルーチン、または `CALLBACK.pending` から外した待機のコルーチン | `EVENT.drive` での再開が終わるまで |
 | `STORE.co_scene` | 中断した（`suspended` の）継続待ちのコルーチン 1 つ、または `nil` | 仮想イベントの OnTalk か 1 行ずつの走り方の続きのイベントで再開されるか、別のシーンの再開の結果で捨てられるまで（台詞を出した割り込み・指名した再生・エラー。[続きの決まり](#継続トークチェイントークと-co_scene-の更新)） |
 | `CALLBACK.pending[イベント名]` | `get_property` のコールバックを待つコルーチン | 該当するコールバックが届くか、タイムアウトで掃引されるまで |
-| `STORE.play.held.co` | 設定へ入る時に待っていた演劇の続き | `＞演劇再開` の 1 本を返した回に `PLAY.after_drive` が `STORE.co_scene` へ戻すか、走り方がトークか演劇に確定して取っておいた演劇ごと捨てられるまで |
+| `STORE.play.held.co` | 設定へ入る時に待っていた演劇の続き | `＞演劇再開` の 1 本を返した回に `PLAY.after_drive` が `STORE.co_scene` へ戻すか、走り方がトークか演劇に確定して取っておいた演劇ごと捨てられるまで。`＞スロット消去` と、控えの無いスロットの `＞スロット読込` でも捨てる |
 | `CHECKPOINT.restore` のローカル変数と `act._stage_resume` | 読込で頭出しする、目当てのシーンのコルーチン | 頭出しに失敗して捨てられるか、1 本目を返した回に `PLAY.after_drive` が `STORE.co_scene` へ置くまで |
 
 待ちのコルーチンを持つのは `CALLBACK.pending` だけである。`CALLBACK.consume_staged` が待ちとして登録すれば真を返し、`EVENT.drive` は `co` を `nil` にしてから `set_co_scene` に渡す。

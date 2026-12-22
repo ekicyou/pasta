@@ -447,6 +447,8 @@ fn builtin_names_are_listed() {
             "おすすめ区切り",
             "演劇再開",
             "stage_resume",
+            "中断中の演劇",
+            "held_stage",
             "クリック待ちモード",
             "click_wait_mode",
             "既読スキップモード",
@@ -458,7 +460,9 @@ fn builtin_names_are_listed() {
             "スロット消去",
             "slot_clear",
             "スロット情報",
-            "slot_info"
+            "slot_info",
+            "保存数",
+            "save_count"
         ]
     );
     assert_eq!(ACT_METHODS.len(), 29);
@@ -547,8 +551,16 @@ fn call_to_builtin_name_is_found() {
 /// 再生の組み込みは飛び先として見つかる
 #[test]
 fn call_to_play_builtin_is_found() {
-    let text = "＊会話\n  ＞演劇再開\n  ＞stage_resume\n  ＞クリック待ちモード（「オート」）\n  ＞click_wait_mode（「クリック」）\n  ＞既読スキップモード（「オン」）\n  ＞read_skip_mode（「オフ」）\n";
+    let text = "＊会話\n  ＞演劇再開\n  ＞stage_resume\n  ＞中断中の演劇\n  ＞held_stage\n  ＞クリック待ちモード（「オート」）\n  ＞click_wait_mode（「クリック」）\n  ＞既読スキップモード（「オン」）\n  ＞read_skip_mode（「オフ」）\n";
     assert_eq!(reference_findings(TOML, text), vec![]);
+}
+
+/// 中断中の演劇と保存数を式で読む辞書は、報告が無い
+#[test]
+fn state_reads_in_expressions_have_no_findings() {
+    let text = "＊タイトル\n　＄保存数＝＠保存数（）\n　女の子：＠笑顔　ようこそ。どうする？\n　＠？はじめから\n　＠？つづきから　＆＄保存数\n  ・はじめから\n    女の子：あ。\n  ・つづきから\n    女の子：い。\n\n＊OnMouseClick　＆＄ｒ４＝Menu　＆＄ｒ５＝０\n　＄演劇＝＠中断中の演劇（）\n　＞入口\n\n＊入口　＆優先：１　＆＄演劇\n　＞メニュー\n\n＊入口\n　＞タイトル\n\n＊メニュー\n  女の子：う。\n＠笑顔：\\s[1]\n";
+    let findings = report_of(TOML, &[("dic/talk.pasta", text)]).findings;
+    assert!(findings.is_empty(), "{findings:?}");
 }
 
 /// おすすめメニューの項目・区切りは組み込みの飛び先として見つかる
@@ -565,10 +577,10 @@ fn call_to_scene_count_builtin_is_found() {
     assert_eq!(reference_findings(TOML, text), vec![]);
 }
 
-/// スロットの 4 つの関数は日本語名も英字名も組み込みの飛び先として見つかる
+/// スロットの 5 つの関数は日本語名も英字名も組み込みの飛び先として見つかる
 #[test]
 fn call_to_slot_builtin_is_found() {
-    let text = "＊会話\n  ＞スロット保存（１）\n  ＞slot_save（１）\n  ＞スロット読込（１）\n  ＞slot_load（１）\n  ＞スロット消去\n  ＞slot_clear\n  ＞スロット情報（１）\n  ＞slot_info（１）\n";
+    let text = "＊会話\n  ＞スロット保存（１）\n  ＞slot_save（１）\n  ＞スロット読込（１）\n  ＞slot_load（１）\n  ＞スロット消去\n  ＞slot_clear\n  ＞スロット情報（１）\n  ＞slot_info（１）\n  ＞保存数\n  ＞save_count\n";
     assert_eq!(reference_findings(TOML, text), vec![]);
 }
 

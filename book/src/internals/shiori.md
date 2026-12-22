@@ -114,12 +114,12 @@ VM（`PastaLuaRuntime` を内包する `PastaShiori`）は `!Send` であり、�
 | `pasta.shiori.event.register` | `REG`。依存を持たない表で、生のキーには代入したハンドラ（鎖の底）だけを置く。鎖はモジュールのローカル変数 `chains` に持ち、登録の口 `REG:register(id, fn)` はメタテーブルの `__index` から、`EVENT.fire` が鎖の写しを取る口は `getmetatable(REG).handlers(id)` から引く（`REG.handlers` からは見えない）。`REG.register` に代入すると、生のキーが先に引かれて登録の口が隠れる |
 | `pasta.shiori.event.boot`・`pasta.shiori.event.choice_select`・`pasta.shiori.event.choice_timeout`・`pasta.shiori.event.second_change`・`pasta.shiori.event.mouse` | 既定ハンドラ（OnBoot・OnChoiceSelectEx・OnChoiceTimeout・OnSecondChange・OnMouseDoubleClick・OnMouseMove）を `REG` に登録する。`pasta.shiori.event.mouse` は、つつき・撫でのショートカットの候補の名前・アクター名の解決・撫での判定も持つ |
 | `pasta.shiori.event.virtual_dispatcher` | 仮想イベント（OnHour・OnTalk）の判定と発行 |
-| `pasta.shiori.event.play` | 既定ハンドラ（OnPlayNext）を `REG` に登録し、`＞演劇再開`・`＞クリック待ちモード`・`＞既読スキップモード` を `GLOBAL` に置く。拾われなかったクリックとキーで続きを進める口（`PLAY_EVENT.advance`）・入力の観察（`PLAY_EVENT.observe`）・出し直し（`PLAY_EVENT.reshow`）も持つ（[1 行ずつの走り方のイベント](#1-行ずつの走り方のイベント)） |
+| `pasta.shiori.event.play` | 既定ハンドラ（OnPlayNext）を `REG` に登録し、`＞演劇再開`・`＞クリック待ちモード`・`＞既読スキップモード`・`＠中断中の演劇` を `GLOBAL` に置く。拾われなかったクリックとキーで続きを進める口（`PLAY_EVENT.advance`）・入力の観察（`PLAY_EVENT.observe`）・出し直し（`PLAY_EVENT.reshow`）も持つ（[1 行ずつの走り方のイベント](#1-行ずつの走り方のイベント)） |
 | `pasta.shiori.clock` | SSP の仮想時刻と OS の時計のずれ・時刻の飛びを持つ時計。合図の判定・仮想時刻の読み取り・ずれを足した時刻と日付・飛びを差し引いた時計 |
 | `pasta.shiori.event.callback` | 非同期トークのコールバック待ちの登録・ルーティング・タイムアウトの掃引 |
 | `pasta.shiori.event.scene_play` | 既定ハンドラ（OnPastaScene・OnPastaSceneAt・OnPastaDumpVariables）を `REG` に登録する。デバッグが有効なときだけ、名前か位置で指名したシーンを再生するか、グローバル変数を書き出す（[開発用のイベントの門](debug.md#開発用のイベントの門)） |
 | `pasta.shiori.event.recommend` | 既定ハンドラ（メニューのリソース `sakura.recommendsites` など・ボタンの名前のリソース・OnRecommendsiteChoice）を `REG` に登録し、`＞おすすめ項目`・`＞おすすめ区切り` を `GLOBAL` に置く。メニューのシーンは `EVENT.drive` を通さず、自前のコルーチンで 1 回だけ動かして、続き・持ち越し・ほかの予約に触れない（[おすすめメニュー](../grammar/call-jump.md#おすすめメニュー)） |
-| `pasta.shiori.event.slot` | `＞スロット保存`・`＞スロット読込`・`＞スロット消去`・`＠スロット情報` を `GLOBAL` に置く。スロットは `pasta.save` の `pasta_slots` に持つ（[スロットの保存と読込](#スロットの保存と読込)） |
+| `pasta.shiori.event.slot` | `＞スロット保存`・`＞スロット読込`・`＞スロット消去`・`＠スロット情報`・`＠保存数` を `GLOBAL` に置く。スロットは `pasta.save` の `pasta_slots` に持つ（[スロットの保存と読込](#スロットの保存と読込)） |
 | `pasta.shiori.event.sys_resume` | 既定ハンドラ（OnSysResume）を `REG` に登録する。`SCENE.co_exec` でイベント名のシーンを探し、あればそのコルーチンを返す。無く、Reference0 が `auto` でなければ、`virtual_dispatcher.wake_talk(act)` を呼んで 204 を返す（スリープ明けのおしゃべりの予約。[OnSysResume](../lua/shiori-events.md#onsysresumeスリープ明けのおしゃべり)） |
 | `pasta.shiori.event.external_control` | 既定ハンドラ（OnPastaCallFunction・OnPastaSetSaveVariable）を `REG` に登録する。デバッグの有無によらず、名前で指名したものを `＞名前` と同じ探し方で呼ぶか、グローバル変数に代入する（[OnPastaCallFunction](../lua/shiori-events.md#onpastacallfunction名前を外から呼ぶ)・[OnPastaSetSaveVariable](../lua/shiori-events.md#onpastasetsavevariableグローバル変数に代入)） |
 | `pasta.shiori.res` | SHIORI/3.0 の応答文字列を作る `RES` |
@@ -419,7 +419,7 @@ pasta.shiori.entry
   ├→ pasta.shiori.event
   │     ├→ pasta.shiori.event.register（REG）・pasta.shiori.res・pasta.shiori.act
   │     │  pasta.store・pasta.shiori.event.callback・pasta.baseware
-  │     ├→ pasta.shiori.event.play           REG.OnPlayNext を登録。演劇再開・クリック待ちモード・既読スキップモード を pasta.global に追加
+  │     ├→ pasta.shiori.event.play           REG.OnPlayNext を登録。演劇再開・中断中の演劇・クリック待ちモード・既読スキップモード を pasta.global に追加
   │     ├→ pasta.shiori.event.boot           REG.OnBoot を登録
   │     ├→ pasta.shiori.event.choice_select  REG.OnChoiceSelectEx を登録
   │     ├→ pasta.shiori.event.choice_timeout REG.OnChoiceTimeout を登録
@@ -432,8 +432,8 @@ pasta.shiori.entry
   │     ├→ pasta.shiori.event.recommend      メニューとボタンの名前のリソース・REG.OnRecommendsiteChoice を登録
   │     ├→ pasta.shiori.event.sys_resume     REG.OnSysResume を登録
   │     │     └→ pasta.scene・pasta.shiori.event.virtual_dispatcher
-  │     └→ pasta.shiori.event.slot           スロット保存・スロット読込・スロット消去・スロット情報 を pasta.global に追加
-  │           └→ pasta.slot_vars・pasta.checkpoint
+  │     └→ pasta.shiori.event.slot           スロット保存・スロット読込・スロット消去・スロット情報・保存数 を pasta.global に追加
+  │           └→ pasta.slot_vars・pasta.checkpoint・pasta.store
   ├→ pasta.shiori.res
   ├→ pasta.cue_state                       出口の CUE_STATE.commit_returned
   ├→ pasta.pillar                          出口の PILLAR.commit_returned
@@ -535,24 +535,27 @@ SHIORI はベースウェアが問い合わせるだけの通信であり、シ�
 - `REG.OnPlayNext` と `PLAY_EVENT.advance` が返すコルーチンは `STORE.co_scene` そのものなので、`EVENT.drive` は続きの再開として扱う（[継続トークと co_scene の更新](execution-model.md#継続トークチェイントークと-co_scene-の更新)）。
 - 出し直しの 1 本は文字列なので `EVENT.drive` を通らない。新しい ID の待ちは、出口の `PLAY.commit_returned` が置く。
 - `GLOBAL.stage_resume`（`＞演劇再開`）は、設定の待っていた 1 本を先に返し、取っておいた演劇の待っていた 1 本を出し直しの形で組んで `coroutine.yield` する。確定した控えが在れば、待っていた 1 本の始まりの画面を `CHECKPOINT.push_screen` で書く（[戻る時の画面](talk-output.md#戻る時の画面)）。無ければ、待ちの写しの位置・大きさ・透明度・重ね順だけを書く。頭出しの間は何もせずに戻る。設定の間でなければ、使い方の誤りを報告する。
+- `GLOBAL.held_stage`（`＠中断中の演劇`）は、走り方が設定で、取っておいた物（`act._play_held_op`、無ければ `STORE.play.held`）の走り方が演劇で、イベントで設定へ着いた（`by_event`）時に `1` を返す。ほかは `nil` を返し、何も書き換えない。
 - `GLOBAL.click_wait_mode`（`＞クリック待ちモード`）と `GLOBAL.read_skip_mode`（`＞既読スキップモード`）は、`pasta.save` の `クリック待ちモード`・`クリック待ち時間`・`既読スキップモード` を書く。値が誤りなら、使い方の誤りを報告してモードを変えない（[失敗の報告（pasta.failure）](internal-modules.md#失敗の報告pastafailure)）。
 
 ### スロットの保存と読込
 
-`pasta.shiori.event.slot` は、`GLOBAL` に `スロット保存`・`スロット読込`・`スロット消去`・`スロット情報` と英字の名前（`slot_save`・`slot_load`・`slot_clear`・`slot_info`）を置く。作者から見た規則は [スロットの保存と読込](../grammar/call-jump.md#スロットの保存と読込) が正である。控えそのものは [控えと戻り方](talk-output.md#控えと戻り方) で扱う。
+`pasta.shiori.event.slot` は、`GLOBAL` に `スロット保存`・`スロット読込`・`スロット消去`・`スロット情報`・`保存数` と英字の名前（`slot_save`・`slot_load`・`slot_clear`・`slot_info`・`save_count`）を置く。作者から見た規則は [スロットの保存と読込](../grammar/call-jump.md#スロットの保存と読込) が正である。控えそのものは [控えと戻り方](talk-output.md#控えと戻り方) で扱う。
 
 | 関数 | 動作 |
 | ---- | ---- |
 | `GLOBAL.slot_save(act, slot)` | `PLAY.flush(act)` で前の 1 本を先に返してから、`CHECKPOINT.latest(act)` の写し（無ければ `{ slot = スロット変数の写し }`）に日時 `saved` を足してスロットに置き、`@pasta_persistence.save` を 1 回呼ぶ。書けなければ `SLOT`（保存ファイルを書けない）を報告し、スロットは残す |
-| `GLOBAL.slot_load(act, slot)` | スロットが無いか形が崩れていれば `SLOT` を報告する。`here` が無ければ、スロット変数を戻し、値の無いスロット変数に既定値を入れて `CHECKPOINT.discard(act, "clear")` を呼ぶ。在れば、スロットの写しを控えにし、写しの `slot` の値の無いスロット変数に既定値を入れて `CHECKPOINT.restore` を呼ぶ。戻ってきたら失敗で、理由を報告する |
-| `GLOBAL.slot_clear(act)` | スロット変数を全部消し、スロット変数の既定値を入れて `CHECKPOINT.discard(act, "clear")` を呼ぶ |
+| `GLOBAL.slot_load(act, slot)` | スロットが無いか形が崩れていれば `SLOT` を報告する。`here` が無ければ、スロット変数を戻し、値の無いスロット変数に既定値を入れて、控えと取っておいた演劇を捨てる。在れば、スロットの写しを控えにし、写しの `slot` の値の無いスロット変数に既定値を入れて `CHECKPOINT.restore` を呼ぶ。戻ってきたら失敗で、理由を報告する |
+| `GLOBAL.slot_clear(act)` | スロット変数を全部消し、スロット変数の既定値を入れて、控えと取っておいた演劇を捨てる |
 | `GLOBAL.slot_info(act, slot)` | 表題と日時の新しい表を返す。スロットが無いか形が崩れていれば `nil` |
+| `GLOBAL.save_count()` | 保存のあるスロットの数を返す。自動保存と名前のスロットも数え、形の崩れたスロットは数えない |
 
 - スロットは `pasta.save` の `pasta_slots[名前]` に置く。名前は、数なら `tostring` した文字列、空でない文字列ならそのままである。ほかの値は名前にならない値を報告して何もしない。
 - `pasta_slots` が表でなければ、読む時は空と見て、書く時は作り直す。どちらも警告を出す。
+- 控えと取っておいた演劇を捨てる時は、`CHECKPOINT.discard(act, "clear")` を呼び、`STORE.play.held`・`act._play_held_op`・組み立て中の 1 本が持つ `held_op` を消す。
 - 既定値は `pasta.save_default` の `fill(入れ先, SLOT_VARS.is_slot)` で入れる（[SAVE モジュールの内部](internal-modules.md#save-モジュールの内部)）。`pasta_slots` の中のスロットは書き換えない。
 - 2 つ目より後の引数は読まない。
-- `slot_save`・`slot_load`・`slot_clear` は、頭出しの間は何もせずに戻る。`slot_info` は頭出しの間も答える。
+- `slot_save`・`slot_load`・`slot_clear` は、頭出しの間は何もせずに戻る。`slot_info` と `save_count` は頭出しの間も答える。
 - スロットの写しと控えは `SLOT_VARS.writable` で取る。`slot_load` が写しを渡すのは、着いた時の控えへ戻ると、1 行目で控えの `actors` を取り直して書き換えるためである。
 - `saved` は、`act._resume_req`（無ければ `act.req`）の日付（`CLOCK.date`）を `年/月/日 時:分` の形にする。日付が取れなければ OS の時計を使う。
 - 形の確かめは欄の型で見る。`slot` が表で `saved` が文字列であること、`here` が在れば、`here` の `global`・`local_key`・`scene_name` が文字列で、`line` が 1 以上の整数で、`var`・`args`・`actors` とその `spots`・`looks`・`cues` が表であることである。

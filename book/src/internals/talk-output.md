@@ -446,7 +446,7 @@ actor_spots   さくら = 0、うにゅう = 1        config.spot_newlines = 1.5
 | `here` | 今のシーン（`global`・`local_key`・`scene_name`・`local_scene_name`） |
 | `line` | N 行目 |
 | `wait` | 待っている 1 本（`id`・`kind`・素のトークン `raw`・`！クリック待ち` の印 `marks`・その時点の外見と残る命令の写し・`here`・`line`・`mode`）。無ければ `nil` |
-| `held` | 演劇中断で取っておいた演劇（前の走り方・続き・待っていた 1 本・今のシーン） |
+| `held` | 演劇中断で取っておいた演劇（前の走り方・続き・待っていた 1 本・今のシーン・イベントで着いたか（`by_event`）） |
 | `checkpoint` | 確定した控え（[控えと戻り方](#控えと戻り方)）。無ければ `nil` |
 | `seq` | ID の通し番号。1 本ごとに 1 増える |
 
