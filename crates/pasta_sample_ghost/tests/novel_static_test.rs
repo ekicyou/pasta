@@ -127,7 +127,7 @@ fn builtin_names() -> Vec<String> {
         .step_by(2)
         .map(str::to_owned)
         .collect();
-    assert!(names.len() == 30, "組み込みの名前を読めていない: {names:?}");
+    assert!(names.len() == 34, "組み込みの名前を読めていない: {names:?}");
     names
 }
 
