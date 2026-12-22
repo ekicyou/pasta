@@ -5,6 +5,7 @@
 --- PLAY_EVENT.advance: どのシーンも拾わなかった左クリックと Enter・スペースで、クリック待ちを進める。
 --- PLAY_EVENT.observe: 入力のイベントで既読スキップモードを切にし（設定の間と、演劇が反応を待っている間は切にしない）、選択肢のイベントで選択肢の待ちを消す。
 --- GLOBAL.stage_resume（演劇再開）: 設定から、演劇中断で取っておいた演劇の待っていた 1 本へ戻す。
+--- GLOBAL.held_stage（中断中の演劇）: 設定の場面で、演劇中断で取っておいた演劇があるかを返す。
 --- GLOBAL.click_wait_mode（クリック待ちモード）・GLOBAL.read_skip_mode（既読スキップモード）: モードを変える呼び出し。
 --- ゴーストが先に REG.OnPlayNext を登録していれば上書きしない。
 
@@ -152,6 +153,19 @@ function GLOBAL.stage_resume(act)
 end
 
 GLOBAL["演劇再開"] = GLOBAL.stage_resume
+
+--- 中断中の演劇: 設定の場面で、演劇中断で取っておいた演劇があれば 1（無い時と、設定の間でない時は nil）
+---@param act ShioriAct
+---@return integer|nil
+function GLOBAL.held_stage(act)
+    local MODE = require("pasta.play").MODE
+    if (act._play_mode or STORE.play.mode) ~= MODE.SETTING then return nil end
+    local held = act._play_held_op or STORE.play.held
+    if held and held.mode == MODE.STAGE and held.by_event then return 1 end
+    return nil
+end
+
+GLOBAL["中断中の演劇"] = GLOBAL.held_stage
 
 local function misuse(act, subject, detail)
     local FAILURE = require("pasta.failure")

@@ -29,6 +29,12 @@ Think in English. Every developer-facing message (progress, warnings, the report
 - **Never print the remote URL** (it may carry a token). Mask with `sed -E 's#https://[^@]*@#https://***@#'`.
 - Git Bash rewrites `origin/main:path` as a Windows path: prefix `git show <ref>:<path>` with `MSYS_NO_PATHCONV=1`.
 
+## Cloud session (`CLAUDE_CODE_REMOTE=true`)
+Read `.kiro/steering/cloud.md` first. The steps below stay the same except:
+- **Step 0**: replace the `gh pr` commands with `cloud-pr.sh` (`open`, `needs-ci`, `checks`, `merge`) and `gh api 'repos/{owner}/{repo}/pulls'`. If `needs-ci` says to wait, the wave starts after the merge.
+- **Step 2**: skip a spec whose `クラウド` column in the wave table is `不可`; report it with its `/kiro-start` command for the local PC. Judge "already running" by the session titles only (cloud branch names do not carry the spec name).
+- **Step 3**: pass only `initiation`, `title`, `prompt` and `background` to `start_session` (the cloud version of the tool has no `use_worktree`, `name` or `branch_name`). Each call leaves a card and the session starts when the developer presses it, so skip the confirmation in item 4 and the detach in Step 4, and report the cards as waiting for a press, not as started sessions.
+
 ## Step 0 — Land this worktree's changes first (PR → squash merge)
 1. Default branch from `git symbolic-ref refs/remotes/origin/HEAD` (fallback `main`). `git fetch origin <default>` (masked output). If the fetch fails, STOP and report it (a stale roadmap may start the wrong wave).
 2. Find what is not landed yet:

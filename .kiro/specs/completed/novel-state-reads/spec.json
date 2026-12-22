@@ -1,0 +1,22 @@
+{
+  "feature_name": "novel-state-reads",
+  "created_at": "2026-12-22T08:48:18+09:00",
+  "updated_at": "2026-12-22T04:15:32Z",
+  "language": "ja",
+  "phase": "completed",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  },
+  "ready_for_implementation": true
+}

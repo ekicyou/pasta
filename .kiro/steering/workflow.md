@@ -132,6 +132,8 @@ gh pr merge --squash --delete-branch --subject "<subject>" --body "<body>"   # s
 
 **CI を待たない**: squash マージは PR の CI 完了を待たずに行う。マージ前の関門は DoD の Test Gate（ローカルの `cargo test --all` と `cargo clippy --all-targets --workspace -- -D warnings`）であり、CI の緑を人や AI が見張る運用はしない。CI にしか見えない失敗（x86 ターゲット・ランナー固有のパス・cargo-deny・クリーンチェックアウト）で main が赤くなった場合は、次の作業より先に追いかけの修正で直す。取り消せない公開の前の検査は、リリース CI（`release.yml`）がタグのコミットで行う（verify と、`build.yml` の検査をすべて行う gate）。エージェントは main の CI の結果を公開の条件にしない。
 
+**クラウドの例外**: クラウドのセッションは MSVC のビルドと Windows のテストを実行できないので、コードを変える PR だけ、CI の成功を待ってからマージする。手順は [cloud.md](cloud.md)「PR とマージ」にある。
+
 - **ブランチの後始末**: リモートの feature ブランチは `--delete-branch` がマージ成功の後に API で消す。ローカルブランチとワークツリーはハーネスの teardown に任せる（ローカル削除の警告は非致命）。
 - **PR 不可**（デフォルトブランチ上 / `{remote}` 不在 / `gh` 未認証）: 警告して PR・push をスキップし、ローカルコミットを保持する。
 - **中断**: PR の作成・マージ（API）が失敗したら、ブランチを消さずに中断して開発者へ報告する。

@@ -446,7 +446,7 @@ actor_spots   さくら = 0、うにゅう = 1        config.spot_newlines = 1.5
 | `here` | 今のシーン（`global`・`local_key`・`scene_name`・`local_scene_name`） |
 | `line` | N 行目 |
 | `wait` | 待っている 1 本（`id`・`kind`・素のトークン `raw`・`！クリック待ち` の印 `marks`・その時点の外見と残る命令の写し・`here`・`line`・`mode`）。無ければ `nil` |
-| `held` | 演劇中断で取っておいた演劇（前の走り方・続き・待っていた 1 本・今のシーン） |
+| `held` | 演劇中断で取っておいた演劇（前の走り方・続き・待っていた 1 本・今のシーン・イベントで着いたか（`by_event`）） |
 | `checkpoint` | 確定した控え（[控えと戻り方](#控えと戻り方)）。無ければ `nil` |
 | `seq` | ID の通し番号。1 本ごとに 1 増える |
 
@@ -562,9 +562,10 @@ CHECKPOINT.restore(act, cp)
            B の印と着地を消す・CHECKPOINT.discard(act, "restore")・CALLBACK.pending を空にする・
            CHOICE_TIMEOUT.take()・act._play_held_op と act._on_speech を消す
  8. トークの走り方で、前の字があれば \x を積む
- 9. CHECKPOINT.push_screen(act, cp)・PILLAR.apply(act, cp.here.global, cp.here.local_key)
+ 9. 画面のトークンを積む・PILLAR.apply(act, cp.here.global, cp.here.local_key)
 10. first = FRAME.return_script(act, {}, cp.here, cp.line, cp)
-11. act._stage_resume = { co = co }・coroutine.yield(first)   A には戻らない
+11. 並びに居ないアクターの外見の記録を控えの値へ戻す
+12. act._stage_resume = { co = co }・coroutine.yield(first)   A には戻らない
 ```
 
 - 7 で `B.var` の表を取り替えないのは、生成コードがローカル変数の表を手元に持つためである。頭出しの着地（`_pillar`）は捨て、柱は 9 で打ち直す。
@@ -575,15 +576,22 @@ CHECKPOINT.restore(act, cp)
 
 #### 戻る時の画面
 
-`CHECKPOINT.push_screen(act, cp)` は、柱のほかの画面のトークンを積む。読込の 1 本目と、控えのある時の `＞演劇再開` が使う。
+戻る時の画面は、柱のほかの次のトークンである。読込の 1 本目と、控えのある時の `＞演劇再開` が積む。`＞演劇再開` が呼ぶ `CHECKPOINT.push_screen(act, cp)` は、トークンを積んだ後に、並びに居ないアクターの外見の記録を戻す。
 
 - `clear_spot` と、控えの並びの `spot`（スポットの順、同じスポットは名前の順）。
-- 並びのアクターごとに、`APPEARANCE.write_all(STORE.appearance, アクター, スポット, 控えの looks)` のタグ列を、そのアクターの `sakura_script` として積む。外見の記録は、組み立ての観測で進む。
+- 並びのアクターごとに、`APPEARANCE.write_all(STORE.appearance, アクター, スポット, 控えの looks)` のタグ列を、そのアクターの `sakura_script` として積む。
 - 位置・大きさ・透明度・重ね順は、アクターの残る命令の確定した値を控えの `cues` に一時差し替えて（`CUE.restore_actor`） `CUE.push_actor_state(act, アクター, spots)` で積み、今の値へ戻す。アクターは控えの並び、続けて今と控えの値だけに在るアクターと割り当てに在るアクター（名前の順）である。
 - `spots` を渡すと、`CUE.push_actor_state` はアクターごとに重ね順の `quiet` のトークンを積み、重ね順を出す 1 人を控えの並びから選ぶ。
 - 控えに値の無い大きさ・透明度は 100、重ね順は既定で書く。位置は SSP の正典に既定へ戻すタグが無いので、控えに値が無ければ書かない。
 
 `APPEARANCE.write_all(state, actor, spot, look)` は、表情（`look.surface`、無ければ既定）と、カテゴリごとの着せ替えの並びを全部書く。今のスポットで付いていて戻り先で付いていない部品は値 0 で書く。戻り先のカテゴリが全脱衣か不明なら、今だけ付いている部品の 0 を書かない。状態は変えない。
+
+並びに居るアクターの外見の記録は、積んだタグを組み立てが観測して控えの値になる。並びに居ないアクターはタグを出さないので、`STORE.appearance` の `actors` を控えの `looks` の値へ直に書き換え、控えに無ければ記録を消す。`last_spots` も消す。残すと、同じスポットで話し始めた時に続けて話していると見なされ、復旧のタグが出ない。
+
+書き換える時点は、戻り方で違う。
+
+- スロット読込は、1 本目の組み立ての後に書き換える。1 本目に入る読込の前の台詞を、読込の前の外見で出すためである。その台詞の組み立ても `actors` と `last_spots` を書くので、後で書き換える。
+- `＞演劇再開` は、組み立ての前に書き換える。出し直す 1 本が同じ組み立てに入るので、先に戻さないと、復旧のタグが控えの値にならず、その 1 本の指定も消える。
 
 ### さくらスクリプトの後処理
 

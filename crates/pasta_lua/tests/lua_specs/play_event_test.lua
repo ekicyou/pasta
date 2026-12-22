@@ -1522,6 +1522,200 @@ describe("設定の走り方・演劇中断・演劇再開", function()
             if not ok then error(err, 0) end
         end)
     end)
+
+    -- ＠中断中の演劇（） と同じ呼び方。呼んで何かが変われば "変わった" を返す
+    local function held_stage(act)
+        local function state()
+            local play = STORE.play
+            return { play.mode, play.held or false, play.wait or false, play.here or false,
+                act._play_mode or false, act._play_held_op or false,
+                play.held and play.held.mode or false, play.held and play.held.wait or false }
+        end
+        local before = state()
+        local value = require("pasta.global")["中断中の演劇"](act)
+        for i, v in ipairs(state()) do
+            if v ~= before[i] then return "変わった" end
+        end
+        return value
+    end
+
+    -- 最初のアクション行の前・後・その 1 本が確定した後の 3 回読む設定。next_scene が在れば最後の行の ＞ で移る
+    local function reading_setting(written, seen, next_scene)
+        return scene(written, "設定", function(act)
+            seen[1] = tostring(held_stage(act))
+            say(act, "さくら", written .. "の一行目。")
+            seen[2] = tostring(held_stage(act))
+            say(act, "さくら", written .. "の二行目。")
+            seen[3] = tostring(held_stage(act))
+            if next_scene then return SCENE.get(next_scene, "__start__")(act) end
+        end)
+    end
+
+    local function advance()
+        return request("OnPlayNext", { [0] = STORE.play.wait.id })
+    end
+
+    local YES, NO = "1/1/1", "nil/nil/nil"
+
+    -- 開いた設定の 1 本目の応答から、次の 1 本へ進めて 3 回の答えを見る
+    local function expect_answers(res, seen, answers)
+        expect(has(res, "の一行目。")):toBe(true)
+        expect(STORE.play.mode):toBe("設定")
+        advance()
+        expect(table.concat(seen, "/")):toBe(answers)
+    end
+
+    test("中断中の演劇は、日本語名と英名が同じ関数", function()
+        local GLOBAL = require("pasta.global")
+        expect(type(GLOBAL.held_stage)):toBe("function")
+        expect(GLOBAL["中断中の演劇"]):toBe(GLOBAL.held_stage)
+    end)
+
+    test("中断中の演劇は、演劇の 1 本を待つ間にイベントで開いた設定で 1", function()
+        with_env(function()
+            local seen = {}
+            stage_two()
+            reading_setting("OnPevSet", seen)
+            request("OnPevStart")
+            expect_answers(request("OnPevSet"), seen, YES)
+            expect(STORE.play.held.wait ~= nil):toBe(true)
+        end)
+    end)
+
+    test("中断中の演劇は、演劇のシーンが終わって反応を待つ間にイベントで開いた設定で 1", function()
+        with_env(function()
+            local seen = {}
+            stage_two()
+            reading_setting("OnPevSet", seen)
+            request("OnPevStart")
+            advance()
+            advance()
+            expect(STORE.play.mode):toBe("演劇")
+            expect(STORE.play.wait):toBeNil()
+            expect_answers(request("OnPevSet"), seen, YES)
+            expect(STORE.play.held.wait):toBeNil()
+        end)
+    end)
+
+    test("中断中の演劇は、演劇の最後の行の ＞ で着いた設定で値なし", function()
+        with_env(function()
+            local seen = {}
+            local set = reading_setting("設定画面", seen)
+            scene("OnPevStart", "演劇", function(act)
+                say(act, "さくら", "結末。")
+                return SCENE.get(set, "__start__")(act)
+            end)
+            request("OnPevStart")
+            expect_answers(advance(), seen, NO)
+            expect(STORE.play.held.mode):toBe("演劇")
+        end)
+    end)
+
+    test("中断中の演劇は、トークの走り方からイベントか ＞ で開いた設定で値なし", function()
+        for _, event in ipairs({ "OnPevSet", "OnPevTalk" }) do
+            with_env(function()
+                local seen = {}
+                local set = reading_setting("OnPevSet", seen)
+                scene("OnPevTalk", nil, function(act) return SCENE.get(set, "__start__")(act) end)
+                expect_answers(request(event), seen, NO)
+                expect(STORE.play.held.mode):toBe("トーク")
+            end)
+        end
+    end)
+
+    test("中断中の演劇は、演劇のローカルシーンの反応から最後の行の ＞ で着いた設定で値なし", function()
+        with_env(function()
+            local seen = {}
+            local stage = stage_two()
+            local set = reading_setting("設定画面", seen)
+            local_scene(stage, "OnKeyPress", function(act) return SCENE.get(set, "__start__")(act) end)
+            request("OnPevStart")
+            expect_answers(request("OnKeyPress", { [0] = "m" }), seen, NO)
+            expect(STORE.play.held.mode):toBe("演劇")
+        end)
+    end)
+
+    test("中断中の演劇は、演劇の選択肢から直に着いた設定で 1", function()
+        with_env(function()
+            local seen = {}
+            scene("OnPevStart", "演劇", function(act)
+                say(act, "さくら", "どうする？")
+                act:choice("設定画面", "設定を開く")
+            end)
+            reading_setting("設定画面", seen)
+            request("OnPevStart")
+            expect(STORE.play.wait.kind):toBe("choice")
+            expect_answers(request("OnChoiceSelectEx", { [0] = "設定を開く", [1] = "設定画面" }), seen, YES)
+        end)
+    end)
+
+    test("中断中の演劇は、＞ と別のイベントで設定の間を移っても、同じ答えのまま", function()
+        for _, case in ipairs({ { stage = true, answers = YES }, { stage = false, answers = NO } }) do
+            with_env(function()
+                local first, second, third = {}, {}, {}
+                stage_two()
+                local set2 = reading_setting("設定二枚目", second)
+                reading_setting("OnPevSet", first, set2)
+                reading_setting("OnPevOther", third)
+                if case.stage then request("OnPevStart") end
+                expect_answers(request("OnPevSet"), first, case.answers)
+                local held = STORE.play.held
+                expect(held.mode):toBe(case.stage and "演劇" or "トーク")
+                expect_answers(advance(), second, case.answers)
+                expect(STORE.play.held):toBe(held)
+                expect_answers(request("OnPevOther"), third, case.answers)
+                expect(STORE.play.held):toBe(held)
+            end)
+        end
+    end)
+
+    test("中断中の演劇は、設定から移った演劇の同じ act では値なしで、その演劇から開いた設定では 1", function()
+        with_env(function()
+            local first, moved, second = {}, {}, {}
+            stage_two()
+            local next_stage = scene("別の場面", "演劇", function(act)
+                moved[1] = tostring(held_stage(act))
+                moved.old_held = STORE.play.held
+                say(act, "さくら", "別の場面。")
+                moved[2] = tostring(held_stage(act))
+                say(act, "さくら", "別の場面の続き。")
+                moved[3] = tostring(held_stage(act))
+            end)
+            reading_setting("OnPevSet", first, next_stage)
+            reading_setting("OnPevOther", second)
+            request("OnPevStart")
+            expect_answers(request("OnPevSet"), first, YES)
+            expect(has(advance(), "別の場面。")):toBe(true)
+            expect(moved.old_held ~= nil):toBe(true)
+            expect(STORE.play.held):toBeNil()
+            advance()
+            expect(table.concat(moved, "/")):toBe(NO)
+            local stage_wait = STORE.play.wait
+            expect_answers(request("OnPevOther"), second, YES)
+            expect(STORE.play.held.wait):toBe(stage_wait)
+        end)
+    end)
+
+    test("中断中の演劇は、設定でないシーンでは値なしで、失敗の表記を出さず、何も変えない", function()
+        for _, mode in ipairs({ "トーク", "演劇" }) do
+            with_env(function()
+                local seen = {}
+                scene("OnPevRead", mode, function(act)
+                    seen[1] = tostring(held_stage(act))
+                    say(act, "さくら", "読んだ。")
+                    seen[2] = tostring(held_stage(act))
+                end)
+                local held = { mode = "演劇", by_event = true }
+                STORE.play.held = held
+                local res = request("OnPevRead")
+                expect(has(res, "読んだ。")):toBe(true)
+                expect(has(res, "【")):toBe(false)
+                expect(table.concat(seen, "/")):toBe("nil/nil")
+                expect(STORE.play.mode):toBe(mode)
+                expect(STORE.play.held):toBe(held)
+            end)
+        end
+    end)
 end)
 
 describe("クリック待ちモードと既読スキップモードの呼び出し", function()
