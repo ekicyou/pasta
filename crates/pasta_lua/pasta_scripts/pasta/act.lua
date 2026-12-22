@@ -161,6 +161,18 @@ local function shown_text(self, text, var_name)
     return tostring(text)
 end
 
+--- 表示の部品の関数を字にする（選択肢とリンクが使う）。部品 `{ 値, 変数パス }` ごとに talk と同じ規則で字にしてつなぐ
+--- @param self Act
+--- @param display fun(): table[]
+--- @return string
+local function parts_text(self, display)
+    local parts = display()
+    for i, part in ipairs(parts) do
+        parts[i] = shown_text(self, part[1], part[2]) or ""
+    end
+    return table.concat(parts)
+end
+
 --- talkトークン蓄積
 --- @param self Act アクションオブジェクト
 --- @param actor Actor アクターオブジェクト
@@ -174,6 +186,28 @@ function ACT_IMPL.talk(self, actor, text, var_name)
     if shown ~= nil then
         table.insert(self.token, { type = "talk", actor = actor, text = shown, seams = take_seam(self) })
     end
+    return self
+end
+
+--- リンクの台詞を積む（押すと飛び先のシーンが走る）。表示が空なら何も積まない
+--- @param self Act アクションオブジェクト
+--- @param actor Actor アクターオブジェクト
+--- @param target string 飛び先の名前
+--- @param display any 表示（nil なら飛び先の名前。関数は生成だけが渡す）
+--- @return Act self メソッドチェーン用
+function ACT_IMPL.link(self, actor, target, display)
+    if type(target) ~= "string" or target == "" then
+        error("act:link: target must be a non-empty string", 2)
+    end
+    if display == nil then display = target end
+    local text
+    if type(display) == "function" then text = parts_text(self, display) else text = shown_text(self, display) end
+    if text == nil or text == "" then return self end
+    local scope = self.current_scene and self.current_scene.__global_name__
+    table.insert(self.token, {
+        type = "talk", actor = actor, text = text, seams = take_seam(self),
+        link = { target = target, scope = scope, args = self._args },
+    })
     return self
 end
 
@@ -245,13 +279,7 @@ function ACT_IMPL.choice(self, target, display, conds)
         table.insert(self._choice_unmet, target)
         return self
     end
-    if type(display) == "function" then
-        local parts = display()
-        for i, part in ipairs(parts) do
-            parts[i] = shown_text(self, part[1], part[2]) or ""
-        end
-        display = table.concat(parts)
-    end
+    if type(display) == "function" then display = parts_text(self, display) end
     -- scope: 選択肢を出した時点の実行中のグローバルシーン名（シーンの外なら nil）
     local scope = self.current_scene and self.current_scene.__global_name__
     table.insert(self.token, {

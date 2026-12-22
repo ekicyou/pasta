@@ -461,7 +461,7 @@ fn builtin_names_are_listed() {
             "slot_info"
         ]
     );
-    assert_eq!(ACT_METHODS.len(), 29);
+    assert_eq!(ACT_METHODS.len(), 30);
     assert!(ACT_METHODS.contains(&"call_restore"));
     assert!(!ACT_METHODS.contains(&"__index"));
     assert_eq!(

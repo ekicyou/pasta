@@ -72,6 +72,16 @@ function PROXY_IMPL.talk(self, text, var_name)
     self.act:talk(self.actor, text, var_name)
 end
 
+--- リンクの台詞を積む（act:link へ渡す）
+--- @param self ActorProxy プロキシオブジェクト
+--- @param target string 飛び先の名前
+--- @param display any 表示（nil なら飛び先の名前）
+--- @return Act
+function PROXY_IMPL.link(self, target, display)
+    -- 末尾呼び出しでないと、飛び先のエラーが呼んだ行でなくこの行を指す
+    return self.act:link(self.actor, target, display)
+end
+
 --- sakura_script（act経由でトークン蓄積）
 --- @param self ActorProxy プロキシオブジェクト
 --- @param text string さくらスクリプトタグ文字列

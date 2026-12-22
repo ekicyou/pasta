@@ -41,9 +41,10 @@ pub const GLOBAL_NAMES: [&str; 30] = [
 ];
 
 /// act のメソッド（`pasta/act.lua` の `ACT_IMPL` の関数。メタメソッドの `__index` は除く）
-pub const ACT_METHODS: [&str; 29] = [
+pub const ACT_METHODS: [&str; 30] = [
     "init_scene",
     "talk",
+    "link",
     "sakura_script",
     "raw_script",
     "surface",

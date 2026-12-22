@@ -96,6 +96,7 @@ local specs = {
     "slot_event_test",                    -- pasta.shiori.event.slot スロットの保存・消去・情報と予約の表のテスト
     "tag_test",                           -- pasta.shiori.tag 数の表記・引数の守り・タグ全体の現行の出力の特性化テスト
     "save_default_test",                  -- pasta.save_default 実際の既定値の表（pasta の 5 つ＋作者の表）と値の無いキーへの入れ方のテスト
+    "link_test",                          -- act:link 台詞の中のリンクのトークン・失敗・出力のテスト
     -- 将来のテストスイートをここに追加
     -- "code_generator_test",
     -- "context_test",
