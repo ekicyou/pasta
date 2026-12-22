@@ -34,7 +34,7 @@
   - 控えの無い演劇再開（待っていた 1 本だけを出し直す道）
   - 位置・大きさ・透明度・重ね順の戻し方（並びに居ないアクターの分も、今すでに控えの値へ戻している）
 - **Adjacent expectations**:
-  - 外見の記録の取り方と復旧の規則（[同一スポット共有時の外見の復旧](../../../book/src/grammar/actor-dictionary.md#同一スポット共有時の外見の復旧)）は変えない。
+  - 外見の記録の取り方と復旧の規則（[同一スポット共有時の外見の復旧](../../../../book/src/grammar/actor-dictionary.md#同一スポット共有時の外見の復旧)）は変えない。
   - 控えとスロットの保存の形は変えない。必要な値はもう入っている。
   - `novel-backlog-rollback` は同じ戻り方を使うので、この直しがそのまま効く。
   - 同じウェーブの `novel-state-reads` と重ならないよう、`shiori/event/play.lua`・`play_event_test.lua`・`slot_event_test.lua` を触らない。
