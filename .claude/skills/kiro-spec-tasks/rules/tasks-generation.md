@@ -118,6 +118,7 @@ Opus handles almost all implementation, so keep `judgment` rare. When torn betwe
 - Technical setup tasks (infrastructure, configuration)
 
 **Exclude**:
+- Full-suite runs, as a task or as a completion condition: name the tests of the touched crates instead. The full suite runs once per spec, in `/kiro-complete`. Exception: a task that changes the full-suite script itself
 - Deployment tasks
 - Documentation tasks
 - User testing

@@ -187,7 +187,7 @@ pasta (workspace)
 
 ```bash
 cargo build --workspace     # ワークスペースビルド
-cargo test --workspace      # 全テスト
+cargo test --workspace      # 全テスト（spec の途中では回さない。workflow.md の Test Gate）
 cargo test --release        # リリースビルド
 ```
 

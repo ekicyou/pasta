@@ -1,6 +1,6 @@
 ---
 name: kiro-validate-impl
-description: Validate feature-level integration after all tasks are implemented. Checks cross-task consistency, full test suite, and overall spec coverage.
+description: Validate feature-level integration after all tasks are implemented. Checks cross-task consistency, the tests of every touched crate, and overall spec coverage. Does not run the full test suite (that runs once, in /kiro-complete).
 allowed-tools: Read, Bash, Grep, Glob, Agent
 argument-hint: <feature-name> [task-numbers]
 ---
@@ -19,7 +19,7 @@ Boundary terminology continuity:
 ## Core Mission
 - **Success Criteria**:
   - All tasks marked `[x]` in tasks.md
-  - Full test suite passes (not just per-task tests)
+  - Tests of every touched crate pass together, and the whole workspace compiles with its test targets (the full suite is left to `/kiro-complete`)
   - Cross-task integration works (data flows between components, interfaces match)
   - Requirements coverage is complete across all tasks (no gaps between tasks)
   - Design structure is reflected end-to-end (not just per-component)
@@ -75,7 +75,7 @@ Select skills for the current task even when steering/spec context is already av
 The following validation dimensions are independent and can be dispatched as **subagents** via the Agent tool. The agent should decide the optimal decomposition based on feature scope — split, merge, or skip subagents as appropriate. Each subagent returns a **structured findings summary** to keep the main context clean for GO/NO-GO synthesis.
 
 **Typical validation dimensions** (adjust as appropriate):
-- **Test execution**: Run the complete test suite, report pass/fail with details
+- **Test execution**: Run check A below (touched crates, not the full suite), report pass/fail with details
 - **Requirements coverage**: Build requirements → implementation matrix, report gaps
 - **Design alignment**: Verify architecture matches design.md, report drift and dependency violations
 - **Cross-task integration**: Verify data flows, API contracts, shared state consistency
@@ -90,10 +90,16 @@ If the implementation run explicitly skipped task-local review (for example `--r
 
 These checks apply at the feature level. Use command output as the primary signal.
 
-**A. Full Test Suite**
-- Run the discovered canonical full-test command. Use the exit code.
-- If tests fail → NO-GO. No judgment needed.
-- If the canonical test command cannot be identified → `MANUAL_VERIFY_REQUIRED`
+**A. Tests of the Touched Crates**
+- Do not run the full suite here. It runs once per spec, in `/kiro-complete` after the archive; a run here would test the same code twice.
+- Run these against the current code and use the exit codes:
+  - the tests of every crate the feature changed (`git diff --name-only $(git merge-base HEAD {remote}/{default-branch})` lists the files, uncommitted ones included)
+  - a compile check of the whole workspace with its test targets (Rust: `cargo check --workspace --all-targets`), which finds a caller broken in an untouched crate
+  - the format check, the whole-repository guard tests that steering `tech.md` names, and the self-check of each changed tool script
+- Exception: run the full suite here when the feature changes the full-suite script itself, when the repository's completion procedure does not run the full suite, or when the developer asks for it.
+- If any of these fail → NO-GO. No judgment needed.
+- If the test commands cannot be identified → `MANUAL_VERIFY_REQUIRED`
+- Report the full suite as `NOT RUN (left to /kiro-complete)`. Never write that the full suite passed.
 
 **B. Residual TBD/TODO/FIXME**
 - Run: `grep -rn "TBD\|TODO\|FIXME\|HACK\|XXX" <files-in-feature-boundary>`
@@ -145,7 +151,7 @@ These checks apply at the feature level. Use command output as the primary signa
 
 ### Step 4: Generate Report
 
-Before returning `GO`, apply the `kiro-verify-completion` protocol to the feature-level claim. Tests alone are insufficient: include full-suite, runtime liveness, coverage, integration, design-alignment, and blocked-task status in the evidence.
+Before returning `GO`, apply the `kiro-verify-completion` protocol to the feature-level claim. Tests alone are insufficient: include the touched-crate tests, the workspace compile check, runtime liveness, coverage, integration, design-alignment, and blocked-task status in the evidence.
 
 Classify concrete failures by ownership before writing remediation:
 - `LOCAL` if the defect belongs to the feature being validated
@@ -160,7 +166,8 @@ Provide summary in the language specified in spec.json:
 ## Validation Report
 - DECISION: GO | NO-GO | MANUAL_VERIFY_REQUIRED
 - MECHANICAL_RESULTS:
-  - Tests: PASS | FAIL (command and exit code)
+  - Tests (touched crates + workspace compile check): PASS | FAIL (commands and exit codes)
+  - Full suite: NOT RUN (left to /kiro-complete) | PASS | FAIL
   - TBD/TODO grep: CLEAN | <count> matches
   - Secrets grep: CLEAN | <count> matches
   - Smoke boot: PASS | FAIL | MANUAL_REQUIRED
@@ -197,7 +204,7 @@ If NO-GO, REMEDIATION is mandatory — identify the exact issue and what needs t
 ### Next Steps Guidance
 
 **If GO Decision**:
-- Feature validated end-to-end and ready for deployment or next feature
+- Feature validated; ready for `/kiro-complete`, which runs the full suite before the merge
 
 **If NO-GO Decision**:
 - Address issues listed in REMEDIATION
