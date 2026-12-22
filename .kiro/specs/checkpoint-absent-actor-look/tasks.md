@@ -33,7 +33,7 @@
   - _Dispatch: mechanical — 今の結合テストの形に合わせ、場面と期待を設計が決めている_
   - _Requirements: 1.5, 2.1, 2.8, 3.4_
 
-- [ ] 3. (P) マニュアルの 3 ページを直した後の動作に合わせ、スキルの references を作り直す
+- [x] 3. (P) マニュアルの 3 ページを直した後の動作に合わせ、スキルの references を作り直す
   - design.md の「マニュアル」の表のとおりに、`call-jump.md` の 2 つの節、`actor-dictionary.md` の「記録の寿命」、`talk-output.md` の「戻り方」と「戻る時の画面」を直す
   - スキルの references は `node book/tools/gen-skill-refs.mjs` で作り直し、手で直さない
   - 完了の状態: 表の 5 か所に書く内容が入り、`gen-skill-refs.mjs --check`・`link-check.mjs`・`novel-check.mjs` がすべて成功する
