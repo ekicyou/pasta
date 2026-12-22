@@ -26,6 +26,9 @@ Kiro-style Spec-Driven Development on an agentic SDLC
 - **Branches come from the harness worktree** — skills do NOT create/switch/delete branches. `/kiro-start` (entry) and `/kiro-complete` (exit) operate on the supplied worktree branch.
 - Authority: `.kiro/steering/workflow.md` (branch strategy + completion procedure).
 
+## Cloud Sessions
+- When `CLAUDE_CODE_REMOTE=true` (Claude Code cloud container, Linux), read `.kiro/steering/cloud.md` before running a kiro skill, creating a PR or merging. It lists only what differs from the local PC: no desks (areka-impl-watch), PRs through `cloud-pr.sh` instead of `gh pr`, wait for CI before merging code changes, hand real-machine checks (SSP, areka) to a local PC session, and no `/release`.
+
 ## Minimal Workflow
 - Phase 0 (optional): `/kiro-steering`, `/kiro-steering-custom`
 - Discovery: `/kiro-discovery "idea"` — determines action path, writes brief.md + roadmap.md for multi-spec projects
