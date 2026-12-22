@@ -285,6 +285,7 @@ fn label_kinds(line: &str) -> Vec<String> {
             Action::DynamicFnCall { var_name, .. } => format!("dynfn:{var_name}"),
             Action::Escape { sequence, .. } => format!("escape:{sequence}"),
             Action::SakuraScript { script, .. } => format!("sakura:{script}"),
+            Action::Link { target, .. } => format!("link:{target}"),
         })
         .collect()
 }

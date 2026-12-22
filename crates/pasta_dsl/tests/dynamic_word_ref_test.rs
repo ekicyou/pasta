@@ -47,6 +47,7 @@ fn shape(action: &Action) -> String {
         } => format!("FnCall({name},{scope:?},{})", args.items.len()),
         Action::SakuraScript { script, .. } => format!("SakuraScript({script})"),
         Action::Escape { sequence, .. } => format!("Escape({sequence})"),
+        Action::Link { target, .. } => format!("Link({target})"),
         Action::DynamicWordRef {
             var_name,
             var_scope,

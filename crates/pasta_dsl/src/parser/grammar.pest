@@ -211,10 +211,11 @@ call_scene = { (call_exact_marker | call_marker) ~ (id | call_target_expr) ~ s ~
 scene = _{ id ~ s ~ attrs? }
 
 // ################################################# action
-action  =_{ at_escape | dollar_escape | sakura_escape | fn_call | word_ref | word_ref_dynamic | var_ref | sakura_script | talk }
+action  =_{ at_escape | dollar_escape | sakura_escape | link | fn_call | word_ref | word_ref_dynamic | var_ref | sakura_script | talk }
 actions = { action+ }
 
 word_ref        = { word_marker ~ id ~ s}
+link            = { word_marker ~ question_marker ~ id ~ ( choice_label | s ) }
 
 at_escape     = @{ at{2} }
 dollar_escape = @{ dollar{2} }

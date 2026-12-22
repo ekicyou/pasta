@@ -180,6 +180,22 @@ pub(crate) fn parse_actions(pair: Pair<Rule>, filename: &str) -> Result<Vec<Acti
                     span: action_span,
                 });
             }
+            Rule::link => {
+                let mut target = String::new();
+                let mut label = Vec::new();
+                for part in inner.into_inner() {
+                    match part.as_rule() {
+                        Rule::id => target = part.as_str().to_string(),
+                        Rule::choice_label => label = parse_label(part, filename, "リンク")?,
+                        _ => {}
+                    }
+                }
+                actions.push(Action::Link {
+                    target,
+                    label,
+                    span: action_span,
+                });
+            }
             Rule::sakura_script => {
                 actions.push(Action::SakuraScript {
                     script: inner.as_str().to_string(),

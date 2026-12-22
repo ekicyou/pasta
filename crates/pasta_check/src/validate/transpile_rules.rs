@@ -231,7 +231,8 @@ fn action_error_span(action: &Action) -> Option<Span> {
         Action::Talk { .. }
         | Action::WordRef { .. }
         | Action::SakuraScript { .. }
-        | Action::Escape { .. } => false,
+        | Action::Escape { .. }
+        | Action::Link { .. } => false,
     };
     let span = match action {
         Action::Talk { span, .. }
@@ -240,6 +241,7 @@ fn action_error_span(action: &Action) -> Option<Span> {
         | Action::FnCall { span, .. }
         | Action::SakuraScript { span, .. }
         | Action::Escape { span, .. }
+        | Action::Link { span, .. }
         | Action::DynamicWordRef { span, .. }
         | Action::DynamicFnCall { span, .. } => *span,
     };

@@ -344,6 +344,7 @@ impl super::AnalysisEngine {
                     Self::add_token_from_span(span, source, token_type::ESCAPE, 0, tokens);
                 }
             }
+            Action::Link { .. } => {}
         }
     }
 

@@ -19,6 +19,7 @@ fn action_span(action: &Action) -> Span {
         | Action::FnCall { span, .. }
         | Action::SakuraScript { span, .. }
         | Action::Escape { span, .. }
+        | Action::Link { span, .. }
         | Action::DynamicWordRef { span, .. }
         | Action::DynamicFnCall { span, .. } => *span,
     }
@@ -487,7 +488,7 @@ impl<'a, W: Write> LuaCodeGenerator<'a, W> {
                 };
                 Self::call_value_args(call, &callee, fields)?
             }
-            Action::SakuraScript { .. } => return Ok(None),
+            Action::SakuraScript { .. } | Action::Link { .. } => return Ok(None),
             Action::Escape {
                 sequence: escape, ..
             } => {

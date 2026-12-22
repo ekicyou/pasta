@@ -179,6 +179,12 @@ fn shift_action(action: &mut Action, b: usize, l: usize) {
             shift_span(span, b, l);
             shift_args(args, b, l);
         }
+        Action::Link { span, label, .. } => {
+            shift_span(span, b, l);
+            for action in label {
+                shift_action(action, b, l);
+            }
+        }
     }
 }
 
