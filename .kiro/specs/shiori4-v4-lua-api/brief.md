@@ -135,3 +135,11 @@
 - **要件定義のモデル**: Opus に替える（2026-11-20 に厳しく測り直した）。(i) は弱い: SEND・NOTIFY・待つ書き方は公開の口だが、上に乗る spec は無い（ノベルは版 4 を使わない）。(ii) も満たさない: 待ちの時の流れには、今の `get_property` と待ちの表 `CALLBACK.pending`（時間切れの掃除・チェイントークの続きとは別に持つ）という前例があり、Approach が既に「その上に乗せる」と決めている。議題 4・5 の割り込みと時間切れは、この前例に揃える案を推奨にできる。深い所（下回りの口の名前と形・版 4 の印）は、先に `shiori4-v4-host` の要件（Opus）が決める。
 - **分割の案**: 不要。
 - **見つけた穴・古くなった記述**: ステータスの「要件定義は Fable」「0.5.0（ノベルゲームと同じリリース）」と、roadmap の Phase 13 の表の 13 番（Fable）は、上の測りで Opus と読む。前回から残るもの: Current State の行番号（`get_property` 294 行・`variables.md` 294 行・`builtins.rs` 55 行）、キックと `event/kick.lua`、「`host-protocol` は shiori4 の main にまだ入っていない」は古い。議題 4 の「キック・`OnPastaScene`」は `OnPastaScene`・`OnPastaSceneAt` と読む。
+
+## 申し送り（areka の `parallel-visual-script` の要件の確定より、2026-12-23）
+
+areka は、先頭に `\![parallel]` の在る 1 本を post でも同じに扱う（取り決めの章の「パラレル」）。
+
+- `Tag` を付けた 1 本は、パラレルの流れが終わった時に `OnHostComplete` が届く。届いた時点では送られない。
+- トークの最中でも、`Option: nobreak` を付けていても、待たせずに流れる。今のトークは置き換わらない。
+- 起動の挨拶の間と、終了・切り替えの保留の間は受けられない。
