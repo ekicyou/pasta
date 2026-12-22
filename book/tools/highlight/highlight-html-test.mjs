@@ -211,6 +211,20 @@ async function run() {
   }
   log('');
 
+  // 台詞の中のリンクは、選択肢行と同じ着色（印・飛び先・表示・表示の中の変数／単語／関数呼び出し）。
+  {
+    const innerOf = (src) => hl.highlightHtmlString(`<pre><code class="language-pasta">${src}
+</code></pre>`).match(/<code class="language-pasta">([\s\S]*?)\n<\/code>/)[1];
+    const src = '＠？挨拶「＄名前　さん、＠挨拶言葉　と＠関数（）」';
+    const choice = innerOf(`　${src}`).slice(1);
+    const talk = innerOf(`　さくら：前${src}後`);
+    check('リンク: 比べる元の選択肢行が印と飛び先・表示・表示の中の変数で色分けされる',
+      choice === '<span class="hljs-keyword">＠？挨拶</span><span class="hljs-string">「</span>'
+        + '<span class="hljs-variable">＄名前</span><span class="hljs-string">　さん、＠挨拶言葉　と＠関数（）」</span>', choice);
+    check('リンク: 台詞の中のリンクが選択肢行と同じ span 列になる', talk.includes(`前${choice}後`), talk);
+  }
+  log('');
+
   // 表の記法: ＾ の続きまでが変数 1 つの span になる。＾＾ は変数の後ろの字のまま。
   {
     const hlOf = (src) => hl.highlightHtmlString(`<pre><code class="language-pasta">${src}
