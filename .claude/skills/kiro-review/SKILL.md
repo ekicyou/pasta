@@ -67,7 +67,7 @@ The main review question is not just "does it work?" but "does it stay inside th
 Run these checks and use the result as primary signal.
 
 ### 1. Regression Safety
-- Run the project's canonical test suite using the validation commands discovered by the controller.
+- Run the tests of the crates the task touched, using the validation commands discovered by the controller. Do not run the full suite: it runs once per spec, in `/kiro-complete`.
 - If tests fail, reject.
 
 ### 2. No Residual Placeholder Markers

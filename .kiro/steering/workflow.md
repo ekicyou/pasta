@@ -29,12 +29,19 @@ requirements → design → tasks → implementation → implementation-complete
 すべて同時に満たすこと：
 
 1. **Spec Gate**: 全フェーズ承認済み
-2. **Test Gate**: `cargo test --all` 成功（`/kiro-complete` では、アーカイブをコミットした後に `cargo fmt --check`・`cargo clippy --all-targets --workspace -- -D warnings` と合わせて 1 回だけ回す）
+2. **Test Gate**: `cargo test --all` 成功（`/kiro-complete` が、アーカイブをコミットした後に `cargo fmt --check`・`cargo clippy --all-targets --workspace -- -D warnings` と合わせて 1 回だけ回す）
 3. **Doc Gate**: 仕様差分を反映
 4. **Steering Gate**: 既存ステアリングと整合
 5. **Soul Gate**: [doc/SOUL.md](../../doc/SOUL.md) との整合性確認（タスク生成時に自動追加）
 6. **Manual Sync Gate（条件付き）**: マニュアル（`book/`）とスキル生成物の同期確認
 7. **Internals Sync Gate（条件付き）**: 内部設計章（`book/src/internals/`）と実装の追従確認
+
+#### 2. Test Gate（全体テストは spec 1 本につき 1 回）
+
+- 全体テスト（`cargo test --all`）を回すのは `/kiro-complete`（アーカイブの後）だけ。
+- タスク・レビュー・`/kiro-validate-impl` では、触ったクレートのテスト（`cargo test -p <crate>`）を回す。`/kiro-validate-impl` は加えて `cargo check --workspace --all-targets` で、触っていないクレートのコンパイルも確かめる。
+- 例外は、全体テストのコマンドを変える spec と、開発者が頼んだとき。赤を直した後の回し直しは数えない。
+- spec の外では、`/update` が依存の更新の後に回し、リリースではリリース CI が回す。
 
 #### 6. Manual Sync Gate（条件付き）
 
@@ -208,7 +215,7 @@ git add -A; git commit -m "chore(<spec-name>): spec完了・アーカイブ"
 - 「MVP」「部分実装」「スキャフォールドのみ」「とりあえず動く」
 
 **推奨表現**:
-- 「全テスト合格」「DoD Gate通過」「追加タスク待ち（未完成）」
+- 「全テスト合格」（`/kiro-complete` の全体テストが緑になった後だけ）「DoD Gate通過」「追加タスク待ち（未完成）」
 
 ### 危険な Git 操作の禁止
 

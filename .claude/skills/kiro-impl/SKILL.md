@@ -77,6 +77,7 @@ Select skills for the current task even when steering/spec context is already av
 - Inspect repository-local sources of truth in this order: project scripts/manifests (`package.json`, `pyproject.toml`, `go.mod`, `Cargo.toml`, app manifests), task runners (`Makefile`, `justfile`), CI/workflow files, existing e2e/integration configs, then `README*`
 - Derive a canonical validation set for this repo: `TEST_COMMANDS`, `BUILD_COMMANDS`, and `SMOKE_COMMANDS`
 - Prefer commands already used by repo automation over ad hoc shell pipelines
+- Keep the full suite out of `TEST_COMMANDS`: it runs once per spec, in `/kiro-complete`. Give implementers and reviewers the tests of the crates the task touches. When a task or the design asks for a full-suite run, run the tests of the touched crates instead and add `full suite: left to /kiro-complete` to `## Implementation Notes`; that satisfies the condition. Exception: a task that changes the full-suite script itself runs it.
 - For `SMOKE_COMMANDS`, choose the lightest trustworthy runtime-liveness check for the app shape (for example: root URL load, Electron launch, CLI `--help`, service health endpoint, mobile simulator/e2e harness if one already exists)
 - Keep the full command set in the parent context, and pass only the task-relevant subset to implementer and reviewer subagents
 
@@ -237,7 +238,7 @@ Before writing any code, read the relevant sections of requirements.md and desig
 **Desk**: before this step apply Desk timing 6 (not stopped, holding no desk). When the run ends in any way (GO, NO-GO stop, MANUAL_VERIFY_REQUIRED stop, STOP_FOR_HUMAN, missing debug report stop, BLOCKED, developer abandon, or all tasks BLOCKED) apply Desk timing 7 (`leave`), in both modes.
 
 **Autonomous mode**:
-- After all tasks complete, run `/kiro-validate-impl {feature}` as a GO/NO-GO gate
+- After all tasks complete, run `/kiro-validate-impl {feature}` as a GO/NO-GO gate. It runs the tests of the touched crates, not the full suite
 - If validation returns GO → before reporting feature success, apply `kiro-verify-completion` to the feature-level claim using the validation result and fresh supporting evidence
 - If validation returns NO-GO:
   - Fix only concrete findings from the validation report
@@ -278,7 +279,7 @@ pasta narrows the first row to UI tests that stand up areka: pasta's own full te
 |---|---|
 | A UI test that stands up areka or its windows on the real desktop | exclusive-test desk (`--desk test`) |
 | Quiet-CPU measurement, deliberate CPU-load reproduction, timing comparison (a load test) | exclusive-test desk and sole desk (`--desk test,sole`) |
-| Everything else: `cargo test --all`, `cargo test -p <crate>`, the full test run by `/kiro-validate-impl`, SSP real-machine checks, clippy, format checks, builds | none (they run on the implementation desk) |
+| Everything else: `cargo test --all`, `cargo test -p <crate>`, a full test that `/kiro-validate-impl` runs by exception, SSP real-machine checks, clippy, format checks, builds | none (they run on the implementation desk) |
 
 Decide from the task text, its `_Boundary:_` and the design's verification description whether a task contains a step of the first or the second row.
 
@@ -391,7 +392,7 @@ The execution steps point here as "Desk timing N". Every command uses the call f
    - Manual mode (the main conversation runs the task): the load-test desks are requested before the task (timing 2); request the exclusive-test desk before entering a first-row step. Run the step once after the turn comes, and `return` as soon as the run ends, pass or fail; fix without the desk and request again before rerunning.
 4. **Stop request** (watch `stop requested by <X>`): carry the current task through implementer → review → verification → `[x]` → commit; never cut a running test or subagent. A first-row step inside that task still takes the exclusive-test desk through timing 3. At that commit boundary, if you hold the exclusive-test desk, `return` it first; then run `stopped --id <ID> --wait` in the background, tell one line `負荷テストのために止まった（停止要請: <X>）` and end the turn. If the next thing to do is a load-test request, run `stopped --wait` first and request after it. If no work is in progress (e.g. the turn ended waiting for a desk), you are already at the boundary: run `stopped --wait` at once.
 5. **Resume**: per the ending table. On `resumed`, start the watch again, then go on to the next task without waiting for developer input.
-6. **Step 4 (final validation)**: before it, confirm you are not stopped (no stop request pending) and hold no desk; otherwise finish timing 3 or 4 first. Then call `/kiro-validate-impl` without a desk (in pasta its full test is not a first-row step).
+6. **Step 4 (final validation)**: before it, confirm you are not stopped (no stop request pending) and hold no desk; otherwise finish timing 3 or 4 first. Then call `/kiro-validate-impl` without a desk: the touched-crate tests, the compile check and the judgment checks need none (in pasta a full test run by exception is not a first-row step either).
 7. **Run end**, any end of the run (GO, NO-GO stop, MANUAL_VERIFY_REQUIRED stop, STOP_FOR_HUMAN, missing debug report stop, BLOCKED, developer abandon, or all tasks BLOCKED): run `leave` in the foreground (it also drops any desk and request you still have). An `exit=3` of a watch or wait that ends after it needs nothing. While waiting for completion approval the session is not a participant.
    ```bash
    "$AREKA_IMPL_WATCH_HOME/areka-impl-watch.exe" leave --id <ID> 2>&1; echo "exit=$?"
