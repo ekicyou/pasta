@@ -153,7 +153,7 @@
 
 - 試作の木で `link-check` を走らせると、`execution-model.md` と `talk-output.md` の 2 つの章で失敗した。今の木では成功する。
 - ソースのファイルを場所や行数で読む CI の段・スクリプトは、見つからなかった。CI は `cargo test --all`・`cargo clippy --all-targets` で全体を動かすので、直さなくてよい。
-- クレートの README とスキルの文書に、`builder.rs`・`appearance.rs` を指す所は無い。
+- クレートの README に、`builder.rs`・`appearance.rs` を指す所は無い。内部設計の `internal-modules.md` と、そこから作るスキルの文書には 1 か所ずつ在る（7.3）。
 
 ### 3.8 終わった後の、本体が 600 行を超えるファイル
 
@@ -220,3 +220,65 @@
 
 - `values.rs` の `leading_of` は `appearance` の `Leading` を使う。値の読み取りに置くか、話者の切り替え（`spots.rs`）に置くか。
 - `doc/TEST_COVERAGE.md` 64 行目の `context.rs` がどちらのファイルか。
+
+## 7. 設計の段階で調べたこと（2026-12-22）
+
+- **発見の種類**: 今のコードの整理なので、軽い調査（light）で足りた。外部の依存は増えない。
+- **使ったスキル**: `japanese-writing`（文書の書き方）。コードのコメントは `CLAUDE.md` の「Comments」の決まりを設計に写した。
+
+### 7.1 案 C と、置き場所の直しの実測
+
+3 章の試作（案 B）に、次の 3 つを足して測り直した。
+
+1. 着せ替えの計算を `appearance/dressup.rs` へ分けた（案 C）。
+2. `leading_of` を `values.rs` から `spots.rs` へ移した。
+3. `register_internal` を `entry.rs` から `builder/mod.rs` へ戻した。
+
+| ファイル | 案 B の行数 | 測り直した本体の行数 |
+| -------- | ----------- | -------------------- |
+| `appearance/restore.rs` | 593 | 320 |
+| `appearance/dressup.rs` | — | 287 |
+| `appearance/mod.rs` | 149 | 147 |
+| `appearance/mirror.rs` | 442 | 439 |
+| `builder/mod.rs` | 490 | 508 |
+| `builder/values.rs` | 227 | 193 |
+| `builder/spots.rs` | 151 | 184 |
+| `builder/entry.rs` | 156 | 133 |
+
+案 B の値はファイル全体の行数で、テストの宣言 3 行を含む物がある。表に無い `kind.rs`（63）・`observe.rs`（209）・`convert.rs`（143）・`emit.rs`（383）・`value.rs`（28）は変わらない。
+
+結果は次のとおりである。
+
+- `pasta_lua` のテストは合格 1,969・失敗 0・無視 7 で、整理の前と同じだった。
+- `pasta_lua`・`pasta_check`・`pasta_core` のテスト関数の名前は、2,571 個すべて整理の前と一致した。
+- clippy は、Linux でも `x86_64-pc-windows-gnu`（`pasta_lua`）でも警告が無い。
+- 元の本体と分けた後の本体を、語と記号の数で比べた。`use`・`mod`・`//!`・見える範囲の指定を除くと、違いは消した写しの関数（`truthy`・`index`）と、増えた `impl` の囲みだけだった。語の並びまでは比べていない。
+
+### 7.2 見える範囲
+
+試作で足した `pub(super)` を 1 つずつ外してコンパイルした。案 B が広げていた `Tab::entry`・`KeyId::of`・`newlines`・`Kind::line`・`ActorInfo` の `surface`・`dressup` は、広げなくてよかった。残る 52 個の型と関数、21 個の欄は、どれも本体のコンパイルに要る。
+
+### 7.3 「設計で調べること」の答えと、3.7 の補い
+
+- **`leading_of` の置き場所**: `spots.rs`。呼ぶのは `Build::switch` だけで、移すと private のままで済み、`values.rs` が `appearance` に依存しなくなる。
+- **`doc/TEST_COVERAGE.md` 64 行目の `context.rs`**: `crates/pasta_lua/src/context.rs` である。同じ行が書く「ローカルの通し番号の共有」のテスト `test_local_scene_counters_count_per_sanitized_name` はこのファイルに在る。`search/context.rs` は、63 行目のようにディレクトリを付けて書いてある。64 行目は直さない。
+- **3.7 の表に無かった所**:
+  - `book/src/internals/internal-modules.md` 251 行目が `builder.rs` を指す。`.claude/skills/pasta-lua-coding/references/internal-modules.md` 246 行目はその生成物で、`node book/tools/gen-skill-refs.mjs` で作り直す。
+  - `talk-output.md` 840 行目の「計算の単体テストは各 `.rs` の中にあり」が、テストを出すと合わなくなる。
+
+### 7.4 進め方の確かめ
+
+- 直した検査（下のディレクトリを読み、テスト専用のファイルを除く）は、分ける前・`git mv` だけの後・全部分けた後のどれでも成功した。
+- `builder/emit.rs` と `appearance/restore.rs` に `f.call::<()>(())` を足すと、検査は `builder/emit.rs:386`・`appearance/restore.rs:323` を示して失敗した。
+- テストを出した後に `git mv` だけを行うと、中身を変えずにコンパイルが通った。
+- 途中の段（役割を 1 つ移すごと）のコンパイルは、1 段ずつは試していない。先に移したファイルだけを使う順に並べたので通る見込みである。
+
+### 7.5 設計のまとめ直し（synthesis）
+
+- **一般化**: `appearance` と `builder` の分割は同じ問題なので、同じ形（`mod.rs` に型と入口、子のファイルに役割ごとの `impl`、見える範囲は `pub(super)`）にそろえた。
+- **作るか、使うか**: テストの置き方・`impl` の分け方・文書の検査は、今あるものを使う。行数を測るスクリプトは一時フォルダに置き、リポジトリに足さない。
+- **減らした物**: `builder/entry.rs` からの `register_internal` の再公開、要らない `pub(super)` 6 個、検査を確かめる自動テスト。
+
+### 7.6 議論に渡すこと
+
+6 章の 4 件は、おすすめの案を仮に置いて設計を書いた。もう 1 件、要件 2.6 の「1 行の `//!`」を「先頭の 1 行が役割を書く」と読み、`builder/mod.rs` の 2 段落目を残すかを確かめる。どれも `design.md` の「残る判断」に書いた。
