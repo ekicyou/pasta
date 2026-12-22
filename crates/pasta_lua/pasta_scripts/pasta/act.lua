@@ -606,18 +606,19 @@ local function has_choice(tokens)
     return false
 end
 
---- 選択肢と時間切れのトークンに、今のローカル変数の写しを付ける（選ばれた枝が受け取る）
+--- 選択肢・時間切れのトークンとリンクの欄に、今のローカル変数の写しを付ける（飛び先のシーンが受け取る）
 --- @param self Act
 --- @param tokens table[]
 local function attach_var(self, tokens)
     local var
     for _, t in ipairs(tokens) do
-        if t.type == "choice" or t.type == "choice_timeout" then
+        local holder = t.link or ((t.type == "choice" or t.type == "choice_timeout") and t)
+        if holder then
             if var == nil then
                 var = {}
                 for k, v in pairs(self.var) do var[k] = v end
             end
-            t.var = var
+            holder.var = var
         end
     end
 end
