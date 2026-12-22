@@ -78,7 +78,7 @@
   - _Dispatch: mechanical — 設計が移す項目と見える範囲を与える_
   - _Requirements: 2.3, 2.6, 2.7, 2.8, 4.1, 4.2, 4.3, 4.4, 4.7, 6.1, 6.2, 6.3_
 
-- [ ] 4.2 表の写しを `mirror.rs` に分ける
+- [x] 4.2 表の写しを `mirror.rs` に分ける
   - コミット: 1 個
   - 表の写しの型と、`LookMirror` の開く・書き戻す・行を引く処理を移す。テスト用の `Node::value` も一緒に移す
   - `appearance_mirror_tests.rs` を `mirror_tests.rs` に改名して `mirror.rs` の宣言から読ませ、`register_internal` への `use` を足す
