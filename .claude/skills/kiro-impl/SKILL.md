@@ -211,7 +211,7 @@ For each task (one at a time):
 
 #### Manual Mode (main context)
 
-For each selected task (the same Desk timing 2, 3, 4, 5, 8 and 9 as in Autonomous mode apply; with no implementer, the main conversation requests the load-test desks before starting a task that contains a load test (timing 2) and the exclusive-test desk before entering a UI test that stands up areka, runs the step once after the turn, and runs `return` as soon as that run ends, per the Manual-mode bullet of timing 3):
+For each selected task (the same Desk timing 2, 3, 4, 5, 8 and 9 as in Autonomous mode apply; with no implementer, the main conversation requests the load-test desks before starting a task that contains a load test (timing 2) and the exclusive-test desk before entering a UI-test step, runs the step once after the turn, and runs `return` as soon as that run ends, per the Manual-mode bullet of timing 3):
 
 **1. Build Task Brief**:
 Before writing any code, read the relevant sections of requirements.md and design.md for this task and clarify:
@@ -264,7 +264,7 @@ For tasks that add or change behavior, enforce RED → GREEN with a feature flag
 
 > **In a cloud session (`CLAUDE_CODE_REMOTE=true`) skip this whole section**, preflight included. The desks only arbitrate between sessions on one local PC. Append neither of the two desk sentences to any prompt, tell the developer nothing about it, and leave it out of the final report.
 
-Parallel sessions share the desks of the console app `areka-impl-watch.exe`: the **implementation desk** (one per machine; every working participant is on it, and a load test can hold it alone as the **sole desk**, which stops everyone else), the **exclusive-test desk** (one per machine; one holder at a time; in pasta taken only for UI tests that stand up areka; it never stops anyone) and the **merge desk** (one per repository; `kiro-complete` takes it, this skill never does). The app's state is the source of truth; this section is the convention for calling it. The app and its runbook live in the areka repository (runbook: `C:\home\maz\git\areka\doc\impl-watch.md`); pasta only calls the installed exe.
+Parallel sessions share the desks of the console app `areka-impl-watch.exe`: the **implementation desk** (one per machine; every working participant is on it, and a load test can hold it alone as the **sole desk**, which stops everyone else), the **exclusive-test desk** (one per machine; one holder at a time; in pasta taken only for UI tests; it never stops anyone) and the **merge desk** (one per repository; `kiro-complete` takes it, this skill never does). The app's state is the source of truth; this section is the convention for calling it. The app and its runbook live in the areka repository (runbook: `C:\home\maz\git\areka\doc\impl-watch.md`); pasta only calls the installed exe.
 
 - **Only the main conversation calls desk commands.** Implementer, reviewer, debugger and validator subagents never run `areka-impl-watch.exe` (one session = one participant).
 - **One session per worktree uses the desk.** Two sessions in the same worktree get the same id and remove each other's watch.
@@ -273,13 +273,15 @@ Parallel sessions share the desks of the console app `areka-impl-watch.exe`: the
 
 ### Desk criteria (pasta's version of section 1 "判定の基準" of `C:\home\maz\git\areka\doc\impl-watch.md`)
 
-pasta narrows the first row to UI tests that stand up areka: pasta's own full test (`cargo test --all`) takes no exclusive-test desk (developer decision 2026-10-19).
+pasta narrows the first row to UI tests: pasta's own full test (`cargo test --all`) and builds take no exclusive-test desk (developer decision 2026-10-19, kept on 2026-12-22).
 
 | Step | Desk to take |
 |---|---|
-| A UI test that stands up areka or its windows on the real desktop | exclusive-test desk (`--desk test`) |
-| Quiet-CPU measurement, deliberate CPU-load reproduction, timing comparison (a load test) | exclusive-test desk and sole desk (`--desk test,sole`) |
-| Everything else: `cargo test --all`, `cargo test -p <crate>`, a full test that `/kiro-validate-impl` runs by exception, SSP real-machine checks, clippy, format checks, builds | none (they run on the implementation desk) |
+| First row. **UI tests**: a check that stands up areka, a ghost or a window on the real desktop (SSP real-machine checks and `--ignored` tests that show a window included), a check that operates the desktop with `SendInput` or computer-use | exclusive-test desk (`--desk test`) |
+| Second row. **Load tests**: quiet-CPU measurement, deliberate CPU-load reproduction, timing comparison, with or without a window | exclusive-test desk and sole desk (`--desk test,sole`) |
+| Neither: tests that show no window and measure no load (drawing into memory and comparing pixels, CLI, network; the same with `--ignored` and on the real GPU), runs that only observe memory size (even with a window), `cargo test --all`, `cargo test -p <crate>`, a full test that `/kiro-validate-impl` runs by exception, clippy, format checks, builds | none (they run on the implementation desk) |
+
+`--ignored` does not decide the desk; whether the test shows a window or measures load does.
 
 Decide from the task text, its `_Boundary:_` and the design's verification description whether a task contains a step of the first or the second row.
 
@@ -400,11 +402,11 @@ The execution steps point here as "Desk timing N". Every command uses the call f
 8. **`exit=3` of the watch or the turn wait while holding the exclusive-test desk or the sole desk**: do not start the next run; start the watch, request the same desks again, and continue only after the turn comes.
 9. **Only when the developer says to record a load test that is already running**: `loadrunning --id <ID> --repo <R> --purpose "<what>"` in the foreground, and `return --id <ID>` when it is done.
 
-**Test commands for the reviewer**: give the reviewer a first- or second-row step in `TEST_COMMANDS` / `SMOKE_COMMANDS` only if the main conversation holds the exclusive-test desk (or both desks) at the time of that handoff. Normally leave those steps out; the reviewer reads the evidence of the implementer's desk-held run (`DESK_RUN_DONE`). When you hold no desk at that handoff, add this sentence to the reviewer prompt (`kiro-review` stays unchanged): `Do not run UI tests that stand up areka, or load tests; the controller holds no desk for them now, so read the implementer's DESK_RUN_DONE evidence instead.`
+**Test commands for the reviewer**: give the reviewer a first- or second-row step in `TEST_COMMANDS` / `SMOKE_COMMANDS` only if the main conversation holds the exclusive-test desk (or both desks) at the time of that handoff. Normally leave those steps out; the reviewer reads the evidence of the implementer's desk-held run (`DESK_RUN_DONE`). When you hold no desk at that handoff, add this sentence to the reviewer prompt (`kiro-review` stays unchanged): `Do not run UI tests or load tests; the controller holds no desk for them now, so read the implementer's DESK_RUN_DONE evidence instead.`
 
-**Two sentences for the implementer and the debugger**: on every dispatch (re-dispatches included), append them verbatim to the end of the prompt. While desk steps are `off`, append only the first: no desk exists this run, so UI tests that stand up areka and load tests go ahead without one. The templates stay unchanged.
+**Two sentences for the implementer and the debugger**: on every dispatch (re-dispatches included), append them verbatim to the end of the prompt. While desk steps are `off`, append only the first: no desk exists this run, so UI tests and load tests go ahead without one. The templates stay unchanged.
 - `Do not run areka-impl-watch.exe; the controller owns the desk commands.`
-- `Run a UI test that stands up areka or its windows on the real desktop only when this prompt says the exclusive-test desk is held, and a load test (quiet-CPU measurement, deliberate CPU-load reproduction, timing comparison) only when it says the exclusive-test desk and the sole desk are held; everything else (cargo test --all, crate tests, SSP checks, clippy, format checks, builds) needs no desk. If the task needs a desk that is not held, stop before that step and report NEEDS_CONTEXT with "MISSING: exclusive-test desk: <what>" or "MISSING: load-test desks: <what and roughly how long>". When a desk is said to be held, run the step that needs it once and come back at once, pass or fail: even when it is red, do not fix and rerun while holding the desk, but report NEEDS_CONTEXT with "DESK_RUN_DONE: <result summary>".`
+- `Run a UI test (standing up areka, a ghost or a window on the real desktop, SSP real-machine checks included, or operating the desktop with SendInput or computer-use) only when this prompt says the exclusive-test desk is held, and a load test (quiet-CPU measurement, deliberate CPU-load reproduction, timing comparison) only when it says the exclusive-test desk and the sole desk are held; cargo test --all, crate tests and --ignored tests that show no window and measure no load (memory drawing, CLI, network), runs that only observe memory size, clippy, format checks and builds need no desk. If the task needs a desk that is not held, stop before that step and report NEEDS_CONTEXT with "MISSING: exclusive-test desk: <what>" or "MISSING: load-test desks: <what and roughly how long>". When a desk is said to be held, run the step that needs it once and come back at once, pass or fail: even when it is red, do not fix and rerun while holding the desk, but report NEEDS_CONTEXT with "DESK_RUN_DONE: <result summary>".`
 
 ### Never
 
