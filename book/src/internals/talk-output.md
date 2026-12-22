@@ -73,8 +73,8 @@ Rust（builder.rs）
 
 | モジュール（ファイル） | 役割 |
 | ---------------------- | ---- |
-| `pasta.act`（`crates/pasta_lua/pasta_scripts/pasta/act.lua`） | トークンの蓄積（`talk`・`sakura_script`・`raw_script`・`surface`・`wait`・`newline`・`clear`・`choice`・`choice_timeout`・`set_spot`・`clear_spot`・`cue`）と、`build` の前処理（グループ化は `_internal.group`） |
-| `pasta.actor`（`crates/pasta_lua/pasta_scripts/pasta/actor.lua`） | アクタープロキシ。`act:actor_proxy("アクター")` などで得たプロキシの `:talk(…)`・`:sakura_script(…)` を、アクターを添えた ACT の `talk`・`sakura_script` に委ねる |
+| `pasta.act`（`crates/pasta_lua/pasta_scripts/pasta/act.lua`） | トークンの蓄積（`talk`・`link`・`sakura_script`・`raw_script`・`surface`・`wait`・`newline`・`clear`・`choice`・`choice_timeout`・`set_spot`・`clear_spot`・`cue`）と、`build` の前処理（グループ化は `_internal.group`） |
+| `pasta.actor`（`crates/pasta_lua/pasta_scripts/pasta/actor.lua`） | アクタープロキシ。`act:actor_proxy("アクター")` などで得たプロキシの `:talk(…)`・`:link(…)`・`:sakura_script(…)` を、アクターを添えた ACT の `talk`・`link`・`sakura_script` に委ねる |
 | `pasta.shiori.act`（`crates/pasta_lua/pasta_scripts/pasta/shiori/act.lua`） | `pasta.act` を継承し、`build` を「`ACT_IMPL.build` でグループ化トークンを得て `BUILDER.build` に渡す」処理に差し替える。`spot_newlines`・`choice_newlines`・`after_choice_newlines`・`line_newlines` は `[ghost]` から読む。渡す前に `BUILDER.speaks` で台詞の有無を見て act の欄 `_spoke` を立て、チェイントークの割り込みでは中断のシーンのグループ化トークンと差し替える（[ランタイム実行モデル](execution-model.md#台詞の印と中断のシーン)） |
 | `pasta.shiori.sakura_builder`（`crates/pasta_lua/pasta_scripts/pasta/shiori/sakura_builder.lua`） | 組立の殻。`BUILDER.build` は `pasta.shiori.build_env` で値を集めて `_internal.build` を 1 回呼び、`BUILDER.speaks`（字のある `talk` か `choice` があるか）と `BUILDER.last_choice_timeout` は `_internal` の関数をそのまま持つ。計算は持たない |
 | `pasta.shiori.appearance`（`crates/pasta_lua/pasta_scripts/pasta/shiori/appearance.lua`） | 外見状態の殻。`APPEARANCE.new`・`observe`・`restore`・`write_all`・`tag_at` を `_internal` に渡す。状態を持たず、`STORE` を `require` しない |
@@ -98,6 +98,7 @@ Rust（builder.rs）
 | `crates/pasta_lua/src/sakura_script/builder.rs` | 組立の本体 `build`、`BUILDER.speaks` と `BUILDER.last_choice_timeout` に当たる関数。入力の表（トークン・設定・集めた値）を読み、スポットの表と見た目の記録を書き換える |
 | `crates/pasta_lua/src/sakura_script/builder_text.rs` | 組立の計算のうち Lua の表を触らないもの。字の判定（`emits_text`・`text_parts`）、行の状態（`ColumnState`・`next_column`・`first_column`）、行の改行の差し込み（`join_lines`）と行末の算出（`find_line_ends`）、cue の台詞のつなぎ（`join_cue_talks`）、出力の番人（`Out` の `put`・`put_raw`） |
 | `crates/pasta_lua/src/sakura_script/grouping.rs` | 話者のまとめ `group`（アクターの切り替わりでグループに束ね、続いた台詞をつなぐ） |
+| `crates/pasta_lua/src/sakura_script/link.rs` | リンクの字。アンカーの組み立て `wrap`、登録名を付ける飛び先かの判定 `takes_scope`（`choice` の出力も使う）、隣の台詞との境目に挟む字 `glue` |
 | `crates/pasta_lua/src/sakura_script/tag.rs` | さくらスクリプトの単位の読み取り `tag_at`（`SAKURA_TAG_PATTERN` から作った 1 つの正規表現）、字を表示するかの判定 `shows_of`、列を動かすかの判定 `column_move_of`、タグの引数と数の書き方（`TAG.arg`・`TAG.num`・`TAG.bang` の実体） |
 | `crates/pasta_lua/src/sakura_script/appearance.rs` | 外見状態の観測 `observe`・復旧 `restore`・全部書き `write_all` |
 | `crates/pasta_lua/src/sakura_script/actor_style.rs` | 装いの切り替え `switch` と、`\c`・`\x` の後の出し直し `through_bytes` |
@@ -117,6 +118,7 @@ ACT のメソッドは、さくらスクリプトに依存しない表を `act.t
 | `type` | フィールド | 積むメソッド |
 | ------ | ---------- | ------------ |
 | `talk` | `actor`・`text`・`seams` | `act:talk(アクター, テキスト)`（アクタープロキシの `talk` 経由を含む）。`text` が `nil` なら積まない（変数参照の展開なら、代わりに値の無い変数の失敗表記を積む） |
+| `talk` | `actor`・`text`・`seams`・`link` | `act:link(アクター, 飛び先, 表示)`（アクタープロキシの `link` 経由を含む）。`text` は表示の生の字で、空なら積まない。`link` は `{ target, scope, args }`（飛び先・積んだ時点の `current_scene.__global_name__`・シーンの引数）で、`build` が `var`（ローカル変数の写し）を足す。表示が関数なら、`choice` と同じ局所関数 `parts_text` で字にする |
 | `sakura_script` | `actor`・`text`・`seams` | `act:sakura_script(アクター, テキスト)`（アクタープロキシ経由） |
 | `raw_script` | `text` | `act:raw_script(テキスト)`。SHIORI 用の ACT では `set_property`・`get_property` も積む。失敗表記（[実行時の失敗の出力](../reference/runtime-failures.md)）は `pasta.failure` の `FAILURE.report` が積む（[失敗の報告（pasta.failure）](internal-modules.md#失敗の報告pastafailure)） |
 | `raw_script` | `text`・`actor` | 未登録アクターの目印。`act:actor_proxy` が `FAILURE.report` を通して積む（[生成コード用のメソッド](internal-modules.md#生成コード用のメソッドactor_proxyglobal_fn)）。`text` は目印の表記で、失敗表記を出さない設定では空文字列になる |
@@ -145,6 +147,8 @@ ACT のメソッドは、さくらスクリプトに依存しない表を `act.t
    - `actor` の無い `raw_script` は、グループがあればその `tokens` に、無ければ結果に直接置く。
    - それ以外（`surface`・`wait`・`newline`・`clear`・`choice`・`choice_timeout`・`cue`）は、グループがあればその `tokens` に入れ、無ければアクター `nil` のグループ `{ type = "actor", actor = nil, tokens = {} }` を結果に追加してから、そのグループの `tokens` に入れる。グループが無いのは、出力の先頭か `clear_spot` の後で、まだ発言を積んでいないときである。
 2. **発言の結合**は、各グループの `tokens` の中で隣り合う `talk` のテキストを連結して 1 つの `talk` にする。後の `talk` の `seams` は、結合前のテキストの長さだけずらして結合後の `seams` に加える。`sakura_script` など `talk` 以外のトークンが間にあれば結合は切れる。前の `talk` にパラレルの印 `\![parallel,1]` が開いたまま残っていれば、連結の前に、その末尾（単語の終わり）へ閉じる印 `\![parallel,0]` を足す。区間を縮める時（[区切りと枠](#区切りと枠)）に、続く台詞を区間に巻き込まないためである。
+   - `link` を持つ `talk` は、`text` を `link::wrap` でアンカーの字 `\_a[target,scope]表示\_a` に替えてから結合する。`target`・`scope` は `choice` と同じくエスケープし、表示は `\` だけを `\\` にする。`scope` が無いか、`target` が `On`・`script:` で始まれば `\_a[target]` にする。`link` の表は、結合後の `talk` の `links` に出てきた順に並ぶ。
+   - リンクと隣の台詞の境目には `link::glue` の字を挟む。リンクの次の空でない台詞が `[` で始まれば `\_w[0]` を挟み、閉じの `\_a` と `[…]` がつながってアンカーの開きに読まれるのを防ぐ。リンクの前の台詞が単独の `\` で終われば `\` を足す。最後の台詞がリンクだったかは、グループをまたいで覚える。
 
 結果は、`type = "actor"` のグループと、`spot`・`clear_spot`・グループの外の `raw_script` が並ぶ列になる。アクター `nil` のグループは、発言より前に積んだ表示制御などを積んだ順に持つ。組立はこのグループでスコープ切替タグを出さず、内側の出力はアクター未指定（`nil`）として観測される（[さくらスクリプトの組立](#さくらスクリプトの組立)）。失敗表記（未登録アクターの目印を除く）は `actor` の無い `raw_script` のため、直前に話したアクターのグループの内側か、グループが無ければ最上位に置かれる。どちらもスコープ切替タグを出さず、グループも区切らないため、後に同じアクターが話しても切り替えの出力は増えない。
 
@@ -236,7 +240,7 @@ actor_spots   さくら = 0、うにゅう = 1        config.spot_newlines = 1.5
 | 関数 | 足す片 | 単独の `\` の守り |
 | ---- | ------ | ----------------- |
 | `put` | pasta が出す片。区切り、`newline` の `\n`、`clear` の `\c`、`talk_to_script` が台詞の頭に入れた改行（変換の結果が `\` で始まり、頭の 2 バイトがテキストの頭と違うとき）、話し手の切り替えの `\p[…]`、外見の復旧のタグ、表情・ウェイト・`choice_timeout`・`choice` のタグ、終わりの `\e` | 片が `\` で始まり、前の出力が単独の `\` で終わるとき、`\` を 1 つ足して `\\` にしてから片を足す。片の頭の `\` が前の `\` とつながって `\\` に読まれるのを防ぐ。足した後の末尾はエスケープなので、続けて足さない |
-| `put_raw` | 作者が書いた片。変換の結果の頭がテキストの頭と同じ台詞（作者が台詞の頭に書いたタグ）と `raw_script` | 守らない |
+| `put_raw` | 作者が書いた片。変換の結果の頭がテキストの頭と同じ台詞（作者が台詞の頭に書いたタグ。リンクで始まる台詞は `put` で足す）と `raw_script` | 守らない |
 
 - `spot_tail` の添え字は `last_spot`（`nil` の間は 0）である。`last_spot` が `nil` の間は `spot_has_text` を書かない。
 - `choice` は `pending_break` を変えない。保留中の段落区切りの改行は、`choice` の後の字を出すトークンの直前に出る。

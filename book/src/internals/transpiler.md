@@ -83,6 +83,12 @@ AST ノードは `Span`（開始・終了の行と桁、バイトオフセット
 
 `var_scope` は `VarScope` であり、`dyn_name_global` は `VarScope::Global`、`dyn_name_local` は `var_ref_local` と同じ規則で、数字の名前なら `VarScope::Args(番号)`、それ以外なら `VarScope::Local` になる（`parse_action.rs` の `parse_dyn_name`）。部分パースの `shift_action` は、2 つの `Action` の変種の `Span`（`DynamicFnCall` は引数の `Span` も）を、静的な単語参照・関数呼び出しと同じくずらす。
 
+#### リンクの規則と AST
+
+台詞の中のリンク（利用者向けは [リンク](../grammar/action-line.md#リンク) が正）は、`link` 規則（`word_marker ~ question_marker ~ id ~ ( choice_label | s )`）で解析する。`action` では、エスケープの後、`fn_call` より先に試す。`choice_label` に合わなければ `s` の枝へ進むため、中身の無い `「」` や閉じの無い `「` は、後ろの台詞の字になる。
+
+AST は `Action::Link { target, label, span }` である。`label` は表示の中の `Action` の並びで、表示を書かなければ空になる。表示は、選択肢行と共通の `parse_label`（`parse_action.rs`）が読む。部分パースの `shift_action` は、リンクの `Span` と、`label` の中の `Span` をずらす。
+
 #### 表の欄の道筋と AST
 
 `＾` とキーで表の欄を読む道筋（利用者向けは [表の記法](../grammar/variables.md#表の記法) が正）は、`fields` 規則で解析する。
@@ -114,7 +120,7 @@ AST ノードは `Span`（開始・終了の行と桁、バイトオフセット
 | `TranspileContext` | `crates/pasta_lua/src/context.rs` | 走査中の状態。`SceneRegistry`・`WordDefRegistry`（`pasta_core`）を持ち、受け継いだ属性でシーンを登録する |
 | `LuaCodeGenerator` | `crates/pasta_lua/src/code_gen/mod.rs` | 出力先・インデント・出力行番号（`out_line`）・ソースマップ用シンクを持つ生成器本体。ヘッダ出力と行出力の共通処理 |
 | スコープ単位の生成 | `crates/pasta_lua/src/code_gen/scope_gen.rs` | アクター辞書・グローバルシーン・ローカルシーンの Lua ブロック、末尾呼び出しの判定、選択肢 |
-| 要素単位の生成 | `crates/pasta_lua/src/code_gen/element_gen.rs` | アクション・変数代入・Call・単語定義・Lua ブロック、変数の経路と動的参照の引数 |
+| 要素単位の生成 | `crates/pasta_lua/src/code_gen/element_gen.rs` | アクション・変数代入・Call・単語定義・Lua ブロック、変数の経路と動的参照の引数、選択肢とリンクの表示 |
 | 式の生成 | `crates/pasta_lua/src/code_gen/expr_gen.rs` | 式の値・関数呼び出し・引数リストと、算術・連結の連鎖の組み直し |
 | ソースマップのシンク | `crates/pasta_lua/src/code_gen/source_map.rs` | 生成器が対応を記録する先の `SourceMapSink` トレイト |
 | 出力の正規化 | `crates/pasta_lua/src/normalize.rs` | `normalize_output_with_shift` と、削除行の記録 `LineShift` |
@@ -269,10 +275,10 @@ end
 | 式文（`＄＝`） | 式が関数呼び出しそのもの（`act:expr_fn(…)`・`act:global_fn(…)`・`act:expr_fn_var(…)`）なら、その呼び出しを 1 文として出力する。それ以外の式（演算・括弧・リテラル・変数参照）は Lua の文にならないため、`do local _ = 式 end` で値を捨てる（`element_gen.rs` の `generate_var_set`） |
 | Call | ローカルシーンの最後の項目なら `return act:call(SCENE.__global_name__, キー, {written = N}, 明示した引数…, table.unpack(args))`、それ以外なら `act:call_restore(SCENE.__global_name__, キー, {written = N}, 明示した引数…, table.unpack(args))`（[末尾呼び出し](#末尾呼び出し)）。3 つ目の引数の `written` は明示した引数の数で、`＞＞` の Call では `{exact = true, written = N}` になる。キーは、静的ターゲットなら `"名前"`、動的ターゲットなら `act:call_key(…)`（[動的コールのキー](#動的コールのキー)） |
 | アクション行・継続行 | 行の頭の印 `act:line()`（継続行は `act:line(true)`）の 1 行（[行の頭の印](#行の頭の印)）に続けて、アクションごとに 1 文。アクターは `act:actor_proxy("アクター")` で得たプロキシで書く。発言は `act:actor_proxy("アクター"):talk(文字列)`、単語参照は `act:actor_proxy("アクター"):talk(act:actor_proxy("アクター"):word(名前))`、動的単語参照は `act:actor_proxy("アクター"):talk(act:actor_proxy("アクター"):word(var.変数名, "var.変数名"))`、さくらスクリプトは `act:actor_proxy("アクター"):sakura_script(文字列)` |
-| 選択肢行 | `act:choice(ジャンプ先, 表示テキスト)`。条件のある行は 3 つ目の引数に条件の並びを付ける。`＠？手を振る「手を振ってみる」　＆＄＊数≧３` は `act:choice("手を振る", "手を振ってみる", { { key = "＄＊数", op = ">=", value = 3 } })`、フラグは `{ key = "＄フラグ" }`。表示テキストに変数・単語・関数の呼び出しがある行は、表示テキストの代わりに部品 `{ 値, 変数の場所 }` の並びを返す関数を渡す（`＠？a「１＄一」` は `act:choice("a", function() return { { "１" }, { var.一, "var.一" } } end)`）。部品の中身は、アクション行が `talk` に渡す引数と同じ生成（`shown_value_args`）である |
+| 選択肢行 | `act:choice(ジャンプ先, 表示テキスト)`。条件のある行は 3 つ目の引数に条件の並びを付ける。`＠？手を振る「手を振ってみる」　＆＄＊数≧３` は `act:choice("手を振る", "手を振ってみる", { { key = "＄＊数", op = ">=", value = 3 } })`、フラグは `{ key = "＄フラグ" }`。表示テキストに変数・単語・関数の呼び出しがある行は、表示テキストの代わりに部品 `{ 値, 変数の場所 }` の並びを返す関数を渡す（`＠？a「１＄一」` は `act:choice("a", function() return { { "１" }, { var.一, "var.一" } } end)`）。表示テキストの式は `element_gen.rs` の `label_literal` が作り、部品の中身は、アクション行が `talk` に渡す引数と同じ生成（`shown_value_args`）である |
 | キューコマンド行 | `!select` は `act:choice_timeout(ミリ秒)`（引数が数値でなければ `nil`）。2 つ目の引数があれば、その名前を文字列で渡す（`！select（２００００、時間切れ）` は `act:choice_timeout(20000, "時間切れ")`）。ほかは `act:cue(名前, 対象, { n = 数, 引数… }[, refs])` の 1 文。対象が無ければ `nil`。`refs` は変数か `＠名前` があるときだけ付き、`[0]` が対象、`[1]` から後が引数の、変数の経路の文字列か `false`（`＠名前`）である。`＠名前` の引数は `{ cue_word = 名前 }` になる。`！位置＠＄０（＄１、１００）` は `act:cue("位置", args[1], { n = 2, args[2], 100 }, { [0] = "args[1]", [1] = "args[2]" })` |
 
-アクション行の中の変数参照と関数呼び出しは、次の形になる（`P` は `act:actor_proxy("アクター")`）。
+アクション行の中の変数参照・関数呼び出し・リンクは、次の形になる（`P` は `act:actor_proxy("アクター")`）。
 
 | アクション | 生成 |
 | ---------- | ---- |
@@ -281,6 +287,7 @@ end
 | 関数呼び出し | `P:talk((P:expr_fn(名前, 引数…)))`（括弧で包み、戻り値の先頭だけを話す） |
 | グローバル関数の呼び出し | `P:talk((act:global_fn("名前", 引数…)))` |
 | 動的関数呼び出し | `P:talk((P:expr_fn_var(var.変数名, "var.変数名", 引数…)))` |
+| リンク | `P:link("飛び先")`、表示があれば `P:link("飛び先", 表示)`。表示の式は選択肢行と同じ `label_literal` が作り、単語と関数の呼び出しは `act` でなく `P` で探す（`さくら：＠？川「＄場所　の川」` は `P:link("川", function() return { { var.場所, "var.場所" }, { "の川" } } end)`） |
 
 式の中の関数呼び出しはアクターを付けず、`act:expr_fn(名前, 引数…)`・`act:global_fn("名前", 引数…)`・`act:expr_fn_var(var.変数名, "var.変数名", 引数…)` になる。キーワード引数は値だけを位置で渡す。
 

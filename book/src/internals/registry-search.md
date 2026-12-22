@@ -355,7 +355,7 @@ PROXY_IMPL.find_handler(mode, key, skip_methods, how) act:actor_proxy("アクタ
 - 見つかった値の後処理（関数なら呼ぶ、それ以外は文字列にする、見つからなければ失敗の報告）は `ACT_IMPL.word`・`ACT_IMPL.call`・`ACT_IMPL.expr_fn`・`ACT_IMPL.expr_fn_var` と、PROXY 側の `word`・`expr_fn`・`expr_fn_var` が行う（[名前の解決のメソッド](internal-modules.md#名前の解決のメソッド)）。
 - グローバル関数の呼び出し（`＠＊名前（…）`）の生成コード `act:global_fn("名前", …)` は、この検索手順を通らず `GLOBAL[名前]` だけを引く（[生成コード用のメソッド](internal-modules.md#生成コード用のメソッドactor_proxyglobal_fn)）。
 
-`ACT_IMPL.find_scene` は第 2 引数のグローバル名を使わず `find_handler("scene", key)` に委ねる（`how` は渡さず、モードどおり）。そのため、親を指定してローカルシーンを引く必要がある OnChoiceSelectEx と OnChoiceTimeout の既定ハンドラは、共通の `CHOICE_ROUTE.route`（`crates/pasta_lua/pasta_scripts/pasta/choice_route.lua`）で `SCENE.search(名前, 親)` を直接呼んでコルーチンを作る（親の決め方は [既定ハンドラ](shiori.md#lua-側の-shiori-エントリとイベント配送)）。`OnPastaSceneAt` の既定ハンドラは検索を使わず、位置から引いた登録名の組で `SCENE.co_exec_registered` を呼ぶ（[位置でのシーンの再生](debug.md#位置でのシーンの再生)）。`SCENE.co_exec` は `find_handler("scene", key, nil, "event")` で探すので、受け口の探し方（`PrefixNoUpper`、`"exact"` のモードでは `Exact`）になり、ここが `find_scene` との分かれ目である。`act:call` は `attrs.exact` が真のとき `"exact"` を渡す。
+`ACT_IMPL.find_scene` は第 2 引数のグローバル名を使わず `find_handler("scene", key)` に委ねる（`how` は渡さず、モードどおり）。そのため、親を指定してローカルシーンを引く必要がある OnChoiceSelectEx・OnAnchorSelectEx・OnChoiceTimeout の既定ハンドラは、共通の `CHOICE_ROUTE.route`（`crates/pasta_lua/pasta_scripts/pasta/choice_route.lua`）で `SCENE.search(名前, 親)` を直接呼んでコルーチンを作る（親の決め方は [既定ハンドラ](shiori.md#lua-側の-shiori-エントリとイベント配送)）。`OnPastaSceneAt` の既定ハンドラは検索を使わず、位置から引いた登録名の組で `SCENE.co_exec_registered` を呼ぶ（[位置でのシーンの再生](debug.md#位置でのシーンの再生)）。`SCENE.co_exec` は `find_handler("scene", key, nil, "event")` で探すので、受け口の探し方（`PrefixNoUpper`、`"exact"` のモードでは `Exact`）になり、ここが `find_scene` との分かれ目である。`act:call` は `attrs.exact` が真のとき `"exact"` を渡す。
 
 ### 動的参照の検索
 
@@ -401,7 +401,7 @@ skip_methods が真のとき（動的参照）
 - 候補の列挙順はキーのバイト列の辞書順で決まり、同じキーの中は登録順（辞書確定では（名前, 通し番号）の昇順）である。
 - 検索表は構築後に項目を追加・削除しない。変化するのは選択状態のキャッシュと `RandomSelector` だけである。
 - `SearchContext` は Lua VM ごとに 1 つであり、検索表の選択状態はその VM の中だけで共有される。
-- 属性のうち、条件・フラグは述語で、`＆優先`（`priority`）は並びと段で、`＆重み`（`weight`）は並びに乗せる回数で、`＆順番`（`index`）は並びを使わない番号の順の取り出しで、候補の選択を変える。`＆再生モード`（`play_mode`）は `staged` が効く検索でだけ述語に入る。そのほかの宣言は選択を変えない。述語は名前で候補を選ぶ検索（Call・イベント・選択肢の飛び先）にだけ渡り、名指しの再生（`search_scene_exact` を表なしで呼ぶ経路）と数える検索には渡らない。
+- 属性のうち、条件・フラグは述語で、`＆優先`（`priority`）は並びと段で、`＆重み`（`weight`）は並びに乗せる回数で、`＆順番`（`index`）は並びを使わない番号の順の取り出しで、候補の選択を変える。`＆再生モード`（`play_mode`）は `staged` が効く検索でだけ述語に入る。そのほかの宣言は選択を変えない。述語は名前で候補を選ぶ検索（Call・イベント・選択肢とリンクの飛び先）にだけ渡り、名指しの再生（`search_scene_exact` を表なしで呼ぶ経路）と数える検索には渡らない。
 
 ## ソースの所在
 
