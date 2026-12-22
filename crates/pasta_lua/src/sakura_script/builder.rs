@@ -9,6 +9,7 @@ use super::builder_text::{
     TokenKind,
 };
 use super::cue_render::{self, CueEnv, Rendered};
+use super::link;
 use super::tag::{Concern, concat_piece, format_d, lua_tostring, tag_at, type_error};
 use super::talk::{self, ActorTalk, TalkOptions};
 use super::wait_inserter::LineEnd;
@@ -1075,8 +1076,7 @@ impl<'a> Build<'a> {
                 s.push(b',');
                 s.extend(bt::escape_choice(&target));
                 if let Value::String(scope) = field(&k.scope)?
-                    && !target.starts_with(b"On")
-                    && !target.starts_with(b"script:")
+                    && link::takes_scope(&target)
                 {
                     s.push(b',');
                     s.extend(bt::escape_choice(&scope.as_bytes()));

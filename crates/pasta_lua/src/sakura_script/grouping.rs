@@ -1,6 +1,7 @@
 //! 話者のまとめ（トークン列を話者ごとにまとめ、続いた台詞をつなぐ）。
 
-use mlua::{Lua, Table, Value};
+use super::link;
+use mlua::{Lua, LuaString, Table, Value};
 
 const PARALLEL_OPEN: &[u8] = br"\![parallel,1]";
 const PARALLEL_CLOSE: &[u8] = br"\![parallel,0]";
@@ -11,6 +12,8 @@ struct Pending {
     text: Value,
     joined: Option<Vec<u8>>,
     seams: Option<Vec<f64>>,
+    /// 台詞の中のリンクの欄（出てきた順）
+    links: Vec<Table>,
 }
 
 /// 開いているまとまり。表は開いた時に上の並びへ入れ、中身は走査しながら足す。
@@ -58,15 +61,47 @@ fn push_seams(
     Ok(())
 }
 
+fn concat_error(text: &Value) -> mlua::Error {
+    mlua::Error::runtime(format!(
+        "attempt to concatenate field 'text' (a {} value)",
+        text.type_name()
+    ))
+}
+
+/// 台詞の字を読む。リンクならアンカーの字に替え、欄を `links` へ足す。
+fn talk_text(lua: &Lua, talk: &Table, links: &mut Vec<Table>) -> mlua::Result<Value> {
+    let text: Value = talk.get("text")?;
+    let Value::Table(link) = talk.get("link")? else {
+        return Ok(text);
+    };
+    let Some(display) = lua.coerce_string(text.clone())? else {
+        return Err(concat_error(&text));
+    };
+    let target: LuaString = link.get("target")?;
+    let scope = match link.get("scope")? {
+        Value::String(s) => Some(s),
+        _ => None,
+    };
+    let wrapped = link::wrap(
+        &target.as_bytes(),
+        scope.as_ref().map(|s| s.as_bytes()).as_deref(),
+        &display.as_bytes(),
+    );
+    links.push(link);
+    Ok(Value::String(lua.create_string(wrapped)?))
+}
+
 impl Pending {
     fn start(lua: &Lua, talk: &Table) -> mlua::Result<Self> {
         let mut seams = None;
         push_seams(lua, &mut seams, talk.get("seams")?, 0.0)?;
+        let mut links = Vec::new();
         Ok(Self {
             actor: talk.get("actor")?,
-            text: talk.get("text")?,
+            text: talk_text(lua, talk, &mut links)?,
             joined: None,
             seams,
+            links,
         })
     }
 
@@ -87,19 +122,16 @@ impl Pending {
             text = closed;
         }
         push_seams(lua, &mut self.seams, talk.get("seams")?, text.len() as f64)?;
-        let next: Value = talk.get("text")?;
-        let type_name = next.type_name();
-        let Some(next) = lua.coerce_string(next)? else {
-            return Err(mlua::Error::runtime(format!(
-                "attempt to concatenate field 'text' (a {type_name} value)"
-            )));
+        let next = talk_text(lua, talk, &mut self.links)?;
+        let Some(piece) = lua.coerce_string(next.clone())? else {
+            return Err(concat_error(&next));
         };
-        text.extend_from_slice(&next.as_bytes());
+        text.extend_from_slice(&piece.as_bytes());
         self.joined = Some(text);
         Ok(())
     }
 
-    /// Lua の `{ type = "talk", actor = …, text = …, seams = … }` と同じ順で欄を入れる。
+    /// Lua の `{ type = "talk", actor = …, text = …, seams = …, links = … }` と同じ順で欄を入れる。
     fn into_table(self, lua: &Lua) -> mlua::Result<Table> {
         let t = lua.create_table_with_capacity(0, 4)?;
         t.raw_set("type", "talk")?;
@@ -110,6 +142,9 @@ impl Pending {
         }
         if let Some(seams) = self.seams {
             t.raw_set("seams", lua.create_sequence_from(seams)?)?;
+        }
+        if !self.links.is_empty() {
+            t.raw_set("links", lua.create_sequence_from(self.links)?)?;
         }
         Ok(t)
     }
@@ -470,6 +505,54 @@ mod tests {
                 { type = "talk", text = "d", seams = { 1 } },
             })
             assert(same(r[1].tokens[1].seams, { 4 }))
+        "#);
+    }
+
+    #[test]
+    fn link_talk_becomes_anchor_and_keeps_link_fields() {
+        run(r#"
+            local A = { name = "A" }
+            local l1 = { target = "散歩", scope = "メイン_1", args = { 1 }, var = { x = 2 } }
+            local l2 = { target = "On,]", scope = "メイン_1" }
+            local l3 = { target = "昼寝" }
+            local tokens = {
+                { type = "talk", actor = A, text = "前", seams = { 1 } },
+                { type = "talk", actor = A, text = "お散歩", link = l1, seams = { 1 } },
+                { type = "talk", actor = A, text = "と" },
+                { type = "talk", actor = A, text = "\\e%x", link = l2 },
+                { type = "talk", actor = A, text = "後", seams = { 1 } },
+                { type = "surface", id = 1 },
+                { type = "talk", actor = A, text = 5, link = l3 },
+                { type = "talk", actor = A, text = "終" },
+            }
+            local before = snapshot(tokens)
+            local r = group(tokens)
+            assert(#r == 1 and #r[1].tokens == 3)
+            local m, last = r[1].tokens[1], r[1].tokens[3]
+            local head = "前\\_a[散歩,メイン_1]お散歩\\_aと\\_a[On\\,\\]]\\\\e%x\\_a"
+            assert(m.text == head .. "後", m.text)
+            assert(#m.links == 2 and m.links[1] == l1 and m.links[2] == l2)
+            assert(m.link == nil)
+            assert(same(m.seams, { 1, #"前" + 1, #head + 1 }))
+            assert(last.text == "\\_a[昼寝]5\\_a終", last.text)
+            assert(#last.links == 1 and last.links[1] == l3)
+            assert(same(before, tokens))
+        "#);
+    }
+
+    #[test]
+    fn talk_without_link_has_no_links() {
+        run(r#"
+            local r = group({ { type = "talk", text = "a" }, { type = "talk", text = "b" } })
+            local m = r[1].tokens[1]
+            assert(m.text == "ab" and m.links == nil and keys(m) == 2)
+        "#);
+    }
+
+    #[test]
+    fn link_talk_without_text_errors() {
+        run(r#"
+            assert(not pcall(group, { { type = "talk", link = { target = "散歩" } } }))
         "#);
     }
 
