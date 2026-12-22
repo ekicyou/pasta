@@ -26,7 +26,7 @@
 | 言葉 | 意味 |
 | ---- | ---- |
 | 全体の行数 | ファイルの行数（`wc -l` の値）。空行とコメントも数える |
-| 本体の行数 | 全体の行数から、テストの `mod`（`#[cfg(test)]` の行から閉じ括弧まで）の行を引いた数 |
+| 本体の行数 | 全体の行数から、テストの `mod` の行を引いた数。`#[cfg(test)]` の行から、中身が在れば閉じ括弧まで、宣言だけなら `mod tests;` までを引く |
 | 同居のテスト | ソースのファイルの中に、中身まで書いてあるテストの `mod` |
 | テスト専用のファイル | `*_tests.rs`・`*_test_support.rs` と、各クレートの `tests/` の下のファイル |
 
@@ -39,7 +39,7 @@
 | 本体が 1,400 行を超える（2） | `pasta_lua` の `sakura_script/` の `builder.rs`（1,472／2,703）・`appearance.rs`（1,422／2,552。テストの `mod` が 2 つ在る） | テストを出し、本体を分ける |
 | 本体が 600 行を超え、テストが同居（2） | `pasta_lua` の `sakura_script/cue_render.rs`（829／1,643）・`search/context.rs`（621／1,230） | テストを出すだけ |
 | テストの同居だけで 600 行を超える（15） | `pasta_lua` の `sakura_script/` の `builder_text.rs`（580／1,228）・`wait_inserter.rs`（427／1,302）・`line_breaker.rs`（361／1,246）・`tag.rs`（355／916）・`tokenizer.rs`（334／813）・`grouping.rs`（318／682）、`logging/` の `registry.rs`（350／741）・`logger.rs`（265／654）、`runtime/searcher.rs`（339／739）。`pasta_check` の `validate/config.rs`（578／684）・`balloon.rs`（319／1,073）・`update_files.rs`（230／849）・`release.rs`（88／781）。`pasta_core` の `registry/cue_alias.rs`（527／1,008）・`registry/scene_types.rs`（238／613） | テストを出すだけ |
-| 本体が 600 行を超え、同居のテストが無い（5） | `pasta_lua` の `runtime/persistence.rs`（710）・`code_gen/element_gen.rs`（693）・`code_gen/scope_gen.rs`（606）、`pasta_check` の `validate/report.rs`（650）、`pasta_dsl` の `parser/parse_action.rs`（606） | 触らない |
+| 本体が 600 行を超え、同居のテストが無い（5） | `pasta_lua` の `runtime/persistence.rs`（707）・`code_gen/element_gen.rs`（690）・`code_gen/scope_gen.rs`（603）、`pasta_check` の `validate/report.rs`（650）、`pasta_dsl` の `parser/parse_action.rs`（606） | 触らない |
 
 上の 3 行の 19 個に、合わせて 439 個のテスト関数が在る。
 
@@ -111,7 +111,7 @@
 3. The 分割作業 shall `appearance.rs` の中身のうち、タグの見分け、外見を戻す処理と全部書き、表の写しの 3 つを、互いに別のファイルに置く。
 4. The 分割作業 shall `builder.rs` の中身のうち、値の読み取り、話者とスポットの管理、文字の書き出しの 3 つを、互いに別のファイルに置く。
 5. The 分けた後のファイル shall それぞれ、ファイルの役割を書いた日本語 1 行の `//!` を先頭に持つ。
-6. When 項目を別のファイルへ移すとき, the 分割作業 shall 関数の中身を変えず、`use` の行、見える範囲の指定、`impl` の囲み、モジュールの宣言、ほかのファイルの項目を指す名前だけを変える。
+6. When 項目を別のファイルへ移すとき, the 分割作業 shall 関数の中身を変えず、`use` の行、見える範囲の指定、`impl` の囲み、モジュールの宣言、ほかのファイルの項目を指す名前、`cargo fmt` による折り返しだけを変える。テストのファイルには、移した項目へ届かせる `use` を足してよい。
 7. Where 移した項目を別のファイルから使う必要がある場合, the 分割作業 shall 見える範囲を、使うのに要る分だけ広げ、クレートの外へは広げない。
 
 ### Requirement 3: 写しの関数を 1 か所にまとめる
@@ -129,8 +129,8 @@
 
 #### Acceptance Criteria
 
-1. When 写しをまとめ終えたとき, the `sakura_script/` の本体のファイル shall 上の表の 4 種類の関数の定義を、それぞれ 1 つだけ持つ。
-2. The 分割作業 shall 引数の型・戻り値の型・中身がすべて同じ関数だけをまとめる。関数と引数の名前の違いは問わない。
+1. When 写しをまとめ終えたとき, the `sakura_script/` の本体のファイル shall 上の表の 4 種類の関数の定義を、それぞれ 1 つだけ持つ（3 の `appearance.rs` の `is_str` は数えない）。
+2. The 分割作業 shall 引数の型・戻り値の型・中身がすべて同じ関数だけをまとめる。関数・引数・中の変数の名前の違いは問わない。
 3. The 分割作業 shall `appearance.rs` の `is_str` を、引数の型が `cue_render.rs` の `is_str` と違うので、まとめずに残す。
 
 ### Requirement 4: 動きを変えない
@@ -164,6 +164,7 @@
 2. The 検査 shall テスト専用のファイルに在る呼び出しを数えない。
 3. The 検査 shall 呼び出しが `cue_render.rs` の 1 つだけであるという期待値を、整理の前と同じに保つ。
 4. If `sakura_script/` の下のディレクトリに在る本体のファイルに、Lua の関数の呼び出しが足された, then the 検査 shall 失敗する。
+5. The 分割作業 shall 検査の読む範囲を、最初の移しより前に直す。
 
 ### Requirement 6: 小さい段階で進め、いつでも戻せるようにする
 
@@ -171,7 +172,7 @@
 
 #### Acceptance Criteria
 
-1. The 分割作業 shall 1 つの移し（1 ファイルのテストを出す、1 つの役割を別のファイルへ移す、1 種類の写しをまとめる）を 1 つのコミットにし、2 つ以上の移しを 1 つのコミットに混ぜない。
+1. The 分割作業 shall 1 つの移し（1 ファイルのテストを出す、1 つの役割を別のファイルへ移す、1 種類の写しをまとめる）を 1 つのコミットにし、2 つ以上の移しを 1 つのコミットに混ぜない。`git mv` だけのコミット、検査の直し、文書の直しは、移しとは別のコミットにする。
 2. When 1 つの移しを終えたとき, the 分割作業 shall 触ったクレートのテストが全部通ることを確かめてから、コミットする。
 3. If 移しの後にテストが失敗した, then the 分割作業 shall テストの期待値を変えずに原因を直すか、その移しを取り消すまで、次の移しへ進まない。
 4. When PR を `main` へマージするとき, the 分割作業 shall Windows の x86 と x64 のテストを含む PR の CI が成功していることを、先に確かめる。
@@ -190,4 +191,4 @@
 5. When 全部の作業が終わったとき, the マニュアルの内部設計の章（`book/src/internals/`） shall 移した処理を移した先のファイルの名前で説明し、`talk-output.md` のファイルの表に、分けた後のファイルを役割とともに載せる。
 6. If `book/src/internals/index.md` の「章と対象ソース範囲」のどの行にも一致しない本体のファイルが、分けた後に在る, then the 分割作業 shall そのファイルに一致するように行を直す。
 7. When 全部の作業が終わったとき, the `doc/TEST_COVERAGE.md` shall 外へ出したテストの場所を、移した先のファイルの名前で書く。
-8. If ソースのコメント・クレートの README・スキルの文書が、移した処理やテストの場所として移す前のファイルを指している, then the 分割作業 shall 移した先のファイルを指すように直す。
+8. If ソースのコメント・クレートの README・スキルの文書・未完了の spec の `brief.md` が、移した処理やテストの場所として移す前のファイルを指している, then the 分割作業 shall 移した先のファイルを指すように直す。
