@@ -105,7 +105,7 @@ Lua のテスト（`crates/pasta_lua/tests/`）
 
 マニュアル（`book/src/`）と生成物
 
-- `grammar/call-jump.md`・`grammar/block-structure.md`・`novel/system-screens.md`・`novel/screen-builder.md`・`lua/script-api.md`・`debug/validate.md`・`internals/shiori.md`・`internals/talk-output.md` — 「マニュアル」のとおり。
+- `grammar/call-jump.md`・`grammar/block-structure.md`・`novel/system-screens.md`・`novel/screen-builder.md`・`lua/script-api.md`・`debug/validate.md`・`internals/shiori.md`・`internals/talk-output.md`・`internals/execution-model.md` — 「マニュアル」のとおり。
 - `.claude/skills/pasta-ghost-authoring/references/`・`.claude/skills/pasta-lua-coding/references/` — `node book/tools/gen-skill-refs.mjs` で作り直す。手では直さない。
 - `doc/TEST_COVERAGE.md` — 152 行と 204 行の説明に、足したテストを書く。204 行の「4テスト」も、足した後の数にする。
 
@@ -363,6 +363,7 @@ GLOBAL["中断中の演劇"] = GLOBAL.held_stage
 | `debug/validate.md`（185 行） | 4 つの名前を足す |
 | `internals/shiori.md`（117・122・435・537・542〜555 行） | 2 つの関数の置き場と動作を足す |
 | `internals/talk-output.md`（449 行） | `held` の欄に「イベントで着いたか（`by_event`）」を足す |
+| `internals/execution-model.md`（115 行） | 取っておいた続きを捨てる時に、`＞スロット消去` と、控えの無いスロットの `＞スロット読込` を足す |
 
 動きの決まりを直す文は、次の字にする。
 
