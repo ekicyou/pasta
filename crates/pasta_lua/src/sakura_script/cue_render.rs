@@ -5,7 +5,7 @@ use super::tag::{
 };
 use super::value::{index, is_str, number_of, truthy};
 use super::{BuildKeys, build_keys};
-use mlua::{IntoLua, Lua, LuaString, MultiValue, Table, Value};
+use mlua::{Lua, LuaString, MultiValue, Table, Value};
 use std::cell::OnceCell;
 
 /// 殻が集めた値（`build_env.lua` の表を 1 回読んだ物）

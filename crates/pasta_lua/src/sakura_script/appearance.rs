@@ -2,7 +2,7 @@
 
 use super::tag::{TagUnit, concat_piece, lua_tostring, next_named_tag, tag_at, type_error};
 use super::value::{index, truthy};
-use mlua::{IntoLua, Lua, LuaString, Table, Value};
+use mlua::{Lua, LuaString, Table, Value};
 use std::ffi::c_void;
 use std::rc::Rc;
 
