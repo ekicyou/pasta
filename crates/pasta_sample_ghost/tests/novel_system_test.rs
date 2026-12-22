@@ -2,6 +2,8 @@
 
 mod novel_common;
 
+use std::path::Path;
+
 use novel_common::*;
 use pasta_lua::PastaLuaRuntime;
 
@@ -402,38 +404,80 @@ fn right_click_on_the_button_does_not_open_the_menu() {
     });
 }
 
+const ENTRANCES: [(&str, &[&str]); 2] = [("OnMouseClick", BUTTON), ("OnKeyPress", ESCAPE)];
+
 #[test]
-fn load_screen_swallows_button_and_escape() {
-    watchdog("読込画面の入口", WATCH_SECS, || {
-        let dir = novel_master_copy();
-        let rt = load(dir.path());
-        let load_screen = open(&rt, Screen::Load, true);
-        for (id, refs) in [("OnMouseClick", BUTTON), ("OnKeyPress", ESCAPE)] {
-            let r = request(&rt, id, refs);
-            assert!(screen_of(&r).is_none(), "{id} で画面が出た:\n{r}");
+fn button_and_escape_open_the_menu_while_a_stage_is_held() {
+    for screen in [Screen::Title, Screen::Load, Screen::Mode] {
+        for (id, refs) in ENTRANCES {
+            watchdog(
+                &format!("演劇がある {screen:?} の {id}"),
+                WATCH_SECS,
+                move || {
+                    let dir = novel_master_copy();
+                    let rt = load(dir.path());
+                    open(&rt, screen, true);
+
+                    let menu = value(&rt, id, refs);
+                    assert_screen(&menu, Screen::Menu);
+                    let resumed = value_of(&choose(&rt, &menu, "演劇へ戻る"));
+                    assert!(
+                        resumed.contains("どうしたの？"),
+                        "{screen:?} の {id}: 待っていた行でない:\n{resumed}"
+                    );
+                    assert_eq!(play_state(&rt).mode, "演劇", "{screen:?} の {id}");
+                },
+            );
         }
-        let back = value_of(&choose(&rt, &load_screen, "やめる"));
-        assert_screen(&back, Screen::Title);
-    });
+    }
+}
+
+/// 今の保存の値を書き出した save.toml の中身（終了時にしか書かれない値の変化も見える）
+fn save_file(rt: &PastaLuaRuntime, dir: &Path) -> String {
+    rt.exec(r#"assert(require("@pasta_persistence").save(require("pasta.save")))"#)
+        .expect("保存を書き出す");
+    std::fs::read_to_string(dir.join("profile/pasta/save/save.toml")).expect("save.toml を読む")
 }
 
 #[test]
-fn mode_screen_opened_from_the_title_swallows_button_and_escape() {
-    watchdog(
-        "タイトルから開いた設定画面の入口",
-        WATCH_SECS,
-        || {
-            let dir = novel_master_copy();
-            let rt = load(dir.path());
-            let mode = open(&rt, Screen::Mode, true);
-            for (id, refs) in [("OnMouseClick", BUTTON), ("OnKeyPress", ESCAPE)] {
-                let r = request(&rt, id, refs);
-                assert!(screen_of(&r).is_none(), "{id} で画面が出た:\n{r}");
-            }
-            let back = value_of(&choose(&rt, &mode, "やめる"));
-            assert_screen(&back, Screen::Title);
-        },
-    );
+fn button_and_escape_open_the_title_without_a_stage() {
+    for (place, path, reached) in [
+        ("タイトル", &[][..], "ようこそ"),
+        ("読込画面", &["つづきから"], "どこから読む？"),
+        ("設定画面", &["設定"], "クリック待ちは「"),
+        (
+            "「オートにしたよ。」の 1 本",
+            &["設定", "オートにする"],
+            "オートにしたよ。",
+        ),
+    ] {
+        for (id, refs) in ENTRANCES {
+            watchdog(
+                &format!("演劇が無い {place} の {id}"),
+                WATCH_SECS,
+                move || {
+                    let dir = novel_master_copy();
+                    let rt = load(dir.path());
+                    start_stage(&rt);
+                    save_to(&rt, "１");
+                    drop(rt);
+
+                    let rt = load(dir.path());
+                    let mut script = value(&rt, "OnBoot", &[]);
+                    for label in path {
+                        script = value_of(&choose(&rt, &script, label));
+                    }
+                    assert!(script.contains(reached), "{place} でない:\n{script}");
+
+                    let before = save_file(&rt, dir.path());
+                    assert!(before.contains("pasta_slots"), "スロットが無い:\n{before}");
+                    let title = value(&rt, id, refs);
+                    assert_screen(&title, Screen::Title);
+                    assert_eq!(save_file(&rt, dir.path()), before, "{place} の {id}");
+                },
+            );
+        }
+    }
 }
 
 #[test]
