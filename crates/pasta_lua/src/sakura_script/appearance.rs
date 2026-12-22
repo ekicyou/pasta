@@ -1,6 +1,7 @@
 //! 見た目の記録の表（サーフェス・着せ替え）を出力した文字列から更新する。
 
 use super::tag::{TagUnit, concat_piece, lua_tostring, next_named_tag, tag_at, type_error};
+use super::value::truthy;
 use mlua::{IntoLua, Lua, LuaString, Table, Value};
 use std::ffi::c_void;
 use std::rc::Rc;
@@ -65,10 +66,6 @@ pub(crate) fn parse_bind(arg: &[u8]) -> Option<BindSpec<'_>> {
         part: f.next().unwrap_or_default(),
         val: f.next().unwrap_or_default(),
     })
-}
-
-fn truthy(v: &Value) -> bool {
-    !matches!(v, Value::Nil | Value::Boolean(false))
 }
 
 fn is_empty_string(v: &Value) -> bool {

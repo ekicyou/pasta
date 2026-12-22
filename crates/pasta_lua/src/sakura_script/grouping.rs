@@ -1,6 +1,7 @@
 //! 話者のまとめ（トークン列を話者ごとにまとめ、続いた台詞をつなぐ）。
 
 use super::link;
+use super::value::truthy;
 use mlua::{Lua, LuaString, Table, Value};
 
 const PARALLEL_OPEN: &[u8] = br"\![parallel,1]";
@@ -23,10 +24,6 @@ struct Group {
     pending: Option<Pending>,
 }
 
-fn is_truthy(v: &Value) -> bool {
-    !matches!(v, Value::Nil | Value::Boolean(false))
-}
-
 fn type_is(ty: &Value, name: &str) -> bool {
     matches!(ty, Value::String(s) if s.as_bytes() == name.as_bytes())
 }
@@ -37,7 +34,7 @@ fn push_seams(
     seams: Value,
     offset: f64,
 ) -> mlua::Result<()> {
-    if !is_truthy(&seams) {
+    if !truthy(&seams) {
         return Ok(());
     }
     let Value::Table(seams) = seams else {
@@ -226,7 +223,7 @@ fn close(lua: &Lua, current: &mut Option<Group>) -> mlua::Result<()> {
 /// トークン列を話者ごとにまとめ、まとまりの中で続いた台詞をつなぐ。
 pub(crate) fn group(lua: &Lua, tokens: &Value) -> mlua::Result<Table> {
     let result = lua.create_table()?;
-    if !is_truthy(tokens) {
+    if !truthy(tokens) {
         return Ok(result);
     }
     let Value::Table(tokens) = tokens else {

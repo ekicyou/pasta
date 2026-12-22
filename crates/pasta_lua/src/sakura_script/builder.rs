@@ -12,15 +12,12 @@ use super::cue_render::{self, CueEnv, Rendered};
 use super::link;
 use super::tag::{Concern, concat_piece, format_d, lua_tostring, tag_at, type_error};
 use super::talk::{self, ActorTalk, TalkOptions};
+use super::value::truthy;
 use super::wait_inserter::LineEnd;
 use super::{BuildKeys, SakuraScriptState, build_keys};
 use mlua::{BorrowedBytes, Lua, LuaString, Table, Value};
 use std::ops::{Deref, Range};
 use std::rc::Rc;
-
-fn truthy(v: &Value) -> bool {
-    !matches!(v, Value::Nil | Value::Boolean(false))
-}
 
 /// 組み立てに渡す、殻が集めた値（`build_env.lua` の表を 1 回読んだ物）
 pub(crate) struct BuildEnv {

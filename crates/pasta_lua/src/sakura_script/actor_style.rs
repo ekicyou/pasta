@@ -2,13 +2,10 @@
 
 use super::appearance::Key;
 use super::tag::{Concern, concern_of, tag_at, type_error};
+use super::value::truthy;
 use mlua::{Lua, LuaString, Table, Value};
 
 const RESET: &[u8] = br"\f[default]";
-
-fn truthy(v: &Value) -> bool {
-    !matches!(v, Value::Nil | Value::Boolean(false))
-}
 
 fn field(t: &Table, key: &str) -> mlua::Result<Table> {
     match t.raw_get::<Value>(key)? {
