@@ -26,6 +26,9 @@ Kiro-style Spec-Driven Development on an agentic SDLC
 - **Branches come from the harness worktree** — skills do NOT create/switch/delete branches. `/kiro-start` (entry) and `/kiro-complete` (exit) operate on the supplied worktree branch.
 - Authority: `.kiro/steering/workflow.md` (branch strategy + completion procedure).
 
+## Cloud Sessions
+- When `CLAUDE_CODE_REMOTE=true` (Claude Code cloud container, Linux), read `.kiro/steering/cloud.md` before running a kiro skill, creating a PR or merging. It lists only what differs from the local PC: no desks (areka-impl-watch), PRs through `cloud-pr.sh` instead of `gh pr`, wait for CI before merging code changes, hand real-machine checks (SSP, areka) to a local PC session, and no `/release`.
+
 ## Minimal Workflow
 - Phase 0 (optional): `/kiro-steering`, `/kiro-steering-custom`
 - Discovery: `/kiro-discovery "idea"` — determines action path, writes brief.md + roadmap.md for multi-spec projects
@@ -45,7 +48,7 @@ Kiro-style Spec-Driven Development on an agentic SDLC
   - Without task numbers: autonomous mode (subagent per task + independent review + final validation)
   - With task numbers: manual mode (selected tasks in main context, still reviewer-gated before completion)
   - `--review off` skips task-local review; use it intentionally and keep `/kiro-validate-impl {feature}` as the final quality gate
-  - `/kiro-validate-impl {feature}` (standalone re-validation)
+  - `/kiro-validate-impl {feature}` (standalone re-validation; tests of the touched crates only — the full test runs once, in `/kiro-complete`)
 - Completion (explicit approval required): `/kiro-complete {feature}` — static DoD gate → archive to `completed/` → one full test run after the archive (docs updated in parallel while it runs) → final commit → **PR create + squash merge** (the only path into `main`). Use only when the developer explicitly approves.
 - Release (only when the developer types it): `/release [X.Y.Z]` — runs one release from the skill's own procedure without approval stops (version bump PR → squash merge → tag `vX.Y.Z` → watch the release CI (`release.yml`) and rerun failed jobs → final report with the highlights). Not `/kiro-complete`.
 - Roadmap inventory and next wave: `/kiro-next [extra instructions]` — after `main` advances, re-measures the current version's briefs (and the fillers a spare seat may take) against current `main` with the skill's scan scripts, rebuilds the dependency tree, and picks the next wave (up to 8 non-overlapping specs, current version first) plus an outline of the next three waves (ending at `/release`); commits on the worktree branch, PR + squash merge only after the developer approves

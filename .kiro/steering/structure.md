@@ -12,6 +12,7 @@ pasta/                        # Cargo ワークスペースルート（Pure Virt
 │   │   └── src/
 │   │       ├── lib.rs       # クレートエントリーポイント
 │   │       ├── error.rs     # ParseError
+│   │       ├── partial.rs   # 色のための部分解析（全体が解けないとき、塊ごとに解く）
 │   │       └── parser/      # パーサーレイヤー（PEG → AST変換）
 │   │           ├── mod.rs   # パーサーAPI公開・エントリーポイント
 │   │           ├── parse_scene.rs    # シーン解析サブモジュール
@@ -22,6 +23,7 @@ pasta/                        # Cargo ワークスペースルート（Pure Virt
 │   │           │   ├── span.rs       # Span型定義
 │   │           │   ├── scene.rs      # シーン関連AST型
 │   │           │   ├── action.rs     # アクション関連AST型
+│   │           │   ├── attr_merge.rs # ファイル属性の受け継ぎと宣言の重なりの決まり（唯一の実装）
 │   │           │   └── cue.rs        # キューコマンドAST型（CueCommandNode等）
 │   │           └── grammar.pest # Pest文法定義
 │   ├── pasta_core/          # 言語非依存層（レジストリ）
@@ -31,11 +33,16 @@ pasta/                        # Cargo ワークスペースルート（Pure Virt
 │   │   └── src/
 │   │       ├── lib.rs       # クレートエントリーポイント
 │   │       ├── actor_font.rs # ActorFont - アクターごとの表示の装い（pasta.toml の [actor."名前"].font）からタグ列を作る
+│   │       ├── calendar/    # 暦（日付の算術・祝日の規則・calendar.csv の表）
+│   │       ├── line_end_wait.rs # 行末の待ちのキーの名前の表
+│   │       ├── save_default.rs  # [save.default]（グローバル変数の既定値）の規則と誤りの文言
 │   │       ├── error.rs     # SceneTableError, WordTableError
 │   │       └── registry/    # 型管理レイヤー（独立）
 │   │           ├── mod.rs   # Registry API
 │   │           ├── scene_registry.rs  # SceneRegistry - シーン管理
 │   │           ├── scene_alias.rs     # SceneAliasTable - シーン名の別名表（完全一致 1 段）
+│   │           ├── scene_match_mode.rs # [scene] match のモード
+│   │           ├── cue_alias.rs       # ト書きの別名表（[cue.alias]）と、意味を知るト書きの決まり
 │   │           ├── word_registry.rs   # WordDefRegistry - 単語辞書
 │   │           ├── scene_table.rs     # SceneTable - シーン検索
 │   │           ├── scene_table_candidate_tests.rs      # シーンテーブルテスト（候補収集/解決・#[path]パターン）
@@ -48,7 +55,7 @@ pasta/                        # Cargo ワークスペースルート（Pure Virt
 │       ├── build.rs         # pasta_scriptsを決定論zip化→OUT_DIR、MD5をcargo:rustc-envで公開
 │       ├── build_zip.rs     # build.rsとテスト共有の決定論zipパッカー（純粋関数）
 │       ├── scripts/         # ユーザーカスタムLuaスクリプト（profile/pasta/pasta_scriptsより優先）
-│       ├── pasta_scripts/   # 標準ランタイムLuaスクリプト（埋め込みzipのソース正本。main.lua, pasta/等）
+│       ├── pasta_scripts/   # 標準ランタイムLuaスクリプト（埋め込みzipのソース正本。main.lua と pasta/ ＝ act・scene・save・checkpoint など、pasta/shiori/ ＝ 応答の組み立ての殻、pasta/shiori/event/ ＝ イベントの既定ハンドラー）
 │       ├── src/
 │       │   ├── lib.rs       # クレートエントリーポイント
 │       │   ├── config.rs    # 設定管理
@@ -76,6 +83,9 @@ pasta/                        # Cargo ワークスペースルート（Pure Virt
 │       │   │   ├── config/          # ローダー設定（mod.rs・sections.rs・actor_font.rs。pasta.toml の [scene.alias]・[actor."名前"].font の読み込みを含む）
 │       │   │   ├── context.rs       # ローダーコンテキスト
 │       │   │   ├── discovery.rs     # スクリプト検出
+│       │   │   ├── process.rs       # 辞書の検出と差分の処理
+│       │   │   ├── source_map_build.rs # シーンマップを作る段
+│       │   │   ├── calendar.rs      # ghost/master の calendar.csv を読む段
 │       │   │   ├── extract.rs       # 起動時自己展開（内蔵zip解凍・MD5マーカー比較・準アトミック展開）
 │       │   │   └── error.rs         # ローダーエラー型
 │       │   ├── logging/     # ロギング設定
@@ -86,25 +96,35 @@ pasta/                        # Cargo ワークスペースルート（Pure Virt
 │       │   │   ├── module_registry.rs  # モジュール登録関数群（分割impl）
 │       │   │   ├── enc.rs              # ランタイムエンコーディング
 │       │   │   ├── persistence.rs      # 永続化
+│       │   │   ├── factory.rs・exec.rs・lifecycle.rs # ランタイムの生成・スクリプトの実行・破棄のときの保存
+│       │   │   ├── searcher.rs         # Lua ファイルの searcher の置き換え（@pasta_chunks）
+│       │   │   ├── calendar.rs         # @pasta_calendar（祝日・行事）
 │       │   │   ├── finalize.rs         # ファイナライズ処理
 │       │   │   ├── ffi_load/           # ffi.load の置き換え（Windows のときだけ）
 │       │   │   │   ├── mod.rs          # 設置・Lua のラッパ・理由の文言
 │       │   │   │   ├── resolve.rs      # 名前を読むパスへ解く純粋な規則
 │       │   │   │   └── win32.rs        # unsafe の層（DLL の先読み・同名の確かめ・解放）
 │       │   │   └── log.rs              # ランタイムログ
-│       │   ├── sakura_script/ # さくらスクリプト処理
+│       │   ├── sakura_script/ # さくらスクリプトの組み立ての正本（Lua の `pasta/shiori/sakura_builder.lua` などは薄い殻）
 │       │   │   ├── mod.rs           # さくらスクリプトAPI
+│       │   │   ├── grouping.rs      # トークン列を話者ごとにまとめる
+│       │   │   ├── builder.rs・builder_text.rs # まとめたトークン列から文字列を組む（後者は Lua の表を触らない計算）
+│       │   │   ├── talk.rs          # 台詞の変換（ウェイトと改行を 1 か所にまとめる）
+│       │   │   ├── cue_render.rs    # ト書き（cue）のタグの文字列
+│       │   │   ├── appearance.rs・actor_style.rs # 見た目の記録（サーフェス・着せ替え）・アクターの装い
+│       │   │   ├── tag.rs           # タグの読み取りと値の書き方
 │       │   │   ├── line_breaker.rs  # BudouX による自動改行
 │       │   │   ├── tokenizer.rs     # トークナイザー
 │       │   │   └── wait_inserter.rs # ウェイト挿入
 │       │   ├── search/       # 検索機能（Rust/Lua間バインディング）
 │       │   │   ├── mod.rs           # 検索API
 │       │   │   ├── context.rs       # 検索コンテキスト
+│       │   │   ├── scene_cond.rs    # シーンの条件・フラグの評価
 │       │   │   └── error.rs         # 検索エラー型
 │       │   ├── string_literalizer.rs # 文字列リテラル化
 │       │   └── transpiler.rs # トランスパイラーエントリーポイント
 │       └── tests/           # pasta_lua統合テスト（機能ドメイン別サブディレクトリ化済み）
-│           ├── transpiler/          # トランスパイラ関連テスト（8 files）
+│           ├── transpiler/          # トランスパイラ関連テスト（以下、主なもの）
 │           │   ├── main.rs          # エントリーポイント（#[path] で common 参照）
 │           │   ├── basic_test.rs
 │           │   ├── comparison_test.rs
@@ -115,7 +135,7 @@ pasta/                        # Cargo ワークスペースルート（Pure Virt
 │           │   ├── code_generator_test.rs
 │           │   ├── cue_command_passthrough_test.rs
 │           │   └── snapshots/       # insta スナップショット
-│           ├── loader/              # ローダー関連テスト（6 files）
+│           ├── loader/              # ローダー関連テスト
 │           │   ├── main.rs
 │           │   ├── cache_test.rs
 │           │   ├── config_test.rs
@@ -123,7 +143,7 @@ pasta/                        # Cargo ワークスペースルート（Pure Virt
 │           │   ├── startup_test.rs
 │           │   ├── config_actors_initialization_test.rs
 │           │   └── lua_passthrough_test.rs
-│           ├── shiori/              # SHIORI関連テスト（7 files）
+│           ├── shiori/              # SHIORI関連テスト
 │           │   ├── main.rs
 │           │   ├── event_dispatch_test.rs
 │           │   ├── event_handler_test.rs
@@ -132,7 +152,7 @@ pasta/                        # Cargo ワークスペースルート（Pure Virt
 │           │   ├── virtual_event_config_resolution_test.rs
 │           │   ├── virtual_event_dispatch_test.rs
 │           │   └── virtual_event_status_skip_test.rs
-│           ├── runtime/             # ランタイム関連テスト（主なもの。全 21 files）
+│           ├── runtime/             # ランタイム関連テスト
 │           │   ├── main.rs
 │           │   ├── finalize_scene_test.rs
 │           │   ├── scene_test.rs
@@ -141,12 +161,12 @@ pasta/                        # Cargo ワークスペースルート（Pure Virt
 │           │   ├── persistence_integration_test.rs
 │           │   ├── encoding_test.rs
 │           │   └── toml_module_test.rs
-│           ├── log/                 # ログ関連テスト（3 files）
+│           ├── log/                 # ログ関連テスト
 │           │   ├── main.rs
 │           │   ├── integration_test.rs
 │           │   ├── module_test.rs
 │           │   └── stack_level_test.rs
-│           ├── sakura_script/       # SakuraScript関連テスト（7 files）
+│           ├── sakura_script/       # SakuraScript関連テスト
 │           │   ├── main.rs
 │           │   ├── backslash_break_test.rs
 │           │   ├── basic_test.rs
@@ -155,7 +175,7 @@ pasta/                        # Cargo ワークスペースルート（Pure Virt
 │           │   ├── edge_case_test.rs
 │           │   ├── grapheme_test.rs  # 書記素クラスタ単位のウェイト・改行・幅
 │           │   └── output_test.rs
-│           ├── search/              # 検索関連テスト（2 files）
+│           ├── search/              # 検索関連テスト
 │           │   ├── main.rs
 │           │   ├── scene_search_test.rs
 │           │   └── module_test.rs
@@ -175,6 +195,18 @@ pasta/                        # Cargo ワークスペースルート（Pure Virt
 │           ├── lua_unittest_runner.rs  # Lua単体テストランナー（命名例外）
 │           ├── japanese_identifier_test.rs  # Lua基盤テスト
 │           └── ucid_test.rs         # Lua基盤テスト
+│   ├── pasta_shiori/        # SHIORI DLLインターフェース層（pasta.dll）
+│   │   ├── Cargo.toml       # pasta_shiori設定（pasta_lua, flume, arc-swap, shiori4_abi 依存）
+│   │   ├── build.rs         # VERSIONINFO とアイコン（res/pasta.ico）の埋め込み（Windows だけ）
+│   │   ├── tests/           # 統合テスト
+│   │   └── src/
+│   │       ├── lib.rs       # クレートエントリーポイント
+│   │       ├── windows.rs   # 旧来の入口（HGLOBAL の load・loadu・request・unload。Windows だけ）
+│   │       ├── v3.rs        # 版 3 の入口（shiori_get_api。全 OS）
+│   │       ├── shiori.rs    # 2 つの入口が共有する芯（PastaShiori）
+│   │       ├── lua_request.rs # 要求を Lua の表にする
+│   │       ├── actor/       # インスタンスごとのアクタースレッド（mailbox・marshaling・lifecycle・teardown・module_ref）
+│   │       └── util/        # SHIORI の要求の構文解析など
 │   ├── pasta_lsp/           # WASM の解析器（VSCode 拡張に埋め込む・publish=false）
 │   │   ├── Cargo.toml       # pasta_lsp設定（pasta_dsl, pasta_check（既定 feature 無し）, serde, wasm-bindgen 依存）
 │   │   ├── README.md        # クレート概要
@@ -195,9 +227,11 @@ pasta/                        # Cargo ワークスペースルート（Pure Virt
 │   │   ├── tests/           # CLI統合テスト・検査の規則のテスト・pasta_lua との一致テスト（validate_parity_test.rs）
 │   │   └── src/
 │   │       ├── lib.rs           # ライブラリの入口（validate を公開）
-│   │       ├── validate/        # 検査の核（ファイルシステム非依存・WASM 共有。config/discovery/syntax/transpile_rules/module_name/scenes/builtins/references/report）
+│   │       ├── validate/        # 検査の核（ファイルシステム非依存・WASM 共有。規則ごとに 1 ファイル: syntax・scenes・references・conditions・cues・calendar など。結果の形は report）
 │   │       ├── main.rs          # CLIエントリーポイント
 │   │       ├── validate_cmd.rs  # validate サブコマンド（ghost/master のファイルを集めて核を呼ぶ・release の段 4 も使う）
+│   │       ├── ghost_files.rs   # ghost/master からファイルの一覧と辞書の中身を集める（feature fs）
+│   │       ├── release_args.rs  # release の引数の確かめ（段 1 の前の関門）
 │   │       ├── release.rs       # リリースビルドオーケストレーション（6 段・段 4 が辞書の検査の関門）
 │   │       ├── balloon.rs       # 同梱バルーン判定（install.txt）
 │   │       ├── update_files.rs  # 更新ファイル（updates.txt）生成
@@ -211,6 +245,7 @@ pasta/                        # Cargo ワークスペースルート（Pure Virt
 │       ├── release.bat      # release.ps1 のバッチラッパー（ダブルクリック用）
 │       ├── release.ps1      # ビルド＋配布パッケージ生成スクリプト（8 段。段 3 で x64 の pasta_check.zip を作り、段 4 でその exe の release を走らせ、段 6 で pasta-skills.zip を作る。絵を生成する段は無い。手元では動作確認用・リリース CI の build job も呼ぶ）
 │       ├── art/             # 立ち絵の生成の記録（README.md）と設定画像 2 枚（.nar には入らない）
+│       ├── starter/         # 入門の出発点 pasta-starter.nar（my-ghost）の元のファイル
 │       ├── src/
 │       │   ├── lib.rs              # テスト用モジュールの宣言だけ
 │       │   └── scripts.rs          # ghosts/hello-pasta 辞書(.pasta)の検証テスト
@@ -223,9 +258,9 @@ pasta/                        # Cargo ワークスペースルート（Pure Virt
 │   ├── recipe/              # pasta-recipe（VS Code を使わずに書く Windows（x64・arm64）のアプリ・Tauri 2 ＋ Vite ＋ Monaco。別の Cargo ワークスペース）
 │   │   ├── src/             # 画面（TypeScript）。純粋な判断（mapping・sync・tabs・scheduler・theme・layout（仕切りと左右の並び））は *.test.ts を node --test で
 │   │   ├── src-tauri/       # Rust の殻（自前の Cargo.lock・deny.toml・about.toml）。paths（ghost/master の探し方と範囲の門・開発の読み取りの門 dev_path）・files・recent・check・watch・commands・dev（127.0.0.1 の候補のポートへだけ送る POST と、進んでいる操作の master の下だけを読む門）・variables（保存変数の表の行・ローカル変数のインライン表）・layout（窓の中の並びの layout.toml）
+│   │   │   ├── tauri.conf.json # 版は editors/vscode/package.json を指す・CSP・窓
 │   │   │   └── tests/       # repo_parity_test.rs（lock の版・凡例・版の置き場がルートや拡張と一致）
-│   │   ├── scripts/         # package.ps1（`-Arch x64,arm64`。release/pasta-recipe.x64.zip・release/pasta-recipe.arm64.zip を作る。引数なしで両方）・js-licenses.mjs（画面の部品の第三者の表示）
-│   │   └── tauri.conf.json  # 版は ../vscode/package.json を指す・CSP・窓
+│   │   └── scripts/         # package.ps1（`-Arch x64,arm64`。release/pasta-recipe.x64.zip・release/pasta-recipe.arm64.zip を作る。引数なしで両方）・js-licenses.mjs（画面の部品の第三者の表示）
 │   └── vscode/              # VSCode拡張（TypeScript + WASM統合）
 │       ├── package.json     # 拡張マニフェスト
 │       ├── tsconfig.json    # TypeScript設定
@@ -237,7 +272,7 @@ pasta/                        # Cargo ワークスペースルート（Pure Virt
 │       │   ├── sceneOutline.ts         # シーンの並びをアウトライン（DocumentSymbol）と見出しの上の「▶ シーンを実行」（CodeLens）に写す（WASM が読めたときだけ登録）
 │       │   ├── diagnosticsManager.ts   # 診断情報管理
 │       │   ├── documentSync.ts         # ドキュメント同期（200msデバウンス）
-│       │   ├── devCommands.ts          # 開発の 5 コマンド（▶ シーンを実行・SHIORI をリロード・保存変数を表示・SHIORI デバッグを有効にする・無効にする）の入口（引数 (uri, 0 始まりの行) でも呼べる）。相手の確かめと覚え・保存・出力のパネル「Pasta 開発」
+│       │   ├── devCommands.ts          # 開発の 5 コマンド（▶ シーンを実行・ゴーストをリロード・保存変数を表示・SHIORI デバッグを有効にする・無効にする）の入口（引数 (uri, 0 始まりの行) でも呼べる）。相手の確かめと覚え・保存・出力のパネル「Pasta 開発」
 │       │   ├── nodeGhostIO.ts          # 共有の入出力の面（GhostIO）の Node の実装（HTTP・fs・path）と、ファイルから上ってゴーストを見つける resolveGhost
 │       │   └── test/                   # テスト（mock/vscode.ts と MCP の窓口を真似る fakeMcpServer.ts）
 │       ├── syntaxes/         # TextMate文法（全角/半角マーカー対応）
@@ -258,6 +293,7 @@ pasta/                        # Cargo ワークスペースルート（Pure Virt
 ├── doc/                      # 開発者向けの文書（利用者向けはマニュアル book/）
 │   ├── SOUL.md              # プロジェクトの憲法（ビジョン・コアバリュー）
 │   ├── TEST_COVERAGE.md     # コア機能とテストの対応台帳
+│   ├── areka-requests/      # ベースウェア areka への依頼書（1 件 1 ファイル）と対応表 mapping.md
 │   └── release-notes/       # 版ごとのリリースノートの見どころ vX.Y.Z.md（GitHub Release の本文・版の更新と同じコミットで書く）と、書き方・内部の作業の決まり README.md
 ├── .kiro/                    # Kiro Spec-Driven設定
 │   ├── steering/            # ステアリング規約
@@ -287,7 +323,7 @@ pasta/                        # Cargo ワークスペースルート（Pure Virt
 ルートは Rust のワークスペースとして最小限に保つ。置いてよいファイルは次だけ。
 
 - Cargo が読むもの: `Cargo.toml`・`Cargo.lock`
-- 道具がルートに読みに来るもの: `deny.toml`（cargo-deny）・`about.toml`・`about.hbs`・`about-pasta_check.hbs`（cargo-about）・`CLAUDE.md`（Claude Code・cc-sdd の更新でルートに書かれる）・`.gitignore`
+- 道具がルートに読みに来るもの: `deny.toml`（cargo-deny）・`about.toml`・`about.hbs`・`about-pasta_check.hbs`（cargo-about）・`CLAUDE.md`（Claude Code・cc-sdd の更新でルートに書かれる）・`.gitignore`・`.gitattributes`（既定は LF。配布物に入るファイルだけ CRLF を保つ）
 - リポジトリの顔: `README.md`・`LICENSE`
 
 それ以外の文書は `doc/`（開発者向け）か `book/`（利用者向け）、スクリプトは使うクレートの中（例: `crates/pasta_sample_ghost/release.bat`）に置く。移設の案内だけのファイル（「〜へ移りました」）はルートに残さず消す。
@@ -303,7 +339,7 @@ pasta/                        # Cargo ワークスペースルート（Pure Virt
 
 ### ソースファイル
 - モジュールエントリー: `mod.rs`
-- 単一機能モジュール: `<feature>.rs`（例: `engine.rs`, `cache.rs`）
+- 単一機能モジュール: `<feature>.rs`（例: `transpiler.rs`, `cache.rs`）
 - サブモジュール: ディレクトリ作成し`mod.rs`配置
 
 ### テストファイル
@@ -331,7 +367,7 @@ pasta/                        # Cargo ワークスペースルート（Pure Virt
 
 **既存の適用例**:
 - `pasta_core/src/registry/scene_table_candidate_tests.rs`・`scene_table_resolve_filter_tests.rs`（SceneTable の labels, prefix_index への直接アクセス）
-- `pasta_shiori/src/shiori_lifecycle_tests.rs`・`shiori_request_tests.rs`（ShioriService の cache への直接アクセス）
+- `pasta_shiori/src/shiori_lifecycle_tests.rs`・`shiori_request_tests.rs`（PastaShiori の private フィールドへの直接アクセス）
 - `pasta_lua/src/debug/` 配下（`playscene_tests.rs`・`source_map/scene_index_tests.rs`・`scene_join_tests.rs`。シーンマップの内部状態を直接検証）
 
 **命名規約（src 内テスト）**:
@@ -343,7 +379,7 @@ pasta/                        # Cargo ワークスペースルート（Pure Virt
 
 ### ファイルサイズ方針（俯瞰可能性）
 
-- **目安上限 600 行**: Rust ソース・テストファイルは 1 ファイルあたり概ね 600 行未満を保つ（`oversized-file-decomposition` で全ファイルを俯瞰可能サイズへ振る舞い不変分解した。2026-10-24 の時点で、1,000 行を超えるのは `pasta_lua` の `sakura_script/line_breaker.rs`（1,155 行。本体は約 310 行で、残りはテスト）と `search/context.rs`（1,017 行。本体は約 437 行で、残りはテスト）、`pasta_check` の `balloon.rs`（1,070 行。後半はテスト）の 3 つ。600 行を超えるファイルは 30 近くある）。
+- **目安上限 600 行**: Rust ソース・テストファイルは 1 ファイルあたり概ね 600 行未満を保つ（`oversized-file-decomposition` で全ファイルを俯瞰可能サイズへ振る舞い不変分解した。2026-12-22 の時点で、600 行を超えるファイルは 47、1,000 行を超えるのは 13。いちばん大きいのは `pasta_lua` の `sakura_script/builder.rs`（2,618 行）と `appearance.rs`（2,552 行））。
 - **分解の方向**: 肥大化したファイルは、フラットな単一ファイル → 同名のディレクトリモジュール（`mod.rs` + 責務別サブモジュール）へ展開する。例: `debug/dap.rs` → `debug/dap/{mod,codec,decode,encode,pending,resolver}.rs`（DAP は 2026-11-03 に撤去した。分け方の例として残す）。
 - **不変条件**: 分解はあくまで振る舞い不変（pub API・テスト結果を変えない）。新規実装でこの上限のために責務をまたぐ分割をしない。
 
@@ -395,10 +431,12 @@ pasta_dsl（パーサー） + pasta_core（レジストリ）
 - **Error**: `ParseError`
 
 ### 公開API (`pasta_core/lib.rs`)
-- **Registry**: `SceneRegistry`, `WordDefRegistry`, `SceneTable`, `WordTable`
+- **Registry**: `SceneRegistry`, `WordDefRegistry`, `SceneTable`, `WordTable`, `SceneAliasTable`, `CueAliasTable`, `SceneMatchMode`
+- **Calendar**: `CalendarTable`, `holiday_name`（祝日と行事）
+- **SaveDefault**: `check_save_defaults`（グローバル変数の既定値の規則）
 - **ActorFont**: `ActorFont`, `FontInput`, `FontValue`, `FONT_ATTRIBUTES`（アクターごとの表示の装い）
 - **Random**: `RandomSelector`, `DefaultRandomSelector`
-- **Error**: `SceneTableError`, `WordTableError`
+- **Error**: `SceneTableError`, `WordTableError` など、対象ごとに 1 つ
 
 
 
@@ -407,11 +445,11 @@ pasta_dsl（パーサー） + pasta_core（レジストリ）
 | カテゴリ     | 対象                | ファイル例                       |
 | ------------ | ------------------- | -------------------------------- |
 | Parser       | 文法パース、エラー  | `span_byte_offset_test.rs`       |
-| Transpiler   | Lua変換、シーン管理 | `transpiler_integration_test.rs` |
-| Runtime      | Lua VM、シーン解決  | `runtime_e2e_test.rs`            |
-| Loader       | スクリプト読み込み  | `loader_integration_test.rs`     |
-| Registry     | 型管理、独立性      | `scene_search_test.rs`           |
-| Control Flow | Call、最適化        | `transpiler_snapshot_test.rs`    |
+| Transpiler   | Lua変換、シーン管理 | `transpiler/basic_test.rs`       |
+| Runtime      | Lua VM、シーン解決  | `runtime/scene_test.rs`          |
+| Loader       | スクリプト読み込み  | `loader/startup_test.rs`         |
+| Registry     | 型管理、独立性      | `search/scene_search_test.rs`    |
+| Control Flow | Call、最適化        | `transpiler/snapshot_test.rs`    |
 | SakuraScript | 書記素クラスタ単位のウェイト・改行 | `sakura_script/grapheme_test.rs` |
 
 ### テストファイル配置

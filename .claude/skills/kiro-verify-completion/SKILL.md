@@ -85,7 +85,7 @@ Require:
 
 ### FEATURE_GO
 Require:
-- full test suite result
+- test results of every crate the feature changed, and a compile check of the whole workspace with its test targets (the full suite runs once, in `/kiro-complete`: say that it has not run yet, and do not claim it passed)
 - runtime smoke boot result showing the built artifact reaches its first usable state
 - requirements coverage assessment
 - cross-task integration assessment

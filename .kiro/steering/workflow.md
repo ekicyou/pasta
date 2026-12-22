@@ -29,12 +29,19 @@ requirements → design → tasks → implementation → implementation-complete
 すべて同時に満たすこと：
 
 1. **Spec Gate**: 全フェーズ承認済み
-2. **Test Gate**: `cargo test --all` 成功（`/kiro-complete` では、アーカイブをコミットした後に `cargo fmt --check`・`cargo clippy --all-targets --workspace -- -D warnings` と合わせて 1 回だけ回す）
+2. **Test Gate**: `cargo test --all` 成功（`/kiro-complete` が、アーカイブをコミットした後に `cargo fmt --check`・`cargo clippy --all-targets --workspace -- -D warnings` と合わせて 1 回だけ回す）
 3. **Doc Gate**: 仕様差分を反映
 4. **Steering Gate**: 既存ステアリングと整合
 5. **Soul Gate**: [doc/SOUL.md](../../doc/SOUL.md) との整合性確認（タスク生成時に自動追加）
 6. **Manual Sync Gate（条件付き）**: マニュアル（`book/`）とスキル生成物の同期確認
 7. **Internals Sync Gate（条件付き）**: 内部設計章（`book/src/internals/`）と実装の追従確認
+
+#### 2. Test Gate（全体テストは spec 1 本につき 1 回）
+
+- 全体テスト（`cargo test --all`）を回すのは `/kiro-complete`（アーカイブの後）だけ。
+- タスク・レビュー・`/kiro-validate-impl` では、触ったクレートのテスト（`cargo test -p <crate>`）を回す。`/kiro-validate-impl` は加えて `cargo check --workspace --all-targets` で、触っていないクレートのコンパイルも確かめる。
+- 例外は、全体テストのコマンドを変える spec と、開発者が頼んだとき。赤を直した後の回し直しは数えない。
+- spec の外では、`/update` が依存の更新の後に回し、リリースではリリース CI が回す。
 
 #### 6. Manual Sync Gate（条件付き）
 
@@ -132,6 +139,8 @@ gh pr merge --squash --delete-branch --subject "<subject>" --body "<body>"   # s
 
 **CI を待たない**: squash マージは PR の CI 完了を待たずに行う。マージ前の関門は DoD の Test Gate（ローカルの `cargo test --all` と `cargo clippy --all-targets --workspace -- -D warnings`）であり、CI の緑を人や AI が見張る運用はしない。CI にしか見えない失敗（x86 ターゲット・ランナー固有のパス・cargo-deny・クリーンチェックアウト）で main が赤くなった場合は、次の作業より先に追いかけの修正で直す。取り消せない公開の前の検査は、リリース CI（`release.yml`）がタグのコミットで行う（verify と、`build.yml` の検査をすべて行う gate）。エージェントは main の CI の結果を公開の条件にしない。
 
+**クラウドの例外**: クラウドのセッションは MSVC のビルドと Windows のテストを実行できないので、コードを変える PR だけ、CI の成功を待ってからマージする。手順は [cloud.md](cloud.md)「PR とマージ」にある。
+
 - **ブランチの後始末**: リモートの feature ブランチは `--delete-branch` がマージ成功の後に API で消す。ローカルブランチとワークツリーはハーネスの teardown に任せる（ローカル削除の警告は非致命）。
 - **PR 不可**（デフォルトブランチ上 / `{remote}` 不在 / `gh` 未認証）: 警告して PR・push をスキップし、ローカルコミットを保持する。
 - **中断**: PR の作成・マージ（API）が失敗したら、ブランチを消さずに中断して開発者へ報告する。
@@ -206,7 +215,7 @@ git add -A; git commit -m "chore(<spec-name>): spec完了・アーカイブ"
 - 「MVP」「部分実装」「スキャフォールドのみ」「とりあえず動く」
 
 **推奨表現**:
-- 「全テスト合格」「DoD Gate通過」「追加タスク待ち（未完成）」
+- 「全テスト合格」（`/kiro-complete` の全体テストが緑になった後だけ）「DoD Gate通過」「追加タスク待ち（未完成）」
 
 ### 危険な Git 操作の禁止
 

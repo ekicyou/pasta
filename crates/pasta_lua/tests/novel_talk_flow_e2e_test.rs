@@ -38,14 +38,51 @@ const SETTING_DIC: &str = "\
 　＞演劇再開
 ";
 
-fn load_ghost(base: &Path) -> PastaLuaRuntime {
+const STATE_DIC: &str = "\
+＆再生モード：設定
+
+＊OnTestPanel
+　＄保存数＝＠保存数（）
+　＄演劇＝＠中断中の演劇（）
+　さくら：どうする？
+　＠？はじめから
+　＠？つづきから　＆＄保存数
+　＠？演劇へ戻る　＆＄演劇
+
+　・はじめから
+　　さくら：はじめから。
+
+　・つづきから
+　　＞スロット読込（１）
+
+　・演劇へ戻る
+　　＞演劇再開
+
+＊OnTestEntry
+　＄演劇＝＠中断中の演劇（）
+　＞入口
+
+＊入口　＆優先：１　＆＄演劇
+　さくら：メニューです。
+
+＊入口
+　さくら：タイトルです。
+
+＊OnTestSave
+　＞スロット保存（１）
+　さくら：保存しました。
+";
+
+/// `extra_toml` は `pasta.toml` の末尾へ足す文字列。
+fn load_ghost(base: &Path, extra_toml: &str) -> PastaLuaRuntime {
     let dic = base.join("dic/novel");
     std::fs::create_dir_all(&dic).unwrap();
     std::fs::write(dic.join("stage.pasta"), STAGE_DIC).unwrap();
     std::fs::write(dic.join("setting.pasta"), SETTING_DIC).unwrap();
+    std::fs::write(dic.join("state.pasta"), STATE_DIC).unwrap();
     std::fs::write(
         base.join("pasta.toml"),
-        format!("[loader]\ndebug_mode = true\n\n{ACTORS}"),
+        format!("[loader]\ndebug_mode = true\n\n{ACTORS}\n{extra_toml}"),
     )
     .unwrap();
 
@@ -143,7 +180,7 @@ fn play_state(runtime: &PastaLuaRuntime) -> String {
 #[test]
 fn stage_returns_one_action_line_per_request() {
     let temp = tempfile::TempDir::new().unwrap();
-    let runtime = load_ghost(temp.path());
+    let runtime = load_ghost(temp.path(), "");
 
     let first = value(&runtime, "OnTestStart", &[]);
     let id = next_id(&first);
@@ -169,7 +206,7 @@ fn stage_returns_one_action_line_per_request() {
 #[test]
 fn late_on_play_next_is_discarded() {
     let temp = tempfile::TempDir::new().unwrap();
-    let runtime = load_ghost(temp.path());
+    let runtime = load_ghost(temp.path(), "");
 
     let old = next_id(&value(&runtime, "OnTestStart", &[]));
     let current = next_id(&value(&runtime, "OnPlayNext", &[&old]));
@@ -189,7 +226,7 @@ fn late_on_play_next_is_discarded() {
 #[test]
 fn setting_returns_to_stage_with_stage_resume() {
     let temp = tempfile::TempDir::new().unwrap();
-    let runtime = load_ghost(temp.path());
+    let runtime = load_ghost(temp.path(), "");
 
     let id = next_id(&value(&runtime, "OnTestStart", &[]));
     let waiting = next_id(&value(&runtime, "OnPlayNext", &[&id]));
@@ -227,7 +264,7 @@ fn setting_returns_to_stage_with_stage_resume() {
 #[test]
 fn read_skip_mode_skips_read_lines_until_unread() {
     let temp = tempfile::TempDir::new().unwrap();
-    let runtime = load_ghost(temp.path());
+    let runtime = load_ghost(temp.path(), "");
 
     let id = next_id(&value(&runtime, "OnTestStart", &[]));
     value(&runtime, "OnPlayNext", &[&id]);
@@ -267,4 +304,48 @@ fn read_skip_mode_skips_read_lines_until_unread() {
         "切"
     );
     assert_eq!(read_marks(&runtime), "エンディング:1,第一章:1,第一章:2");
+}
+
+/// 設定の場面を開き、出た選択肢の名前を並べて返す。
+fn panel_choices(runtime: &PastaLuaRuntime) -> Vec<String> {
+    value(runtime, "OnTestPanel", &[])
+        .split("\\q[")
+        .skip(1)
+        .map(|q| q.split(',').next().unwrap().to_string())
+        .collect()
+}
+
+fn assert_entry(runtime: &PastaLuaRuntime, expected: &str) {
+    let script = value(runtime, "OnTestEntry", &[]);
+    assert!(script.contains(expected), "{expected}: {script}");
+}
+
+/// 保存数と中断中の演劇は、前方一致でも完全一致でも、選択肢と条件で分ける ＞ を同じように出し分ける。
+#[test]
+fn state_reads_switch_choices_and_jumps_in_both_match_modes() {
+    for extra_toml in ["", "[scene]\nmatch = \"exact\"\n"] {
+        println!("extra_toml: {extra_toml:?}");
+        let temp = tempfile::TempDir::new().unwrap();
+        let base = temp.path();
+
+        let runtime = load_ghost(base, extra_toml);
+        assert_entry(&runtime, "タイトルです。");
+        assert_eq!(panel_choices(&runtime), ["はじめから"]);
+
+        value(&runtime, "OnTestStart", &[]);
+        assert_entry(&runtime, "メニューです。");
+        assert_eq!(panel_choices(&runtime), ["はじめから", "演劇へ戻る"]);
+
+        value(&runtime, "OnTestSave", &[]);
+        assert_entry(&runtime, "メニューです。");
+        assert_eq!(
+            panel_choices(&runtime),
+            ["はじめから", "つづきから", "演劇へ戻る"]
+        );
+        drop(runtime);
+
+        let runtime = load_ghost(base, extra_toml);
+        assert_entry(&runtime, "タイトルです。");
+        assert_eq!(panel_choices(&runtime), ["はじめから", "つづきから"]);
+    }
 }

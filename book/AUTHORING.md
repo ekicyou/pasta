@@ -327,7 +327,7 @@ node book/tools/link-check.mjs              # リンク検証（マニュアル�
 
 1. 対象は `crates/{pasta_dsl,pasta_core,pasta_lua,pasta_shiori}/` の `src/`・`pasta_scripts/`・`build.rs`・`build_zip.rs`・`Cargo.toml` のコメントである。第三者のコードである `scriptlibs/` は対象外とする。
 2. 差分はコメント行だけにする。実行される行・属性・文字列リテラルは変えない。
-3. 環境変数 `NoDefaultCurrentDirectoryInExePath` を外したうえで、`cargo fmt --check` で整形差分が出ないこと、`cargo build` と `cargo test --all` が従来どおり成功することを確認する（挙動不変の確認）。
+3. 環境変数 `NoDefaultCurrentDirectoryInExePath` を外したうえで、`cargo fmt --check` で整形差分が出ないこと、`cargo build` と、触ったクレートの `cargo test -p <crate>` が従来どおり成功することを確認する（挙動不変の確認）。
 4. 直したコメントの位置と要旨を記録する（spec の作業中であれば、その spec の成果物に記録する）。
 
 ### 対応表の同時更新

@@ -85,7 +85,7 @@ VS Code を使わずに `.pasta` を書く Windows（x64・arm64）のアプリ�
 - **notify 8 / toml 1 / windows-sys 0.61**: 見張り（200 ms で束ねる）・最近開いたもの（`%APPDATA%\io.github.ekicyou.pasta-recipe\recent.toml`）・窓の中の並び（同じ置き場の `layout.toml`。仕切りの位置と出力・保存変数の左右。既定は保存変数が左）・メッセージ箱
 - **画面: Vite＋TypeScript（strict）＋Monaco Editor 0.57＋shiki 4**: 拡張の TextMate 文法（読むだけ）で下地を塗り、セマンティックトークンを重ねる。純粋な判断のモジュールは `node --test` で試す
 - 版は `tauri.conf.json` から拡張の `package.json` を指す（pasta の版と同じ）。`+crt-static` はルートの `.cargo/config.toml` を受け継ぐ
-- **開発の操作**（`pasta-recipe-dev-actions`）: ▶ シーンを実行・値を入れて実行・SHIORI をリロード・保存変数の表示と書き換え・SHIORI デバッグの有効・無効のトグル。流れは拡張と同じ `editors/shared/`（入出力の面 `GhostIO` を Tauri のコマンドへ写す）。外へ送るのは Rust の `dev_post` だけで、宛先は 127.0.0.1 の候補のポート（9801〜9810・9821〜9830）に固定（代理なし・接続の使い回しなし・送り直しなし・転送に従わない・`Origin` なし）。読むのは進んでいる操作の `ghost/master` の下の決まったファイルだけ。**reqwest 0.13（`default-features = false`）** と `pasta_dsl`（名前の決まり）をパスで使う
+- **開発の操作**（`pasta-recipe-dev-actions`）: ▶ シーンを実行・値を入れて実行・ゴーストをリロード・保存変数の表示と書き換え・SHIORI デバッグの有効・無効のトグル。流れは拡張と同じ `editors/shared/`（入出力の面 `GhostIO` を Tauri のコマンドへ写す）。外へ送るのは Rust の `dev_post` だけで、宛先は 127.0.0.1 の候補のポート（9801〜9810・9821〜9830）に固定（代理なし・接続の使い回しなし・送り直しなし・転送に従わない・`Origin` なし）。読むのは進んでいる操作の `ghost/master` の下の決まったファイルだけ。**reqwest 0.13（`default-features = false`）** と `pasta_dsl`（名前の決まり）をパスで使う
 
 ### 開発環境
 - **tempfile 3**: テスト用一時ファイル生成
@@ -104,12 +104,12 @@ pasta (workspace)
 ├── pasta_dsl           # DSLパーサー層
 │   └── Parser          # DSL→AST変換（Pest PEG）
 ├── pasta_core          # 言語非依存層
-│   └── Registry        # シーン/単語テーブル
+│   └── Registry        # シーン/単語テーブル（ほかに、検査とランタイムが共有する決まり: 暦・既定値・別名表）
 ├── pasta_lua           # Luaバックエンド層
 │   ├── Transpiler      # AST→Luaコード
 │   ├── Runtime         # Lua VM実行
 │   ├── Loader          # スクリプト読み込み・キャッシュ
-│   ├── SakuraScript    # さくらスクリプト処理
+│   ├── SakuraScript    # さくらスクリプトの組み立て（ウェイト・改行・ト書き・見た目の記録）
 │   ├── Search          # Rust/Lua間検索バインディング
 │   └── Encoding        # プラットフォーム別エンコーディング
 ├── pasta_shiori        # SHIORI DLLインターフェース
@@ -149,7 +149,7 @@ pasta (workspace)
 | テストファイル | `<feature>_test.rs`     |
 | Rust識別子     | スネークケース          |
 | DSL識別子      | 日本語/UNICODE可        |
-| エラー型       | `Result<T, PastaError>` |
+| エラー型       | `thiserror` で層ごとに定義（`ParseError`・`TranspileError`・`LoaderError` など） |
 | ドキュメント   | `///`で公開API          |
 
 ### テスト戦略
@@ -187,7 +187,7 @@ pasta (workspace)
 
 ```bash
 cargo build --workspace     # ワークスペースビルド
-cargo test --workspace      # 全テスト
+cargo test --workspace      # 全テスト（spec の途中では回さない。workflow.md の Test Gate）
 cargo test --release        # リリースビルド
 ```
 
@@ -200,7 +200,7 @@ cargo test -p pasta_lua     # pasta_luaテスト
 ```
 
 ### 将来計画
-- SHIORI.DLL: C FFIラッパー
+- SHIORI 4 の版 4 の口（0.8.0。範囲は [roadmap.md](roadmap.md)）
 - areka統合: 動的リンク、MCP Server
 
 ### CI/CD
@@ -252,6 +252,7 @@ cargo test -p pasta_lua     # pasta_luaテスト
 | 数個の単語定義               | DSL（`＠単語：値1、値2`） |
 | 数十〜数百件の単語一括投入   | Lua（`WORD.create_*`）    |
 | 基本的なシーン定義           | DSL（`＊シーン名`）       |
+| 条件・優先・重みで場面を選ぶ | DSL（シーンの属性 `＆＄…`・`＆優先`・`＆重み`） |
 | 条件分岐を含む複雑なロジック | Lua（シーン関数）         |
 | カスタムSHIORIイベント処理   | Lua（REGテーブル）        |
 
@@ -262,7 +263,8 @@ cargo test -p pasta_lua     # pasta_luaテスト
 | `@pasta_search`        | シーン・単語検索                        |                            |
 | `@pasta_persistence`   | セーブデータ永続化                      |                            |
 | `@pasta_config`        | pasta.toml設定読み取り                  | **`pcall` 必須**           |
-| `@pasta_sakura_script` | さくらスクリプト変換                    |                            |
+| `@pasta_sakura_script` | さくらスクリプト変換                    | 組み立ての本体 `_internal` は内部用 |
+| `@pasta_calendar`      | 祝日と、`calendar.csv` の行事           | 内部（日時変数の転記が使う） |
 | `@enc`                 | UTF-8⇔ANSI変換                          |                            |
 | `@pasta_log`           | ロギング（trace/debug/info/warn/error） |                            |
 | `@pasta_debug`         | デバッグの有効と、位置からのシーンの引き当て・保存変数の書き出し（内部。`OnPastaScene`・`OnPastaSceneAt`・`OnPastaDumpVariables` の既定ハンドラーが使う） | 本番の入口だけが登録 |
