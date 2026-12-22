@@ -160,13 +160,15 @@ local function keys(t)
 end
 
 describe("pasta.shiori.event.slot - 読み込みと名前", function()
-    case("イベントの読み込みで、3 つの関数が日本語と英字の名前で在る", function()
+    case("イベントの読み込みで、4 つの関数が日本語と英字の名前で在る", function()
         expect(type(GLOBAL.slot_save)):toBe("function")
         expect(type(GLOBAL.slot_clear)):toBe("function")
         expect(type(GLOBAL.slot_info)):toBe("function")
         expect(GLOBAL["スロット保存"]):toBe(GLOBAL.slot_save)
         expect(GLOBAL["スロット消去"]):toBe(GLOBAL.slot_clear)
         expect(GLOBAL["スロット情報"]):toBe(GLOBAL.slot_info)
+        expect(type(GLOBAL.save_count)):toBe("function")
+        expect(GLOBAL["保存数"]):toBe(GLOBAL.save_count)
     end)
 
     case("（１）と（「1」）は同じスロットで、「１」は別", function()
@@ -423,6 +425,83 @@ describe("pasta.shiori.event.slot - 情報", function()
         SAVE.pasta_slots = 5
         expect(GLOBAL.slot_info(talk_act(), 1)):toBeNil()
         expect(#ctx.warns):toBe(1)
+    end)
+end)
+
+describe("pasta.shiori.event.slot - 保存数", function()
+    local function plain() return { slot = {}, saved = SAVED } end
+
+    for _, c in ipairs({
+        { "表が無い", nil, 0 },
+        { "番号だけ", { ["1"] = plain(), ["2"] = plain() }, 2 },
+        { "自動保存だけ", { ["自動保存"] = plain() }, 1 },
+        { "番号・自動保存・名前の混在", { ["1"] = plain(), ["自動保存"] = plain(), ["しおり"] = plain() }, 3 },
+    }) do
+        case("数え方：" .. c[1], function(ctx)
+            SAVE.pasta_slots = c[2]
+            local act = talk_act()
+            expect(GLOBAL["保存数"](act)):toBe(c[3])
+            expect(#act.token):toBe(0)
+            expect(#ctx.warns):toBe(0)
+        end)
+    end
+
+    case("形の崩れたスロットは数えず、控えの無いスロットと、シーンが登録に無いスロットは数える", function()
+        SAVE.pasta_slots = {
+            ["1"] = { slot = {} },
+            ["2"] = { slot = {}, saved = SAVED, here = here_of("slt51_無い"), line = 1 },
+            ["3"] = "壊れた",
+            ["4"] = plain(),
+            ["5"] = {
+                slot = {}, saved = SAVED, line = 1, here = here_of("slt51_無い"),
+                var = {}, args = {}, actors = { spots = {}, looks = {}, cues = {} },
+            },
+        }
+        expect(GLOBAL.save_count()):toBe(2)
+    end)
+
+    case("予約の表が表でなければ 0 で、警告が 1 回出る", function(ctx)
+        SAVE.pasta_slots = "壊れた"
+        local act = talk_act()
+        expect(GLOBAL.save_count(act)):toBe(0)
+        expect(#ctx.warns):toBe(1)
+        expect(#act.token):toBe(0)
+        expect(SAVE.pasta_slots):toBe("壊れた")
+    end)
+
+    for _, m in ipairs({ "トーク", "演劇", "設定" }) do
+        case(m .. "のシーンでも同じ数で、スロットも走り方の状態も変えない", function(ctx)
+            local entry = plain()
+            SAVE.pasta_slots = { ["1"] = entry }
+            local n, before, after
+            local function shallow()
+                local copy = {}
+                for k, v in pairs(STORE.play) do copy[k] = v end
+                return copy
+            end
+            start(gen("slt51_数_" .. m, mode(m), function(a)
+                say(a, SAKURA, "あ。")
+                before = shallow()
+                n = GLOBAL.save_count(a)
+                after = shallow()
+            end))
+            expect(n):toBe(1)
+            expect(after):toEqual(before)
+            expect(SAVE.pasta_slots):toEqual({ ["1"] = { slot = {}, saved = SAVED } })
+            expect(SAVE.pasta_slots["1"]):toBe(entry)
+            expect(ctx.writes):toBe(0)
+        end)
+    end
+
+    case("頭出しの間もふつうに答える", function()
+        SAVE.pasta_slots = { ["1"] = plain() }
+        STORE.play.checkpoint = { line = 1 }
+        local act = talk_act()
+        act._play_seek = { cp = { line = 2 } }
+        expect(GLOBAL.save_count(act)):toBe(1)
+        expect(STORE.play.checkpoint):toEqual({ line = 1 })
+        expect(SAVE.pasta_slots):toEqual({ ["1"] = plain() })
+        expect(#act.token):toBe(0)
     end)
 end)
 
