@@ -850,6 +850,14 @@ async function runTests(): Promise<void> {
     }
   });
 
+  test('リンク: 中に別のリンクがある 「…」 は表示でなく、エスケープの後の ？ は表示のまま', () => {
+    const nested = '　さくら：＠？散歩「＠？買い物」';
+    expect(scopeCoversExactly(nested, '買い物', LINK_TARGET_SCOPE), 'inner link target');
+    expect(!hasScope(tokenizeLine(nested).tokens, STRING_SCOPE), 'no label around inner link');
+    expect(!hasScope(tokenizeLine('　さくら：＠？散歩「＠＠＠？買い物」').tokens, STRING_SCOPE), 'no label around link after an escape');
+    expect(scopeCoversExactly('　さくら：＠？散歩「＠＠？」', '「＠＠？」', STRING_SCOPE), 'escaped mark stays in label');
+  });
+
   test('リンク: ＠＠？ と識別子でない飛び先はリンクの色にしない', () => {
     for (const line of ['　さくら：＠＠？はい', '　さくら：＠？＄x', '　さくら：＠？！']) {
       expect(!hasScope(tokenizeLine(line).tokens, LINK_TARGET_SCOPE), `not a link: ${line}`);

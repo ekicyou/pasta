@@ -391,7 +391,7 @@
             "name": "constant.character.escape.pasta"
         },
         "inline-link": {
-            "match": "([＠@][？?])([\\p{XID_Start}_][\\p{XID_Continue}・･\u200c\u200d]*)(「[^」]+」)?",
+            "match": "([＠@][？?])([\\p{XID_Start}_][\\p{XID_Continue}・･\u200c\u200d]*)(「(?:[＠@]{2}|(?![＠@][＠@？?])[^」])+」)?",
             "captures": {
                 "1": {
                     "name": "keyword.other.marker.pasta"
