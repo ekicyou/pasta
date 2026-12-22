@@ -304,6 +304,7 @@ crates/pasta_lua/src/sakura_script/
 | 6.5 | 使う道具が、クラウドの環境にすべて在る | 試作をクラウドで行った |
 | 7.1, 7.2, 7.3 | 「文書の直し」の `structure.md`「ファイルサイズ方針」 | 確認 T3 の値と比べる |
 | 7.4 | 「文書の直し」の `structure.md` の木 | `ls` の結果と比べる |
+| 7.9 | 「文書の直し」の `structure.md`「src/ 内テスト配置方針」 | 足した 1 行を読む |
 | 7.5, 7.6 | 「文書の直し」の `book/src/internals/` | 確認 T9 |
 | 7.7 | 「文書の直し」の `doc/TEST_COVERAGE.md` | 確認 T9 |
 | 7.8 | 「文書の直し」の残り | 確認 T9 |
@@ -316,7 +317,7 @@ crates/pasta_lua/src/sakura_script/
 | SharedValue | `sakura_script/value.rs` | 値の読み取りの定義を 1 つにする | 3.1〜3.3 |
 | ModuleSplit | `appearance/`・`builder/` | 役割ごとに分ける | 2.1〜2.8 |
 | NoLuaCallCheck | `crates/pasta_lua/tests/sakura_build_no_lua_call_test.rs` | 本体のファイルを全部読む | 5.1〜5.6 |
-| 文書の直し | `structure.md`・`book/`・`doc/`・`brief.md` | 場所と数え方を実際に合わせる | 7.1〜7.8 |
+| 文書の直し | `structure.md`・`book/`・`doc/`・`brief.md` | 場所と数え方を実際に合わせる | 7.1〜7.9 |
 
 SharedValue の関数の型は「共通の関数」の表に、ModuleSplit の境目は「File Structure Plan」に書いた。
 
@@ -359,6 +360,7 @@ fn source_files(dir: &Path) -> Vec<PathBuf>
 | ---- | ------ |
 | `.kiro/steering/structure.md` の木 | `builder.rs`・`appearance.rs` の行を、`builder/`・`appearance/` のディレクトリとその下の 12 個のファイルに替える。`builder_text.rs`・`actor_style.rs` を独立した行にし、`link.rs`・`value.rs` を足す |
 | `.kiro/steering/structure.md`「ファイルサイズ方針」 | 1 つ目の項目を書き換える。書くこと: 目安の 600 行はテストを除いた本体の行数で、空行とコメントも数える。テスト専用のファイル（`*_tests.rs`・`*_test_support.rs`・`tests/` の下）には当てない。測った日付と、本体が 600 行を超えるファイルの数と名前 |
+| `.kiro/steering/structure.md`「src/ 内テスト配置方針」 | 項目を 1 つ足す: 「すでに同居していたテストを外へ出すときは、公開の API だけを使うものも隣に置いてよい」 |
 | `book/src/internals/talk-output.md` | 目的と責務の 2 項目（`builder.rs` → `builder/`、`appearance.rs` → `appearance/`）、流れの図の 2 か所（`builder/`、`appearance/restore.rs`）、ファイルの表（2 行を 12 行に替え、`value.rs` を足す）、着せ替えの値の規則の項目（`bind_value`・`record_bind`・`reset_category` は `appearance/observe.rs`、`spot_after_wear` は `appearance/mirror.rs`）、境界の表の 2 行（`appearance/`）、「計算の単体テストは各 `.rs` の中にあり」（各 `.rs` の中か、隣の `*_tests.rs` にある） |
 | `book/src/internals/execution-model.md` | `BUILDER.speaks` の本体の場所と、参照したファイルの一覧（どちらも `builder/entry.rs`） |
 | `book/src/internals/internal-modules.md` | 未登録の印を読む所（`builder.rs` → `builder/spots.rs`。警告を出すかを決める `switch` が在る） |
@@ -422,14 +424,15 @@ git grep -nE '\b(builder|appearance)\.rs' -- . ':!.kiro/specs/completed' ':!.kir
 - `main` には squash マージで 1 つになって入る。移した行の元は `git blame -C -C` でたどる。
 - 段 3 までは、どのコミットの後でも `main` へ入れられる。段 4 から段 8 の途中までは、テストは通るが、内部設計の章が無くなったファイルを指すので、CI の `link-check.mjs` が失敗する。段 4 を始めたら、段 8 まで終えてから PR をマージする。
 
-## 残る判断
+## 議論で決めたこと
 
-次の 5 件は、開発者がまだ承認していない。この文書は「仮に置いた案」で書いてある。
+2026-12-22 の設計の議論で、開発者が次の 6 件を承認した。
 
-| 番号 | 決めること | 仮に置いた案 | ほかの案と違い |
-| ---- | ---------- | ------------ | -------------- |
-| 1 | `builder.rs` の 4 つ目以降の割れ目 | `convert.rs` と `entry.rs` の両方を作り、`register_internal` は `mod.rs` に残す | どちらか片方だけでは、`mod.rs` が 620 行を超える（見積もり） |
-| 2 | 着せ替えの計算を `restore.rs` から分けるか | 分ける（`dressup.rs`）。`restore.rs` は 320 行になる | 分けないと `restore.rs` は 593 行で、上限まで 7 行しか残らない。代わりに、着せ替えの復旧を直すときに開くファイルが 1 つ減り、`pub(super)` が 11 個減る |
-| 3 | 記録の更新（`observe_*`）の置き場所 | `observe.rs` を作る | `mirror.rs` に足すと 600 行を超える。`mod.rs` に足すと約 350 行で収まるが、入口と更新の処理が混ざる |
-| 4 | 写しの関数の置き場所 | `value.rs` を作る | `tag.rs` に足すとファイルは増えないが、タグの読み取りと値の読み取りが混ざる |
-| 5 | 要件 2.6 の「1 行の `//!`」の読み方 | 1 行目を役割の 1 行とし、`builder/mod.rs` の 2 段落目（表の読み方の決まり）は残す | `//!` を 1 行だけにするなら、2 段落目を消すか、`Build` の `///` へ移す |
+| 番号 | 決めたこと | 理由と、取らなかった案 |
+| ---- | ---------- | ---------------------- |
+| 1 | `builder.rs` の残りから `convert.rs` と `entry.rs` の両方を作り、`register_internal` は `mod.rs` に残す | どちらか片方だけでは、`mod.rs` が 620 行を超える（見積もり） |
+| 2 | 着せ替えの計算を `dressup.rs` に分ける。`restore.rs` は 320 行になる | 分けないと `restore.rs` は 593 行で、上限まで 7 行しか残らない。分けない案なら、開くファイルが 1 つ、`pub(super)` が 11 個減る |
+| 3 | 記録の更新（`observe_*`）は `observe.rs` に置く | `mirror.rs` に足すと 600 行を超える。`mod.rs` に足すと、入口と更新の処理が混ざる |
+| 4 | 写しの関数は `value.rs` に置く | `tag.rs` に足すと、タグの読み取りと値の読み取りが混ざる |
+| 5 | `//!` は 1 行目に役割を書く。`builder/mod.rs` の 2 段落目（表の読み方の決まり）は残す | 2 段落目は子のファイル全部に当たる。消すと、守る理由がコードから分からなくなる |
+| 6 | `structure.md`「src/ 内テスト配置方針」に、テストを外へ出すときの例外を 1 行足す | 書かないと、後の人が決まりに合わせて `tests/` へ移そうとしかねない |
