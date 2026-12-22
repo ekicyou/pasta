@@ -14,11 +14,14 @@ const LUA_END_SOURCE = rules['lua-code-block'].end;
 const TALK_LINES = [rules['action-line'].match, rules['continue-action-line'].match].map((s) => new RegExp(s, 'us'));
 // TextMate の inline の並び（いちばん左で当たり、同じ位置なら先の規則）を 1 つの選択に並べる
 // 箱にするのは動的な単語参照と単語参照（box の捕まえ）だけ
+const BOX = `(?<box>(?:${rules['inline-dynamic-ref'].match})|(?:${rules['inline-word-ref'].match}))`;
 const INLINE = new RegExp(
-    `(?:${rules['inline-escape'].match})|(?:${rules['inline-sakura-script'].match})` +
-        `|(?<box>(?:${rules['inline-dynamic-ref'].match})|(?:${rules['inline-word-ref'].match}))`,
+    `(?:${rules['inline-escape'].match})|(?<link>${rules['inline-link'].match})` +
+        `|(?:${rules['inline-sakura-script'].match})|${BOX}`,
     'gus',
 );
+// リンクの表示の中では、さくらスクリプトは字として読まれる
+const LINK_INNER = new RegExp(`(?:${rules['choice-label'].patterns[0].match})|${BOX}`, 'gus');
 
 /** 文書全体の文字から、箱を付ける範囲（UTF-16 の位置・半開区間）を返す */
 export function findWordRefRanges(text: string): ReadonlyArray<readonly [start: number, end: number]> {
@@ -43,11 +46,12 @@ export function findWordRefRanges(text: string): ReadonlyArray<readonly [start: 
         if (!talkLine) continue;
         const talk = talkLine[talkLine.length - 1];
         const talkStart = lineStart + line.length - talk.length;
-        INLINE.lastIndex = 0;
-        let m: RegExpExecArray | null;
-        while ((m = INLINE.exec(talk)) !== null) {
-            if (m.groups?.box !== undefined) {
-                ranges.push([talkStart + m.index, talkStart + m.index + m[0].length]);
+        for (const m of talk.matchAll(INLINE)) {
+            const isLink = m.groups?.link !== undefined;
+            for (const b of isLink ? m[0].matchAll(LINK_INNER) : [m]) {
+                if (b.groups?.box === undefined) continue;
+                const start = talkStart + b.index + (isLink ? m.index : 0);
+                ranges.push([start, start + b[0].length]);
             }
         }
     }
