@@ -36,6 +36,13 @@ const STAGE_DIC: &str = "\
 　＄＊スロット好感度＝＄＊スロット好感度＋１
 　うにゅう：せやな。
 　さくら：＠笑顔　また明日。
+
+＊OnTestAbsent
+　％さくら
+　さくら：ひとり。
+　さくら：まだひとり。
+　＞スロット保存（１）
+　うにゅう：おるで。
 ";
 
 const SETTING_DIC: &str = "\
@@ -50,6 +57,9 @@ const SETTING_DIC: &str = "\
 ";
 
 const TITLE_DIC: &str = "\
+＊OnTestDressUp
+　うにゅう：\\s[7]\\![bind,帽子,ニット,1]\\![bind,腕,,0]\\![bind,腕,杖,1]よし。
+
 ＊OnTestLoad
 　＞スロット読込（１）
 
@@ -379,4 +389,32 @@ fn saved_choice_carries_locals_and_args_into_branch_after_restart() {
     assert!(asked.contains(choice), "{asked}");
     let branch = value(&runtime, "OnChoiceSelectEx", &["進む", "進む", "問い_1"]);
     assert!(branch.contains("タイトルから　タイトルへ。"), "{branch}");
+}
+
+/// 並びに居ないアクターも、起動し直して読み込んだ後は保存の時点の表情と着せ替えで話し始める。
+#[test]
+fn absent_actor_keeps_saved_look_after_restart() {
+    let temp = tempfile::TempDir::new().unwrap();
+    let base = temp.path();
+    let runtime = new_ghost(base);
+    value(&runtime, "OnTestDressUp", &[]);
+    let first = value(&runtime, "OnTestAbsent", &[]);
+    let second = value(&runtime, "OnPlayNext", &[&next_id(&first)]);
+    assert!(second.contains("まだひとり。"), "{second}");
+    // 保存の呼び出しは、2 本目の続きを再開した時に走る
+    value(&runtime, "OnPlayNext", &[&next_id(&second)]);
+    let saved = read_save(base);
+    assert!(saved.contains("[pasta_slots.1]\nline = 2\n"), "{saved}");
+    drop(runtime);
+
+    let runtime = load(base);
+    let first = value(&runtime, "OnTestLoad", &[]);
+    let second = value(&runtime, "OnPlayNext", &[&next_id(&first)]);
+    let third = value(&runtime, "OnPlayNext", &[&next_id(&second)]);
+    assert!(
+        third.starts_with(
+            "\\p[0]\\s[7]\\![bind-noevent,帽子,ニット,1]\\![bind-noevent,腕,,0]\\![bind-noevent,腕,杖,1]おるで。"
+        ),
+        "{third}"
+    );
 }

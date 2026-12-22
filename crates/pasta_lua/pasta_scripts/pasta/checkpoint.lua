@@ -194,10 +194,9 @@ local function actors_of(spots, now, kept)
     return list
 end
 
---- 戻る時の画面（並び・表情・着せ替え・位置ほか）のトークンを act に積む。柱は積まない
 ---@param act table
 ---@param cp Checkpoint
-function CHECKPOINT.push_screen(act, cp)
+local function push_tokens(act, cp)
     local APPEARANCE = require("pasta.shiori.appearance")
     local CUE = require("pasta.cue")
     local spots = cp.actors.spots or {}
@@ -218,6 +217,31 @@ function CHECKPOINT.push_screen(act, cp)
     local ok, err = pcall(CUE.push_actor_state, act, all, spots)
     CUE.restore_actor(now)
     if not ok then error(err, 0) end
+end
+
+-- 控えの並びに居ないアクターの外見の記録を、控えの値へ戻す（控えに無ければ記録も無くす）
+---@param cp Checkpoint
+local function restore_absent_looks(cp)
+    local state = store().appearance
+    if state == nil then return end
+    local spots = cp.actors.spots or {}
+    -- last_spots が残ると、続けて話していると見なされて復旧のタグが出ない
+    for _, records in ipairs({ state.actors, state.last_spots }) do
+        for name in pairs(records) do
+            if spots[name] == nil then records[name] = nil end
+        end
+    end
+    for name, look in pairs(SLOT_VARS.writable(cp.actors.looks or {}, "appearance") or {}) do
+        if spots[name] == nil then state.actors[name] = look end
+    end
+end
+
+--- 戻る時の画面（並び・表情・着せ替え・位置ほか）のトークンを act に積み、並びに居ないアクターの外見の記録を戻す。柱は積まない
+---@param act table
+---@param cp Checkpoint
+function CHECKPOINT.push_screen(act, cp)
+    push_tokens(act, cp)
+    restore_absent_looks(cp)
 end
 
 --- 控えを全部捨て、受け手へ知らせる
@@ -337,9 +361,11 @@ function CHECKPOINT.restore(act, cp)
     settle(act, b, cp, before)
     -- 前の字の後のクリック待ちは、失敗の時に残さないよう成功してから積む
     if talk and has_text(act.token) then act:raw_script("\\x") end
-    CHECKPOINT.push_screen(act, cp)
+    push_tokens(act, cp)
     require("pasta.pillar").apply(act, cp.here.global, cp.here.local_key)
     local first = require("pasta.play_frame").return_script(act, {}, cp.here, cp.line, cp)
+    -- 1 本目に入る前の台詞は読込の前の外見で出し、その観測も消すので、組み立ての後に戻す
+    restore_absent_looks(cp)
     act._stage_resume = { co = co }
     coroutine.yield(first)
 end

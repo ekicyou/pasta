@@ -99,3 +99,7 @@ areka の側へ確かめること: 舞台とデスクトップのしまい先を
 ## 申し送り（2026-12-22 の棚卸より）
 
 - areka の側の brief（areka のリポジトリの `.kiro/specs/actor-enter/brief.md`）に、2026-12-15 の開発者の裁定 12 件が在る。上の議題のうち、2（表情は変えない）・3（出し直しで全員分捨てる）・5（元の場所の絵は残す）・8（一度も名札の付いていないスコープだけ）は、そこで勧めのとおり決まっている。着るシェルの指定は `shell-multi-compose` が持つ。要件はこれに合わせて始める。
+
+## 申し送り（checkpoint-absent-actor-look より、2026-12-22）
+
+- 控えの並びに居ないアクターの外見の記録は、スロット読込と、控えの在る演劇再開で、控えの値へ戻るようになった（`pasta/checkpoint.lua` の `restore_absent_looks`）。読込は 1 本目の組み立ての後、演劇再開は組み立ての前に書き換える。確かめる点: `enter`・`leave` を出す時、戻った後の並びと、書き換えた記録が食い違わないか。設計は `.kiro/specs/completed/checkpoint-absent-actor-look/design.md`。

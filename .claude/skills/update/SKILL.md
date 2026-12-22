@@ -171,6 +171,8 @@ Rust の依存を変えたときだけ、次を 1 回ずつ回す（x64 と i686
 
 外へ出るコマンドは、1 回のツール呼び出しに単独の 1 行で打つ（`cd … &&` や `; echo` とつながない）。
 
+クラウド（`CLAUDE_CODE_REMOTE=true`）では `gh pr` が断られる。段 1 の開いた PR の調べと、下の 1・2 は、`.kiro/steering/cloud.md`「PR とマージ」の方法で行い、CI の成功を待ってマージする。
+
 1. `git push -u origin HEAD` の後、`gh pr create --base main` で PR を作る。題名は `chore(deps): 依存の更新（<YYYY-MM-DD>）`、本文は段 3 の提案のうち入れた分・見送った分・起票を勧める分と、全体テストの結果。
 2. CI を待たずに `gh pr merge --squash --delete-branch` で統合する。成否はこのコマンドの結果だけで判定する（`main already used by worktree` の警告は失敗ではない）。
 3. 自動モードの見張りが push や PR を止めたら、開発者の設定（`autoMode.allow`）に許可のルールを足してもらう。手順の側から設定は触らない。

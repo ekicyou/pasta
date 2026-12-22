@@ -806,4 +806,148 @@ describe("pasta.checkpoint - 頭出し", function()
         expect(act._play_held_op):toBeNil()
         expect(act._on_speech):toBeNil()
     end)
+
+    local A = { name = "さくら", spot = 0, surface = 0, script_wait_period = 50 }
+    local B = { name = "うにゅう", spot = 0, surface = 10, script_wait_period = 50 }
+    local ACTORS = { ["さくら"] = A, ["うにゅう"] = B }
+
+    local function talking()
+        local act = SHIORI_ACT.new(ACTORS, REQ)
+        PLAY.drive(act)
+        return act
+    end
+
+    -- アクターが話した 1 本を返したことにし、その時点の外見の記録の写しを返す
+    local function wear(actor, text)
+        local act = SHIORI_ACT.new(ACTORS, REQ)
+        act:talk(actor, text)
+        exit(res(act:build()))
+        return copy(STORE.appearance.actors)
+    end
+
+    -- 「さくら」だけが並びに居る、2 行目の控え。2 行目からは「うにゅう」がスポット spot で話す
+    local function alone(global, looks, spot)
+        gen(global, "演劇", function(act)
+            say(act, A, "あ。")
+            act:line()
+            act:set_spot("うにゅう", spot)
+            act:talk(B, "せやな。")
+            say(act, B, "ほんま。")
+        end)
+        return cp_of(global, 2, { actors = { spots = { ["さくら"] = 0 }, looks = looks, cues = {} } })
+    end
+
+    -- 控えへ戻って 1 本目を返し、2 行目の 1 本と、続きのコルーチンを返す
+    local function comes_back(cp, act)
+        act = act or talking()
+        local first, why = restore_in(cp, act)
+        expect(why):toBeNil()
+        exit(res(first))
+        local co = target_of(act)
+        local second = step(co)
+        exit(res(second))
+        return second, first, co
+    end
+
+    case("並びに居ないアクター: 控えに記録が無ければ、既定の外見で交代する", function()
+        STORE.actor_spots = { ["さくら"] = 0, ["うにゅう"] = 0 }
+        wear(B, "\\s[11]\\![bind,帽子,麦わら,1]う。")
+        local second = comes_back(alone("cpt45_無_1", {}, 0))
+        expect(has(second, "\\s[10]")):toBe(true)
+        expect(has(second, "帽子")):toBe(false)
+        expect(STORE.appearance.actors["うにゅう"]):toBeNil()
+    end)
+
+    case("並びに居ないアクター: 同じ控えへ何度戻っても、控えの外見で交代する", function()
+        STORE.actor_spots = { ["さくら"] = 0, ["うにゅう"] = 0 }
+        local looks = wear(B, "\\s[12]\\![bind,帽子,麦わら,1]う。")
+        local kept = copy(looks)
+        local cp = alone("cpt45_再_1", looks, 0)
+        for _ = 1, 2 do
+            wear(B, "\\s[11]\\![bind,帽子,麦わら,0]う。")
+            local second = comes_back(cp)
+            expect(has(second, "\\s[12]\\![bind-noevent,帽子,麦わら,1]")):toBe(true)
+            wear(B, "\\s[11]\\![bind,帽子,麦わら,0]う。")
+            expect(cp.actors.looks):toEqual(kept)
+        end
+    end)
+
+    case("並びに居ないアクター: 1 本目に入る前の台詞は読込の前の外見で出し、記録には残さない", function()
+        STORE.actor_spots = { ["さくら"] = 0, ["うにゅう"] = 0 }
+        wear(B, "\\s[13]う。")
+        wear(A, "\\s[5]あ。")
+        local act = talking()
+        say(act, B, "\\![bind,帽子,麦わら,1]前の字。")
+        local second, first = comes_back(alone("cpt45_前_1", {}, 0), act)
+        expect(first):toBe(
+            "\\p[0]\\s[13]\\![bind,帽子,麦わら,1]前の字。\\x\\p[0]\\s[0]"
+            .. "\\![set,scaling,100]\\![set,alpha,100]\\![reset,zorder]\\![set,zorder,0]"
+            .. "\\![raise,OnPlayNext,1]\\e")
+        expect(has(second, "\\s[10]")):toBe(true)
+        expect(has(second, "帽子")):toBe(false)
+        expect(STORE.appearance.actors["うにゅう"]):toBeNil()
+    end)
+
+    case("並びに居ないアクター: 自分のスポットに残っていても、話し始めに控えの外見へ戻す", function()
+        local looks = wear(B, "\\s[12]\\![bind,腕,時計,1]う。")
+        wear(B, "\\s[11]\\![bind,腕,時計,0]う。")
+        local act = talking()
+        say(act, B, "前の字。")
+        local second, _, co = comes_back(alone("cpt45_残_1", looks, 1), act)
+        expect(has(second, "\\s[12]\\![bind-noevent,腕,時計,1]")):toBe(true)
+        local third = step(co)
+        expect(has(third, "ほんま。")):toBe(true)
+        expect(has(third, "\\s[")):toBe(false)
+        expect(has(third, "bind")):toBe(false)
+    end)
+
+    case("並びに居ないアクター: 演劇再開の出し直しは控えの外見で出し、その中の指定は記録に残す", function()
+        require("pasta.shiori.event.play")
+        local GLOBAL = require("pasta.global")
+        STORE.actor_spots = { ["さくら"] = 0 }
+        wear(B, "\\s[12]\\![bind,帽子,麦わら,1]う。")
+        wear(A, "\\s[5]あ。")
+
+        local function run(fn)
+            local act = talking()
+            local co = SCENE.wrap(fn)
+            local ok, v = coroutine.resume(co, act)
+            if not ok then error(v, 0) end
+            exit(res(v))
+            return co
+        end
+
+        run(gen("cpt45_演_1", "演劇", function(act)
+            act:line()
+            act:talk(A, "あ。")
+            act:set_spot("うにゅう", 0)
+            act:talk(B, "せやな。\\s[13]")
+            say(act, A, "次。")
+        end))
+        local setting = run(gen("cpt45_設_1", "設定", function(act)
+            act:line()
+            act:set_spot("うにゅう", 0)
+            act:talk(B, "\\s[11]\\![bind,帽子,麦わら,0]変えた。")
+            act:talk(A, "\\s[9]変えた。")
+            GLOBAL.stage_resume(act)
+        end))
+        local script = step(setting)
+        exit(res(script))
+
+        local sakura = "\\_q\\__v[disable]\\p[0]\\s[5]\\![set,scaling,100]\\![set,alpha,100]\\![reset,zorder]"
+            .. "\\![set,zorder,0]あ。"
+        expect(script:sub(1, #sakura)):toBe(sakura)
+        expect(STORE.appearance.actors["さくら"]):toEqual({ surface = "5", binds = {} })
+        expect(has(script:sub(#sakura + 1), "\\s[12]\\![bind-noevent,帽子,麦わら,1]\\n[150]せやな。\\s[13]")):toBe(true)
+        expect(STORE.appearance.actors["うにゅう"].surface):toBe("13")
+    end)
+
+    case("並びに居ないアクター: 読込が失敗したら、外見の記録は前のまま", function()
+        wear(B, "\\s[11]\\![bind,帽子,麦わら,1]う。")
+        local before = copy(STORE.appearance)
+        local cp = alone("cpt45_敗_1", { ["うにゅう"] = { surface = "12", binds = {}, order = {} } }, 1)
+        cp.line = 4
+        expect(fails(cp, talking())):toBe("line")
+        expect(STORE.appearance):toEqual(before)
+    end)
 end)
