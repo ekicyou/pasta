@@ -83,13 +83,14 @@
 
 #### Acceptance Criteria
 
-1. When 改善ループが開始される, the Review Improvement Loop shall 改善着手前にベースライン検証（本リポジトリでは `cargo test --workspace` 等の全体テスト）を実行し、グリーン状態を確認する
-2. If 開始時のベースライン検証が失敗する, the Review Improvement Loop shall 改善作業に着手せず、失敗内容を開発者へ報告して実行を中断する
-3. When 1 つのセルの改善が完了する, the Review Improvement Loop shall ベースライン検証を再実行し、改善前後で破壊（リグレッション）が無いことを確認する
+1. When 改善ループが開始される, the Review Improvement Loop shall 改善着手前にベースライン検証（本リポジトリでは `cargo check --workspace --all-targets` と、Rust 以外の資産の検証）を実行し、グリーン状態を確認する。クレートのテスト（`cargo test -p <crate>`）は、そのクレートを初めて変更するセルの着手前に実行して確認する
+2. If ベースライン検証（クレートを初めて変更する前のテストを含む）が、ループの開始より前からある原因で失敗する, the Review Improvement Loop shall その先の改善作業に着手せず、失敗内容を開発者へ報告して実行を中断する
+3. When 1 つのセルの改善が完了する, the Review Improvement Loop shall 触った資産の検証（本リポジトリの Rust では、触ったクレートの `cargo test -p <crate>` と `cargo check --workspace --all-targets`）を実行し、改善前後で破壊（リグレッション）が無いことを確認する
 4. When セルの検証がグリーンである, the Review Improvement Loop shall 当該セルの変更をコミットする（サイクル完了＝グリーン確認＝コミットを 1 単位とする）
 5. If セルの検証で破壊が検出される, the Review Improvement Loop shall 根本原因特定に基づくデバッグ（`kiro-debug` プロトコル）により修復を試みる
 6. When セルの点検で改善すべき事項が検出されない, the Review Improvement Loop shall 当該セルを「確認済み（改善不要）」として記録し、空コミットを作成せずに次のセルの処理へ進む
 7. Where 対象プロジェクトに既知のビルド環境制約が記録されている（本リポジトリでは検証コマンド実行前の環境変数 `NoDefaultCurrentDirectoryInExePath` 解除）, the Review Improvement Loop shall 検証コマンドの実行時にその制約に従う
+8. The Review Improvement Loop shall 全体テスト（本リポジトリでは `cargo test --workspace`）を、全セルの処理が完了した後の 1 回だけにする（本リポジトリでは `/kiro-complete` が実行する。赤を直した後の回し直しは数えない）
 
 ### Requirement 5: 巻き戻し・スキップと完走保証
 

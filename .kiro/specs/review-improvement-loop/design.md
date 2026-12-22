@@ -183,7 +183,7 @@ stateDiagram-v2
     [*] --> Inspecting: セルエージェント起動
     Inspecting --> NoChange: 改善事項なし
     Inspecting --> Improving: 改善実施
-    Improving --> Verifying: スコープ検証+全体検証
+    Improving --> Verifying: スコープ検証+コミット前検証
     Verifying --> Reviewing: GREEN
     Verifying --> Debugging: RED
     Debugging --> Improving: 修復成功
@@ -196,7 +196,7 @@ stateDiagram-v2
     RollingBack --> [*]: 変更復元+SKIPPED 記録
 ```
 
-フロー上の決定事項: 検証は 2 段（作業中=領域スコープ ~4 秒、コミット前=全体 ~30 秒。research.md §10.1 実測根拠）。レビューは改善があったセルのみ実施（NO_CHANGE セルは点検結果の記録のみで、レビュアー・検証コストを掛けない）。
+フロー上の決定事項: 検証は 2 段（作業中=領域スコープ、コミット前=触ったクレートのテスト＋ワークスペース全体のコンパイル）。全体テストはループの後の 1 回だけで、`/kiro-complete` が回す（R4.8）。レビューは改善があったセルのみ実施（NO_CHANGE セルは点検結果の記録のみで、レビュアー・検証コストを掛けない）。
 
 ## Requirements Traceability
 
@@ -211,10 +211,11 @@ stateDiagram-v2
 | 3.1, 3.5 | 正常系厳密保存・新機能禁止 | 挙動保存ポリシー運用規則 | セルエージェントプロンプト制約 |
 | 3.2, 3.3, 3.6, 3.7 | 許容ハードニング・境界テスト明示 | 同上＋セルレビュー観点 | ハードニング判定規則・回帰テスト要求 |
 | 3.4 | 等価性検証 | 2 段検証ゲート | 正準コマンド表（テスト＋スナップショット） |
-| 4.1, 4.2, 4.7 | ベースライン・中断・環境制約 | 環境プリフライト（T1） | 環境制約表・正準コマンド表 |
+| 4.1, 4.2, 4.7 | ベースライン・中断・環境制約 | 環境プリフライト（T1）＋自己修復プレリュードの 5 | 環境制約表・正準コマンド表 |
 | 4.3, 4.4 | セル毎検証・グリーン＝コミット | セル実行プロトコル | コミット規約（Riloop-Cell トレーラ） |
 | 4.5 | 破壊時の根本原因デバッグ | kiro-debug 連携（既存） | NEXT_ACTION プロトコル |
 | 4.6 | 改善不要セルの記録・空コミット禁止 | セル状態モデル | NO_CHANGE 状態 |
+| 4.8 | 全体テストは最後の 1 回だけ | 完了検証（T5）・`/kiro-complete`（既存） | 正準コマンド表 |
 | 5.1〜5.4 | 巻き戻し・スキップ・非破壊 Git | 巻き戻し手順 | porcelain 追跡＋個別 restore |
 | 5.5, 5.6 | 全セル終端まで継続・MVP 禁止 | kiro-impl 駆動＋T4 前提条件 | セル終端状態（3 値） |
 | 6.1, 6.2 | サブエージェント委譲・メイン専任 | アーキテクチャ全体（T1/T2/T3.x/T4 すべて委譲） | kiro-impl 実行モデル |
@@ -248,7 +249,8 @@ stateDiagram-v2
 **Responsibilities & Constraints**
 - 既知制約の発見: steering（tech.md / workflow.md）・プロジェクトメモリ・本設計の環境制約表を読み、検証コマンドに影響する制約を列挙する
 - 正準コマンド表の確定: 制約の無害化プレフィックスを織り込んだ検証コマンド文字列を確定し、以後の全サブエージェントへ**コマンド文字列として**伝搬する（解釈余地を残さない）
-- ベースライン実行と切り分け: 全体検証が RED の場合、環境起因（env 変数・ポート・ツール不在）かコード起因かを切り分け、環境起因なら無害化して再試行、コード起因なら中断して報告する（R4.2）
+- ベースライン実行: ワークスペース全体のコンパイル（本リポジトリでは `cargo check --workspace --all-targets`）と、Rust 以外の資産の検証を実行する。全体テストは回さない。クレートのテストは、そのクレートを初めて変更するセルが着手前に回す（「自己修復プレリュード」の 5）
+- 切り分け: ベースラインが RED の場合、環境起因（env 変数・ポート・ツール不在）かコード起因かを切り分け、環境起因なら無害化して再試行、コード起因なら中断して報告する（R4.2）
 
 **環境制約表（本リポジトリのインスタンス値）**
 
@@ -267,7 +269,7 @@ stateDiagram-v2
 
 **Implementation Notes**
 - Integration: kiro-impl の「検証コマンド一括発見」ステップに正準コマンド表を供給する形で統合
-- Validation: ベースライン GREEN のエビデンス（テスト件数・所要時間）を tasks.md Implementation Notes に記録
+- Validation: ベースライン GREEN のエビデンス（コマンド・終了コード・所要時間）を tasks.md Implementation Notes に記録
 - Risks: シェルが毎回プロファイルから環境を再構築するため、無害化はコマンド毎に適用する（セッション単位の unset に依存しない）
 
 ### 計画層
@@ -353,10 +355,11 @@ kiro-impl は Blocked タスクの変更を残置して次タスクへ進むた�
 2. 非クリーンかつ直前セルに `_Blocked:` 注記がある場合: 巻き戻し手順（後述）を実行し、前セルを matrix.md へ `SKIPPED`（理由 = `_Blocked:` 注記の要約）として遡及記録し、台帳を `chore` コミットする
 3. 非クリーンだが Blocked 由来でない場合（他セッションの未コミット作業）: 当該ファイルには触れず matrix.md Notes に記録のみ行い、自セルの変更追跡（porcelain 差分照合）から除外する（R5.3）
 4. クリーン（または除外記録済み）を確認してから自セルの作業へ着手する
+5. 自セルが、あるクレートをこのループで初めて変更するなら、変更の前にそのクレートのテスト（`cargo test -p {crate}`）を回し、GREEN を matrix.md Notes に記録する（R4.1）。RED なら原因を切り分ける: 環境起因は無害化して再試行、このループのコミットが原因なら kiro-debug で直す、ループの開始より前からあるコードの失敗なら変更せずに報告して中断する（R4.2）
 
 **検証ゲート（2 段・R4.3）**
 1. 作業中: 領域スコープ検証（例: `cargo test -p {crate}`、`npm run test`、対象ツールの `*-test.mjs`）
-2. コミット前: 全体検証（本リポジトリでは env 無害化付き `cargo test --workspace`）＋当該資産種別の lint/テスト。GREEN でコミット（R4.4）、RED で kiro-debug（R4.5）
+2. コミット前: コミット前検証（正準コマンド表。Rust は env 無害化付きの、触ったクレートの `cargo test -p {crate}` と `cargo check --workspace --all-targets`）＋当該資産種別の lint/テスト。全体テスト（`cargo test --workspace`）は回さない（R4.8）。GREEN でコミット（R4.4）、RED で kiro-debug（R4.5）
 
 **コミット規約（R4.4・レポート機械集約の前提）**
 - メッセージ: `<type>({area}): <summary>`（type はグループに応じ test/refactor/fix/docs/chore）
@@ -399,12 +402,14 @@ kiro-impl は Blocked タスクの変更を残置して次タスクへ進むた�
 
 **本リポジトリのインスタンス値（T1 が確定・移植時は再発見）**
 
-| 資産 | スコープ検証 | 全体検証 | lint | 監査 |
+| 資産 | スコープ検証 | コミット前検証 | lint | 監査 |
 |---|---|---|---|---|
-| Rust クレート | `cargo test -p {crate}` | `cargo test --workspace` | `cargo clippy -p {crate} --all-targets` | `cargo audit` / `cargo deny check` |
-| Lua 資産 | `cargo test -p pasta_lua --test lua_unittest_runner -- --nocapture` | 同左＋workspace | luacheck（.luacheckrc） | —（cargo audit が包含） |
+| Rust クレート | `cargo test -p {crate}` | 触ったクレートごとの `cargo test -p {crate}` ＋ `cargo check --workspace --all-targets` | `cargo clippy -p {crate} --all-targets` | `cargo audit` / `cargo deny check` |
+| Lua 資産 | `cargo test -p pasta_lua --test lua_unittest_runner -- --nocapture` | `cargo test -p pasta_lua` ＋ `cargo check --workspace --all-targets` | luacheck（.luacheckrc） | —（cargo audit が包含） |
 | VSCode 拡張 | `npm run test`（editors/vscode） | compile+lint+test | `npm run lint` | `npm audit` |
 | book/tools | `node book/tools/{tool}/*-test.mjs` | link-check＋tutorial-check＋`gen-skill-refs --check` 含む全ツールテスト | —（N/A 記録） | `npm audit`（book/） |
+
+> 全体テスト（`cargo test --workspace`）はこの表に入れない。ループの後に `/kiro-complete` が 1 回だけ回す（R4.8）。完了の手順が全体テストを回さないプロジェクトへ移植したときは、Task 5.2 で 1 回だけ回す。
 
 > すべての cargo コマンドには環境制約表の無害化（`NoDefaultCurrentDirectoryInExePath`・`PASTA_DEBUG`・`PASTA_DEBUG_PORT` 解除）をコマンド文字列として織り込む。
 
@@ -465,10 +470,10 @@ kiro-impl は Blocked タスクの変更を残置して次タスクへ進むた�
 ```markdown
 <!-- GENERATED-CELLS:BEGIN (Task 2 が生成。固定部の編集禁止) -->
 - [ ] 3.{i} セル {area} × {groups}: 点検・改善・検証・記録
-  - 着手前: 自己修復プレリュード（porcelain 確認・前セル Blocked 残置の巻き戻し＋SKIPPED 遡及記録）を実行
+  - 着手前: 自己修復プレリュード（porcelain 確認・前セル Blocked 残置の巻き戻し＋SKIPPED 遡及記録・初めて変更するクレートのテスト）を実行
   - 対象: {paths}（この境界外のファイル変更は禁止。クレート単位検査の指摘は帰属規則に従う）
   - 次元グループ: {groups の作業内容 1 行ずつ}
-  - スコープ検証: `{scoped command}` / コミット前: 正準全体検証
+  - スコープ検証: `{scoped command}` / コミット前: 正準表のコミット前検証
   - 挙動保存: design.md「セルエージェントへの必須プロンプト制約」に従う
   - 完了 = コミット済み or NO_CHANGE 記録（次元別の新鮮な証拠必須）or 巻き戻し+SKIPPED 記録。matrix.md 更新は完了条件（台帳はコミットへ同梱）
   - _Requirements: 2.1, 3.1, 4.3, 4.4_
@@ -490,7 +495,7 @@ kiro-impl は Blocked タスクの変更を残置して次タスクへ進むた�
 ### Error Categories and Responses
 
 **ループ中断系（即停止・開発者報告）**
-- 開始時ベースラインがコード起因で RED（R4.2）→ 失敗内容を報告し中断。改善には着手しない
+- ベースライン（クレートを初めて変更する前のテストを含む）が、ループの開始より前からあるコードの失敗で RED（R4.2）→ 失敗内容を報告し中断。その先の改善には着手しない
 - tasks.md 固定部の破損・GENERATED-CELLS 書式不一致 → Task 2 をやり直し（追記は冪等）
 - kiro-debug が `STOP_FOR_HUMAN`（spec 矛盾・外部ブロッカー）→ 当該セルを SKIPPED とせず開発者へエスカレーション
 
@@ -512,16 +517,17 @@ kiro-impl は Blocked タスクの変更を残置して次タスクへ進むた�
 本仕様はプロセス仕様であり、「テスト」は (a) ループ自身の検証ゲートの正しさ、(b) 生成アーティファクトの整合で構成する。
 
 ### プロセス検証（ループ実行中の継続的ゲート）
-1. ベースラインゲート: T1 で全体検証 GREEN を確認（1510 テスト・実測 23 秒 — R4.1）
-2. セル毎 2 段検証: スコープ検証→コミット前全体検証（R4.3）。挙動等価セルは既存テスト＋insta スナップショット 27 ファイルが等価性を担保（R3.4）
+1. ベースラインゲート: T1 でワークスペース全体のコンパイルと Rust 以外の検証の GREEN を確認し、各クレートのテストは初めて変更する前に GREEN を確認（R4.1）
+2. セル毎 2 段検証: スコープ検証→コミット前検証（R4.3）。挙動等価セルは既存テスト＋insta スナップショット 27 ファイルが等価性を担保（R3.4）
 3. ハードニング境界テスト: 挙動変化を許容した各セルで、新規回帰テストが「変化の境界」を表現していることをレビュアーが確認（R3.3 — kiro-review の追加観点）
 4. 巻き戻し検証: 復元後 porcelain クリーン照合（R5.1）
+5. 全体テスト: ループの後に `/kiro-complete` が 1 回だけ回す（R4.8）。RED なら `Riloop-Cell` トレーラから原因のセルを探して直す
 
 ### アーティファクト整合（Task 2/4/5 の完了条件）
 1. tasks.md 3.x 件数 = matrix.md 行数（Task 2 完了条件）
 2. matrix.md に PENDING 残ゼロ（Task 4 前提条件）
 3. レポート必須 5 セクションの存在（Task 4 完了条件）
-4. 最終 kiro-verify-completion: 全体検証の新鮮な再実行エビデンスで完了宣言を裏付け（R6.4 — Task 5）
+4. 最終 kiro-verify-completion: このループで変更した全クレートのテストと、ワークスペース全体のコンパイルの新鮮なエビデンスで完了宣言を裏付け（R6.4 — Task 5）。全体テストは未実行と書く
 
 ### E2E（本仕様の受け入れそのもの）
 - `/kiro-impl review-improvement-loop` 1 回の実行が、T1→T2→全セル終端→T4→T5 を人手介入なしで完走し、レポートが生成されること（移植性検証は別プロジェクトでのコピー実行で行う — 本実行のスコープ外）
@@ -535,6 +541,6 @@ kiro-impl は Blocked タスクの変更を残置して次タスクへ進むた�
 ## Performance & Scalability
 
 - セル数目標: 55〜65（次元グループ束ねによる圧縮。7 次元素直し実装の 105〜126 から半減）
-- 検証コスト実測根拠: 全体テスト warm 23〜36 秒・クレートスコープ 4 秒 → 60 セル想定で検証総コスト約 30〜40 分（research.md §10.1）
+- 検証コスト: セルごとの検証は触ったクレートのテストとコンパイルの確かめに限り、重い全体テストはループの後の 1 回だけにする（R4.8）
 - コンテキスト規律: メインエージェントはオーケストレーション専任（R6.2）。セル点検対象 ≦ 約 2,000 行/ディスパッチでサブエージェントのコンテキスト破綻を防止（R1.3）
 - ボトルネック想定: pasta_lua（src 24,000 行・clippy 101 警告・expect 346 箇所）— サブモジュール 6 分割と clippy --fix 機械適用で吸収する
