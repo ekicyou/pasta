@@ -64,7 +64,7 @@
   - _Dispatch: standard — 2 種類のトークンを順に集める_
   - _Requirements: 4.6, 4.7_
 
-- [ ] 2.5 `OnAnchorSelectEx` の既定の受け口を足す
+- [x] 2.5 `OnAnchorSelectEx` の既定の受け口を足す
   - 選択肢の受け口を、イベント名を受け取る局所関数にし、2 つのイベントに登録する。作者が登録したハンドラは上書きしない
   - Lua のテストで、飛び先のシーンが走ること、作者の `＊OnAnchorSelectEx` とハンドラの優先、飛び先が無いときの 204 と控えが残ること、条件漏れの表記の主語が `OnAnchorSelectEx ＞飛び先` になること、Reference2 が無いときと登録名でないときを確かめる
   - 完了: 足したテストと、`choice_select_test.lua` の今の期待が通る
@@ -224,3 +224,5 @@
 - 2.2: 「最後の台詞がリンクか」の印は `group()` の局所変数で、まとまり（話し手・`clear_spot`）をまたいで引き継ぐ。話し手の無い台詞（`act:talk(nil, …)`）は、切り替えのタグが出ないままリンクに隣り合うためである。
 - 2.2（既知・範囲外）: リンクの直後に、作者が `[` で始まるさくらスクリプトを Lua の `raw_script`・`sakura_script` で出す場合は守らない。
 - 2.3: Lua のテストの一覧は、1 つの suite の最初に失敗した `describe` で止まる。`＠link（）` で飛び先のエラーが出る位置は、辞書の行でなく `act.lua` の中になる（`error(…, 2)` の結果）。作者に見える表記は、実辞書を使うテストで見る。
+- 2.5: `pasta_lua` の `ffi` のテストは、Git Bash で `libucrt.lib` の LNK1104 で落ちることがある。PowerShell で `NoDefaultCurrentDirectoryInExePath` を外して走らせると通る。
+- 2.5 → 6.2: 受け口の単体テストは、登録済みの Reference2 を渡す場面を持たない。端から端のテストで、ローカルシーンの飛び先を必ず見る。
