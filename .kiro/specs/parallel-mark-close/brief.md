@@ -94,13 +94,13 @@
 
 ## Upstream / Downstream
 
-- **Upstream**: なし（`novel-talk-flow`・`appearance-in-rust`・`scene-anchor-link` は入った）。
+- **Upstream**: なし（`novel-talk-flow`・`appearance-in-rust`・`scene-anchor-link`・`sakura-script-file-split` は入った）。
 - **Downstream**: areka の `parallel-visual-script` が入る版（上の「着地の順」）。`novel-areka-output`（区間の印の対と、進める命令の 1 本を areka へ出す時の土台になる）。
 
 ## Existing Spec Touchpoints
 
 - **Extends**: `novel-talk-flow`（パラレルの印）・`hello-novel-sample`（`join` で閉じる直し）。どちらも完了している。
-- **Adjacent**: `sakura-script-file-split`（`grouping.rs` を触りうる。同じウェーブに置かない）、`novel-areka-output`（`play_frame.lua` の形の差し替え）。
+- **Adjacent**: `novel-areka-output`（`play_frame.lua` の形の差し替え）。
 
 ## Constraints
 
@@ -112,7 +112,7 @@
 
 ## 測定（2026-12-23・main `88d587f8`）
 
-- **触るファイル**: `crates/pasta_lua/src/sakura_script/grouping.rs`、`crates/pasta_lua/pasta_scripts/pasta/shiori/act.lua`・`pasta/play_frame.lua`・`pasta/play.lua`、テスト（`grouping.rs` のテスト・`tests/lua_specs/play_frame_test.lua`・`play_event_test.lua`）、上のマニュアル。
+- **触るファイル**: `crates/pasta_lua/src/sakura_script/grouping.rs`、`crates/pasta_lua/pasta_scripts/pasta/shiori/act.lua`・`pasta/play_frame.lua`・`pasta/play.lua`、テスト（`sakura_script/grouping_tests.rs`・`tests/lua_specs/play_frame_test.lua`・`play_event_test.lua`）、上のマニュアル。
 - **規模**: 4〜6 タスク。
 - **種別**: バグ（取り決めと違う出力・演劇が止まる）。
 - **版**: 未定。棚卸で決める。areka のパラレルが入る版より先に出す。

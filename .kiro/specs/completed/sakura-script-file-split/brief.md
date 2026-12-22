@@ -87,7 +87,3 @@
 
 - リンクの組み立ては、新しいファイル `sakura_script/link.rs`（109 行。テストも同居）に置いた。`builder.rs` は全体で 2,703 行、`grouping.rs` は 680 行前後になった。上の測定は `de62111c` のものなので、始めるときに測り直す。
 - `grouping.rs` の `close_parallel` は、`\\` の後ろの字を印に数えない。移すときに、`windows` で探す形へ戻さない。
-
-## 申し送り（parallel-mark-close の起票より、2026-12-23）
-
-- `parallel-mark-close` が `grouping.rs`（パラレルの印を閉じる所とそのテスト）を直す。同じウェーブに置かず、後から入る側が合わせる。

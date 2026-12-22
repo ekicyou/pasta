@@ -229,7 +229,7 @@ local function break_line(column)
     end
 end
 
---- 単位が列をどう動かすか（Rust の line_breaker.rs の column_move の写し。片方だけ直さない）
+--- 単位が列をどう動かすか（Rust の tag.rs の column_move_of の写し。片方だけ直さない）
 --- @param name string|nil APPEARANCE.tag_at の名前
 --- @param arg string|nil 引数
 --- @return "next"|"first"|"jump"|nil 次（\n・\n[…]）・最初（\c）・飛ぶ（\_l[…]）。動かない単位は nil
