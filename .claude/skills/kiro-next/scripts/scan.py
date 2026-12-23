@@ -8,7 +8,8 @@ Prints: the previous and current base, the specs that landed in between, branche
 in flight, the specs ready to implement (tasks approved, none checked off; measured by their
 design.md, not their brief), the current goal (first version table whose tag vX.Y.Z is not on origin) and its
 unfinished specs, the ledger-vs-folder check, counts, the roadmap headings with line ranges,
-the specs to re-measure, and the version-free fillers, with the reason for each. Writes <out>/diff-files.md (files changed
+the specs to re-measure, the later-version fillers (younger version first) and the version-free
+fillers, with the reason for each. Writes <out>/diff-files.md (files changed
 since the previous inventory) and <out>/facts-<spec>.md for each picked spec and filler (the files its brief
 names: tracked or not, lines, changed since the previous inventory).
 Exit 1 when the roadmap has no previous inventory heading.
@@ -96,6 +97,19 @@ def version_tables(lines):
     return out
 
 
+def later_specs(tables, goal_version, unfinished):
+    """[(version, spec)] of the unfinished specs in the version tables after the current goal, by
+    version number: the fillers a spare seat takes first, younger version first."""
+    num = lambda v: tuple(map(int, v.split(".")))
+    seen, out = {n for v, names in tables if v == goal_version for n in names}, []
+    for v, names in sorted(tables, key=lambda x: num(x[0])):
+        for n in names if num(v) > num(goal_version) else []:
+            if n in unfinished and n not in seen:
+                seen.add(n)
+                out.append((v, n))
+    return out
+
+
 def ledger(lines):
     """{name: (done, deps)} from the - [ ] / - [x] rows of ## Specs (dependency order)."""
     rows, inside = {}, False
@@ -166,8 +180,8 @@ def touches(token, path):
 
 def pick(goal_specs, candidates, briefs, diff, landed, rows):
     """[(spec, reason)] to re-measure: every unfinished goal spec, then the other candidates (the
-    version-free fillers) whose latest measurement names a changed file, or whose functional
-    predecessor landed. Beyond-goal specs wait until their goal is the current one."""
+    fillers) whose latest measurement names a changed file, or whose functional
+    predecessor landed."""
     out = [(s, "goal") for s in goal_specs]
     diff = [p for p in diff if not QUIET.match(p)]
     for s in sorted(candidates):
@@ -256,16 +270,21 @@ def main():
     print("roadmap headings (line ranges):")
     for s, e, h in headings(lines):
         print(f"  L{s}-{e} {h[:80]}")
-    free = [s for s in free_specs(lines) if s in unfinished and s not in goal_specs]
-    moved = dict(pick([], set(free), texts, diff, set(landed), rows))
+    later = later_specs(tables, goal[0], unfinished) if goal else []
+    free = [s for s in free_specs(lines) if s in unfinished and s not in goal_specs and s not in {n for _, n in later}]
+    fillers = [n for _, n in later] + free
+    moved = dict(pick([], set(fillers), texts, diff, set(landed), rows))
     picks = pick(goal_specs, set(), texts, diff, set(landed), rows)
     print(f"re-measure ({len(picks)}):")
     for s, why in picks:
         print(f"  {s} -- {why}")
+    print(f"later-version fillers, younger version first ({len(later)}; re-measure only those a spare seat may take):")
+    for v, s in later:
+        print(f"  {v} {s} -- {moved.get(s, 'unchanged since its last measurement')}")
     print(f"version-free fillers ({len(free)}; re-measure only those a spare seat may take):")
     for s in free:
         print(f"  {s} -- {moved.get(s, 'unchanged since its last measurement')}")
-    for s in [s for s, _ in picks] + free:
+    for s in [s for s, _ in picks] + fillers:
         sheet = facts(path_tokens(latest_remeasure(texts.get(s, ""))), tracked, set(diff))
         with open(f"{out}/facts-{s}.md", "w", encoding="utf-8") as f:
             f.write(f"# {s} -- files its latest measurement names (base {base[:8]}, changed = since {prev_sha})\n" + "\n".join(sheet) + "\n")
@@ -311,6 +330,8 @@ def self_test():
     assert rows["next-one"] == (False, ["done-one"]) and rows["done-one"][0], rows
     assert rows["far-one"][1] == ["next-one", "other-x"], rows
     assert residents(lines) == ["loop-spec"]
+    tables = [("0.10.0", ["c-c"]), ("0.2.0", ["a-a"]), ("0.3.0", ["b-b", "a-a", "done-one"]), ("0.1.0", ["old-one"])]
+    assert later_specs(tables, "0.2.0", {"a-a", "b-b", "c-c", "old-one"}) == [("0.3.0", "b-b"), ("0.10.0", "c-c")]
     assert free_specs(lines) == ["free-one"], free_specs(lines)
     h = headings(lines)
     assert h[0][2].startswith("### 常駐") and any(x[2].startswith("## 棚卸") and x[1] == 11 for x in h), h
