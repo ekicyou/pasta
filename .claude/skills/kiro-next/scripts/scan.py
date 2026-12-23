@@ -5,13 +5,16 @@ Usage (run at the worktree root; the scratch directory must exist):
   python -I .claude/skills/kiro-next/scripts/scan.py --self-test
 
 Prints: the previous and current base, the specs that landed in between, branches that may be
-in flight, the current goal (first version table whose tag vX.Y.Z is not on origin) and its
+in flight, the specs ready to implement (tasks approved, none checked off; measured by their
+design.md, not their brief), the current goal (first version table whose tag vX.Y.Z is not on origin) and its
 unfinished specs, the ledger-vs-folder check, counts, the roadmap headings with line ranges,
-and the specs to re-measure with the reason for each. Writes <out>/diff-files.md (files changed
-since the previous inventory) and <out>/facts-<spec>.md for each picked spec (the files its brief
+the specs to re-measure, the later-version fillers (younger version first) and the version-free
+fillers, with the reason for each. Writes <out>/diff-files.md (files changed
+since the previous inventory) and <out>/facts-<spec>.md for each picked spec and filler (the files its brief
 names: tracked or not, lines, changed since the previous inventory).
 Exit 1 when the roadmap has no previous inventory heading.
 """
+import importlib.util
 import os
 import re
 import subprocess
@@ -32,6 +35,18 @@ def git(*args):
     if r.returncode != 0:
         raise RuntimeError(f"git {' '.join(args)}: {r.stderr.strip()}")
     return r.stdout
+
+
+def spec_states(ref, dirs):
+    """{folder: state} by the kiro-wave skill's spec-state.py, the one place that decides it."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "kiro-wave", "scripts", "spec-state.py")
+    if not os.path.exists(path):
+        return {}
+    sys.dont_write_bytecode = True  # `git add -A` would pick up a __pycache__
+    spec = importlib.util.spec_from_file_location("spec_state", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return {d: mod.spec_state(ref, d) for d in dirs}
 
 
 def spec_name(cell):
@@ -82,6 +97,19 @@ def version_tables(lines):
     return out
 
 
+def later_specs(tables, goal_version, unfinished):
+    """[(version, spec)] of the unfinished specs in the version tables after the current goal, by
+    version number: the fillers a spare seat takes first, younger version first."""
+    num = lambda v: tuple(map(int, v.split(".")))
+    seen, out = {n for v, names in tables if v == goal_version for n in names}, []
+    for v, names in sorted(tables, key=lambda x: num(x[0])):
+        for n in names if num(v) > num(goal_version) else []:
+            if n in unfinished and n not in seen:
+                seen.add(n)
+                out.append((v, n))
+    return out
+
+
 def ledger(lines):
     """{name: (done, deps)} from the - [ ] / - [x] rows of ## Specs (dependency order)."""
     rows, inside = {}, False
@@ -95,6 +123,18 @@ def ledger(lines):
             deps = re.findall(r"[a-z0-9]+(?:-[a-z0-9]+)+", m.group(3)[d:]) if d >= 0 else []
             rows.setdefault(m.group(2), (m.group(1) == "x", deps))
     return rows
+
+
+def free_specs(lines):
+    """Spec names of the 版に縛らない paragraph (the fillers) under ## 版がまだ決まっていないもの.
+    The bullets of that section wait for areka and are not fillers."""
+    out, inside = [], False
+    for l in lines:
+        if l.startswith("## "):
+            inside = l.startswith("## 版がまだ決まっていないもの")
+        elif inside and l.startswith("版に縛らない"):
+            out += [t for t in re.findall(r"`([^`]+)`", l) if SPEC_NAME.match(t)]
+    return out
 
 
 def residents(lines):
@@ -140,8 +180,8 @@ def touches(token, path):
 
 def pick(goal_specs, candidates, briefs, diff, landed, rows):
     """[(spec, reason)] to re-measure: every unfinished goal spec, then the other candidates (the
-    version-free fillers) whose latest measurement names a changed file, or whose functional
-    predecessor landed. Beyond-goal specs wait until their goal is the current one."""
+    fillers) whose latest measurement names a changed file, or whose functional
+    predecessor landed."""
     out = [(s, "goal") for s in goal_specs]
     diff = [p for p in diff if not QUIET.match(p)]
     for s in sorted(candidates):
@@ -200,6 +240,9 @@ def main():
     rows = ledger(lines)
     briefs = {s: open(f"{SPECS}/{s}/brief.md", encoding="utf-8").read() for s in unfinished if os.path.exists(f"{SPECS}/{s}/brief.md")}
 
+    ready = {d for d, st in spec_states(base, [s for s in unfinished if os.path.exists(f"{SPECS}/{s}/spec.json")]).items() if st == "ready"}
+    texts = briefs | {s: open(f"{SPECS}/{s}/design.md", encoding="utf-8").read() for s in ready if os.path.exists(f"{SPECS}/{s}/design.md")}
+
     tags = set(re.findall(r"refs/tags/(v\d+\.\d+\.\d+)$", git("ls-remote", "--tags", "origin", "refs/tags/v*"), re.M))
     tables = version_tables(lines)
     goal = next(((v, names) for v, names in tables if f"v{v}" not in tags), None)
@@ -209,12 +252,13 @@ def main():
     branches = [b.strip() for b in git("branch", "-r", "--format=%(refname:short)").split() if b.startswith("origin/claude/")]
     branches += [l.split("refs/heads/")[1] for l in git("worktree", "list", "--porcelain").splitlines() if l.startswith("branch refs/heads/")]
     merged = set(git("branch", "-r", "--merged", base, "--format=%(refname:short)").split())
-    inflight = sorted({(s, b) for b in branches if me not in b and b not in merged for s in unfinished if s in b})
+    inflight = sorted({(s, b) for b in branches if me not in b and b not in merged for s in unfinished if s in b and not (s in ready and b.endswith(f"kiro-start-{s}"))})
 
     print(f"prev {date} {prev_sha} -> base {base[:8]}")
     print(f"landed ({len(landed)}): {', '.join(landed) or 'none'}")
     print(f"diff: {len(diff)} files -> {out}/diff-files.md")
     print("in flight? " + ("; ".join(f"{s} ({b})" for s, b in inflight) or "none") + "  (name match only: check each)")
+    print(f"ready to implement ({len(ready)}; start with /kiro-validate-design): {', '.join(sorted(ready)) or 'none'}")
     print(f"goal: {goal[0] + ' (no tag)' if goal else 'none (ゴール未設定)'}; unfinished in goal: {', '.join(goal_specs) or 'none'}")
     open_rows = {n for n, (d, _) in rows.items() if not d}
     done_rows = sorted(n for n, (d, _) in rows.items() if d)
@@ -226,13 +270,22 @@ def main():
     print("roadmap headings (line ranges):")
     for s, e, h in headings(lines):
         print(f"  L{s}-{e} {h[:80]}")
-    # shortcut: the roadmap has no version-free group, so no filler is a candidate; with no goal every
-    # unfinished spec is already a goal spec. Pass the version-free group here once the roadmap has one.
-    picks = pick(goal_specs, set(), briefs, diff, set(landed), rows)
+    later = later_specs(tables, goal[0], unfinished) if goal else []
+    free = [s for s in free_specs(lines) if s in unfinished and s not in goal_specs and s not in {n for _, n in later}]
+    fillers = [n for _, n in later] + free
+    moved = dict(pick([], set(fillers), texts, diff, set(landed), rows))
+    picks = pick(goal_specs, set(), texts, diff, set(landed), rows)
     print(f"re-measure ({len(picks)}):")
     for s, why in picks:
         print(f"  {s} -- {why}")
-        sheet = facts(path_tokens(latest_remeasure(briefs.get(s, ""))), tracked, set(diff))
+    print(f"later-version fillers, younger version first ({len(later)}; re-measure only those a spare seat may take):")
+    for v, s in later:
+        print(f"  {v} {s} -- {moved.get(s, 'unchanged since its last measurement')}")
+    print(f"version-free fillers ({len(free)}; re-measure only those a spare seat may take):")
+    for s in free:
+        print(f"  {s} -- {moved.get(s, 'unchanged since its last measurement')}")
+    for s in [s for s, _ in picks] + fillers:
+        sheet = facts(path_tokens(latest_remeasure(texts.get(s, ""))), tracked, set(diff))
         with open(f"{out}/facts-{s}.md", "w", encoding="utf-8") as f:
             f.write(f"# {s} -- files its latest measurement names (base {base[:8]}, changed = since {prev_sha})\n" + "\n".join(sheet) + "\n")
     with open(f"{out}/diff-files.md", "w", encoding="utf-8") as f:
@@ -251,6 +304,9 @@ SAMPLE = """# Roadmap
 | 2 | 0.2.0 のリリース | — |
 ## 棚卸（2026-01-02・main `abc1234`）
 ### ウェーブ（2026-01-02）
+## 版がまだ決まっていないもの
+- `wait-one`: 着地待ち
+版に縛らない割り込みの候補は `free-one`（`a/b`）の 1 本。
 ## Specs (dependency order)
 - [x] done-one -- 終わった。Dependencies: none
 - [ ] next-one -- 次。Dependencies: done-one
@@ -274,6 +330,9 @@ def self_test():
     assert rows["next-one"] == (False, ["done-one"]) and rows["done-one"][0], rows
     assert rows["far-one"][1] == ["next-one", "other-x"], rows
     assert residents(lines) == ["loop-spec"]
+    tables = [("0.10.0", ["c-c"]), ("0.2.0", ["a-a"]), ("0.3.0", ["b-b", "a-a", "done-one"]), ("0.1.0", ["old-one"])]
+    assert later_specs(tables, "0.2.0", {"a-a", "b-b", "c-c", "old-one"}) == [("0.3.0", "b-b"), ("0.10.0", "c-c")]
+    assert free_specs(lines) == ["free-one"], free_specs(lines)
     h = headings(lines)
     assert h[0][2].startswith("### 常駐") and any(x[2].startswith("## 棚卸") and x[1] == 11 for x in h), h
     sec = latest_remeasure(BRIEF)
