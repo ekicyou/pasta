@@ -22,6 +22,8 @@ requirements → design → tasks → implementation → implementation-complete
 | `/kiro-impl {feature} [tasks]`      | 実装       |
 | `/kiro-spec-status {feature}`       | 進捗確認   |
 
+ウェーブの回し方: `/kiro-next`（棚卸・次のウェーブを組む）→ `/kiro-wave`（Opus の spec を 1 本 1 セッションで `/kiro-start`。タスク分解まで `main` に入っている spec は `/kiro-validate-design` で今のコードとのずれを直してから `/kiro-impl`。Fable の spec は警告して外し、開発者が Fable のセッションで打つ）→ 各 spec が上のフローを辿る。文書だけのウェーブの spec は、タスク分解の承認の後に文書だけの PR を先に入れ、実装を別のブランチと PR で行う（`.claude/skills/kiro-wave/docs-only.md`）。
+
 ---
 
 ## 完了基準（DoD）

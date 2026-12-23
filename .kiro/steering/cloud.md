@@ -82,6 +82,8 @@ SSP と areka はクラウドで動かない。実機の確認が要る spec は
 
 ## どの spec をクラウドで進めるか
 
+`/kiro-wave` をクラウドで動かすときの違いは、[スキルの cloud.md](../../.claude/skills/kiro-wave/cloud.md) にある。
+
 `/kiro-next` が、ウェーブの表の「クラウド」の列に書く。
 
 | 値 | 意味 |

@@ -7,7 +7,7 @@ Usage (run at the worktree root):
 --fold      delete the "- [x] " ledger rows of roadmap.md (they are folded into 完了フェーズ by hand first).
 --overview  build the overview page into that file (its self-test runs first when overview/ changed).
 Always: line endings of every changed or new file (a file that was CRLF must stay CRLF: no lone LF,
-no CR CR), the wave that read-wave.py reads from roadmap.md (its self-test runs when it changed).
+no CR CR), no roadmap.md section glued to other text or repeated (sections that are gone are listed), the wave that read-wave.py reads from roadmap.md (its self-test runs when it changed).
 Prints one line per check; exit 1 when any check fails.
 """
 import os
@@ -47,6 +47,17 @@ def endings(now, before, autocrlf=False):
     return None
 
 
+def sections(now, before):
+    """(broken, gone) "## " headings of the committed roadmap: broken = repeated, or glued to the end of
+    another line; gone = no longer there (a folded milestone is, on purpose). The name ends at the first （."""
+    def names(text):
+        return [l[3:].split("（")[0].strip() for l in text.splitlines() if l.startswith("## ")]
+    n = names(now)
+    missing = [h for h in dict.fromkeys(names(before)) if h not in n]
+    glued = [h for h in missing if any("## " + h in l for l in now.splitlines() if not l.startswith("#"))]
+    return sorted({h for h in n if n.count(h) > 1} | set(glued)), [h for h in missing if h not in glued]
+
+
 def run(cmd, stdin=None):
     r = subprocess.run(cmd, input=stdin, capture_output=True)
     return r.returncode, (r.stdout + r.stderr).decode("utf-8", "replace").strip()
@@ -71,11 +82,17 @@ def main():
         if not os.path.isfile(p):
             continue
         r = subprocess.run(["git", "show", f"HEAD:{p}"], capture_output=True)
-        why = endings(open(p, "rb").read(), r.stdout if r.returncode == 0 else None, autocrlf)
+        # .gitattributes の eol は core.autocrlf より勝つ。
+        eol = subprocess.run(["git", "check-attr", "eol", "--", p], capture_output=True, text=True, encoding="utf-8").stdout.rstrip().rsplit(": ", 1)[-1]
+        why = endings(open(p, "rb").read(), r.stdout if r.returncode == 0 else None, {"lf": False, "crlf": True}.get(eol, autocrlf))
         if why:
             bad.append(f"{p}: {why}")
     print(f"line endings: {len(changed)} file(s), " + ("ok" if not bad else "FAIL " + "; ".join(bad)))
     fails += bool(bad)
+    broken, gone = sections(open(ROADMAP, encoding="utf-8").read(), git("show", f"HEAD:{ROADMAP}"))
+    print("roadmap sections: " + ("ok" if not broken else "FAIL glued or repeated: " + "; ".join(broken))
+          + (f"; gone (check each was folded on purpose): {'; '.join(gone)}" if gone else ""))
+    fails += bool(broken)
     if not os.path.exists(READ_WAVE):
         print("read-wave: skipped (no kiro-wave skill)")
     else:
@@ -110,6 +127,9 @@ def self_test():
     assert endings(b"a\nb\n", b"a\n", autocrlf=True) == "2 lone LF in a CRLF file"
     assert endings(b"\0\r\r", None) is None
     assert endings(b"a\r\nb\r\n", None) is None and endings(b"a\nb\n", None) is None
+    old = "## 棚卸（1・main `a`）\n## 0.1.0 の範囲：x\n## バックログ\n"
+    assert sections("## 棚卸（2・main `b`）\n## バックログ\n", old) == ([], ["0.1.0 の範囲：x"])
+    assert sections("text## 棚卸（2）\n## バックログ\n## バックログ\n## 0.1.0 の範囲：x\n", old) == (["バックログ", "棚卸"], [])
     print("selftest: all passed")
     return 0
 
