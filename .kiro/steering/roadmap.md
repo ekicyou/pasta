@@ -378,11 +378,12 @@ Wave 3（見込み）リリース（0.7.5 の spec は 0 本）
 
 ## 版がまだ決まっていないもの
 
-areka の新しい仕様を前提とする 3 本。areka の側の着地を待つ（2026-12-22 開発者の決定）。それまでは、ウェーブの割り込みの候補にもしない。areka の側は、ノベルゲーム基盤を areka の v0.5.0（暫定）に置いている（2026-12-22 に確かめた。areka の最新は v0.3.0）。
+areka の新しい仕様を前提とする 4 本。areka の側の着地を待つ（2026-12-22 開発者の決定。`material-descript-check` は 2026-12-23 に足した）。それまでは、ウェーブの割り込みの候補にもしない。areka の側は、ノベルゲーム基盤を areka の v0.5.0（暫定）に置いている（2026-12-22 に確かめた。areka の最新は v0.3.0）。
 
 - `actor-enter-contract`（2026-12-15 の discovery で起票）: 取り決めの版を 3 に上げ（版 2 は `scene-anchor-link` が使った）、並びの命令 `play,cast` をデスクトップでも使える `\![actor,enter|leave,…]` に揃える。`enter` を出す所は `novel-areka-output` に送った。不具合の直しは `checkpoint-absent-actor-look` に切り離した（2026-12-22）。areka の側の spec は `actor-enter`。
 - `novel-areka-output`（2026-11-20 に `cue-command-runtime`・`novel-talk-flow` から分けた）: フェーズ 3。`actor-enter-contract` の後。
 - `novel-backlog-rollback`（2026-11-20 に `novel-checkpoint-rollback` から分けた）: フェーズ 2。areka の側の spec は `backlog-marks-rollback`。
+- `material-descript-check`（2026-12-23 の discovery で起票）: areka が `descript.txt` に足すキーの書き間違いを `pasta_check validate` で知らせる。areka の側の spec は `ghost-material-metadata`。待つのはキーの名前が areka の main に入る所までで、ノベルゲーム基盤の版は待たない。
 
 版に縛らない割り込み（2026-12-08 開発者の決定）の決まりは残る: 今のゴールの着地を遅らせない範囲でだけ、ウェーブの空いた席に入れる。今の候補は `parallel-mark-close`（2026-12-23 起票。areka の着地を待たない不具合の直し。areka のパラレルが入る版より先に出す）の 1 本。
 
@@ -426,6 +427,7 @@ areka の新しい仕様を前提とする 3 本。areka の側の着地を待�
 - [ ] actor-enter-contract -- 取り決めの版を 3 に上げ（版 2 は `scene-anchor-link` が使った）、並びの命令 `\![play,cast,set|clear,…]` を、デスクトップでも舞台でも使える `\![actor,enter,名前,スコープ]`・`\![actor,leave[,名前]]` に揃える（areka はアクターを着せ替えのしまい先の名札としてだけ持つ）。依頼書の追いと対応表、用語表も直す（2026-12-15 の discovery で起票）。版は未定（2026-12-22 から areka の着地待ち）。Dependencies: none
 - [ ] novel-areka-output -- areka にしか無い出力（舞台・並び・転換・ウインドウモードの位置と重ね順・スポットの座標・続きの在る 1 本 `next`・高速再生の入切 `fastmode`・並走で返す早送り `fastforward`）。フェーズ 3（areka の実装を待つ）。版は未定（areka の着地待ち）（2026-11-20 の棚卸で `cue-command-runtime`・`novel-talk-flow` から分けた）。Dependencies: actor-enter-contract（`appearance-in-rust` は 2026-12-19 に入った。`scene-stage-attributes`・`novel-areka-contract`・`novel-talk-flow` は入った）
 - [ ] novel-backlog-rollback -- さくらスクリプトに目印を埋め、控えの輪を持ち、ベースウェアが知らせた目印の時点へ戻す（後の控えを捨てる・バックログを消す合図・戻れない行）。フェーズ 2（SSP の対応待ち）。版は未定（areka の着地待ち）（2026-11-20 の棚卸で `novel-checkpoint-rollback` から分けた）。Dependencies: none（`appearance-in-rust` は 2026-12-19 に入った。`novel-checkpoint-rollback`・`novel-areka-contract` は入った）
+- [ ] material-descript-check -- areka が `descript.txt` に足すキー（`supporturl`・`borrowable`・`depend*`・`actor*`）の書き間違いと、辞書に無いアクターの名前を、`pasta_check validate` と `release` で注意として出す（2026-12-23 の discovery で起票。areka の `ghost-material-metadata` の相談から）。版は未定（areka のキーの名前が areka の main に入ってから着手）。Dependencies: none
 
 ## Existing Spec Updates
 
