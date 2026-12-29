@@ -31,7 +31,7 @@ requirements → design → tasks → implementation → implementation-complete
 すべて同時に満たすこと：
 
 1. **Spec Gate**: 全フェーズ承認済み
-2. **Test Gate**: `cargo test --all` 成功（`/kiro-complete` が、アーカイブをコミットした後に `cargo fmt --check`・`cargo clippy --all-targets --workspace -- -D warnings` と合わせて 1 回だけ回す）
+2. **Test Gate**: `cargo test --all` 成功（`/kiro-complete` が、アーカイブをコミットした後に `cargo fmt --check`・`cargo clippy --all-targets --workspace -- -D warnings` と合わせて 1 回だけ回す）。`spec.json` に全体テスト済みの印（`full_test`）がある（クラウドのとき、全体が緑と言えないときは書かず、その訳の記録）
 3. **Doc Gate**: 仕様差分を反映
 4. **Steering Gate**: 既存ステアリングと整合
 5. **Soul Gate**: [doc/SOUL.md](../../doc/SOUL.md) との整合性確認（タスク生成時に自動追加）
@@ -97,7 +97,7 @@ requirements → design → tasks → implementation → implementation-complete
 
 ## 実装完了時アクション
 
-仕様の実装が完了し、**開発者が明示的に「承認」した**際は、`/kiro-complete {feature}` を実行する（このスキルが以下を中断なく完遂する）。手順実体は `.claude/skills/kiro-complete/SKILL.md` を権威とし、本節の 1・3・4 はその要約である。DoD の Gate 6・7、§2 のスキルドキュメント更新検討、§3 の CI とリリースタグの扱いは本ファイルが権威で、`kiro-complete` はそれを読んで発火する。
+仕様の実装が完了し、**開発者が明示的に「承認」した**際は、`/kiro-complete {feature}` を実行する（このスキルが以下を中断なく完遂する）。手順実体は `.claude/skills/kiro-complete/SKILL.md` を権威とし、本節の 1・3・4 はその要約である。DoD の Gate 6・7、§2 のスキルドキュメント更新検討、§3 の CI とリリースタグの扱い、§5 の印の読み方は本ファイルが権威で、`kiro-complete` はそれを読んで発火する。
 
 ### 1. コミット
 ```powershell
@@ -161,6 +161,37 @@ Move-Item .kiro/specs/<spec-name> .kiro/specs/completed/
 # .kiro/specs/completed/<spec-name>/spec.json の phase と updated_at を更新
 git add -A; git commit -m "chore(<spec-name>): spec完了・アーカイブ"
 ```
+
+最後に、検査の後の変更がテストの結果を変えないことを確かめ、spec.json に全体テスト済みの印（`full_test`）を書いてコミットする。形と読み方は次の「full_test」。
+
+### 5. full_test（全体テスト済みの印）
+
+`/kiro-complete` が、全体テストの緑を確かめた後に、spec.json の `approvals.implementation` へ書く。`commit` は、その緑がそのまま成り立つコミットの 40 桁の SHA。必ず 1 行で、`passed_at` を先に書く。
+
+```json
+"full_test": { "passed_at": "YYYY-MM-DDTHH:MM:SSZ", "commit": "<40 桁の SHA>" }
+```
+
+読む側は、最新の印と今の `main` の差から、全体テストが要るかを決める。
+
+```bash
+git fetch --quiet origin main
+git grep -ho '"full_test".*' origin/main -- '.kiro/specs/*spec.json' | sort | tail -1   # 最新の印（-o で字下げの違いを落とす）
+git grep -l '<commit>' origin/main -- '.kiro/specs/*spec.json'                          # その印を付けた spec
+git fetch --quiet origin <commit>                                                       # squash で枝が消えていても SHA で取れる
+git diff --name-only <commit> origin/main                                               # まだ全体テストを通っていない差
+```
+
+- 次の差は「差が無い」と同じに扱う: `.kiro/steering/**`・`.claude/skills/**`・印を付けた spec のフォルダ（どれも `.pasta` を除く）。`/kiro-complete` が、テストの後の変更として許す範囲で、印を書くコミット自身もここに入る。
+- ほかの差は、文書だけでも「試験なし」と読まない。次の物は、試験が実ファイルとして読む。どの差にどの試験を回すかは、読む側の手順が決める。
+  - リポジトリの全部の `.pasta`（`.kiro/`・`doc/`・`book/` の下も。`pasta_dsl` の `corpus_reading_test`・`span_oracle_test`）
+  - `book/src/` の文法の章・`reference/pasta-toml.md`・`reference/shell.md`・`img/hello-pasta/`
+  - `editors/vscode/src/semanticTokensProvider.ts`
+  - `crates/` の下の文書（`crates/pasta_sample_ghost/` の `STAGES.md`・`art/hello-novel/README.md`）
+- 印が示すのは、ローカル PC（Windows）の `/kiro-complete` が回すコマンド（`cargo fmt`・`cargo clippy`・`cargo test --all`）の緑だけである。x86・Linux・macOS のテストとライセンスの検査は CI が行う。
+- 印は、`commit` の中身の全体が緑と言えるときだけ書かれる。赤を残して着地した spec と、クラウドで完了した spec には印が無く、その変更は前の印からの差に出る。
+- 印が無い・SHA を取れない・`git diff` が失敗したときは、全体テストを回す。
+- 印は spec ごとに書く。1 つのファイルにまとめると、並走の PR どうしで衝突する。
 
 ---
 

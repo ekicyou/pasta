@@ -81,7 +81,7 @@ argument-hint: <feature-name>
 4  参照パスの更新               │
 5  アーカイブのコミット → 全体テスト（fmt・clippy・test）を裏で起動 ─┐
 6  並行レーン: ROADMAP／steering／スキル文書・PR 文面の下書き      │ 並行
-7  完了通知を待って判定 → 最終コミット ←────────────────────────┘
+7  完了通知を待って判定 → 最終コミット → 全体テスト済みの印 ←──────┘
 8  PR 作成 → squash マージ
 ```
 
@@ -506,8 +506,24 @@ git commit -m "chore({feature-name}): 完了の文書更新（ROADMAP・steering
 git diff --name-only <5-1 で控えたコミット> HEAD
 ```
 
-- 許される変更: 並行レーンで触ってよいもの（`.kiro/steering/**`・`.claude/skills/**`・`.kiro/specs/completed/{feature-name}/**`）・`cargo fmt --all` の整形による `*.rs` の変更（整形はテストの前の段で行われ、その後のテストが整形後のコードを検査している）。
+- 許される変更: 並行レーンで触ってよいもの（`.kiro/steering/**`・`.claude/skills/**`・`.kiro/specs/completed/{feature-name}/**`。ただし `.pasta` は、テストが `.kiro/` の下まで集めて読むので除く）・`cargo fmt --all` の整形による `*.rs` の変更（整形はテストの前の段で行われ、その後のテストが整形後のコードを検査している）。
 - **それ以外が 1 つでもあれば** 7-4 へ（全体テストの回し直し）。
+- 許される変更だけなら、続けて「全体テスト済みの印」を書く。
+
+**全体テスト済みの印**（必須・繰り返し仕様でも書く。クラウドでは書かない）: 後のリリースなどが、全体テストを省けるかをこの印で判断する。spec.json の `approvals.implementation` に、次の 1 行を足す（`implementation` が無ければ作る。前の回の印があれば書き換える）。
+
+```json
+"full_test": { "passed_at": "YYYY-MM-DDTHH:MM:SSZ", "commit": "<40 桁の SHA>" }
+```
+
+- `commit` は、上の確認を通った時点の `git rev-parse HEAD`。`passed_at` は書く時点の UTC（`date -u +%Y-%m-%dT%H:%M:%SZ` の形に固定）。
+- 必ず 1 行で、`passed_at` を先に書く（読む側が `git grep` と `sort` で最新の 1 行を引く）。
+- `updated_at` も更新し、別のコミットにする: `git commit -am "chore({feature-name}): 全体テスト済みの印"`。
+- **書くのは、`commit` の中身の全体が緑と言えるときだけ**:
+  - 全体テスト（5-2 のコマンド）が終了コード 0 で終わり、そのテストを回したコミットからの差が、上の「許される変更」だけである。
+  - コードを直した後に一部の試験しか回していないとき、赤を残したまま開発者の裁定で先へ進むとき、クラウドのセッションのとき（Windows のテストを手元で回していない）は、書かない（前の回の印があれば消す）。書かなかった訳を最後の報告に 1 行で残す。読む側は全体テストを回す側に倒れる。
+- 書いた後に 7-4 で回し直したら、書き直す。書いた後に既定ブランチを取り込んでも書き直さない（取り込んだ分は、読む側の差に出る）。
+- 読み方は `.kiro/steering/workflow.md` の「full_test」。
 
 #### 7-4. 回し直し（必要なときだけ）
 
@@ -609,6 +625,7 @@ PR の**作成またはマージ（API）が失敗**した場合（コンフリ�
 - [ ] 並行レーン（ステップ6）: ROADMAP・スキル文書・steering の更新と PR 文面の下書きを全体テストの待ち時間に実施。触ったのは許可範囲だけ・`cargo` を回していない・`.kiro/specs` 直下のディレクトリを増減していない
 - [ ] 最終コミット済み（ステップ7-2）
 - [ ] 検査後の変更がテストの外にあることを `git diff --name-only <5-1> HEAD` で確認済み（ステップ7-3。外に出る変更があれば 7-4 で回し直して緑）
+- [ ] 全体テスト済みの印（`approvals.implementation.full_test` の 1 行）を spec.json に書いてコミット済み（ステップ7-3。クラウドのとき、全体が緑と言えないときは書かず、その訳を記録）
 - [ ] リモート同期完了（ステップ8、PR ベース。解決した `{remote}`/`{default-branch}` を使用）
       - PR 可（非デフォルトブランチ かつ `{remote}` あり かつ `gh` 認証あり）: push → `gh pr create --base {default-branch} --head <current>` → `gh pr merge --squash --delete-branch --subject … --body …`（メッセージは `merge-base..HEAD` 履歴を要約）。マージ成否は API 結果のみで判定し、`--delete-branch` のローカル削除警告は非致命として継続。リモートブランチは API 削除、ローカルブランチ／ワークツリーはハーネス teardown へ委譲
       - PR 不可（`{default-branch}` 上 / `{remote}` none / `gh` 未認証）: 警告して PR・push スキップ、ローカルコミット保持（`{default-branch}` への直接 push なし）
